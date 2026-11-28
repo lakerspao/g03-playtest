@@ -20,6 +20,14 @@
   var DODGE_BANK_ADD = 10;
   var DODGE_BANK_MAX = 30;
   var DODGE_RUN_CAP = 20;
+  // Rare rule-rewriting buff simulation constants (ROUND5 §2.1)
+  var RARE_BUFF_WEIGHT = 0.22;
+  var RARE_BUFF_MIN_DRAFT = 2; // 0-indexed: active from 3rd draft onward (first 2 drafts weight = 0)
+  var RARE_COLOR = '#FFD23C';
+  var GREED_FULL_MAP_PICKUP_RADIUS = 1200; // Covers entire 540x960 arena (diagonal ~1101.5px)
+  var RECYCLE_GEM_BONUS = 15;
+  var BANK_EXPAND_MAX = 60;      // In-run simulation constant only (rb_bank)
+  var BANK_EXPAND_RUN_CAP = 40;  // In-run simulation constant only (rb_bank)
 
   // Ad Guardrails Final Spec (FULLDEMO-ORDER §1 & FINISH-ORDER B)
   var AD_REVIVE_MIN_SURVIVE_SEC = 60;
@@ -475,6 +483,92 @@
     }
   };
 
+  var RESONANCE_STACK_THRESHOLD = 2;
+  // 9 Dual-Family Resonances (ROUND5-ORDER §1.1: triggers once per resonance per run when BOTH families have total stacks >= 2)
+  var RESONANCES = [
+    {
+      id: 'res_overdrive', name: '狂暴引擎', pair: ['attack', 'firerate'], glyph: '⚡',
+      shortEffect: '击杀叠狂暴+3%攻速(10层)，≥5层+15%伤',
+      effect: '击杀叠「狂暴」层：每层攻速 +3%（上限 10 层），3 秒无击杀清零；狂暴 ≥5 层时伤害 +15%'
+    },
+    {
+      id: 'res_phantom', name: '幻影弹幕', pair: ['projectile', 'firerate'], glyph: '❖',
+      shortEffect: '每第6发弹道分裂1发追踪幻影弹(60%伤)',
+      effect: '每发射 6 发弹道，第 6 发额外分裂 1 发幻影弹（自动追踪最近敌人，60% 伤）'
+    },
+    {
+      id: 'res_execution', name: '连锁处刑', pair: ['attack', 'control'], glyph: '✸',
+      shortEffect: '失衡暴击向周围90px溅射50%伤害',
+      effect: '对失衡敌人的暴击向其周围 90px 内敌人溅射该次暴击伤害的 50%'
+    },
+    {
+      id: 'res_mountain', name: '不动如山', pair: ['giant', 'vital'], glyph: '◈',
+      shortEffect: '踩地命中每敌回0.4HP · 波纹+生命层×6px',
+      effect: '巨人踩地波纹命中敌人回血：每命中 1 敌 +0.4 HP（每秒上限 4 HP）；波纹半径按 vital 总层数 ×6px 扩大'
+    },
+    {
+      id: 'res_magnetstorm', name: '磁暴线圈', pair: ['control', 'build'], glyph: '✴',
+      shortEffect: '拾取宝石使120px内敌人感电1.5s',
+      effect: '拾取宝石时以玩家为中心 120px 内敌人感电 1.5s（触发间隔 ≥0.5s）'
+    },
+    {
+      id: 'res_tailwind', name: '疾风弹道', pair: ['speed', 'projectile'], glyph: '➤',
+      shortEffect: '正向移速加成同比例转为弹速与射程',
+      effect: '玩家移速加成按同比例转化为弹道速度与射程加成（仅正向）'
+    },
+    {
+      id: 'res_sapper', name: '工兵加速', pair: ['build', 'speed'], glyph: '▲',
+      shortEffect: '近身建筑100px内获2s加速(速率+40%)',
+      effect: '玩家进入建筑 100px 内时该建筑获 2 秒「加速」：攻速/产兵速率 +40%'
+    },
+    {
+      id: 'res_bloodfury', name: '血怒', pair: ['vital', 'attack'], glyph: '♥',
+      shortEffect: '血<40%时每层攻击+3%伤且击杀回0.3HP',
+      effect: '生命 <40% 时：attack 总层数每层额外 +3% 伤害，且击杀回 0.3 HP；生命 ≥40% 不生效'
+    },
+    {
+      id: 'res_tempo', name: '共振节拍', pair: ['firerate', 'control'], glyph: '◉',
+      shortEffect: '冲击波间隔随射速缩短 · 命中标记2s',
+      effect: '冲击波发生器触发间隔按总射速加成同比例缩短；冲击波命中的敌人被标记 2s'
+    }
+  ];
+
+  var RESONANCE_BY_ID = {};
+  for (var ri0 = 0; ri0 < RESONANCES.length; ri0++) {
+    RESONANCE_BY_ID[RESONANCES[ri0].id] = RESONANCES[ri0];
+  }
+
+  function createEmptyResonances() {
+    var m = {};
+    for (var i = 0; i < RESONANCES.length; i++) {
+      m[RESONANCES[i].id] = false;
+    }
+    return m;
+  }
+
+  function createEmptyResonanceFx() {
+    return {
+      overdriveStacks: 0,
+      overdrivePeak: 0,
+      overdriveTimer: 0,
+      phantomShotCount: 0,
+      phantomShots: 0,
+      chainExecutions: 0,
+      stompHealed: 0,
+      stompHealBudget: 4.0,
+      stompHealLog: [],
+      magnetShockProcs: 0,
+      magnetShockCd: 0,
+      tailwindRate: 1.0,
+      sapperHasteProcs: 0,
+      bloodfuryHeals: 0,
+      bloodfuryDmgMul: 1.0,
+      tempoMarks: 0,
+      tempoTimer: 0,
+      tempoInterval: 3.2
+    };
+  }
+
   var WEAPON_SPRITE_KEY = {
     w_bee: 'wpn_bee',
     w_duet: 'wpn_duet',
@@ -682,9 +776,103 @@
 
   var BUFF_BY_ID = {};
   var BUFF_BY_NAME = {};
+
+  // 7 Rare Rule-Rewriting Buffs (ROUND5-ORDER §2.1: tier 'rare', family 'rare' excluded from 8 families, max 1, weight ×0.22 from 3rd draft)
+  var RARE_BUFFS = [
+    {
+      id: 'rb_quad', name: '四叶草案', family: 'rare', tier: 'rare', max: 1, glyph: '✤',
+      shortRule: '本局草案选项 3→4 张（多出 buff 槽）',
+      desc: '本局草案选项 3→4 张（第 4 张服从布防与槽位规则，武器槽不变）',
+      deltaText: function () { return '草案选项数 3 → 4 张（额外 buff 槽）'; }
+    },
+    {
+      id: 'rb_greed', name: '贪婪磁场', family: 'rare', tier: 'rare', max: 1, glyph: '◎',
+      shortRule: '全图自动吸宝石 · 代价移速 -10%',
+      desc: '拾取半径变为全图（宝石自动飞向玩家）；代价：移速 −10%',
+      deltaText: function (s, st) {
+        return '拾取半径 ' + Math.round(st.pickupRadius) + ' → 全图(' + GREED_FULL_MAP_PICKUP_RADIUS + ') · 移速 -10%';
+      }
+    },
+    {
+      id: 'rb_chain', name: '连锁律令', family: 'rare', tier: 'rare', max: 1, glyph: '✹',
+      shortRule: '击杀 25% 触发 20% 最大生命连锁爆',
+      desc: '击杀 25% 概率引发连锁爆炸（半径 70，伤=目标最大生命 20%，深度 ≤3）',
+      deltaText: function () { return '击杀 25% 连锁爆（r=70 · 20%最大生命 · 深度≤3）'; }
+    },
+    {
+      id: 'rb_bank', name: '金库扩容', family: 'rare', tier: 'rare', max: 1, glyph: '◆',
+      shortRule: '局内避障上限 30→60s · 可用 20→40s',
+      desc: '局内避障银行上限 30→60s、单局可用上限 20→40s（局内生效）',
+      deltaText: function () { return '避障上限 30s→60s · 单局可用 20s→40s'; }
+    },
+    {
+      id: 'rb_second', name: '第二心脏', family: 'rare', tier: 'rare', max: 1, glyph: '♡',
+      shortRule: '死亡原地复活 50% 血 + 2s 无敌（1次）',
+      desc: '死亡时原地复活一次（50% HP + 2 秒无敌），每局一次，与广告复活独立',
+      deltaText: function () { return '致命伤害原地复苏（50% HP + 2s 无敌 · 1次/局）'; }
+    },
+    {
+      id: 'rb_mirror', name: '镜像草案', family: 'rare', tier: 'rare', max: 1, glyph: '⇄',
+      shortRule: '每次草案额外赠随机未满层 buff +1',
+      desc: '每次草案额外赠送：随机一张已持有未满层 buff +1 层（免费不占槽）',
+      deltaText: function () { return '每次草案额外赠随机已持未满层 buff +1 层'; }
+    },
+    {
+      id: 'rb_recycle', name: '回收协议', family: 'rare', tier: 'rare', max: 1, glyph: '↻',
+      shortRule: '满层 buff 再被抽中自动折算 +15 宝石',
+      desc: '满层 buff 再被抽中展示时自动折算 +15 宝石（草案照常进行）',
+      deltaText: function () { return '满层 buff 抽中展示时自动折算 +15 宝石'; }
+    }
+  ];
+
+  var REGULAR_BUFFS_COUNT = BUFFS.length;
+  var RARE_BUFF_BY_ID = {};
+  for (var rbi = 0; rbi < RARE_BUFFS.length; rbi++) {
+    RARE_BUFF_BY_ID[RARE_BUFFS[rbi].id] = RARE_BUFFS[rbi];
+    BUFFS.push(RARE_BUFFS[rbi]);
+  }
   for (var bi = 0; bi < BUFFS.length; bi++) {
     BUFF_BY_ID[BUFFS[bi].id] = BUFFS[bi];
     BUFF_BY_NAME[BUFFS[bi].name] = BUFFS[bi];
+  }
+
+  function createEmptyRareFx() {
+    return {
+      chainBlasts: 0,
+      chainMaxDepth: 0,
+      secondHeartUsed: false,
+      mirrorGrants: 0,
+      lastMirrorBuffId: null,
+      recycleProcs: 0,
+      recycleGems: 0
+    };
+  }
+
+  function getBuffDisplayMeta(def) {
+    if (def && (def.tier === 'rare' || def.family === 'rare')) {
+      return { id: 'rare', name: '稀有·规则', color: RARE_COLOR, glyph: def.glyph || '✤' };
+    }
+    return (def && FAMILIES[def.family]) ? FAMILIES[def.family] : FAMILIES.attack;
+  }
+
+  function isInRunBankExpanded() {
+    return (typeof state !== 'undefined' && state &&
+      (state.phase === 'playing' || state.phase === 'draft' || state.phase === 'revive') &&
+      state.buffs && (state.buffs.rb_bank || 0) > 0);
+  }
+
+  function getInRunDodgeBankMax() {
+    return isInRunBankExpanded() ? BANK_EXPAND_MAX : DODGE_BANK_MAX;
+  }
+
+  function getInRunDodgeRunCap() {
+    return isInRunBankExpanded() ? BANK_EXPAND_RUN_CAP : DODGE_RUN_CAP;
+  }
+
+  function clampOutOfRunDodgeBank() {
+    if (typeof profile !== 'undefined' && profile && typeof profile.dodgeBank === 'number' && profile.dodgeBank > DODGE_BANK_MAX) {
+      profile.dodgeBank = DODGE_BANK_MAX;
+    }
   }
 
   // Enemy definitions (§3, Round 2 tuned final values)
@@ -780,6 +968,21 @@
       awaken_vital:      [0.88, 0, 480, 0.02, 0.14, 0.38, 0, 1.1, 0, 0, 240, 0.08, 0.10, 0, 0, 0, 0.06, 0.9, 0.05],
       awaken_control:    [0.90, 0, 380, 0.01, 0.16, 0.36, 1, 1.2, -2.0, 5, 220, 0.08, 0.10, 0, 22, 0, 0.06, 0.88, 0.06],
       awaken_build:      [0.92, 0, 210, 0.01, 0.11, 0.30, 3, 1.4, -3.0, 0, 310, 0.07, 0.09, 0.2, 0, 0.08, 0.04, 0.9, 0.05],
+
+      // 9 Dual-Family Resonance L1 Fanfares (ROUND5 §1.1)
+      res_overdrive:     [0.94, 0, 310, 0.01, 0.14, 0.38, 2, 1.5, 6.0, 0, 260, 0.06, 0.09, 0.12, 0, 0, 0.05, 0.92, 0.05],
+      res_phantom:       [0.90, 0, 760, 0.01, 0.11, 0.36, 0, 1.0, 4.5, 0, 360, 0.05, 0.08, 0, 0, 0, 0.05, 0.90, 0.04],
+      res_execution:     [0.94, 0, 320, 0.01, 0.15, 0.38, 1, 1.4, 3.0, 4, 240, 0.07, 0.09, 0.10, 14, 0, 0.05, 0.90, 0.05],
+      res_mountain:      [0.96, 0, 128, 0.02, 0.20, 0.44, 0, 1.6, -1.5, 0, 192, 0.09, 0.12, 0.14, 0, 0.06, 0.05, 0.92, 0.06, 0, -320],
+      res_magnetstorm:   [0.92, 0, 420, 0.01, 0.14, 0.36, 3, 1.3, 2.5, 4, 280, 0.07, 0.09, 0.18, 24, 0.06, 0.05, 0.90, 0.05],
+      res_tailwind:      [0.88, 0, 820, 0.01, 0.11, 0.34, 0, 0.9, 12.0, 0, 320, 0.06, 0.08, 0.10, 0, 0, 0.05, 0.88, 0.04],
+      res_sapper:        [0.92, 0, 290, 0.01, 0.12, 0.34, 3, 1.2, 8.0, 0, 290, 0.06, 0.08, 0.16, 0, 0.06, 0.04, 0.90, 0.05],
+      res_bloodfury:     [0.94, 0, 240, 0.01, 0.16, 0.40, 2, 1.5, 2.5, 0, 240, 0.08, 0.10, 0.12, 0, 0, 0.06, 0.92, 0.05],
+      res_tempo:         [0.92, 0, 490, 0.01, 0.14, 0.36, 5, 0.8, 5.0, 4, 245, 0.06, 0.08, 0, 18, 0, 0.05, 0.90, 0.05],
+
+      // Rare Rule-Rewriting Buff L1 Fanfares (ROUND5 §2.1)
+      buff_rare:         [0.94, 0, 587, 0.01, 0.14, 0.40, 0, 1.1, 3.0, 0, 293, 0.07, 0.09, 0, 0, 0, 0.06, 0.92, 0.05],
+      rare_second_proc:  [0.96, 0, 440, 0.01, 0.16, 0.44, 0, 1.2, 4.0, 0, 220, 0.08, 0.10, 0, 0, 0, 0.06, 0.92, 0.05],
 
       // L2 Priority (kills with combo pitch ladder, explosions, stomp, slash)
       kill:          [0.58, 0, 330, 0.004, 0.025, 0.10, 1, 1.2, 5.5, 0, 90, 0.02, 0, 0.12, 0, 0, 0, 0.75, 0.02],
@@ -1499,6 +1702,7 @@
       isMotherBullet: false,
       motherSplitTimer: 0,
       isMotherChild: false,
+      isPhantom: false,
       isFrenzy: false,
       piercedCount: 0,
       burnDps: 0,
@@ -1568,6 +1772,7 @@
       plantedAt: 0, stage: 0, fruitTimer: 0,
       hp: 90, maxHp: 90, hitFlash: 0,
       rootLayers: 0,
+      hasteTimer: 0,
       pulseTimer: 0, pulseDur: 0.80,
       radius: 16,
       popScale: 1
@@ -1731,6 +1936,7 @@
   var elLegacyOptions = document.getElementById('legacy-options');
   var elLegacySkipBtn = document.getElementById('legacy-skip-btn');
   var elEndDoubleBtn = document.getElementById('end-double-btn');
+  var elRestartSameCharBtn = document.getElementById('restart-same-char-btn');
   var elRestartBtn = document.getElementById('restart-btn');
 
   var elReviveOverlay = document.getElementById('revive-overlay');
@@ -1813,6 +2019,10 @@
     for (var awi = 0; awi < FAMILY_ORDER.length; awi++) {
       awakeningsMap[FAMILY_ORDER[awi]] = false;
     }
+    var resonancesMap = {};
+    for (var ri = 0; ri < RESONANCES.length; ri++) {
+      resonancesMap[RESONANCES[ri].id] = false;
+    }
     return {
       version: 1,
       runs: 0,
@@ -1820,6 +2030,7 @@
       totalGems: 0,
       dodgeBank: 0,
       vfxLevel: 'full',
+      lastChar: null,
       legacy: null,
       mastery: { flame: 0, gale: 0, maul: 0 },
       adGuard: createEmptyAdGuard(),
@@ -1829,6 +2040,7 @@
         weapons: weaponsMap,
         affixes: affixesMap,
         awakenings: awakeningsMap,
+        resonances: resonancesMap,
         characters: charsMap,
         hasNew: false
       }
@@ -1845,6 +2057,9 @@
     }
     if (rawObj.vfxLevel === 'full' || rawObj.vfxLevel === 'reduced' || rawObj.vfxLevel === 'off') {
       base.vfxLevel = rawObj.vfxLevel;
+    }
+    if (typeof rawObj.lastChar === 'string' && CHARACTERS[rawObj.lastChar]) {
+      base.lastChar = rawObj.lastChar;
     }
     if (rawObj.legacy && typeof rawObj.legacy === 'object' && typeof rawObj.legacy.id === 'string') {
       if ((rawObj.legacy.kind === 'weapon' || WEAPON_BY_ID[rawObj.legacy.id]) && WEAPON_BY_ID[rawObj.legacy.id]) {
@@ -1922,6 +2137,19 @@
           }
         }
       }
+      if (rc.resonances && typeof rc.resonances === 'object') {
+        for (var ri2 = 0; ri2 < RESONANCES.length; ri2++) {
+          var rid2 = RESONANCES[ri2].id;
+          var rv2 = rc.resonances[rid2];
+          if (rv2 === true) {
+            base.codex.resonances[rid2] = true;
+          } else if (rv2 && typeof rv2 === 'object' && !Array.isArray(rv2)) {
+            base.codex.resonances[rid2] = !!rv2.seen;
+          } else {
+            base.codex.resonances[rid2] = false;
+          }
+        }
+      }
       if (rc.characters && typeof rc.characters === 'object') {
         for (var c = 0; c < CHAR_IDS.length; c++) {
           var chId = CHAR_IDS[c];
@@ -1995,7 +2223,11 @@
   function saveProfile(prof) {
     var target = prof || profile;
     try {
-      window.localStorage.setItem(PROFILE_KEY, JSON.stringify(target));
+      var toSave = target;
+      if (target && typeof target.dodgeBank === 'number' && target.dodgeBank > DODGE_BANK_MAX) {
+        toSave = Object.assign({}, target, { dodgeBank: DODGE_BANK_MAX });
+      }
+      window.localStorage.setItem(PROFILE_KEY, JSON.stringify(toSave));
       window.localStorage.setItem(META_KEY, JSON.stringify({ runs: target.runs }));
     } catch (e) {}
   }
@@ -2304,11 +2536,12 @@
   }
 
   function creditDodgeBank(addSec) {
+    var bankMax = getInRunDodgeBankMax();
     var before = profile.dodgeBank;
-    profile.dodgeBank = clamp(Number((profile.dodgeBank + addSec).toFixed(2)), 0, DODGE_BANK_MAX);
+    profile.dodgeBank = clamp(Number((profile.dodgeBank + addSec).toFixed(2)), 0, bankMax);
     saveProfile(profile);
     updateDodgeUi();
-    return profile.dodgeBank - before;
+    return Number((profile.dodgeBank - before).toFixed(2));
   }
 
   function updateAdGuardUi() {
@@ -2316,8 +2549,9 @@
     var gRemMs = getGlobalAdCooldownRemMs();
     var cRemMs = getChargeCooldownRemMs();
     var bank = Math.max(0, profile.dodgeBank);
-    var bankDisp = Math.ceil(bank);
-    var isFull = bank >= DODGE_BANK_MAX - 0.01;
+    var startBank = Math.min(DODGE_BANK_MAX, bank);
+    var startBankDisp = Math.ceil(startBank);
+    var isFull = startBank >= DODGE_BANK_MAX - 0.01;
 
     // 1) Start screen charge entry (hidden for newbie completedRuns 0-2 -> upcoming 1-3; daily <=3; charge >=60s; global >=90s strict)
     if (elStartAdDodgeBtn) {
@@ -2330,23 +2564,24 @@
         var waitMs = Math.max(gRemMs, cRemMs);
         if (ag.chargeCount >= AD_DAILY_CHARGE_MAX) {
           elStartAdDodgeBtn.disabled = true;
-          elStartAdDodgeBtn.textContent = '今日充能已达上限（' + ag.chargeCount + '/' + AD_DAILY_CHARGE_MAX + ' · 库存 ' + bankDisp + 's/' + DODGE_BANK_MAX + 's）';
+          elStartAdDodgeBtn.textContent = '今日充能已达上限（' + ag.chargeCount + '/' + AD_DAILY_CHARGE_MAX + ' · 库存 ' + startBankDisp + 's/' + DODGE_BANK_MAX + 's）';
         } else if (waitMs > 0) {
           elStartAdDodgeBtn.disabled = true;
-          elStartAdDodgeBtn.textContent = '充能冷却中（还剩 ' + Math.ceil(waitMs / 1000) + 's · 库存 ' + bankDisp + 's/' + DODGE_BANK_MAX + 's）';
+          elStartAdDodgeBtn.textContent = '充能冷却中（还剩 ' + Math.ceil(waitMs / 1000) + 's · 库存 ' + startBankDisp + 's/' + DODGE_BANK_MAX + 's）';
         } else if (isFull) {
           elStartAdDodgeBtn.disabled = false;
           elStartAdDodgeBtn.textContent = '避障银行已满（' + DODGE_BANK_MAX + 's / ' + DODGE_BANK_MAX + 's）';
         } else {
           elStartAdDodgeBtn.disabled = false;
-          elStartAdDodgeBtn.textContent = '看广告攒避障 +' + DODGE_BANK_ADD + 's（库存 ' + bankDisp + 's / ' + DODGE_BANK_MAX + 's）';
+          elStartAdDodgeBtn.textContent = '看广告攒避障 +' + DODGE_BANK_ADD + 's（库存 ' + startBankDisp + 's / ' + DODGE_BANK_MAX + 's）';
         }
       }
     }
 
     // 2) In-game HUD dodge button (spend-only; bank 0 = greyed disabled, NEVER triggers ad)
     if (elDodgeBtn) {
-      var capReached = state.dodge.usedThisRun >= DODGE_RUN_CAP - 0.001;
+      var runDodgeCap = getInRunDodgeRunCap();
+      var capReached = state.dodge.usedThisRun >= runDodgeCap - 0.001;
       elDodgeBtn.classList.remove('active', 'need-ad');
       if (state.dodge.freeBonusTimer > 0.001) {
         elDodgeBtn.disabled = false;
@@ -2354,7 +2589,7 @@
         elDodgeBtn.textContent = '赠送避障 ' + Math.ceil(state.dodge.freeBonusTimer) + 's';
       } else if (capReached) {
         elDodgeBtn.disabled = true;
-        elDodgeBtn.textContent = '本局避障已达上限（' + DODGE_RUN_CAP + 's）';
+        elDodgeBtn.textContent = '本局避障已达上限（' + runDodgeCap + 's）';
       } else if (bank <= 0.001) {
         elDodgeBtn.disabled = true;
         elDodgeBtn.textContent = '避障 0s · 回主页充能';
@@ -2433,7 +2668,8 @@
 
   function toggleInGameDodge() {
     if (state.phase !== 'playing' || state.adPaused) return false;
-    if (state.dodge.usedThisRun >= DODGE_RUN_CAP - 0.001) {
+    var runDodgeCap = getInRunDodgeRunCap();
+    if (state.dodge.usedThisRun >= runDodgeCap - 0.001) {
       state.dodge.active = false;
       updateDodgeUi();
       return false;
@@ -2545,7 +2781,8 @@
       weaponsGot: {},
       weaponPicks: {},
       affixesSeen: {},
-      awakenings: {}
+      awakenings: {},
+      resonances: {}
     },
     codexBanner: {
       queue: [],
@@ -2562,6 +2799,7 @@
     drafts: 0,
     pendingDrafts: 0,
     draftOptions: [],
+    draftRecycled: [],
     forcedOptionId: null,
     lastPick: null,
 
@@ -2657,6 +2895,9 @@
       overflowCount: 0,
       echoTriggers: 0
     },
+    resonances: createEmptyResonances(),
+    resonanceFx: createEmptyResonanceFx(),
+    rareFx: createEmptyRareFx(),
     pendingSlashes: [],
     weaponFx: {
       heat: 0,
@@ -2719,6 +2960,7 @@
       bannerText: '',
       bannerSub: '',
       bannerColor: '#FFD23C',
+      bannerColor2: null,
       bannerTimer: 0,
       bannerScale: 1
     },
@@ -2731,6 +2973,7 @@
       hitstop: 0,
       edgeAlpha: 0,
       edgeColor: '#FFD23C',
+      edgeColor2: null,
       lastEdgePulseTime: -10
     },
 
@@ -2798,7 +3041,7 @@
       var cnt = state.buffs[id] || 0;
       if (cnt <= 0) continue;
       var def = BUFF_BY_ID[id];
-      if (!def) continue;
+      if (!def || !FAMILIES[def.family]) continue;
       totals[def.family] = (totals[def.family] || 0) + cnt;
       if (totals[def.family] > bestCount) {
         bestCount = totals[def.family];
@@ -2867,6 +3110,38 @@
     if (state.awakenings.vital && state.player.shield > 0) {
       spd *= 1.10;
     }
+
+    // Rare rule rb_greed (贪婪磁场): full-map pickup radius, moveSpeed -10% (ROUND5 §2.1)
+    if ((b.rb_greed || 0) > 0) {
+      spd *= 0.90;
+      pickup = Math.max(pickup, GREED_FULL_MAP_PICKUP_RADIUS);
+    }
+
+    // Resonance res_overdrive (狂暴引擎): +3% fireRate per stack (cap 10), >=5 stacks -> +15% dmg (ROUND5 §1.1)
+    if (state.resonances.res_overdrive && state.resonanceFx.overdriveStacks > 0) {
+      fr *= (1 + 0.03 * state.resonanceFx.overdriveStacks);
+      if (state.resonanceFx.overdriveStacks >= 5) {
+        dmg *= 1.15;
+      }
+    }
+
+    // Resonance res_bloodfury (血怒): HP < 40% -> +3% dmg per attack total stack; HP >= 40% inactive (ROUND5 §1.1)
+    var bfMul = 1.0;
+    if (state.resonances.res_bloodfury && state.player.maxHp > 0 && state.player.hp < state.player.maxHp * 0.40) {
+      var atkFamStacks = computeFamilyStacks().attack || 0;
+      bfMul = 1 + 0.03 * atkFamStacks;
+      dmg *= bfMul;
+    }
+    state.resonanceFx.bloodfuryDmgMul = Number(bfMul.toFixed(3));
+
+    // Resonance res_tailwind (疾风弹道): positive move speed bonus converts proportionally to projSpeed & range (ROUND5 §1.1)
+    var tailwindMul = state.resonances.res_tailwind ? Math.max(1.0, spd / BASE_PLAYER.moveSpeed) : 1.0;
+    pSpeed *= tailwindMul;
+    state.resonanceFx.tailwindRate = Number(tailwindMul.toFixed(3));
+
+    // Resonance res_tempo (共振节拍): update effective shockwave pulse interval
+    var tempoFrRatio = Math.max(1.0, fr / BASE_WEAPON.fireRate);
+    state.resonanceFx.tempoInterval = Number((3.2 / tempoFrRatio).toFixed(3));
 
     state.player.radius = Number((BASE_PLAYER.radius * Math.pow(1.22, giantStacks)).toFixed(2));
 
@@ -2998,6 +3273,14 @@
     }
 
     var cappedStaticBonus = Math.min(WEAPON_AFFIX_DMG_CAP, rawStaticDmgBonus);
+    // Resonance res_tailwind & res_overdrive weapon multipliers (ROUND5 §1.1)
+    var wDefForRes = WEAPON_BY_ID[weaponId];
+    if (state.resonances.res_tailwind && wDefForRes && (wDefForRes.family === 'gun' || wDefForRes.family === 'summon')) {
+      rangeMul *= getTailwindRangeMul();
+    }
+    if (state.resonances.res_overdrive && state.resonanceFx.overdriveStacks > 0 && (!wDefForRes || wDefForRes.family !== 'build')) {
+      fireRateMul *= getOverdriveFireRateMul();
+    }
     return {
       affixId: afId,
       rawStaticDmgBonus: rawStaticDmgBonus,
@@ -3171,6 +3454,7 @@
     if (amount <= 0) return 0;
     var p = state.player;
     var hadShield = p.shield > 0;
+    var wasBloodfury = isBloodfuryActive();
     var missing = Math.max(0, p.maxHp - p.hp);
     var healed = Math.min(missing, amount);
     var overflow = Math.max(0, amount - healed);
@@ -3183,7 +3467,7 @@
       p.shield = Math.min(30, p.shield + overflow);
       if (p.shield !== prevShield) state.hudDirty = true;
     }
-    if ((p.shield > 0) !== hadShield) {
+    if ((p.shield > 0) !== hadShield || isBloodfuryActive() !== wasBloodfury) {
       recalcStats(0);
     }
     return healed;
@@ -3252,7 +3536,12 @@
       if (dist <= r + ee.radius) {
         var nx = dist > 0.1 ? dx / dist : 1;
         var ny = dist > 0.1 ? dy / dist : 0;
-        damageEnemy(ei, dmg, false, nx * kb, ny * kb, { isEcho: true, skipEmber: true });
+        var eeId = ee.id;
+        var echoDead = damageEnemy(ei, dmg, false, nx * kb, ny * kb, { isEcho: true, skipEmber: true });
+        if (state.resonances.res_tempo && !echoDead && ei < enemyPool.count && enemyPool.items[ei].id === eeId) {
+          applyEnemyStatus(enemyPool.items[ei], 'mark', 2.0);
+          state.resonanceFx.tempoMarks++;
+        }
       }
     }
   }
@@ -3327,6 +3616,216 @@
         afx.speedDecoyCd = 0;
       }
     }
+  }
+
+  // =========================================================================
+  // 7D. DUAL-FAMILY RESONANCES ENGINE (ROUND5-ORDER §1)
+  // Trigger rule: BOTH buff families in pair have total stacks >= 2 (once/run, permanent)
+  // =========================================================================
+  function isBloodfuryActive() {
+    return !!(state.resonances.res_bloodfury && state.player.maxHp > 0 && state.player.hp < state.player.maxHp * 0.40);
+  }
+
+  function getTailwindRangeMul() {
+    return state.resonances.res_tailwind ? Math.max(1.0, state.resonanceFx.tailwindRate || 1.0) : 1.0;
+  }
+
+  function getOverdriveFireRateMul() {
+    if (!state.resonances.res_overdrive || state.resonanceFx.overdriveStacks <= 0) return 1.0;
+    return 1 + 0.03 * state.resonanceFx.overdriveStacks;
+  }
+
+  function triggerResonance(resId) {
+    var res = RESONANCE_BY_ID[resId];
+    if (!res || state.resonances[resId]) return false;
+    var famA = FAMILIES[res.pair[0]];
+    var famB = FAMILIES[res.pair[1]];
+    if (!famA || !famB) return false;
+
+    state.resonances[resId] = true;
+    var everBefore = !!(profile.codex && profile.codex.resonances && profile.codex.resonances[resId]);
+    if (!state.runCodex.resonances) state.runCodex.resonances = {};
+    state.runCodex.resonances[resId] = true;
+    if (!everBefore) {
+      if (!profile.codex.resonances) profile.codex.resonances = {};
+      profile.codex.resonances[resId] = true;
+      profile.codex.hasNew = true;
+      saveProfile(profile);
+      enqueueCodexUnlock('共鸣·【' + res.name + '】');
+      if (typeof updateCodexEntryBadge === 'function') updateCodexEntryBadge();
+    }
+
+    if (resId === 'res_tempo') {
+      // First tempo shockwave fires promptly (~0.35s) so player feels it immediately
+      state.resonanceFx.tempoTimer = Math.min(state.resonanceFx.tempoTimer > 0 ? state.resonanceFx.tempoTimer : 0.35, 0.35);
+    }
+
+    // Recompute stats immediately (updates tailwindRate, bloodfuryDmgMul, tempoInterval, etc.)
+    recalcStats(0);
+
+    // Resonance trigger feedback (follows existing awakening pipeline: Banner + L1 SFX + Dual-Color Edge Pulse + HUD)
+    showBanner('共鸣 · ' + res.name, res.shortEffect, famA.color, 1.9, famB.color);
+    AudioEngine.playSfx(resId, 1);
+    triggerEdgePulse(famA.color, 0.56, 560, famB.color);
+
+    var p = state.player;
+    spawnRingFx(p.x, p.y, 175, famA.color, 0.52, 6, 'ring');
+    spawnRingFx(p.x, p.y, 132, famB.color, 0.44, 5, 'ring');
+    spawnParticles(p.x, p.y, 6, famA.color, 100, 230, 3, 6, { decorative: true });
+    spawnParticles(p.x, p.y, 6, famB.color, 100, 230, 3, 6, { decorative: true });
+
+    renderHudBuffs(null);
+    state.hudDirty = true;
+    return true;
+  }
+
+  function checkFamilyResonances() {
+    var stacks = computeFamilyStacks();
+    var triggered = [];
+    for (var i = 0; i < RESONANCES.length; i++) {
+      var res = RESONANCES[i];
+      if (state.resonances[res.id]) continue;
+      var sA = stacks[res.pair[0]] || 0;
+      var sB = stacks[res.pair[1]] || 0;
+      if (sA >= RESONANCE_STACK_THRESHOLD && sB >= RESONANCE_STACK_THRESHOLD) {
+        if (triggerResonance(res.id)) {
+          triggered.push(res.id);
+        }
+      }
+    }
+    return triggered;
+  }
+
+  function onResonanceEnemyKilled() {
+    var rfx = state.resonanceFx;
+    if (state.resonances.res_overdrive) {
+      var prevStacks = rfx.overdriveStacks;
+      rfx.overdriveStacks = Math.min(10, rfx.overdriveStacks + 1);
+      if (rfx.overdriveStacks > rfx.overdrivePeak) {
+        rfx.overdrivePeak = rfx.overdriveStacks;
+      }
+      rfx.overdriveTimer = 3.0;
+      if (rfx.overdriveStacks !== prevStacks) {
+        recalcStats(0);
+      }
+    }
+    if (state.resonances.res_bloodfury && state.player.maxHp > 0 && state.player.hp < state.player.maxHp * 0.40) {
+      var bfHealed = healPlayer(0.3);
+      if (bfHealed > 0) {
+        rfx.bloodfuryHeals++;
+      }
+    }
+  }
+
+  function emitChainExecutionSplash(cx, cy, splashDmg, excludeId, weaponId) {
+    var r = 90;
+    var dmg = Math.max(1, splashDmg);
+    var targetIds = [];
+    for (var ei = 0; ei < enemyPool.count; ei++) {
+      var ee = enemyPool.items[ei];
+      if (excludeId !== undefined && ee.id === excludeId) continue;
+      var dx = ee.x - cx;
+      var dy = ee.y - cy;
+      if (dx * dx + dy * dy <= (r + ee.radius) * (r + ee.radius)) {
+        targetIds.push(ee.id);
+      }
+    }
+    var hits = 0;
+    for (var ti = 0; ti < targetIds.length; ti++) {
+      var tid = targetIds[ti];
+      var foundIdx = -1;
+      for (var fi = 0; fi < enemyPool.count; fi++) {
+        if (enemyPool.items[fi].id === tid) {
+          foundIdx = fi;
+          break;
+        }
+      }
+      if (foundIdx >= 0) {
+        hits++;
+        damageEnemy(foundIdx, dmg, false, 0, 0, { weaponId: weaponId, isChainExec: true, skipEmber: true });
+      }
+    }
+    if (hits > 0) {
+      state.resonanceFx.chainExecutions += hits;
+      spawnRingFx(cx, cy, r, '#FF5A3C', 0.24, 4, 'ring');
+      spawnRingFx(cx, cy, 62, '#B98CFF', 0.20, 3, 'ring');
+      spawnParticles(cx, cy, 5, '#FF5A3C', 50, 150, 2.5, 4.5, { decorative: true });
+    }
+  }
+
+  function updateResonances(dt) {
+    var rfx = state.resonanceFx;
+    var p = state.player;
+
+    // 1) res_overdrive: 3s without kill clears stacks
+    if (rfx.overdriveStacks > 0) {
+      rfx.overdriveTimer -= dt;
+      if (rfx.overdriveTimer <= 0) {
+        rfx.overdriveTimer = 0;
+        rfx.overdriveStacks = 0;
+        recalcStats(0);
+      }
+    }
+
+    // 2) res_mountain: token bucket (4 HP/s continuous refill, cap 4) + rolling 1s heal window <= 4 HP
+    rfx.stompHealBudget = Math.min(4.0, (rfx.stompHealBudget || 0) + 4.0 * dt);
+    if (rfx.stompHealLog && rfx.stompHealLog.length > 0) {
+      var writeIdx = 0;
+      for (var sli = 0; sli < rfx.stompHealLog.length; sli++) {
+        var healEv = rfx.stompHealLog[sli];
+        healEv.age += dt;
+        if (healEv.age < 1.0 - 1e-9) {
+          rfx.stompHealLog[writeIdx++] = healEv;
+        }
+      }
+      rfx.stompHealLog.length = writeIdx;
+    }
+
+    // 3) res_magnetstorm: >= 0.5s proc cooldown
+    if (rfx.magnetShockCd > 0) {
+      rfx.magnetShockCd = Math.max(0, rfx.magnetShockCd - dt);
+    }
+
+    // 4) res_tempo: shockwave generator pulse shortened proportionally by total fireRate bonus, marks hit enemies 2s
+    if (state.resonances.res_tempo) {
+      var frRatio = Math.max(1.0, state.stats.fireRate / BASE_WEAPON.fireRate);
+      var tempoInt = 3.2 / frRatio;
+      rfx.tempoInterval = Number(tempoInt.toFixed(3));
+      rfx.tempoTimer -= dt;
+      if (rfx.tempoTimer <= 0) {
+        rfx.tempoTimer = tempoInt;
+        var waveR = 130 + (state.buffs.shockwave || 0) * 10;
+        spawnRingFx(p.x, p.y, waveR, '#B98CFF', 0.30, 4, 'ring');
+        spawnRingFx(p.x, p.y, waveR * 0.72, '#FFD23C', 0.24, 2.5, 'ring');
+        emitRadialKnockback(p.x, p.y, waveR, state.stats.knockback * 1.15, 0, { markDur: 2.0, countTempoMark: true });
+      }
+    }
+  }
+
+  function getDraftResonanceHint(famId, famStacks) {
+    if (!famId || !FAMILIES[famId]) return null;
+    var best = null;
+    for (var i = 0; i < RESONANCES.length; i++) {
+      var res = RESONANCES[i];
+      if (state.resonances[res.id]) continue;
+      if (res.pair[0] !== famId && res.pair[1] !== famId) continue;
+      var otherFam = res.pair[0] === famId ? res.pair[1] : res.pair[0];
+      var curSelf = famStacks[famId] || 0;
+      var curOther = famStacks[otherFam] || 0;
+      if (curSelf >= RESONANCE_STACK_THRESHOLD) continue; // picking this family does not advance this resonance
+      if (curSelf + curOther < 1) continue; // avoid noise when 0 stacks invested in both families
+      var remAfter = Math.max(0, RESONANCE_STACK_THRESHOLD - (curSelf + 1)) + Math.max(0, RESONANCE_STACK_THRESHOLD - curOther);
+      if (!best || remAfter < best.remAfter) {
+        best = {
+          res: res,
+          remAfter: remAfter,
+          willTrigger: remAfter === 0,
+          famA: FAMILIES[res.pair[0]],
+          famB: FAMILIES[res.pair[1]]
+        };
+      }
+    }
+    return best;
   }
 
   // =========================================================================
@@ -3431,14 +3930,22 @@
     return b;
   }
 
-  function triggerEdgePulse(color, alpha, durMs) {
+  function triggerEdgePulse(color, alpha, durMs, color2) {
     var budget = getParticleBudget();
     if (!budget.edgePulseEnabled) return false;
     // Frequency gate <= 2.78 Hz (strictly <= 3/s WCAG redline; ZERO full-screen fill)
-    if (state.time - state.juice.lastEdgePulseTime < EDGE_PULSE_MIN_INTERVAL_SEC) return false;
+    if (state.time - state.juice.lastEdgePulseTime < EDGE_PULSE_MIN_INTERVAL_SEC) {
+      // Allow same-timestamp resonance dual-color upgrade without firing a second pulse
+      if (color2 && state.time === state.juice.lastEdgePulseTime && state.juice.edgeAlpha > 0.01) {
+        state.juice.edgeColor = color;
+        state.juice.edgeColor2 = color2;
+      }
+      return false;
+    }
     state.juice.lastEdgePulseTime = state.time;
     state.fx.edgePulseCount++;
     state.juice.edgeColor = color;
+    state.juice.edgeColor2 = color2 || null;
     state.juice.edgeAlpha = alpha * (getVfxLevel() === 'reduced' ? 0.5 : 1.0);
     new window.TWEEN.Tween(state.juice, tweenGroup)
       .to({ edgeAlpha: 0 }, durMs || 420)
@@ -3569,14 +4076,15 @@
     }
   }
 
-  function showBanner(text, sub, color, dur) {
+  function showBanner(text, sub, color, dur, color2) {
     state.director.bannerText = text;
     state.director.bannerSub = sub || '';
     state.director.bannerColor = color || '#FFD23C';
+    state.director.bannerColor2 = color2 || null;
     state.director.bannerTimer = dur || 1.0;
     state.director.bannerScale = 0.6;
     state.fx.banners = (state.fx.banners || 0) + 1;
-    state.fx.lastBanner = { text: text, sub: sub || '', color: color || '#FFD23C', time: Number(state.time.toFixed(3)) };
+    state.fx.lastBanner = { text: text, sub: sub || '', color: color || '#FFD23C', color2: color2 || null, time: Number(state.time.toFixed(3)) };
     new window.TWEEN.Tween(state.director, tweenGroup)
       .to({ bannerScale: 1.0 }, 180)
       .easing(window.TWEEN.Easing.Back.Out)
@@ -3648,12 +4156,13 @@
 
   // Buff Pick 4-Piece Event + 1-Second Live Demo (§7.2, all eased with tween.js)
   function triggerBuffEvent(buffDef) {
-    var fam = FAMILIES[buffDef.family] || FAMILIES.attack;
+    var isRare = buffDef.tier === 'rare' || buffDef.family === 'rare';
+    var fam = getBuffDisplayMeta(buffDef);
     state.fx.buffFx++;
     state.lastPick = { id: buffDef.id, family: buffDef.family };
 
-    // 1) Family-specific L1 ZzFX audio signature
-    AudioEngine.playSfx('buff_' + buffDef.family, 1);
+    // 1) Family-specific L1 ZzFX audio signature (rare rules use dedicated golden L1 fanfare)
+    AudioEngine.playSfx(isRare ? 'buff_rare' : ('buff_' + buffDef.family), 1);
 
     // 2) Character kinetic reaction via tween.js (jump / pop / flash tailored to type)
     var p = state.player;
@@ -3683,17 +4192,30 @@
     }
 
     // 3) Family-colored screen-edge pulse + expanding ground ripple (unified VFX pipeline, zero full-screen flash)
-    triggerEdgePulse(fam.color, 0.72, 420);
-
-    spawnRingFx(p.x, p.y, 125, fam.color, 0.42, 6, 'ring');
-    spawnParticles(p.x, p.y, 12, fam.color, 90, 220, 3, 6, { decorative: true });
+    if (isRare) {
+      showBanner('稀有规则 · ' + buffDef.name, buffDef.shortRule || buffDef.desc, RARE_COLOR, 1.9, '#FF9E2C');
+      triggerEdgePulse(RARE_COLOR, 0.62, 520, '#FF9E2C');
+      spawnRingFx(p.x, p.y, 170, RARE_COLOR, 0.50, 6, 'ring');
+      spawnRingFx(p.x, p.y, 120, '#FF9E2C', 0.40, 4, 'ring');
+      spawnParticles(p.x, p.y, 12, RARE_COLOR, 100, 230, 3, 6, { decorative: true });
+    } else {
+      triggerEdgePulse(fam.color, 0.72, 420);
+      spawnRingFx(p.x, p.y, 125, fam.color, 0.42, 6, 'ring');
+      spawnParticles(p.x, p.y, 12, fam.color, 90, 220, 3, 6, { decorative: true });
+    }
 
     // 4) Flying buff icon into HUD stack bar + HUD badge bounce (tween.js)
     renderHudBuffs(buffDef.id);
     launchFlyingBuffIcon(buffDef, fam.color);
 
     // 5) Live demonstration within 1s (immediate showcase!)
-    if (buffDef.family === 'attack' || buffDef.family === 'firerate' || buffDef.family === 'projectile') {
+    if (isRare) {
+      if (buffDef.id === 'rb_greed') {
+        spawnRingFx(p.x, p.y, 240, RARE_COLOR, 0.45, 3.5, 'ring');
+      } else if (buffDef.id === 'rb_bank') {
+        updateDodgeUi();
+      }
+    } else if (buffDef.family === 'attack' || buffDef.family === 'firerate' || buffDef.family === 'projectile') {
       firePlayerVolley(true);
     } else if (buffDef.id === 'giant') {
       emitGiantStomp(true);
@@ -3706,7 +4228,7 @@
     } else if (buffDef.id === 'orbit_blade') {
       spawnRingFx(p.x, p.y, p.radius + 54, '#B98CFF', 0.35, 4, 'ring');
     } else if (buffDef.id === 'shockwave') {
-      emitRadialKnockback(p.x, p.y, 130, state.stats.knockback * 1.4, 0);
+      emitRadialKnockback(p.x, p.y, 130, state.stats.knockback * 1.4, 0, state.resonances.res_tempo ? { markDur: 2.0, countTempoMark: true } : null);
     } else if (buffDef.family === 'speed' || buffDef.family === 'vital') {
       spawnRingFx(p.x, p.y, state.stats.pickupRadius, fam.color, 0.36, 3, 'ring');
     }
@@ -3805,6 +4327,7 @@
     t.hp = t.maxHp;
     t.hitFlash = 0;
     t.rootLayers = 0;
+    t.hasteTimer = 0;
     t.popScale = 0.3;
 
     new window.TWEEN.Tween(t, tweenGroup)
@@ -3840,6 +4363,7 @@
     tr.hp = tr.maxHp;
     tr.hitFlash = 0;
     tr.rootLayers = 0;
+    tr.hasteTimer = 0;
     tr.popScale = 0.3;
 
     new window.TWEEN.Tween(tr, tweenGroup)
@@ -3876,6 +4400,24 @@
       var d = deployPool.items[i];
       if (d.hitFlash > 0) d.hitFlash = Math.max(0, d.hitFlash - dt);
 
+      // Resonance res_sapper (工兵加速): player within 100px grants 2s haste (+40% fire/spawn rate)
+      if (state.resonances.res_sapper) {
+        var spDx = state.player.x - d.x;
+        var spDy = state.player.y - d.y;
+        if (spDx * spDx + spDy * spDy <= 100 * 100) {
+          if (d.hasteTimer <= 0) {
+            state.resonanceFx.sapperHasteProcs++;
+            spawnRingFx(d.x, d.y, 28, '#2EE6C8', 0.24, 3, 'ring');
+          }
+          d.hasteTimer = 2.0;
+        } else if (d.hasteTimer > 0) {
+          d.hasteTimer = Math.max(0, d.hasteTimer - dt);
+        }
+      } else if (d.hasteTimer > 0) {
+        d.hasteTimer = Math.max(0, d.hasteTimer - dt);
+      }
+      var sapperMul = d.hasteTimer > 0 ? 1.40 : 1.0;
+
       if (d.kind === 'turret') {
         activeTurrets++;
         d.life -= dt;
@@ -3891,7 +4433,7 @@
         var rootBonus = d.rootLayers * 0.12;
         if (rootBonus > maxRootBonus) maxRootBonus = rootBonus;
 
-        d.fireTimer -= dt;
+        d.fireTimer -= dt * sapperMul;
         if (d.fireTimer <= 0) {
           var tRange = 380 * turretMods.rangeMul;
           var target = findNearestEnemy(d.x, d.y, tRange);
@@ -3939,7 +4481,7 @@
           spawnRingFx(d.x, d.y, 34 + d.stage * 8, '#3CF0B0', 0.25, 3, 'ring');
         }
         if (d.stage >= 3) {
-          d.fruitTimer += dt * treeMods.fireRateMul;
+          d.fruitTimer += dt * treeMods.fireRateMul * sapperMul;
           if (d.fruitTimer >= 8.0) { // Mature: drops 1 crystal fruit (= 3 XP) every 8s
             d.fruitTimer -= 8.0;
             var fa = simRng() * Math.PI * 2;
@@ -3976,7 +4518,7 @@
         stageCActive[d.kind] = (stageCActive[d.kind] || 0) + 1;
 
         if (d.kind === 'tesla') {
-          d.fireTimer -= dt;
+          d.fireTimer -= dt * sapperMul;
           if (d.fireTimer <= 0) {
             var teslaRange = 260 * bMods.rangeMul;
             var tRes = findTeslaTarget(d.x, d.y, teslaRange);
@@ -4013,7 +4555,7 @@
             }
           }
         } else if (d.kind === 'mortar') {
-          d.fireTimer -= dt;
+          d.fireTimer -= dt * sapperMul;
           if (d.fireTimer <= 0) {
             var mortarMaxR = 420 * bMods.rangeMul;
             var mTarget = findMortarClusterTarget(d.x, d.y, 180, mortarMaxR, 64);
@@ -4086,7 +4628,7 @@
               spawnParticles(d.x, d.y, 6, '#6BE0FF', 45, 130, 2.5, 4.5, { decorative: true });
             }
           } else {
-            d.fireTimer -= dt;
+            d.fireTimer -= dt * sapperMul;
             if (d.fireTimer <= 0) {
               d.fireTimer = 5.00 / bMods.fireRateMul;
               d.pulseDur = 0.80;
@@ -4096,7 +4638,7 @@
             }
           }
         } else if (d.kind === 'bombtower') {
-          d.fireTimer -= dt;
+          d.fireTimer -= dt * sapperMul;
           if (d.fireTimer <= 0) {
             var btRange = 300 * bMods.rangeMul;
             var btTarget = findNearestEnemy(d.x, d.y, btRange);
@@ -4132,13 +4674,13 @@
         } else if (d.kind === 'barracks') {
           var minionCap = Math.min(5, 3 + Math.max(0, bStacks - 1));
           if (minionPool.count < minionCap) {
-            d.fireTimer -= dt;
+            d.fireTimer -= dt * sapperMul;
             if (d.fireTimer <= 0) {
               d.fireTimer = 4.00 / bMods.fireRateMul;
               spawnMinionFromBarracks(d.x, d.y, bStacks);
             }
           } else if (d.fireTimer > 0) {
-            d.fireTimer = Math.max(0, d.fireTimer - dt);
+            d.fireTimer = Math.max(0, d.fireTimer - dt * sapperMul);
           }
         }
       }
@@ -4334,6 +4876,7 @@
     d.hp = newMaxHp;
     d.hitFlash = 0;
     d.rootLayers = 0;
+    d.hasteTimer = 0;
     d.pulseTimer = 0;
     d.pulseDur = 0.80;
     d.radius = (kind === 'wall') ? 22 : 16;
@@ -4891,6 +5434,14 @@
 
     var def = ENEMY_DEFS[type] || ENEMY_DEFS.chaser;
     var hpMul = 1 + (Math.min(state.time, MATCH_DURATION) / MATCH_DURATION) * 0.6;
+    // Round 5 calibration (coordinator, enemy-only knob): Run 2 density alone fed
+    // bot XP and could not pull the 95% clear rate back into band, so Run 2 gets
+    // enemy HP scaling instead (ramps +0% @90s to +45% @180s on newly spawned
+    // non-elite/non-boss enemies; a +30%@120s ramp first try moved only the
+    // weakest seed's death earlier, so the ramp was widened). Run 1 / Run 3+ untouched.
+    if (state.runIndex === 2 && state.time > 90 && type !== 'elite' && type !== 'boss') {
+      hpMul *= 1 + Math.min(0.45, (state.time - 90) / 90 * 0.45);
+    }
 
     e.id = nextEnemyUid++;
     e.type = type;
@@ -4987,6 +5538,18 @@
       e.stroke = def.stroke;
     }
 
+    // Round 5 calibration (coordinator, enemy-only knob, cont.): the Run 2 HP ramp
+    // alone cut bot kills but produced no extra deaths (bots die to contact, not to
+    // sponge), so Run 2 also scales spawned-enemy contact damage late-game
+    // (x1.25 after 120s, x1.4 after 160s; boss excluded, its tuning is separate).
+    if (state.runIndex === 2 && type !== 'boss') {
+      if (state.time > 160) e.dmg = Math.round(e.dmg * 1.4);
+      else if (state.time > 120) e.dmg = Math.round(e.dmg * 1.25);
+      // Speed joins the same late-game window: kiting bots otherwise convert the
+      // HP/damage pressure into zero extra contacts (0.4s invuln caps intake rate).
+      if (state.time > 120) e.speed = Math.round(e.speed * 1.10);
+    }
+
     recordMonsterSeen(type);
     // Immediately trim live particles whenever enemy density crosses into a tighter tier (FINISH2-ORDER #3)
     enforceParticleCap();
@@ -5027,10 +5590,19 @@
     if (state.runObtainedIds.indexOf(id) < 0) {
       state.runObtainedIds.push(id);
     }
+    if (!profile.codex.buffs[id]) {
+      profile.codex.buffs[id] = { got: false, picks: 0 };
+    }
     var persisted = profile.codex.buffs[id] && profile.codex.buffs[id].got;
     if (!persisted && !state.runCodex.buffsGot[id]) {
       state.runCodex.buffsGot[id] = true;
-      if (isFromRunPick) enqueueCodexUnlock(def.name);
+      if (isFromRunPick) enqueueCodexUnlock(def.tier === 'rare' ? ('稀有规则·' + def.name) : def.name);
+      if (def.tier === 'rare') {
+        profile.codex.buffs[id].got = true;
+        profile.codex.hasNew = true;
+        saveProfile(profile);
+        if (typeof updateCodexEntryBadge === 'function') updateCodexEntryBadge();
+      }
     }
     if (isFromRunPick) {
       state.runCodex.buffPicks[id] = (state.runCodex.buffPicks[id] || 0) + 1;
@@ -5125,6 +5697,14 @@
         profile.codex.awakenings[awfid] = true;
       }
     }
+    if (!profile.codex.resonances) profile.codex.resonances = {};
+    for (var rfi = 0; rfi < RESONANCES.length; rfi++) {
+      var rfid = RESONANCES[rfi].id;
+      if (state.runCodex.resonances && state.runCodex.resonances[rfid]) {
+        if (!profile.codex.resonances[rfid]) hasAnyNew = true;
+        profile.codex.resonances[rfid] = true;
+      }
+    }
     if (profile.codex.characters[state.character]) {
       profile.codex.characters[state.character].used = true;
       if (outcome === 'won') {
@@ -5148,13 +5728,21 @@
 
     var buffs = {};
     var buffsGot = 0;
+    var rareBuffs = {};
+    var rareBuffsGot = 0;
     for (var j = 0; j < BUFFS.length; j++) {
-      var bid = BUFFS[j].id;
+      var bItem = BUFFS[j];
+      var bid = bItem.id;
       var pB = profile.codex.buffs[bid] || { got: false, picks: 0 };
       var got = !!(pB.got || state.runCodex.buffsGot[bid]);
       var picks = pB.picks + (state.runCodex.buffPicks[bid] || 0);
       buffs[bid] = { got: got, picks: picks };
-      if (got) buffsGot++;
+      if (bItem.tier === 'rare') {
+        rareBuffs[bid] = { got: got, picks: picks };
+        if (got) rareBuffsGot++;
+      } else if (got) {
+        buffsGot++;
+      }
     }
 
     var weapons = {};
@@ -5187,6 +5775,15 @@
       if (awDone) awakeningsDone++;
     }
 
+    var resonances = {};
+    var resonancesSeen = 0;
+    for (var rsi = 0; rsi < RESONANCES.length; rsi++) {
+      var rsid = RESONANCES[rsi].id;
+      var rsDone = !!((profile.codex.resonances && profile.codex.resonances[rsid]) || (state.runCodex.resonances && state.runCodex.resonances[rsid]));
+      resonances[rsid] = rsDone;
+      if (rsDone) resonancesSeen++;
+    }
+
     var ch1 = true;
     for (var c1 = 0; c1 < CHAPTER_1_MONSTERS.length; c1++) {
       if (!monsters[CHAPTER_1_MONSTERS[c1]].seen) { ch1 = false; break; }
@@ -5200,19 +5797,25 @@
       monstersSeen: monstersSeen,
       monstersTotal: MONSTER_IDS.length,
       buffsGot: buffsGot,
-      buffsTotal: BUFFS.length,
+      buffsTotal: REGULAR_BUFFS_COUNT,
+      rareBuffsGot: rareBuffsGot,
+      rareBuffsTotal: RARE_BUFFS.length,
       weaponsGot: weaponsGot,
       weaponsTotal: WEAPONS.length,
       affixesSeen: affixesSeen,
       affixesTotal: AFFIXES.length,
       awakeningsDone: awakeningsDone,
       awakeningsTotal: FAMILY_ORDER.length,
+      resonancesSeen: resonancesSeen,
+      resonancesTotal: RESONANCES.length,
       chapters: { 1: ch1, 2: ch2 },
       monsters: monsters,
       buffs: buffs,
+      rareBuffs: rareBuffs,
       weapons: weapons,
       affixes: affixes,
       awakenings: awakenings,
+      resonances: resonances,
       characters: JSON.parse(JSON.stringify(profile.codex.characters))
     };
   }
@@ -5357,12 +5960,14 @@
     // Round 4 calibration (coordinator, enemy-only knobs): full weapon/affix/awakening
     // power pushed all clear rates out of band, so the old Run1/Run2 relief factors are
     // removed and Run 2 / Run 3+ get density pressure instead.
-    if (state.runIndex === 2 && t > 155) {
-      targetMin = Math.round(band.min * 1.06);
-      targetMax = Math.round(band.max * 1.06);
+    // Round 5 calibration (coordinator, enemy-only knobs): resonances + rare buffs
+    // lifted Run 2 to 95% and Run 3 to 75%; pressure raised to pull both back mid-band.
+    if (state.runIndex === 2 && t > 140) {
+      targetMin = Math.round(band.min * 1.18);
+      targetMax = Math.round(band.max * 1.18);
     } else if (state.runIndex >= 3) {
-      targetMin = Math.round(band.min * 1.12);
-      targetMax = Math.round(band.max * 1.12);
+      targetMin = Math.round(band.min * 1.16);
+      targetMax = Math.round(band.max * 1.16);
     }
     if (state.legacyApplied) {
       targetMin = Math.round(targetMin * 1.10);
@@ -5458,6 +6063,7 @@
     b.isMotherBullet = false;
     b.motherSplitTimer = 0;
     b.isMotherChild = !!opts.isMotherChild;
+    b.isPhantom = !!opts.isPhantom;
     b.isFrenzy = !!(state.awakenings.firerate && state.awakeningFx.frenzyActive);
     b.piercedCount = 0;
     b.burnDps = opts.burnDps || 0;
@@ -5493,7 +6099,7 @@
 
     // Projectile awakening (母弹): every 8th projectile (base gun + gun weapons) splits mid-flight into 3 at 60% dmg (ROUND4 §4.1)
     var isGunProj = (weaponId === 'base_gun') || (WEAPON_BY_ID[weaponId] && WEAPON_BY_ID[weaponId].family === 'gun');
-    if (state.awakenings.projectile && isGunProj && !b.isMotherChild && !b.isMiniPopcorn && !isTurret && b.kind !== 'scatter_mini') {
+    if (state.awakenings.projectile && isGunProj && !b.isMotherChild && !b.isPhantom && !b.isMiniPopcorn && !isTurret && b.kind !== 'scatter_mini') {
       state.awakeningFx.motherShotCount++;
       if (state.awakeningFx.motherShotCount % 8 === 0) {
         b.isMotherBullet = true;
@@ -5501,12 +6107,43 @@
         b.radius = Math.max(b.radius * 1.25, 6);
       }
     }
+
+    // Resonance res_phantom (幻影弹幕): every 6th projectile spawns 1 extra homing phantom shot at 60% dmg (ROUND5 §1.1)
+    if (state.resonances.res_phantom && isGunProj && !b.isMotherChild && !b.isPhantom && !b.isMiniPopcorn && !isTurret && b.kind !== 'scatter_mini') {
+      state.resonanceFx.phantomShotCount++;
+      if (state.resonanceFx.phantomShotCount % 6 === 0) {
+        var phTarget = findNearestEnemy(x, y, 480);
+        var phAng = phTarget ? Math.atan2(phTarget.y - y, phTarget.x - x) : (Math.atan2(vy, vx) + 0.20);
+        var phSpd = Math.max(460, Math.hypot(vx, vy) * 0.95);
+        var phBullet = spawnPlayerBullet(
+          x, y,
+          Math.cos(phAng) * phSpd, Math.sin(phAng) * phSpd,
+          dmg * 0.60,
+          Math.max(4, radius * 0.90),
+          0,
+          kb * 0.60,
+          false,
+          {
+            weaponId: weaponId,
+            kind: 'phantom',
+            color: '#6BE0FF',
+            critChance: critChance,
+            life: 1.5,
+            isPhantom: true
+          }
+        );
+        if (phBullet) {
+          state.resonanceFx.phantomShots++;
+          spawnRingFx(x, y, 18, '#6BE0FF', 0.18, 2.5, 'ring');
+        }
+      }
+    }
     return b;
   }
 
   function firePlayerVolley(isShowcase) {
     var p = state.player;
-    var target = findNearestEnemy(p.x, p.y, 330);
+    var target = findNearestEnemy(p.x, p.y, 330 * getTailwindRangeMul());
     var baseAng;
     if (target) {
       baseAng = Math.atan2(target.y - p.y, target.x - p.x);
@@ -6715,16 +7352,17 @@
 
   function emitRadialKnockback(cx, cy, radius, kbForce, dmg, opts) {
     opts = opts || {};
-    var r2 = radius * radius;
+    var hitCount = 0;
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
       var dx = e.x - cx;
       var dy = e.y - cy;
       var d2 = dx * dx + dy * dy;
-      if (d2 <= (radius + e.radius) * (radius + e.radius) && d2 > 0.001) {
+      if (d2 <= (radius + e.radius) * (radius + e.radius)) {
+        hitCount++;
         var dist = Math.sqrt(d2);
-        var nx = dx / dist;
-        var ny = dy / dist;
+        var nx = dist > 0.001 ? dx / dist : 1;
+        var ny = dist > 0.001 ? dy / dist : 0;
         var eId = e.id;
         e.vx += nx * kbForce * e.kbRes;
         e.vy += ny * kbForce * e.kbRes;
@@ -6732,23 +7370,56 @@
         if (dmg > 0) {
           died = damageEnemy(i, dmg, false, nx * kbForce * 0.5, ny * kbForce * 0.5);
         }
-        if (!died && opts.unbalanceDur > 0 && i < enemyPool.count && enemyPool.items[i].id === eId) {
-          applyEnemyStatus(enemyPool.items[i], 'unbalance', opts.unbalanceDur);
+        if (!died && i < enemyPool.count && enemyPool.items[i].id === eId) {
+          if (opts.unbalanceDur > 0) {
+            applyEnemyStatus(enemyPool.items[i], 'unbalance', opts.unbalanceDur);
+          }
+          if (opts.markDur > 0) {
+            applyEnemyStatus(enemyPool.items[i], 'mark', opts.markDur);
+            if (opts.countTempoMark) {
+              state.resonanceFx.tempoMarks++;
+            }
+          }
         }
       }
     }
+    return hitCount;
   }
 
   function emitGiantStomp(isDemo) {
     var steps = getSizeSteps();
     if (steps <= 0) return;
     var p = state.player;
-    var stompR = (p.radius + 72 + steps * 8) * (state.awakenings.giant ? 1.30 : 1.0);
+    var vitalStacks = state.resonances.res_mountain ? (computeFamilyStacks().vital || 0) : 0;
+    var stompR = (p.radius + 72 + steps * 8) * (state.awakenings.giant ? 1.30 : 1.0) + vitalStacks * 6;
     var stompDmg = Math.max(14, state.stats.contactDmg * 0.90);
     spawnRingFx(p.x, p.y, stompR, '#8BD450', 0.34, 5, 'ring');
+    if (state.resonances.res_mountain) {
+      spawnRingFx(p.x, p.y, stompR * 0.85, '#FF7AB0', 0.30, 3, 'ring');
+    }
     addTrauma(isDemo ? 0.24 : 0.16);
     AudioEngine.playSfx('giantStomp', 2);
-    emitRadialKnockback(p.x, p.y, stompR, state.stats.knockback * 1.85, stompDmg, state.awakenings.giant ? { unbalanceDur: 0.6 } : null);
+    var stompHits = emitRadialKnockback(p.x, p.y, stompR, state.stats.knockback * 1.85, stompDmg, state.awakenings.giant ? { unbalanceDur: 0.6 } : null);
+    // Resonance res_mountain (不动如山): +0.4 HP per enemy hit by stomp ripple (token bucket 4 HP/s, cap 4, rolling 1s <= 4)
+    if (state.resonances.res_mountain && stompHits > 0) {
+      var rfx = state.resonanceFx;
+      if (!rfx.stompHealLog) rfx.stompHealLog = [];
+      var usedInRollingSec = 0;
+      for (var hi = 0; hi < rfx.stompHealLog.length; hi++) {
+        usedInRollingSec += rfx.stompHealLog[hi].amt;
+      }
+      var windowRem = Math.max(0, 4.0 - usedInRollingSec);
+      var capRem = Math.min(Math.max(0, rfx.stompHealBudget), windowRem);
+      var reqHeal = Math.min(capRem, stompHits * 0.4);
+      if (reqHeal > 0) {
+        var didHeal = healPlayer(reqHeal);
+        if (didHeal > 0) {
+          rfx.stompHealBudget = Math.max(0, rfx.stompHealBudget - didHeal);
+          rfx.stompHealLog.push({ age: 0, amt: didHeal });
+          rfx.stompHealed = Number((rfx.stompHealed + didHeal).toFixed(2));
+        }
+      }
+    }
   }
 
   function executeHalfmoonPass(baseAng, range, halfArc, dmg, isCrit, dirX, dirY, kbForce, isReturn) {
@@ -6899,7 +7570,9 @@
     if (idx < 0 || idx >= enemyPool.count) return false;
     var e = enemyPool.items[idx];
     var weaponId = (meta && meta.weaponId) ? meta.weaponId : null;
-    var isDerivedHit = !!(meta && (meta.isOverflow || meta.isEcho));
+    var isDerivedHit = !!(meta && (meta.isOverflow || meta.isEcho || meta.isChainExec || meta.isChainBlast));
+    var chainDepth = (meta && typeof meta.chainDepth === 'number') ? meta.chainDepth : 0;
+    var wasUnbalanced = e.unbalanceTimer > 0;
 
     // Unified status, affix synergy & awakening damage resolution (ROUND4 §1.2, §1.4 & §4.1)
     var finalAmt = amount;
@@ -6962,6 +7635,9 @@
 
     if (e.hp > 0) {
       AudioEngine.playSfx('hit', 3, { rand: fxRng() });
+      if (state.resonances.res_execution && isCrit && wasUnbalanced && !isDerivedHit && !(meta && meta.isStatusTick)) {
+        emitChainExecutionSplash(hitX, hitY, finalAmt * 0.50, targetId, weaponId);
+      }
       if (triggerEcho) {
         emitControlEchoWave(hitX, hitY, finalAmt * 0.30, targetId);
       }
@@ -6969,10 +7645,11 @@
     }
 
     // Enemy killed!
-    var ex = e.x, ey = e.y, etype = e.type, ecolor = e.color, exp = e.xp, wasMini = e.isMini;
+    var ex = e.x, ey = e.y, etype = e.type, ecolor = e.color, exp = e.xp, wasMini = e.isMini, emaxHp = e.maxHp;
     enemyPool.freeAt(idx);
     state.kills++;
     recordMonsterKill(etype);
+    onResonanceEnemyKilled();
     state.hudDirty = true;
 
     // All kill particles (including Boss & Elite) strictly capped by enemy-count gradient killCount (8/5/3, §2.6 / FINISH2-ORDER #3).
@@ -7046,6 +7723,11 @@
       }
     }
 
+    // Resonance res_execution (连锁处刑) on killing crit vs unbalanced enemy
+    if (state.resonances.res_execution && isCrit && wasUnbalanced && !isDerivedHit && !(meta && meta.isStatusTick)) {
+      emitChainExecutionSplash(hitX, hitY, finalAmt * 0.50, targetId, weaponId);
+    }
+
     // control 回响 on killing knockback hit
     if (triggerEcho) {
       emitControlEchoWave(hitX, hitY, finalAmt * 0.30, targetId);
@@ -7069,6 +7751,52 @@
             var eny = ed > 0.1 ? edy / ed : 0;
             damageEnemy(ei2, emDmg, false, enx * 60, eny * 60, { weaponId: weaponId, skipEmber: true });
           }
+        }
+      }
+    }
+
+    // Rare rule rb_chain (连锁律令): 25% chance (simRng) on kill -> chain explosion (r=70, dmg=20% victim maxHp), chain kills re-trigger up to depth <=3 (ROUND5 §2.1)
+    if ((state.buffs.rb_chain || 0) > 0 && chainDepth < 3 && simRng() < 0.25) {
+      var nextDepth = chainDepth + 1;
+      var chainR = 70;
+      var chainDmg = Math.max(1, emaxHp * 0.20);
+      state.rareFx.chainBlasts++;
+      if (nextDepth > state.rareFx.chainMaxDepth) {
+        state.rareFx.chainMaxDepth = nextDepth;
+      }
+      spawnRingFx(ex, ey, chainR, RARE_COLOR, 0.28, 4.5, 'ring');
+      spawnRingFx(ex, ey, chainR * 0.62, '#FF8C24', 0.22, 2.5, 'ring');
+      spawnParticles(ex, ey, Math.min(4, killBudget.killCount), RARE_COLOR, 60, 160, 2.5, 4.5, { decorative: true });
+      AudioEngine.playSfx('explosion', 2);
+      var chainTargets = [];
+      for (var cti = 0; cti < enemyPool.count; cti++) {
+        var cte = enemyPool.items[cti];
+        var ctdx = cte.x - ex;
+        var ctdy = cte.y - ey;
+        var ctd = Math.hypot(ctdx, ctdy);
+        if (ctd <= chainR + cte.radius) {
+          chainTargets.push({
+            id: cte.id,
+            nx: ctd > 0.1 ? ctdx / ctd : 1,
+            ny: ctd > 0.1 ? ctdy / ctd : 0
+          });
+        }
+      }
+      for (var cti2 = 0; cti2 < chainTargets.length; cti2++) {
+        var cTid = chainTargets[cti2].id;
+        var cFoundIdx = -1;
+        for (var cfi = 0; cfi < enemyPool.count; cfi++) {
+          if (enemyPool.items[cfi].id === cTid) {
+            cFoundIdx = cfi;
+            break;
+          }
+        }
+        if (cFoundIdx >= 0) {
+          damageEnemy(cFoundIdx, chainDmg, false, chainTargets[cti2].nx * 85, chainTargets[cti2].ny * 85, {
+            isChainBlast: true,
+            chainDepth: nextDepth,
+            skipEmber: true
+          });
         }
       }
     }
@@ -7099,6 +7827,7 @@
               enemyPool.freeAt(si);
               state.kills++;
               recordMonsterKill(st2);
+              onResonanceEnemyKilled();
               spawnParticles(sx2, sy2, killBudget.killCount, sc2, 60, 160, 2.5, 5, { isKill: true });
               if (st2 === 'elite') spawnGem(sx2, sy2, 5, 'chest');
               else spawnGem(sx2, sy2, sxp, 'xp');
@@ -7115,6 +7844,7 @@
     if (state.phase !== 'playing') return;
     if (state.player.invuln > 0) return;
     var hadShield = state.player.shield > 0;
+    var wasBloodfury = isBloodfuryActive();
     var remDmg = amount;
     if (state.player.shield > 0) {
       var absorbed = Math.min(state.player.shield, remDmg);
@@ -7122,11 +7852,11 @@
       remDmg -= absorbed;
       spawnRingFx(state.player.x, state.player.y, state.player.radius + 18, '#FF7AB0', 0.22, 3, 'ring');
     }
-    if ((state.player.shield > 0) !== hadShield) {
-      recalcStats(0);
-    }
     if (remDmg > 0) {
       state.player.hp = Math.max(0, state.player.hp - remDmg);
+    }
+    if ((state.player.shield > 0) !== hadShield || isBloodfuryActive() !== wasBloodfury) {
+      recalcStats(0);
     }
     state.player.invuln = BASE_PLAYER.invulnDur;
     state.player.animFlash = 1.0;
@@ -7141,12 +7871,35 @@
     state.hudDirty = true;
 
     if (state.player.hp <= 0) {
+      if ((state.buffs.rb_second || 0) > 0 && !state.rareFx.secondHeartUsed) {
+        triggerSecondHeartRevive();
+        return;
+      }
       if (canOfferRevive()) {
         openRevivePrompt();
       } else {
         enterEndPhase('dead');
       }
     }
+  }
+
+  // Rare rule rb_second (第二心脏): revive once per run at 50% HP + 2s invuln, strictly independent of ad revive (ROUND5 §2.1)
+  function triggerSecondHeartRevive() {
+    state.rareFx.secondHeartUsed = true;
+    var p = state.player;
+    p.hp = Math.max(1, Math.ceil(p.maxHp * 0.50));
+    p.invuln = 2.0;
+    recalcStats(0);
+    spawnRingFx(p.x, p.y, 145, RARE_COLOR, 0.48, 6, 'ring');
+    spawnRingFx(p.x, p.y, 96, '#FF7AB0', 0.36, 4, 'ring');
+    spawnParticles(p.x, p.y, 12, RARE_COLOR, 90, 210, 3, 6, { decorative: true });
+    triggerEdgePulse(RARE_COLOR, 0.54, 460, '#FF7AB0');
+    addTrauma(0.35);
+    AudioEngine.playSfx('rare_second_proc', 1);
+    showBanner('第二心脏 · 复苏', '原地复活 50% 生命 · 2 秒无敌', RARE_COLOR, 1.6, '#FF7AB0');
+    renderHudBuffs(null);
+    state.hudDirty = true;
+    updateHudDom();
   }
 
   function openRevivePrompt() {
@@ -7163,6 +7916,7 @@
     state.revivesUsed = 1;
     var p = state.player;
     p.hp = Math.max(1, Math.ceil(p.maxHp * 0.5));
+    recalcStats(0);
     p.invuln = 3.0; // 3s invulnerability
     state.dodge.freeBonusTimer = AD_REVIVE_FREE_DODGE_SEC; // 3s free auto-dodge (does NOT consume bank!)
 
@@ -7230,6 +7984,10 @@
   function generateDraftOptions() {
     var isEarly = state.drafts < 2; // First 2 drafts: intuitive only + splitter ×3 (buff slots only)
     var wantWeaponSlot = state.drafts >= 1; // From 2nd draft onward: 1 weapon card (random slot) while pool non-empty
+    var allowRarePool = state.drafts >= RARE_BUFF_MIN_DRAFT; // Rare buffs enter pool from 3rd draft onward (weight = 0 in first 2 drafts)
+    var hasQuad = (state.buffs.rb_quad || 0) > 0;
+    var hasRecycle = (state.buffs.rb_recycle || 0) > 0;
+    var totalSlots = hasQuad ? 4 : 3;
     var forcedId = state.forcedOptionId;
     state.forcedOptionId = null;
 
@@ -7237,9 +7995,17 @@
     for (var i = 0; i < BUFFS.length; i++) {
       var b = BUFFS[i];
       var stacks = state.buffs[b.id] || 0;
-      if (stacks >= b.max) continue;
+      if (b.tier === 'rare') {
+        if (stacks >= b.max) continue;
+        if (!allowRarePool && b.id !== forcedId) continue;
+        eligibleBuffs.push(b);
+        continue;
+      }
+      var isMaxed = stacks >= b.max;
+      if (isMaxed && !hasRecycle) continue;
       if (LEGACY_BUFF_TO_WEAPON[b.id]) {
-        if (!isWeaponEligibleForDraft(LEGACY_BUFF_TO_WEAPON[b.id], b.id === forcedId)) continue;
+        var legOk = isWeaponEligibleForDraft(LEGACY_BUFF_TO_WEAPON[b.id], b.id === forcedId);
+        if (!legOk && !(hasRecycle && isMaxed)) continue;
       }
       if (isEarly && b.tier === 'complex' && b.id !== forcedId) continue;
       eligibleBuffs.push(b);
@@ -7283,9 +8049,20 @@
       } else if (BUFF_BY_ID[forcedId]) {
         var fbForced = BUFF_BY_ID[forcedId];
         var fLegW = LEGACY_BUFF_TO_WEAPON[fbForced.id];
-        var fOk = fLegW ? isWeaponEligibleForDraft(fLegW, true) : ((state.buffs[fbForced.id] || 0) < fbForced.max);
+        var fCurStacks = state.buffs[fbForced.id] || 0;
+        var fIsMaxed = fCurStacks >= fbForced.max;
+        var fRecycled = !!(hasRecycle && fbForced.tier !== 'rare' && fIsMaxed);
+        var fOk = fRecycled
+          ? true
+          : (fLegW ? isWeaponEligibleForDraft(fLegW, true) : !fIsMaxed);
         if (fOk) {
-          buffPicks.push({ kind: 'buff', id: fbForced.id, buffDef: fbForced, weaponDef: fLegW ? WEAPON_BY_ID[fLegW] : null });
+          buffPicks.push({
+            kind: 'buff',
+            id: fbForced.id,
+            buffDef: fbForced,
+            weaponDef: fLegW ? WEAPON_BY_ID[fLegW] : null,
+            recycled: fRecycled
+          });
         }
       }
     }
@@ -7311,7 +8088,7 @@
       }
     }
 
-    var targetBuffCount = weaponPick ? 2 : 3;
+    var targetBuffCount = weaponPick ? (totalSlots - 1) : totalSlots;
 
     // 3) Guarantee at least 1 firepower item ({splitter, rapid_mod, power_core}) in buff slots (§6)
     var fpIds = ['splitter', 'rapid_mod', 'power_core'];
@@ -7335,14 +8112,14 @@
         for (var j2 = 0; j2 < fpPool.length; j2++) {
           fr -= fpPool[j2].w;
           if (fr <= 0) {
-            buffPicks.push({ kind: 'buff', id: fpPool[j2].buff.id, buffDef: fpPool[j2].buff, weaponDef: null });
+            buffPicks.push({ kind: 'buff', id: fpPool[j2].buff.id, buffDef: fpPool[j2].buff, weaponDef: null, recycled: false });
             break;
           }
         }
       }
     }
 
-    // 4) Fill remaining buff slots up to targetBuffCount (2 when weapon slot active, 3 otherwise)
+    // 4) Fill remaining buff slots up to targetBuffCount (weapon slot logic untouched; rb_quad adds 1 extra buff slot)
     var meleeOwned = hasMeleeWeapon();
     var giantCount = state.buffs.giant || 0;
     var safety = 0;
@@ -7353,39 +8130,68 @@
       for (var ei = 0; ei < eligibleBuffs.length; ei++) {
         var eb = eligibleBuffs[ei];
         if (hasBuffPick(eb.id) || conflictsWithWeaponPick(eb.id)) continue;
-        var weight = 1;
-        if (eb.id === 'splitter' && isEarly) weight = 3; // §6: splitter ×3 in first two rounds
-        // Bidirectional melee <-> giant x1.5 weighting (WEAPONS-ORDER §3.5 / ROUND4 §1.5)
-        if (meleeOwned && (eb.family === 'giant' || eb.id === 'shockwave')) {
-          weight *= 1.5;
-        }
-        if (giantCount >= 2 && (eb.id === 'arc_slash' || eb.id === 'orbit_blade')) {
-          weight *= 1.5;
-        } else if (giantCount > 0 && eb.id === 'giant') {
-          weight *= 1.4;
+        if (eb.tier === 'rare' && !allowRarePool) continue;
+        var weight = eb.tier === 'rare' ? RARE_BUFF_WEIGHT : 1;
+        if (eb.tier !== 'rare') {
+          if (eb.id === 'splitter' && isEarly) weight = 3; // §6: splitter ×3 in first two rounds
+          // Bidirectional melee <-> giant x1.5 weighting (WEAPONS-ORDER §3.5 / ROUND4 §1.5)
+          if (meleeOwned && (eb.family === 'giant' || eb.id === 'shockwave')) {
+            weight *= 1.5;
+          }
+          if (giantCount >= 2 && (eb.id === 'arc_slash' || eb.id === 'orbit_blade')) {
+            weight *= 1.5;
+          } else if (giantCount > 0 && eb.id === 'giant') {
+            weight *= 1.4;
+          }
         }
         pool.push({ buff: eb, w: weight });
         wSum += weight;
       }
       if (pool.length === 0) break;
+      if (hasRecycle && !weaponPick && buffPicks.length === targetBuffCount - 1) {
+        var allRecycledSoFar = buffPicks.length > 0;
+        for (var rci = 0; rci < buffPicks.length; rci++) {
+          if (!buffPicks[rci].recycled) {
+            allRecycledSoFar = false;
+            break;
+          }
+        }
+        if (allRecycledSoFar) {
+          var nonRecPool = [];
+          var nonRecSum = 0;
+          for (var nri = 0; nri < pool.length; nri++) {
+            var nrb = pool[nri].buff;
+            if (nrb.tier === 'rare' || (state.buffs[nrb.id] || 0) < nrb.max) {
+              nonRecPool.push(pool[nri]);
+              nonRecSum += pool[nri].w;
+            }
+          }
+          if (nonRecPool.length > 0) {
+            pool = nonRecPool;
+            wSum = nonRecSum;
+          }
+        }
+      }
       var roll = simRng() * wSum;
       for (var pi = 0; pi < pool.length; pi++) {
         roll -= pool[pi].w;
         if (roll <= 0) {
           var chosenB = pool[pi].buff;
           var legWId = LEGACY_BUFF_TO_WEAPON[chosenB.id];
+          var isRecycled = !!(hasRecycle && chosenB.tier !== 'rare' && (state.buffs[chosenB.id] || 0) >= chosenB.max);
           buffPicks.push({
             kind: 'buff',
             id: chosenB.id,
             buffDef: chosenB,
-            weaponDef: legWId ? WEAPON_BY_ID[legWId] : null
+            weaponDef: legWId ? WEAPON_BY_ID[legWId] : null,
+            recycled: isRecycled
           });
           break;
         }
       }
     }
 
-    // 5) Insert weaponPick at a random slot (0..2) via simRng (ROUND4 §1.5)
+    // 5) Insert weaponPick at a random slot (0..picks.length) via simRng (ROUND4 §1.5)
     var picks = buffPicks.slice();
     if (weaponPick) {
       var slotIdx = Math.floor(simRng() * (picks.length + 1));
@@ -7733,9 +8539,14 @@
     for (var i = 0; i < draftGuard.cardEls.length; i++) {
       var btn = draftGuard.cardEls[i];
       if (!btn) continue;
+      var isRecycledBtn = btn.dataset.recycled === 'true';
       btn.classList.toggle('draft-card-arming', !armed);
-      btn.setAttribute('aria-disabled', armed ? 'false' : 'true');
+      btn.setAttribute('aria-disabled', (!armed || isRecycledBtn) ? 'true' : 'false');
       btn.dataset.armed = armed ? 'true' : 'false';
+      btn.dataset.selectable = isRecycledBtn ? 'false' : 'true';
+      if (isRecycledBtn) {
+        btn.disabled = true;
+      }
       var badge = btn.querySelector('.card-arm-ring-badge');
       if (badge) {
         badge.classList.toggle('hidden', armed);
@@ -7785,6 +8596,7 @@
     initDraftGuardUi();
     state.phase = 'draft';
     state.draftOptions = picks.map(function (b) { return b.id; });
+    state.draftRecycled = picks.map(function (b) { return !!b.recycled; });
     state.input.keys = {};
     clearAllInputAndStop(false);
 
@@ -7804,19 +8616,50 @@
     draftGuard.cardEls = [];
     draftGuard.ringCircles = [];
 
-    elDraftTitle.textContent = isChest ? '宝箱奖励 · 额外三选一' : ('星能升级 Lv.' + state.level + ' · 三选一');
-    elDraftSub.textContent = state.drafts < 2 ? '前期核心强化（点选立即实演）' : '全流派强化已解锁（点选立即实演）';
+    var draftPickLabel = picks.length >= 4 ? '四选一' : '三选一';
+    elDraftTitle.textContent = isChest ? ('宝箱奖励 · 额外' + draftPickLabel) : ('星能升级 Lv.' + state.level + ' · ' + draftPickLabel);
+    elDraftSub.textContent = state.drafts < 2 ? '前期核心强化（点选立即实演）' : '全流派强化与稀有规则已解锁（点选立即实演）';
     elDraftCards.innerHTML = '';
+    elDraftCards.classList.toggle('is-quad', picks.length >= 4);
     var famStacksForDraft = computeFamilyStacks();
+
+    // Rare rule rb_recycle (回收协议): only when a maxed buff is actually drawn & displayed, auto-convert +15 gems without changing draft card count (ROUND5 §2.1)
+    if ((state.buffs.rb_recycle || 0) > 0) {
+      var recycledThisDraft = 0;
+      for (var rpi = 0; rpi < picks.length; rpi++) {
+        if (picks[rpi].recycled) {
+          recycledThisDraft++;
+          state.runGemsCollected += RECYCLE_GEM_BONUS;
+          state.rareFx.recycleProcs++;
+          state.rareFx.recycleGems += RECYCLE_GEM_BONUS;
+        }
+      }
+      if (recycledThisDraft > 0) {
+        var totalRecGems = recycledThisDraft * RECYCLE_GEM_BONUS;
+        spawnDmgNum(state.player.x, state.player.y - state.player.radius - 10, '已折算 +' + totalRecGems + ' 宝石', false, -1, 'pickup');
+        AudioEngine.playSfx('pickup', 2);
+        state.hudDirty = true;
+      }
+      if (picks.length > 0 && recycledThisDraft >= picks.length) {
+        // Absolute safety: if every single drawn card is recycled (all buffs/weapons maxed),
+        // complete full draft accounting (same as pickDraft except no card/stacks granted) so progression/gates stay in sync.
+        // The picks.length > 0 guard is load-bearing (Codex re-review #3): at 0 >= 0 an empty
+        // draw would otherwise advance drafts/pendingDrafts and trigger the mirror grant for free.
+        completeDraftAccounting(null);
+        return;
+      }
+    }
 
     for (var i = 0; i < picks.length; i++) {
       (function (idx, pick) {
-        var isWeaponCard = !!pick.weaponDef;
+        var isRecycled = !!pick.recycled;
+        var isWeaponCard = !!pick.weaponDef && !isRecycled;
         var wDef = pick.weaponDef;
         var buff = pick.buffDef;
+        var isRareCard = !isWeaponCard && !!(buff && (buff.tier === 'rare' || buff.family === 'rare'));
         var fam = isWeaponCard
           ? (WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun)
-          : FAMILIES[buff.family];
+          : getBuffDisplayMeta(buff);
         var curStacks = isWeaponCard
           ? ((state.weapons[wDef.id] && state.weapons[wDef.id].stacks) || 0)
           : (state.buffs[buff.id] || 0);
@@ -7824,21 +8667,50 @@
         var cardGlyph = isWeaponCard ? wDef.glyph : buff.glyph;
         var cardName = isWeaponCard ? wDef.name : buff.name;
         var famProgHtml = '';
-        if (buff && FAMILIES[buff.family]) {
-          var bfId = buff.family;
+        var resHintHtml = '';
+        var hintBuff = isRareCard ? null : (buff || (wDef && wDef.legacyBuffId ? BUFF_BY_ID[wDef.legacyBuffId] : null));
+        if (hintBuff && FAMILIES[hintBuff.family] && !isRecycled) {
+          var bfId = hintBuff.family;
           var bfStacks = famStacksForDraft[bfId] || 0;
           var bfAw = !!state.awakenings[bfId];
           var bfText = bfAw ? '★已觉醒' : (Math.min(bfStacks, AWAKENING_STACK_THRESHOLD) + '/' + AWAKENING_STACK_THRESHOLD);
           var bfCls = 'card-family-prog' + (bfAw ? ' is-awakened' : (bfStacks === AWAKENING_STACK_THRESHOLD - 1 ? ' is-ready' : ''));
-          famProgHtml = '<span class="' + bfCls + '" data-family-prog="' + bfId + '">' + bfText + '</span>';
+          if (buff && FAMILIES[buff.family]) {
+            famProgHtml = '<span class="' + bfCls + '" data-family-prog="' + bfId + '">' + bfText + '</span>';
+          }
+          var rHint = getDraftResonanceHint(bfId, famStacksForDraft);
+          if (rHint) {
+            var rHintText = rHint.willTrigger
+              ? ('✦ 选它触发共鸣 · ' + rHint.res.name)
+              : ('距共鸣还差 ' + rHint.remAfter + ' 层 · ' + rHint.res.name);
+            resHintHtml =
+              '<div class="card-resonance-hint' + (rHint.willTrigger ? ' is-trigger' : '') + '"' +
+                ' data-resonance-hint="' + (rHint.willTrigger ? 'trigger' : 'progress') + '"' +
+                ' data-resonance-id="' + rHint.res.id + '"' +
+                ' style="--res-col-a:' + rHint.famA.color + ';--res-col-b:' + rHint.famB.color + ';">' +
+                rHintText +
+              '</div>';
+          }
         }
 
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'draft-card' + (isWeaponCard ? ' draft-card-weapon' : '') + ' draft-card-arming draft-card-entering';
+        btn.className = 'draft-card' +
+          (isWeaponCard ? ' draft-card-weapon' : '') +
+          (isRareCard ? ' draft-card-rare' : '') +
+          (isRecycled ? ' draft-card-recycled' : '') +
+          ' draft-card-arming draft-card-entering';
         btn.dataset.index = String(idx);
         btn.dataset.buffId = pick.id;
         if (isWeaponCard) btn.dataset.weaponId = wDef.id;
+        if (isRareCard) btn.dataset.rareBuff = 'true';
+        if (isRecycled) {
+          btn.dataset.recycled = 'true';
+          btn.dataset.selectable = 'false';
+          btn.disabled = true;
+        } else {
+          btn.dataset.selectable = 'true';
+        }
         btn.dataset.armed = 'false';
         btn.setAttribute('aria-disabled', 'true');
         btn.style.setProperty('--fam-color', fam.color);
@@ -7870,9 +8742,26 @@
             '</div>' +
             '<div class="card-delta">' + wDelta + '</div>' +
             '<div class="card-affix-line">' + affixLine + '</div>' +
-            '<div class="card-desc">' + wDef.desc + '</div>';
+            '<div class="card-desc">' + wDef.desc + '</div>' +
+            resHintHtml;
+        } else if (isRareCard) {
+          bodyHtml =
+            '<div class="card-top">' +
+              '<div class="card-name-wrap">' +
+                '<span class="card-icon">' + cardGlyph + '</span>' +
+                '<span class="card-name">' + cardName + '</span>' +
+              '</div>' +
+              '<div class="card-badges">' +
+                '<span class="card-rare-badge">稀有·规则</span>' +
+                '<span class="card-stack">不可叠 0/1</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="card-delta card-rare-rule">' + (buff.shortRule || buff.deltaText(curStacks, state.stats, state)) + '</div>' +
+            '<div class="card-desc">' + buff.desc + '</div>';
         } else {
-          var deltaStr = buff.deltaText(curStacks, state.stats, state);
+          var deltaStr = isRecycled
+            ? ('已满层 ' + curStacks + '/' + maxStacks + ' · 已折算 +' + RECYCLE_GEM_BONUS + ' 宝石（不可选，请选其余强化）')
+            : buff.deltaText(curStacks, state.stats, state);
           bodyHtml =
             '<div class="card-top">' +
               '<div class="card-name-wrap">' +
@@ -7881,12 +8770,13 @@
               '</div>' +
               '<div class="card-badges">' +
                 '<span class="card-family-tag">' + fam.name + '</span>' +
-                famProgHtml +
+                (isRecycled ? '<span class="card-recycle-badge">已折算 +' + RECYCLE_GEM_BONUS + '</span>' : famProgHtml) +
                 '<span class="card-stack">层数 ' + curStacks + '/' + maxStacks + '</span>' +
               '</div>' +
             '</div>' +
             '<div class="card-delta">' + deltaStr + '</div>' +
-            '<div class="card-desc">' + buff.desc + '</div>';
+            '<div class="card-desc">' + buff.desc + '</div>' +
+            resHintHtml;
         }
 
         btn.innerHTML = bodyHtml +
@@ -7920,6 +8810,11 @@
 
         btn.addEventListener('pointerdown', function (ev) {
           ev.stopPropagation();
+          if (isRecycled) {
+            if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
+            if (ev.cancelable) ev.preventDefault();
+            return;
+          }
           var now = performance.now();
           var hasCoords = hasValidPointerCoords(ev);
           var inCard = hasCoords && isPointInsideRect(ev.clientX, ev.clientY, btn.getBoundingClientRect());
@@ -7939,6 +8834,11 @@
 
         btn.addEventListener('click', function (ev) {
           ev.stopPropagation();
+          if (isRecycled) {
+            draftGuard.armedPressCard = null;
+            if (ev.cancelable) ev.preventDefault();
+            return;
+          }
           var now = performance.now();
           var hasCoords = hasValidPointerCoords(ev);
           var validDetail = typeof ev.detail === 'number' && ev.detail > 0;
@@ -7968,9 +8868,104 @@
     updateDraftGuardUi(openedNow);
   }
 
+  // Rare rule rb_mirror (镜像草案): grant +1 stack to a random owned non-max buff via simRng (free, never exceeds max, ROUND5 §2.1)
+  function applyMirrorDraftBonus() {
+    var pool = [];
+    for (var i = 0; i < BUFFS.length; i++) {
+      var b = BUFFS[i];
+      if (b.tier === 'rare') continue;
+      var cur = state.buffs[b.id] || 0;
+      if (cur <= 0 || cur >= b.max) continue;
+      var legW = LEGACY_BUFF_TO_WEAPON[b.id];
+      if (legW) {
+        var wSt = state.weapons[legW];
+        if (!wSt || wSt.stacks <= 0 || wSt.stacks >= WEAPON_MAX_STACKS) continue;
+      }
+      pool.push(b);
+    }
+    if (pool.length === 0) return null;
+    var chosen = pool[Math.floor(simRng() * pool.length)];
+    var legWId = LEGACY_BUFF_TO_WEAPON[chosen.id];
+    if (legWId) {
+      var okW = grantWeaponInternal(legWId, { isFromRunPick: false, ignoreDistinctCap: true });
+      if (!okW) return null;
+      if (chosen.id === 'turret_deploy') spawnTurretAtPlayer();
+      else if (chosen.id === 'sapling_plant') spawnTreeAtPlayer();
+    } else {
+      var curB = state.buffs[chosen.id] || 0;
+      if (curB >= chosen.max) return null;
+      state.buffs[chosen.id] = Math.min(chosen.max, curB + 1);
+      recordBuffObtained(chosen.id, false);
+    }
+    var mHeal = 0;
+    if (chosen.id === 'armor_plate') mHeal = 25;
+    else if (chosen.id === 'regen_armor') mHeal = 15;
+    recalcStats(mHeal);
+    if (mHeal > 0) {
+      spawnDmgNum(state.player.x, state.player.y - state.player.radius - 6, mHeal, false, -1, 'heal');
+    }
+    state.rareFx.mirrorGrants++;
+    state.rareFx.lastMirrorBuffId = chosen.id;
+    spawnDmgNum(state.player.x, state.player.y - state.player.radius - 20, '镜像 +1 ' + chosen.name, false, -1, 'pickup');
+    spawnRingFx(state.player.x, state.player.y, 82, RARE_COLOR, 0.30, 3.5, 'ring');
+    return chosen;
+  }
+
+  function completeDraftAccounting(opts) {
+    opts = opts || {};
+    var healDelta = opts.healDelta || 0;
+    var pickedId = opts.pickedId || null;
+    var weaponDef = opts.weaponDef || null;
+    var buff = opts.buff || null;
+
+    state.drafts++;
+    state.pendingDrafts = Math.max(0, state.pendingDrafts - 1);
+
+    recalcStats(healDelta);
+    if (healDelta > 0) {
+      spawnDmgNum(state.player.x, state.player.y - state.player.radius - 6, healDelta, false, -1, 'heal');
+    }
+    if (pickedId === 'rb_bank') {
+      updateDodgeUi();
+    }
+
+    // Rare rule rb_mirror (镜像草案): grant +1 stack to a random owned non-max buff after draft completion
+    if ((state.buffs.rb_mirror || 0) > 0) {
+      applyMirrorDraftBonus();
+    }
+
+    elDraftOverlay.classList.add('hidden');
+    resetDraftGuard();
+    state.draftOptions = [];
+    state.draftRecycled = [];
+    state.phase = 'playing';
+    state.input.keys = {};
+    clearAllInputAndStop(false);
+    state.input.swallowUntilMs = performance.now() + TAP_CTRL.swallowMs;
+
+    // Trigger 4-piece event + 1s live demo (§7.2) when a card was picked
+    if (weaponDef) {
+      triggerWeaponEvent(weaponDef);
+    } else if (buff) {
+      triggerBuffEvent(buff);
+    }
+    // Check family awakenings (total family stacks >= 3 -> once per family per run, ROUND4 §4.1)
+    checkFamilyAwakenings();
+    // Check dual-family resonances (both families total stacks >= 2 -> once per resonance per run, ROUND5 §1.1)
+    checkFamilyResonances();
+    renderHudBuffs(null);
+    updateHudDom();
+
+    // If another level-up/chest draft is queued, open it cleanly on next tick
+    if (state.pendingDrafts > 0) {
+      openDraftScreen(false);
+    }
+  }
+
   function applyDraftPick(index, opts) {
     if (state.phase !== 'draft') return false;
     if (index < 0 || index >= state.draftOptions.length) return false;
+    if (state.draftRecycled && state.draftRecycled[index]) return false;
     var bypassArming = !!(opts && opts.bypassArming);
     if (!bypassArming && !isDraftInteractive(performance.now())) {
       draftGuard.swallowedClicks++;
@@ -7981,47 +8976,26 @@
     var buff = BUFF_BY_ID[id] || null;
     if (!weaponDef && !buff) return false;
 
+    var prevStacks = buff ? (state.buffs[id] || 0) : 0;
     if (weaponDef) {
       grantWeaponInternal(weaponDef.id, { isFromRunPick: true, ignoreDistinctCap: false });
     } else if (LEGACY_BUFF_TO_WEAPON[id]) {
       grantWeaponInternal(LEGACY_BUFF_TO_WEAPON[id], { isFromRunPick: true, ignoreDistinctCap: false });
     } else {
-      state.buffs[id] = (state.buffs[id] || 0) + 1;
+      state.buffs[id] = Math.min(buff.max, prevStacks + 1);
       recordBuffObtained(id, true);
     }
-    state.drafts++;
-    state.pendingDrafts = Math.max(0, state.pendingDrafts - 1);
 
     var healDelta = 0;
-    if (id === 'armor_plate') healDelta = 25;
-    else if (id === 'regen_armor') healDelta = 15;
-    recalcStats(healDelta);
-    if (healDelta > 0) {
-      spawnDmgNum(state.player.x, state.player.y - state.player.radius - 6, healDelta, false, -1, 'heal');
-    }
+    if (id === 'armor_plate' && prevStacks < buff.max) healDelta = 25;
+    else if (id === 'regen_armor' && prevStacks < buff.max) healDelta = 15;
 
-    elDraftOverlay.classList.add('hidden');
-    resetDraftGuard();
-    state.draftOptions = [];
-    state.phase = 'playing';
-    state.input.keys = {};
-    clearAllInputAndStop(false);
-    state.input.swallowUntilMs = performance.now() + TAP_CTRL.swallowMs;
-
-    // Trigger 4-piece event + 1s live demo (§7.2)
-    if (weaponDef) {
-      triggerWeaponEvent(weaponDef);
-    } else {
-      triggerBuffEvent(buff);
-    }
-    // Check family awakenings (total family stacks >= 3 -> once per family per run, ROUND4 §4.1)
-    checkFamilyAwakenings();
-    updateHudDom();
-
-    // If another level-up/chest draft is queued, open it cleanly on next tick
-    if (state.pendingDrafts > 0) {
-      openDraftScreen(false);
-    }
+    completeDraftAccounting({
+      pickedId: id,
+      weaponDef: weaponDef,
+      buff: buff,
+      healDelta: healDelta
+    });
     return true;
   }
 
@@ -8121,22 +9095,23 @@
         updateDodgeUi();
       }
     } else if (state.dodge.active) {
-      if (state.dodge.usedThisRun >= DODGE_RUN_CAP - 0.0001 || profile.dodgeBank <= 0.0001) {
+      var runDodgeCap = getInRunDodgeRunCap();
+      if (state.dodge.usedThisRun >= runDodgeCap - 0.0001 || profile.dodgeBank <= 0.0001) {
         state.dodge.active = false;
         saveProfile(profile);
         updateDodgeUi();
       } else {
-        var stepUse = Math.min(dt, profile.dodgeBank, DODGE_RUN_CAP - state.dodge.usedThisRun);
+        var stepUse = Math.min(dt, profile.dodgeBank, runDodgeCap - state.dodge.usedThisRun);
         profile.dodgeBank = Math.max(0, profile.dodgeBank - stepUse);
-        state.dodge.usedThisRun = Math.min(DODGE_RUN_CAP, state.dodge.usedThisRun + stepUse);
+        state.dodge.usedThisRun = Math.min(runDodgeCap, state.dodge.usedThisRun + stepUse);
         state.dodge.saveAccum += stepUse;
         dodgeActive = true;
 
-        if (state.dodge.usedThisRun >= DODGE_RUN_CAP - 0.0001) {
-          state.dodge.usedThisRun = DODGE_RUN_CAP;
+        if (state.dodge.usedThisRun >= runDodgeCap - 0.0001) {
+          state.dodge.usedThisRun = runDodgeCap;
           state.dodge.active = false;
           saveProfile(profile);
-          showBanner('本局避障已达上限（' + DODGE_RUN_CAP + 's）', '下局可继续使用库存余额', '#FFD23C', 1.2);
+          showBanner('本局避障已达上限（' + runDodgeCap + 's）', '下局可继续使用库存余额', '#FFD23C', 1.2);
           updateDodgeUi();
         } else if (profile.dodgeBank <= 0.0001) {
           profile.dodgeBank = 0;
@@ -8379,8 +9354,9 @@
     updateFireZones(dt);
     updateLightningArcs(dt);
 
-    // 3c) Family awakenings runtime update (firerate 暴走 & speed 残影)
+    // 3c) Family awakenings & dual-family resonances runtime updates
     updateAwakenings(dt);
+    updateResonances(dt);
 
     // 4) Halfmoon Slash melee weapon (w_halfmoon / arc_slash, ROUND4 §1.6)
     if (st.slash > 0) {
@@ -9175,6 +10151,21 @@
         continue;
       }
 
+      // Resonance res_phantom (幻影弹幕): steer phantom shot smoothly toward nearest living enemy
+      if (b.isPhantom) {
+        var phT = findNearestEnemy(b.x, b.y, 480);
+        if (phT) {
+          var curSpdPh = Math.hypot(b.vx, b.vy) || 460;
+          var curAngPh = Math.atan2(b.vy, b.vx);
+          var tgtAngPh = Math.atan2(phT.y - b.y, phT.x - b.x);
+          var diffPh = Math.atan2(Math.sin(tgtAngPh - curAngPh), Math.cos(tgtAngPh - curAngPh));
+          var maxTurnPh = 10.5 * dt;
+          var newAngPh = curAngPh + clamp(diffPh, -maxTurnPh, maxTurnPh);
+          b.vx = Math.cos(newAngPh) * curSpdPh;
+          b.vy = Math.sin(newAngPh) * curSpdPh;
+        }
+      }
+
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
@@ -9400,6 +10391,30 @@
             if (kind === 'fruit') spawnDmgNum(p.x, p.y - p.radius, '+' + val, false, -1, 'pickup');
             state.runGemsCollected += val;
             AudioEngine.playSfx('pickup', 3, { rand: fxRng() });
+            // Resonance res_magnetstorm (磁暴线圈): on gem pickup, shock enemies within 120px for 1.5s (cd >= 0.5s)
+            if (state.resonances.res_magnetstorm && state.resonanceFx.magnetShockCd <= 0) {
+              var shockHits = 0;
+              var arcsShown = 0;
+              for (var msi3 = 0; msi3 < enemyPool.count; msi3++) {
+                var mse3 = enemyPool.items[msi3];
+                var msdx3 = mse3.x - p.x;
+                var msdy3 = mse3.y - p.y;
+                if (msdx3 * msdx3 + msdy3 * msdy3 <= (120 + mse3.radius) * (120 + mse3.radius)) {
+                  applyEnemyStatus(mse3, 'shock', 1.5);
+                  shockHits++;
+                  if (arcsShown < 3) {
+                    spawnLightningArc([{ x: p.x, y: p.y }, { x: mse3.x, y: mse3.y }], false);
+                    arcsShown++;
+                  }
+                }
+              }
+              if (shockHits > 0) {
+                state.resonanceFx.magnetShockCd = 0.5;
+                state.resonanceFx.magnetShockProcs++;
+                spawnRingFx(p.x, p.y, 120, '#B98CFF', 0.28, 3.5, 'ring');
+                spawnRingFx(p.x, p.y, 88, '#E8A33D', 0.22, 2.5, 'ring');
+              }
+            }
             grantXpInternal(val);
           }
           continue;
@@ -10793,6 +11808,21 @@
         c.fillStyle = '#FFFFFF';
         c.fillRect(3, -1, 4, 2);
         c.restore();
+      } else if (b.kind === 'phantom') {
+        // Resonance res_phantom: glowing cyan-gold homing phantom dart (never magenta)
+        var phAngDraw = Math.atan2(b.vy, b.vx);
+        c.save();
+        c.translate(Math.round(b.x), Math.round(b.y));
+        c.rotate(phAngDraw);
+        c.fillStyle = '#0B1A26';
+        c.fillRect(-8, -4, 16, 8);
+        c.fillStyle = '#3CC8FF';
+        c.fillRect(-7, -3, 13, 6);
+        c.fillStyle = '#FFD23C';
+        c.fillRect(-2, -2, 8, 4);
+        c.fillStyle = '#FFFFFF';
+        c.fillRect(3, -1, 4, 2);
+        c.restore();
       } else if (b.kind === 'sidekick') {
         // Distinct lavender-cyan chevron drone bolt (never magenta #FF2EF5)
         var skAng = Math.atan2(b.vy, b.vx);
@@ -10931,7 +11961,14 @@
       c.translate(W * 0.5, 162);
       c.scale(state.director.bannerScale, state.director.bannerScale);
       c.fillStyle = 'rgba(20, 14, 10, 0.90)';
-      c.strokeStyle = state.director.bannerColor;
+      if (state.director.bannerColor2) {
+        var bGrad = c.createLinearGradient(-155, 0, 155, 0);
+        bGrad.addColorStop(0, state.director.bannerColor);
+        bGrad.addColorStop(1, state.director.bannerColor2);
+        c.strokeStyle = bGrad;
+      } else {
+        c.strokeStyle = state.director.bannerColor;
+      }
       c.lineWidth = 3;
       roundRect(c, -155, -24, 310, state.director.bannerSub ? 52 : 40, 12);
       c.fill();
@@ -10966,11 +12003,18 @@
       c.restore();
     }
 
-    // 16) Screen-edge Buff/Level Pulse (thin border stroke ONLY; ZERO full-screen flash, gated <= 3 Hz, §2.6)
+    // 16) Screen-edge Buff/Level/Resonance Pulse (thin border stroke ONLY; ZERO full-screen flash, gated <= 3 Hz, §2.6)
     if (state.juice.edgeAlpha > 0.01 && getParticleBudget().edgePulseEnabled) {
       c.save();
       c.globalAlpha = state.juice.edgeAlpha;
-      c.strokeStyle = state.juice.edgeColor;
+      if (state.juice.edgeColor2) {
+        var edgeGrad = c.createLinearGradient(0, 0, W, H);
+        edgeGrad.addColorStop(0, state.juice.edgeColor);
+        edgeGrad.addColorStop(1, state.juice.edgeColor2);
+        c.strokeStyle = edgeGrad;
+      } else {
+        c.strokeStyle = state.juice.edgeColor;
+      }
       c.lineWidth = 14;
       c.strokeRect(4, 4, W - 8, H - 8);
       c.restore();
@@ -11114,6 +12158,19 @@
       c.save();
       c.translate(Math.round(d.x), Math.round(d.y));
       c.scale(d.popScale, d.popScale);
+      // Resonance res_sapper: glowing cyan-amber speed halo on hasted buildings
+      if (d.hasteTimer > 0 && vfxLv !== 'off') {
+        c.save();
+        c.strokeStyle = '#2EE6C8';
+        c.lineWidth = 2;
+        c.globalAlpha = 0.72 + Math.sin(state.time * 14) * 0.2;
+        c.setLineDash([5, 4]);
+        c.beginPath();
+        c.arc(0, 0, (d.radius || 16) + 7, state.time * 4, state.time * 4 + Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+      }
       if (d.kind === 'turret') {
         // Pre-baked pixel spider-leg nailturret
         c.drawImage(turretSp.canvas, -Math.round(turretSp.w * 0.5), -Math.round(turretSp.h * 0.5));
@@ -11478,6 +12535,32 @@
       c.restore();
     }
 
+    // Resonance res_overdrive (>=5 stacks) fiery attack-speed halo
+    if (state.resonances.res_overdrive && state.resonanceFx.overdriveStacks >= 5 && getVfxLevel() !== 'off') {
+      c.save();
+      c.strokeStyle = '#FF5A3C';
+      c.lineWidth = 2;
+      c.globalAlpha = 0.60 + Math.sin(state.time * 18) * 0.20;
+      c.setLineDash([6, 4]);
+      c.beginPath();
+      c.arc(0, 0, p.radius + 16, state.time * 5, state.time * 5 + Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+
+    // Resonance res_bloodfury (<40% HP) crimson-rose battle aura
+    if (isBloodfuryActive() && getVfxLevel() !== 'off') {
+      c.save();
+      c.strokeStyle = '#FF5A3C';
+      c.lineWidth = 2.5;
+      c.globalAlpha = 0.55 + Math.sin(state.time * 12) * 0.25;
+      c.beginPath();
+      c.arc(0, 0, p.radius + 9.5, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
+
     // Giant stack rings on body: ring count = exact giant stacks (§2, §7.2)
     if (giantSteps > 0) {
       for (var gs = 1; gs <= giantSteps; gs++) {
@@ -11658,6 +12741,60 @@
       elHudBuffs.appendChild(awDiv);
     }
 
+    // 0b) Persistent markers for triggered dual-family resonances (ROUND5 §1.2)
+    for (var rhi = 0; rhi < RESONANCES.length; rhi++) {
+      var resDef = RESONANCES[rhi];
+      if (!state.resonances[resDef.id]) continue;
+      var rFamA = FAMILIES[resDef.pair[0]];
+      var rFamB = FAMILIES[resDef.pair[1]];
+      if (!rFamA || !rFamB) continue;
+      var resDiv = document.createElement('div');
+      resDiv.className = 'hud-buff-item hud-resonance-item';
+      resDiv.dataset.resonanceId = resDef.id;
+      resDiv.title = resDef.name + '（' + rFamA.name + '+' + rFamB.name + '）：' + resDef.shortEffect;
+      resDiv.setAttribute('aria-label', resDiv.title);
+      resDiv.style.setProperty('--fam-color', rFamA.color);
+      resDiv.style.setProperty('--fam-color-b', rFamB.color);
+      resDiv.innerHTML =
+        '<span class="res-dual-glyph"><span style="color:' + rFamA.color + ';">' + rFamA.glyph + '</span><span style="color:' + rFamB.color + ';">' + rFamB.glyph + '</span></span>' +
+        '<span class="buff-name">' + resDef.name + '</span>';
+      elHudBuffs.appendChild(resDiv);
+    }
+
+    // 0c) Partitioned HUD icon row for acquired rare rule-rewriting buffs (ROUND5 §2.1, same pipeline as resonances)
+    var ownedRares = [];
+    for (var rbi2 = 0; rbi2 < RARE_BUFFS.length; rbi2++) {
+      var rbDef = RARE_BUFFS[rbi2];
+      if ((state.buffs[rbDef.id] || 0) > 0) {
+        ownedRares.push(rbDef);
+      }
+    }
+    if (ownedRares.length > 0) {
+      var rareRow = document.createElement('div');
+      rareRow.className = 'hud-rare-row';
+      rareRow.dataset.hudSection = 'rare-rules';
+      var rareTag = document.createElement('span');
+      rareTag.className = 'hud-rare-row-label';
+      rareTag.textContent = '稀有规则';
+      rareRow.appendChild(rareTag);
+      for (var ori = 0; ori < ownedRares.length; ori++) {
+        var oRb = ownedRares[ori];
+        var isSpentSecond = (oRb.id === 'rb_second' && !!state.rareFx.secondHeartUsed);
+        var rbDiv = document.createElement('div');
+        rbDiv.className = 'hud-buff-item hud-rare-item' + (isSpentSecond ? ' is-spent' : '');
+        rbDiv.dataset.rareBuffId = oRb.id;
+        rbDiv.dataset.buffId = oRb.id;
+        rbDiv.title = '稀有·规则 · ' + oRb.name + '：' + (oRb.shortRule || oRb.desc) + (isSpentSecond ? '（已消耗）' : '');
+        rbDiv.setAttribute('aria-label', rbDiv.title);
+        rbDiv.style.setProperty('--fam-color', RARE_COLOR);
+        rbDiv.innerHTML =
+          '<span class="buff-glyph">' + oRb.glyph + '</span>' +
+          '<span class="buff-name">' + oRb.name + (isSpentSecond ? '·已用' : '') + '</span>';
+        rareRow.appendChild(rbDiv);
+      }
+      elHudBuffs.appendChild(rareRow);
+    }
+
     // 1) Owned weapons with affix mini-tag (ROUND4 §1.4 HUD weapon visibility)
     var wKeys = Object.keys(state.weapons);
     for (var wi = 0; wi < wKeys.length; wi++) {
@@ -11682,7 +12819,7 @@
       elHudBuffs.appendChild(wDiv);
     }
 
-    // 2) Regular (non-weapon) buffs
+    // 2) Regular (non-weapon, non-rare) buffs
     var keys = Object.keys(state.buffs);
     for (var i = 0; i < keys.length; i++) {
       var id = keys[i];
@@ -11690,8 +12827,9 @@
       var stacks = state.buffs[id] || 0;
       if (stacks <= 0) continue;
       var def = BUFF_BY_ID[id];
-      if (!def) continue;
+      if (!def || def.tier === 'rare' || def.family === 'rare') continue; // Rare rules displayed in partitioned row above
       var fam = FAMILIES[def.family];
+      if (!fam) continue;
       var div = document.createElement('div');
       div.className = 'hud-buff-item';
       div.dataset.buffId = id;
@@ -11889,7 +13027,9 @@
         ' · 武器 ' + summary.weaponsGot + '/' + summary.weaponsTotal +
         ' · Buff ' + summary.buffsGot + '/' + summary.buffsTotal +
         ' · 词缀 ' + summary.affixesSeen + '/' + summary.affixesTotal +
-        ' · 觉醒 ' + summary.awakeningsDone + '/' + summary.awakeningsTotal;
+        ' · 觉醒 ' + summary.awakeningsDone + '/' + summary.awakeningsTotal +
+        ' · 共鸣 ' + summary.resonancesSeen + '/' + summary.resonancesTotal +
+        ' · 稀有 ' + summary.rareBuffsGot + '/' + summary.rareBuffsTotal;
     }
 
     if (elCodexTabs) {
@@ -12020,6 +13160,80 @@
         }
         html += '</div></div>';
       }
+
+      // Independent Dual-Family Resonances section inside Buff tab (ROUND5 §1.2; preserves 4-tab layout & W8)
+      var persistedRes = (profile && profile.codex && profile.codex.resonances) ? profile.codex.resonances : {};
+      var persistedResDone = 0;
+      for (var pri = 0; pri < RESONANCES.length; pri++) {
+        if (persistedRes[RESONANCES[pri].id] || (summary.resonances && summary.resonances[RESONANCES[pri].id])) {
+          persistedResDone++;
+        }
+      }
+      html +=
+        '<div class="codex-resonance-section" data-codex-section="resonances">' +
+          '<div class="codex-section-bar">' +
+            '<span class="codex-section-title">双家族共鸣 · ' + persistedResDone + '/' + RESONANCES.length + '</span>' +
+            '<span>双家族总层数各 ≥2 永久触发</span>' +
+          '</div>' +
+          '<div class="codex-grid">';
+      for (var rci = 0; rci < RESONANCES.length; rci++) {
+        var rDef = RESONANCES[rci];
+        var rSeen = !!(persistedRes[rDef.id] || (summary.resonances && summary.resonances[rDef.id]));
+        var rFamA = FAMILIES[rDef.pair[0]];
+        var rFamB = FAMILIES[rDef.pair[1]];
+        var rCond = rFamA.name + ' ≥2 + ' + rFamB.name + ' ≥2';
+        var rName = rSeen ? rDef.name : '???';
+        var rDesc = rSeen ? rDef.effect : '剪影 · 单局同时达成双家族条件后点亮';
+        var rIcon = rSeen
+          ? ('<span style="color:' + rFamA.color + ';">' + rFamA.glyph + '</span><span style="color:' + rFamB.color + ';">' + rFamB.glyph + '</span>')
+          : '?';
+        html +=
+          '<div class="codex-card codex-resonance-card' + (rSeen ? '' : ' is-silhouette') + '" data-codex-resonance="' + rDef.id + '" data-seen="' + (rSeen ? 'true' : 'false') + '" style="--fam-color:' + rFamA.color + ';--fam-color-b:' + rFamB.color + ';">' +
+            '<div class="codex-icon-box">' + rIcon + '</div>' +
+            '<div class="codex-card-info">' +
+              '<div class="codex-card-head">' +
+                '<span class="codex-card-name">' + rName + '</span>' +
+                '<span class="codex-res-tags">' +
+                  '<span class="codex-tag" style="color:' + rFamA.color + ';border-color:' + rFamA.color + ';">' + rFamA.name + '</span>' +
+                  '<span class="codex-tag" style="color:' + rFamB.color + ';border-color:' + rFamB.color + ';">' + rFamB.name + '</span>' +
+                '</span>' +
+              '</div>' +
+              '<div class="codex-card-desc">' + rDesc + '</div>' +
+              '<div class="codex-card-stat">条件：' + rCond + (rSeen ? ' · 已达成' : ' · 未达成') + '</div>' +
+            '</div>' +
+          '</div>';
+      }
+      html += '</div></div>';
+
+      // Independent Rare Rule-Rewriting Buffs section inside Buff tab (ROUND5 §2.1, alongside Resonances)
+      html +=
+        '<div class="codex-rare-section" data-codex-section="rare-rules">' +
+          '<div class="codex-section-bar">' +
+            '<span class="codex-section-title">稀有规则 · ' + summary.rareBuffsGot + '/' + summary.rareBuffsTotal + '</span>' +
+            '<span>第 3 次草案起入池 · 不可叠 · 不计家族层数</span>' +
+          '</div>' +
+          '<div class="codex-grid">';
+      for (var rci2 = 0; rci2 < RARE_BUFFS.length; rci2++) {
+        var rbDef2 = RARE_BUFFS[rci2];
+        var rbEntry = (summary.rareBuffs && summary.rareBuffs[rbDef2.id]) || (summary.buffs && summary.buffs[rbDef2.id]) || { got: false, picks: 0 };
+        var rbGot = !!rbEntry.got;
+        var rbName = rbGot ? rbDef2.name : '???';
+        var rbDesc = rbGot ? rbDef2.desc : '剪影 · 第 3 次草案起局内获得后点亮';
+        var rbStat = rbGot ? ('已获得 · 累计选取 ' + rbEntry.picks + ' 次') : '未获得 · 稀有规则（不可叠）';
+        html +=
+          '<div class="codex-card codex-rare-card' + (rbGot ? '' : ' is-silhouette') + '" data-codex-rare-buff="' + rbDef2.id + '" data-got="' + (rbGot ? 'true' : 'false') + '" style="--fam-color:' + RARE_COLOR + ';">' +
+            '<div class="codex-icon-box">' + (rbGot ? rbDef2.glyph : '?') + '</div>' +
+            '<div class="codex-card-info">' +
+              '<div class="codex-card-head">' +
+                '<span class="codex-card-name">' + rbName + '</span>' +
+                '<span class="codex-tag codex-rare-tag">' + (rbGot ? '稀有·规则' : '未获得') + '</span>' +
+              '</div>' +
+              '<div class="codex-card-desc">' + rbDesc + '</div>' +
+              '<div class="codex-card-stat">' + rbStat + '</div>' +
+            '</div>' +
+          '</div>';
+      }
+      html += '</div></div>';
     } else if (codexActiveTab === 'affixes') {
       html +=
         '<div class="codex-section-bar">' +
@@ -12195,10 +13409,10 @@
           if (LEGACY_BUFF_TO_WEAPON[bid]) return; // Already shown as weapon chip with affix
           var def = BUFF_BY_ID[bid];
           if (!def) return;
-          var fam = FAMILIES[def.family] || FAMILIES.attack;
+          var fam = getBuffDisplayMeta(def);
           var btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'legacy-chip';
+          btn.className = 'legacy-chip' + (def.tier === 'rare' ? ' legacy-chip-rare' : '');
           btn.dataset.legacyId = def.id;
           btn.dataset.legacyKind = 'buff';
           btn.style.setProperty('--fam-color', fam.color);
@@ -12247,15 +13461,17 @@
     state.runObtainedIds = [];
     state.runObtainedWeapons = [];
     state.legacyApplied = null;
-    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {} };
+    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {}, resonances: {} };
     state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
     state.dodge.active = false;
     state.dodge.usedThisRun = 0;
     state.dodge.freeBonusTimer = 0;
     state.dodge.saveAccum = 0;
+    clampOutOfRunDodgeBank();
     state.drafts = 0;
     state.pendingDrafts = 0;
     state.draftOptions = [];
+    state.draftRecycled = [];
     resetDraftGuard();
     draftGuard.swallowedClicks = 0;
     state.lastPick = null;
@@ -12276,6 +13492,9 @@
       overflowCount: 0,
       echoTriggers: 0
     };
+    state.resonances = createEmptyResonances();
+    state.resonanceFx = createEmptyResonanceFx();
+    state.rareFx = createEmptyRareFx();
     state.player.shield = 0;
     state.pendingSlashes = [];
     state.weaponFx = {
@@ -12322,9 +13541,15 @@
   }
 
   function startRun() {
+    // Persist selected character id for next-visit default selection (ROUND5 §3.1)
+    var activeCharId = CHARACTERS[state.character] ? state.character : CHAR_IDS[0];
+    state.character = activeCharId;
+    profile.lastChar = activeCharId;
+
     // Advance meta run count unless forced via debug.setRunIndex (difficulty tier semantics unchanged)
     if (state.forcedRunIndex !== null) {
       state.runIndex = state.forcedRunIndex;
+      saveProfile(profile);
     } else {
       var prev = loadMetaRunCount();
       var nextRun = prev + 1;
@@ -12375,16 +13600,18 @@
     state.runObtainedIds = [];
     state.runObtainedWeapons = [];
     state.legacyApplied = null;
-    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {} };
+    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {}, resonances: {} };
     state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
     state.dodge.active = false;
     state.dodge.usedThisRun = 0;
     state.dodge.freeBonusTimer = 0;
     state.dodge.saveAccum = 0;
+    clampOutOfRunDodgeBank();
     state.adPaused = false;
     state.drafts = 0;
     state.pendingDrafts = 0;
     state.draftOptions = [];
+    state.draftRecycled = [];
     resetDraftGuard();
     draftGuard.swallowedClicks = 0;
     state.lastPick = null;
@@ -12405,6 +13632,9 @@
       overflowCount: 0,
       echoTriggers: 0
     };
+    state.resonances = createEmptyResonances();
+    state.resonanceFx = createEmptyResonanceFx();
+    state.rareFx = createEmptyRareFx();
     state.pendingSlashes = [];
     state.weaponFx = {
       heat: 0,
@@ -12551,6 +13781,7 @@
     state.director.bossSpawned = false;
     state.director.bannerText = '';
     state.director.bannerSub = '';
+    state.director.bannerColor2 = null;
     state.director.bannerTimer = 0;
 
     state.juice.trauma = 0;
@@ -12558,6 +13789,7 @@
     state.juice.shakeY = 0;
     state.juice.hitstop = 0;
     state.juice.edgeAlpha = 0;
+    state.juice.edgeColor2 = null;
     state.juice.lastEdgePulseTime = -10;
 
     state.fx.particles = 0;
@@ -12583,12 +13815,14 @@
     } else if (legacyDef) {
       if (legacyDef.id === 'turret_deploy') spawnTurretAtPlayer();
       else if (legacyDef.id === 'sapling_plant') spawnTreeAtPlayer();
-      var legFam = FAMILIES[legacyDef.family] || FAMILIES.attack;
+      var legFam = getBuffDisplayMeta(legacyDef);
       showBanner('传承带入：' + legacyDef.name, '敌方密度补偿 ×1.10 已生效', legFam.color, 1.4);
     }
 
     // In case legacy + character start already reach >=3 stacks in a family (e.g. maul + giant legacy)
     checkFamilyAwakenings();
+    // In case legacy + character start already satisfy any dual-family resonance (>=2 stacks in both families)
+    checkFamilyResonances();
 
     AudioEngine.resetRunCounters();
     AudioEngine.startBgm();
@@ -12611,6 +13845,7 @@
     state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
     state.dodge.active = false;
+    clampOutOfRunDodgeBank();
     clearAllInputAndStop(false);
     elDraftOverlay.classList.add('hidden');
     if (elReviveOverlay) elReviveOverlay.classList.add('hidden');
@@ -12787,10 +14022,26 @@
     startRun();
   });
 
+  if (elRestartSameCharBtn) {
+    elRestartSameCharBtn.addEventListener('click', function () {
+      if (state.phase !== 'dead' && state.phase !== 'won') return;
+      var sameChar = CHARACTERS[state.character]
+        ? state.character
+        : ((profile.lastChar && CHARACTERS[profile.lastChar]) ? profile.lastChar : CHAR_IDS[0]);
+      selectCharacterInternal(sameChar);
+      startRun();
+    });
+  }
+
   elRestartBtn.addEventListener('click', function () {
     elEndOverlay.classList.add('hidden');
     elStartOverlay.classList.remove('hidden');
     state.phase = 'ready';
+    clampOutOfRunDodgeBank();
+    var homeCharId = (profile.lastChar && CHARACTERS[profile.lastChar])
+      ? profile.lastChar
+      : (CHARACTERS[state.character] ? state.character : CHAR_IDS[0]);
+    selectCharacterInternal(homeCharId);
     updateRunBadge();
     updateDodgeUi();
     updateMasteryCardsUi();
@@ -13081,6 +14332,16 @@
       for (var awi3 = 0; awi3 < awKeys.length; awi3++) {
         if (state.awakenings[awKeys[awi3]]) awakeningsCopy[awKeys[awi3]] = true;
       }
+      var resonancesCopy = {};
+      for (var rsi3 = 0; rsi3 < RESONANCES.length; rsi3++) {
+        var rsid3 = RESONANCES[rsi3].id;
+        resonancesCopy[rsid3] = !!state.resonances[rsid3];
+      }
+      var rareBuffsCopy = {};
+      for (var rbi3 = 0; rbi3 < RARE_BUFFS.length; rbi3++) {
+        var rbid3 = RARE_BUFFS[rbi3].id;
+        rareBuffsCopy[rbid3] = (state.buffs[rbid3] || 0) > 0;
+      }
       var familyStacksCopy = computeFamilyStacks();
       return {
         phase: state.phase,
@@ -13094,7 +14355,9 @@
         xp: Math.floor(state.xp),
         xpNext: state.xpNext,
         kills: state.kills,
+        runGemsCollected: state.runGemsCollected,
         drafts: state.drafts,
+        pendingDrafts: state.pendingDrafts,
         sizeSteps: getSizeSteps(),
         radius: state.player.radius,
         player: {
@@ -13112,9 +14375,28 @@
         enemies: enemyPool.count,
         enemiesByType: getEnemiesByType(),
         buffs: buffsCopy,
+        rareBuffs: rareBuffsCopy,
         weapons: weaponsCopy,
         awakenings: awakeningsCopy,
+        resonances: resonancesCopy,
         familyStacks: familyStacksCopy,
+        secondHeartUsed: !!state.rareFx.secondHeartUsed,
+        rareFx: {
+          quadActive: (state.buffs.rb_quad || 0) > 0,
+          draftSlots: (state.buffs.rb_quad || 0) > 0 ? 4 : 3,
+          greedActive: (state.buffs.rb_greed || 0) > 0,
+          greedSpeedMul: (state.buffs.rb_greed || 0) > 0 ? 0.9 : 1.0,
+          greedFullMapRadius: GREED_FULL_MAP_PICKUP_RADIUS,
+          chainBlasts: state.rareFx.chainBlasts,
+          chainMaxDepth: state.rareFx.chainMaxDepth,
+          bankCapInRun: getInRunDodgeBankMax(),
+          runDodgeCapInRun: getInRunDodgeRunCap(),
+          secondHeartUsed: !!state.rareFx.secondHeartUsed,
+          mirrorGrants: state.rareFx.mirrorGrants,
+          lastMirrorBuffId: state.rareFx.lastMirrorBuffId,
+          recycleProcs: state.rareFx.recycleProcs,
+          recycleGems: state.rareFx.recycleGems
+        },
         awakeningFx: {
           frenzyActive: !!state.awakeningFx.frenzyActive,
           frenzyTimer: Number(state.awakeningFx.frenzyTimer.toFixed(2)),
@@ -13125,6 +14407,20 @@
           decoys: decoyPool.count,
           overflowCount: state.awakeningFx.overflowCount,
           echoTriggers: state.awakeningFx.echoTriggers
+        },
+        resonanceFx: {
+          overdriveStacks: state.resonanceFx.overdriveStacks,
+          overdrivePeak: state.resonanceFx.overdrivePeak,
+          phantomShots: state.resonanceFx.phantomShots,
+          chainExecutions: state.resonanceFx.chainExecutions,
+          stompHealed: Number((state.resonanceFx.stompHealed || 0).toFixed(2)),
+          magnetShockProcs: state.resonanceFx.magnetShockProcs,
+          tailwindRate: Number((state.resonanceFx.tailwindRate || 1.0).toFixed(3)),
+          sapperHasteProcs: state.resonanceFx.sapperHasteProcs,
+          bloodfuryHeals: state.resonanceFx.bloodfuryHeals,
+          bloodfuryDmgMul: Number((state.resonanceFx.bloodfuryDmgMul || 1.0).toFixed(3)),
+          tempoMarks: state.resonanceFx.tempoMarks,
+          tempoInterval: Number((state.resonanceFx.tempoInterval || 3.2).toFixed(3))
         },
         bannerText: state.director.bannerText || '',
         bannerTimer: Number((state.director.bannerTimer || 0).toFixed(2)),
@@ -13183,8 +14479,8 @@
           freeBonusTimer: Number(state.dodge.freeBonusTimer.toFixed(2)),
           bank: Number(profile.dodgeBank.toFixed(2)),
           usedThisRun: Number(state.dodge.usedThisRun.toFixed(2)),
-          runCap: DODGE_RUN_CAP,
-          bankMax: DODGE_BANK_MAX
+          runCap: getInRunDodgeRunCap(),
+          bankMax: getInRunDodgeBankMax()
         },
         adGuard: (function () {
           var ag = ensureAdGuardToday();
@@ -13356,6 +14652,9 @@
         updateStartLegacyUi();
         updateCodexEntryBadge();
         updateRunBadge();
+        if (state.phase === 'ready') {
+          selectCharacterInternal(CHAR_IDS[0]);
+        }
         return true;
       },
       setAdGuard: function (patch) {
@@ -13377,7 +14676,7 @@
       },
       setProfile: function (patch) {
         if (patch && typeof patch === 'object') {
-          if (typeof patch.dodgeBank === 'number') profile.dodgeBank = clamp(patch.dodgeBank, 0, DODGE_BANK_MAX);
+          if (typeof patch.dodgeBank === 'number') profile.dodgeBank = clamp(patch.dodgeBank, 0, getInRunDodgeBankMax());
           if (typeof patch.totalGems === 'number') profile.totalGems = Math.max(0, Math.floor(patch.totalGems));
           if (typeof patch.runs === 'number') profile.runs = Math.max(0, Math.floor(patch.runs));
           if (typeof patch.completedRuns === 'number') {
@@ -13403,6 +14702,13 @@
               profile.legacy = null;
             }
           }
+          if (patch.lastChar !== undefined) {
+            if (patch.lastChar === null) {
+              profile.lastChar = null;
+            } else if (typeof patch.lastChar === 'string' && CHARACTERS[patch.lastChar]) {
+              profile.lastChar = patch.lastChar;
+            }
+          }
           if (patch.mastery && typeof patch.mastery === 'object') {
             for (var mk in patch.mastery) {
               if (profile.mastery[mk] !== undefined) {
@@ -13411,11 +14717,18 @@
             }
           }
           saveProfile(profile);
+          if (patch.lastChar !== undefined && state.phase === 'ready') {
+            var syncedProfileChar = (profile.lastChar && CHARACTERS[profile.lastChar]) ? profile.lastChar : CHAR_IDS[0];
+            selectCharacterInternal(syncedProfileChar);
+          }
           updateDodgeUi();
           updateMasteryCardsUi();
           updateStartLegacyUi();
         }
         return JSON.parse(JSON.stringify(profile));
+      },
+      creditDodgeBank: function (sec) {
+        return creditDodgeBank(Number(sec) || 0);
       },
       spawn: function (n, type) {
         var count = Math.max(0, Math.floor(Number(n) || 0));
@@ -13503,10 +14816,129 @@
           else if (weaponId === 'w_moneytree') spawnTreeAtPlayer();
           else onStageCWeaponGained(weaponId, false);
           checkFamilyAwakenings();
+          checkFamilyResonances();
           renderHudBuffs(weaponId);
           updateHudDom();
         }
         return ok ? (state.weapons[weaponId] ? { stacks: state.weapons[weaponId].stacks, affix: state.weapons[weaponId].affix } : null) : null;
+      },
+      grantBuff: function (idOrName, count) {
+        var bid = resolveBuffId(idOrName);
+        if (!bid) return null;
+        var def = BUFF_BY_ID[bid];
+        var n = Math.max(1, Math.floor(Number(count) || 1));
+        for (var gi2 = 0; gi2 < n; gi2++) {
+          if (LEGACY_BUFF_TO_WEAPON[bid]) {
+            grantWeaponInternal(LEGACY_BUFF_TO_WEAPON[bid], { isFromRunPick: true, ignoreDistinctCap: true });
+            if (bid === 'turret_deploy') spawnTurretAtPlayer();
+            else if (bid === 'sapling_plant') spawnTreeAtPlayer();
+          } else {
+            state.buffs[bid] = Math.min(def.max, (state.buffs[bid] || 0) + 1);
+            recordBuffObtained(bid, true);
+          }
+        }
+        recalcStats(0);
+        checkFamilyAwakenings();
+        checkFamilyResonances();
+        if (bid === 'rb_bank') updateDodgeUi();
+        renderHudBuffs(bid);
+        updateHudDom();
+        return state.buffs[bid] || 0;
+      },
+      setFamilyStacks: function (stacksMap) {
+        if (!stacksMap || typeof stacksMap !== 'object') return null;
+        var defaultBuffByFam = {
+          attack: 'power_core',
+          firerate: 'rapid_mod',
+          projectile: 'splitter',
+          giant: 'giant',
+          speed: 'light_frame',
+          vital: 'armor_plate',
+          control: 'shockwave',
+          build: 'turret_deploy'
+        };
+        var fKeys = Object.keys(stacksMap);
+        for (var fi3 = 0; fi3 < fKeys.length; fi3++) {
+          var fid = fKeys[fi3];
+          if (!FAMILIES[fid]) continue;
+          var targetCnt = Math.max(0, Math.floor(Number(stacksMap[fid]) || 0));
+          // Clear existing buffs in this family first
+          for (var bi3 = 0; bi3 < BUFFS.length; bi3++) {
+            var bd3 = BUFFS[bi3];
+            if (bd3.family === fid) {
+              delete state.buffs[bd3.id];
+              if (LEGACY_BUFF_TO_WEAPON[bd3.id] && state.weapons[LEGACY_BUFF_TO_WEAPON[bd3.id]]) {
+                delete state.weapons[LEGACY_BUFF_TO_WEAPON[bd3.id]];
+              }
+            }
+          }
+          if (targetCnt > 0) {
+            var repId = defaultBuffByFam[fid];
+            if (repId && LEGACY_BUFF_TO_WEAPON[repId]) {
+              var wIdRep = LEGACY_BUFF_TO_WEAPON[repId];
+              var clampedCnt = Math.min(WEAPON_MAX_STACKS, targetCnt);
+              for (var wi3 = 0; wi3 < clampedCnt; wi3++) {
+                grantWeaponInternal(wIdRep, { isFromRunPick: true, ignoreDistinctCap: true });
+              }
+              if (repId === 'turret_deploy') spawnTurretAtPlayer();
+            } else if (repId && BUFF_BY_ID[repId]) {
+              state.buffs[repId] = Math.min(BUFF_BY_ID[repId].max, targetCnt);
+              recordBuffObtained(repId, true);
+            }
+          }
+        }
+        recalcStats(0);
+        checkFamilyAwakenings();
+        checkFamilyResonances();
+        renderHudBuffs(null);
+        updateHudDom();
+        return { familyStacks: computeFamilyStacks(), resonances: window.__g03.state().resonances };
+      },
+      spawnGemAt: function (x, y, value, kind) {
+        spawnGem(Number(x) || state.player.x, Number(y) || state.player.y, Number(value) || 1, kind || 'xp');
+        return gemPool.count;
+      },
+      resonancesTable: function () {
+        return RESONANCES.map(function (r) {
+          return { id: r.id, name: r.name, pair: r.pair.slice(), shortEffect: r.shortEffect, effect: r.effect };
+        });
+      },
+      rareBuffsTable: function () {
+        return RARE_BUFFS.map(function (rb) {
+          return {
+            id: rb.id,
+            name: rb.name,
+            family: rb.family,
+            tier: rb.tier,
+            max: rb.max,
+            weight: RARE_BUFF_WEIGHT,
+            minDraftIndex: RARE_BUFF_MIN_DRAFT,
+            shortRule: rb.shortRule,
+            desc: rb.desc
+          };
+        });
+      },
+      inspectDraftPool: function () {
+        var allowRare = state.drafts >= RARE_BUFF_MIN_DRAFT;
+        var eligibleRareIds = [];
+        for (var ri4 = 0; ri4 < RARE_BUFFS.length; ri4++) {
+          var rb4 = RARE_BUFFS[ri4];
+          if (allowRare && (state.buffs[rb4.id] || 0) < rb4.max) {
+            eligibleRareIds.push(rb4.id);
+          }
+        }
+        return {
+          draftsCompleted: state.drafts,
+          nextDraftOrdinal: state.drafts + 1,
+          rareEligible: allowRare,
+          rareWeight: allowRare ? RARE_BUFF_WEIGHT : 0,
+          normalBuffWeight: 1,
+          eligibleRareIds: eligibleRareIds
+        };
+      },
+      sampleDraftOptions: function () {
+        var picks = generateDraftOptions();
+        return picks.map(function (p) { return p.id; });
       },
       applyStatus: function (statusType, duration, dps) {
         var cnt = 0;
@@ -13667,6 +15099,7 @@
   // =========================================================================
   PixelSprites.init();
   initDraftGuardUi();
+  selectCharacterInternal((profile.lastChar && CHARACTERS[profile.lastChar]) ? profile.lastChar : CHAR_IDS[0]);
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   updateRunBadge();

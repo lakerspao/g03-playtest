@@ -73,6 +73,13 @@
     swallowMs: 250         // Post-draft resume input swallow window (ms)
   };
 
+  // Draft anti-misclick guard parameters (ROUND3-ORDER)
+  var DRAFT_GUARD = {
+    armDelayMs: 800,       // Mandatory arming delay from draft popup (monotonic ms)
+    enterAnimMs: 240,      // Card entrance animation duration (ms)
+    enterStaggerMs: 45     // Per-card entrance stagger (ms)
+  };
+
   var BASE_WEAPON = {
     damage: 12,
     fireRate: 2.2,
@@ -1211,6 +1218,27 @@
   var elDraftTitle = document.getElementById('draft-title');
   var elDraftSub = document.getElementById('draft-sub');
   var elDraftCards = document.getElementById('draft-cards');
+
+  var DRAFT_RING_CIRCUMFERENCE = 2 * Math.PI * 14;
+  var draftGuard = {
+    active: false,
+    openedAtMs: 0,
+    expectedAnimEndMs: 0,
+    animEndAtMs: 0,
+    animDone: false,
+    animRafReady: false,
+    animPendingCount: 0,
+    fallbackFrameSeq: 0,
+    fallbackSamples: [],
+    clickableAtMs: 0,
+    swallowedClicks: 0,
+    armedPressCard: null,
+    cardEls: [],
+    ringCircles: [],
+    headerBannerEl: null,
+    headerRingProgressEl: null,
+    headerCountdownTextEl: null
+  };
 
   var elEndOverlay = document.getElementById('end-overlay');
   var elEndPanel = document.getElementById('end-panel');
@@ -3743,15 +3771,414 @@
     return picks;
   }
 
+  function initDraftGuardUi() {
+    if (!document.getElementById('g03-draft-guard-style')) {
+      var style = document.createElement('style');
+      style.id = 'g03-draft-guard-style';
+      style.textContent =
+        '@keyframes g03DraftCardEnter {' +
+          '0% { transform: translateY(20px) scale(0.95); }' +
+          '100% { transform: translateY(0) scale(1); }' +
+        '}' +
+        '.draft-card { position: relative; }' +
+        '.draft-card.draft-card-entering {' +
+          'animation-name: g03DraftCardEnter;' +
+          'animation-timing-function: cubic-bezier(0.2, 0.85, 0.3, 1);' +
+          'animation-fill-mode: both;' +
+          'transition: none;' +
+        '}' +
+        '.draft-card.draft-card-arming {' +
+          'filter: grayscale(0.88) brightness(0.72);' +
+          'opacity: 0.72;' +
+          'border-color: #6b635a;' +
+          'box-shadow: 0 3px 0 #090604;' +
+          'cursor: not-allowed;' +
+        '}' +
+        '.draft-card.draft-card-arming:hover,' +
+        '.draft-card.draft-card-arming:focus-visible,' +
+        '.draft-card.draft-card-arming:active {' +
+          'background: var(--surface);' +
+          'transform: none;' +
+          'box-shadow: 0 3px 0 #090604;' +
+        '}' +
+        '.draft-arm-slot {' +
+          'height: 36px;' +
+          'margin-top: 6px;' +
+          'display: flex;' +
+          'align-items: center;' +
+          'justify-content: center;' +
+        '}' +
+        '.draft-arm-banner {' +
+          'display: inline-flex;' +
+          'align-items: center;' +
+          'justify-content: center;' +
+          'gap: 7px;' +
+          'padding: 3px 11px 3px 7px;' +
+          'border-radius: 999px;' +
+          'background: rgba(20, 15, 10, 0.92);' +
+          'border: 2px solid #8a785f;' +
+          'color: #ffd23c;' +
+          'font-family: var(--font-num);' +
+          'font-size: 12px;' +
+          'font-weight: 800;' +
+        '}' +
+        '.draft-arm-banner.hidden { display: none; }' +
+        '.draft-arm-ring {' +
+          'width: 24px;' +
+          'height: 24px;' +
+          'display: inline-flex;' +
+          'align-items: center;' +
+          'justify-content: center;' +
+          'flex-shrink: 0;' +
+        '}' +
+        '.draft-arm-ring svg { width: 24px; height: 24px; transform: rotate(-90deg); display: block; }' +
+        '.draft-arm-ring-track { fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 4; }' +
+        '.draft-arm-ring-progress { fill: none; stroke: #ffd23c; stroke-width: 4; stroke-linecap: round; }' +
+        '.card-arm-ring-badge {' +
+          'position: absolute;' +
+          'right: 10px;' +
+          'bottom: 9px;' +
+          'width: 26px;' +
+          'height: 26px;' +
+          'border-radius: 50%;' +
+          'background: rgba(14, 10, 7, 0.88);' +
+          'border: 1.5px solid #8a785f;' +
+          'display: inline-flex;' +
+          'align-items: center;' +
+          'justify-content: center;' +
+          'pointer-events: none;' +
+        '}' +
+        '.card-arm-ring-badge.hidden { display: none; }';
+      document.head.appendChild(style);
+    }
+
+    if (elDraftOverlay && !draftGuard.headerBannerEl) {
+      var headerEl = elDraftOverlay.querySelector('.draft-header');
+      if (headerEl) {
+        var slot = document.createElement('div');
+        slot.className = 'draft-arm-slot';
+        var banner = document.createElement('div');
+        banner.id = 'draft-arm-banner';
+        banner.className = 'draft-arm-banner hidden';
+        banner.dataset.visible = 'false';
+        banner.innerHTML =
+          '<span class="draft-arm-ring" aria-hidden="true">' +
+            '<svg viewBox="0 0 36 36">' +
+              '<circle class="draft-arm-ring-track" cx="18" cy="18" r="14"></circle>' +
+              '<circle class="draft-arm-ring-progress" cx="18" cy="18" r="14" stroke-dasharray="' + DRAFT_RING_CIRCUMFERENCE.toFixed(2) + '" stroke-dashoffset="0"></circle>' +
+            '</svg>' +
+          '</span>' +
+          '<span class="draft-arm-countdown-text">防误触 0.8s</span>';
+        slot.appendChild(banner);
+        headerEl.appendChild(slot);
+        draftGuard.headerBannerEl = banner;
+        draftGuard.headerRingProgressEl = banner.querySelector('.draft-arm-ring-progress');
+        draftGuard.headerCountdownTextEl = banner.querySelector('.draft-arm-countdown-text');
+      }
+    }
+  }
+
+  function getDraftClickableAtMs() {
+    var armEnd = draftGuard.openedAtMs + DRAFT_GUARD.armDelayMs;
+    var animGate = draftGuard.animDone ? draftGuard.animEndAtMs : draftGuard.expectedAnimEndMs;
+    return Math.max(armEnd, animGate);
+  }
+
+  function isIdentityTransform(transformStr) {
+    if (!transformStr || transformStr === 'none') return true;
+    var m2 = transformStr.match(/^matrix\(\s*([^)]+)\s*\)$/);
+    if (m2) {
+      var p2 = m2[1].split(',').map(function (s) { return parseFloat(s.trim()); });
+      if (p2.length !== 6) return false;
+      for (var i2 = 0; i2 < 6; i2++) {
+        if (!isFinite(p2[i2])) return false;
+      }
+      return Math.abs(p2[0] - 1) <= 1e-4 &&
+        Math.abs(p2[1]) <= 1e-4 &&
+        Math.abs(p2[2]) <= 1e-4 &&
+        Math.abs(p2[3] - 1) <= 1e-4 &&
+        Math.abs(p2[4]) <= 1e-3 &&
+        Math.abs(p2[5]) <= 1e-3;
+    }
+    var m3 = transformStr.match(/^matrix3d\(\s*([^)]+)\s*\)$/);
+    if (m3) {
+      var p3 = m3[1].split(',').map(function (s) { return parseFloat(s.trim()); });
+      if (p3.length !== 16) return false;
+      var id3 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+      for (var i3 = 0; i3 < 16; i3++) {
+        if (!isFinite(p3[i3])) return false;
+        var tol = (i3 === 12 || i3 === 13 || i3 === 14) ? 1e-3 : 1e-4;
+        if (Math.abs(p3[i3] - id3[i3]) > tol) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function verifyDraftEnterAnimationsDone(now) {
+    if (draftGuard.animDone) return true;
+    if (!draftGuard.animRafReady) return false;
+    if (!draftGuard.cardEls || draftGuard.cardEls.length === 0) return false;
+    if (!elDraftOverlay || elDraftOverlay.classList.contains('hidden')) return false;
+
+    var allCardsVerified = true;
+
+    for (var i = 0; i < draftGuard.cardEls.length; i++) {
+      var btn = draftGuard.cardEls[i];
+      if (!btn || !btn.isConnected) return false;
+      if (btn.dataset.enterAnimDone === 'true') continue;
+
+      var hasAnimApi = typeof btn.getAnimations === 'function';
+      var animNotInRunningList = false;
+      var hasFinishedEnter = false;
+
+      if (hasAnimApi) {
+        var anims = null;
+        try {
+          anims = btn.getAnimations();
+        } catch (err) {
+          hasAnimApi = false;
+        }
+        if (hasAnimApi && Array.isArray(anims)) {
+          for (var ai = 0; ai < anims.length; ai++) {
+            var an = anims[ai];
+            if (!an) continue;
+            if (an.pending || (an.playState !== 'finished' && an.playState !== 'idle')) {
+              return false;
+            }
+            if ((!an.animationName || an.animationName === 'g03DraftCardEnter') && an.playState === 'finished') {
+              hasFinishedEnter = true;
+            }
+          }
+          animNotInRunningList = true;
+        } else {
+          hasAnimApi = false;
+        }
+      }
+
+      if (!hasFinishedEnter) {
+        var cs = window.getComputedStyle ? window.getComputedStyle(btn) : null;
+        if (!cs) return false;
+        var op = parseFloat(cs.opacity);
+        var isArmingStyled = btn.classList.contains('draft-card-arming');
+        // During arming, .draft-card-arming intentionally styles opacity: 0.72 until armed becomes true
+        var opacityAtTerminal = isFinite(op) && (
+          Math.abs(op - 1) <= 0.005 ||
+          (isArmingStyled && Math.abs(op - 0.72) <= 0.005)
+        );
+        var transformAtTerminal = isIdentityTransform(cs.transform);
+        var rawAnimName = (cs.animationName || '').trim();
+        var animNames = rawAnimName ? rawAnimName.split(',').map(function (s) { return s.trim(); }) : [];
+        var hasNamedAnim = animNames.some(function (n) { return n && n !== 'none'; });
+        var hasPositiveTiming = (cs.animationDuration || '').split(',').some(function (v) { return (parseFloat(v) || 0) > 0; }) ||
+          (cs.animationDelay || '').split(',').some(function (v) { return (parseFloat(v) || 0) > 0; });
+        var animNameEmptyOrNone = !hasNamedAnim || !hasPositiveTiming;
+
+        if (hasAnimApi) {
+          if (!(opacityAtTerminal && transformAtTerminal && (animNameEmptyOrNone || animNotInRunningList))) {
+            return false;
+          }
+        } else if (opacityAtTerminal && transformAtTerminal && animNameEmptyOrNone) {
+          draftGuard.fallbackSamples[i] = null;
+        } else {
+          // Fallback sub-branch (getAnimations unavailable, animation still declared):
+          // 已播完动画的 computed 动画名/时长恒为声明值（animation-fill-mode: both），不构成未终态证据；
+          // 仅在此子分支豁免 animationName，且必须同时满足 4 项合取条件：
+          // 1) 已过该卡自身排期终点（必要条件，单独绝不判完成）；
+          // 2) computed opacity 终态；3) computed transform 恒等；
+          // 4) 同一卡的 (opacity, transform) 跨至少 2 帧再次采样不变。
+          var cardIdx = parseInt(btn.dataset.index, 10);
+          if (!isFinite(cardIdx) || cardIdx < 0) cardIdx = i;
+          var cardScheduleEndMs = draftGuard.openedAtMs + DRAFT_GUARD.enterAnimMs + cardIdx * DRAFT_GUARD.enterStaggerMs;
+          var pastCardScheduleEnd = now >= cardScheduleEndMs;
+
+          if (!(pastCardScheduleEnd && opacityAtTerminal && transformAtTerminal)) {
+            draftGuard.fallbackSamples[i] = null;
+            allCardsVerified = false;
+            continue;
+          }
+
+          var curFrame = draftGuard.fallbackFrameSeq;
+          var rawTransform = (cs.transform || '').trim();
+          var prevSample = draftGuard.fallbackSamples[i];
+          if (!prevSample ||
+              Math.abs(op - prevSample.op) > 1e-6 ||
+              rawTransform !== prevSample.transform) {
+            draftGuard.fallbackSamples[i] = {
+              op: op,
+              transform: rawTransform,
+              firstFrame: curFrame,
+              lastFrame: curFrame,
+              stableFrames: 0
+            };
+            allCardsVerified = false;
+            continue;
+          }
+
+          if (curFrame > prevSample.lastFrame) {
+            prevSample.lastFrame = curFrame;
+            prevSample.stableFrames++;
+          }
+          if ((curFrame - prevSample.firstFrame) < 2 || prevSample.stableFrames < 2) {
+            allCardsVerified = false;
+            continue;
+          }
+        }
+      }
+    }
+
+    if (!allCardsVerified) return false;
+
+    for (var j = 0; j < draftGuard.cardEls.length; j++) {
+      var doneBtn = draftGuard.cardEls[j];
+      if (doneBtn) {
+        doneBtn.dataset.enterAnimDone = 'true';
+        doneBtn.classList.remove('draft-card-entering');
+      }
+    }
+    draftGuard.fallbackSamples = [];
+    draftGuard.animPendingCount = 0;
+    draftGuard.animDone = true;
+    draftGuard.animEndAtMs = now;
+    draftGuard.clickableAtMs = getDraftClickableAtMs();
+    return true;
+  }
+
+  function isDraftInteractive(nowMs) {
+    if (state.phase !== 'draft' || !draftGuard.active) return false;
+    var now = typeof nowMs === 'number' ? nowMs : performance.now();
+    if (!draftGuard.animDone) {
+      if (!verifyDraftEnterAnimationsDone(now)) return false;
+    }
+    return now >= draftGuard.clickableAtMs;
+  }
+
+  function getDraftRemainingMs(nowMs) {
+    if (state.phase !== 'draft' || !draftGuard.active) return 0;
+    var now = typeof nowMs === 'number' ? nowMs : performance.now();
+    return Math.max(0, getDraftClickableAtMs() - now);
+  }
+
+  function getDraftArmProgress(nowMs) {
+    if (state.phase !== 'draft' || !draftGuard.active) return 1;
+    var now = typeof nowMs === 'number' ? nowMs : performance.now();
+    var total = Math.max(1, getDraftClickableAtMs() - draftGuard.openedAtMs);
+    var elapsed = Math.max(0, now - draftGuard.openedAtMs);
+    var raw = clamp(elapsed / total, 0, 1);
+    if (!draftGuard.animDone && raw >= 1) return 0.99;
+    return raw;
+  }
+
+  function resetDraftGuard() {
+    draftGuard.active = false;
+    draftGuard.openedAtMs = 0;
+    draftGuard.expectedAnimEndMs = 0;
+    draftGuard.animEndAtMs = 0;
+    draftGuard.animDone = false;
+    draftGuard.animRafReady = false;
+    draftGuard.animPendingCount = 0;
+    draftGuard.fallbackFrameSeq = 0;
+    draftGuard.fallbackSamples = [];
+    draftGuard.clickableAtMs = 0;
+    draftGuard.armedPressCard = null;
+    draftGuard.cardEls = [];
+    draftGuard.ringCircles = [];
+    if (elDraftOverlay) {
+      elDraftOverlay.classList.remove('draft-arming');
+      elDraftOverlay.dataset.draftArmed = 'false';
+    }
+    if (draftGuard.headerBannerEl) {
+      draftGuard.headerBannerEl.classList.add('hidden');
+      draftGuard.headerBannerEl.dataset.visible = 'false';
+    }
+  }
+
+  function updateDraftGuardUi(nowMs) {
+    if (state.phase !== 'draft' || !draftGuard.active) return;
+    var now = typeof nowMs === 'number' ? nowMs : performance.now();
+    var armed = isDraftInteractive(now);
+    var remMs = getDraftRemainingMs(now);
+    var progress = getDraftArmProgress(now);
+    var dashOffset = (DRAFT_RING_CIRCUMFERENCE * progress).toFixed(2);
+
+    if (elDraftOverlay) {
+      elDraftOverlay.classList.toggle('draft-arming', !armed);
+      elDraftOverlay.dataset.draftArmed = armed ? 'true' : 'false';
+    }
+
+    for (var i = 0; i < draftGuard.cardEls.length; i++) {
+      var btn = draftGuard.cardEls[i];
+      if (!btn) continue;
+      btn.classList.toggle('draft-card-arming', !armed);
+      btn.setAttribute('aria-disabled', armed ? 'false' : 'true');
+      btn.dataset.armed = armed ? 'true' : 'false';
+      var badge = btn.querySelector('.card-arm-ring-badge');
+      if (badge) {
+        badge.classList.toggle('hidden', armed);
+        badge.dataset.visible = armed ? 'false' : 'true';
+        badge.dataset.progress = progress.toFixed(4);
+        badge.dataset.remainingMs = remMs.toFixed(0);
+      }
+      var circle = draftGuard.ringCircles[i];
+      if (circle) {
+        circle.setAttribute('stroke-dashoffset', dashOffset);
+      }
+    }
+
+    if (draftGuard.headerBannerEl) {
+      draftGuard.headerBannerEl.classList.toggle('hidden', armed);
+      draftGuard.headerBannerEl.dataset.visible = armed ? 'false' : 'true';
+      draftGuard.headerBannerEl.dataset.progress = progress.toFixed(4);
+      draftGuard.headerBannerEl.dataset.remainingMs = remMs.toFixed(0);
+      if (draftGuard.headerRingProgressEl) {
+        draftGuard.headerRingProgressEl.setAttribute('stroke-dashoffset', dashOffset);
+      }
+      if (draftGuard.headerCountdownTextEl) {
+        draftGuard.headerCountdownTextEl.textContent = '防误触 ' + (remMs / 1000).toFixed(2) + 's';
+      }
+    }
+  }
+
+  function isPointInsideRect(x, y, rect) {
+    if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  }
+
+  function hasValidPointerCoords(ev) {
+    if (!ev) return false;
+    if (typeof ev.clientX !== 'number' || typeof ev.clientY !== 'number') return false;
+    if (!isFinite(ev.clientX) || !isFinite(ev.clientY)) return false;
+    if (ev.clientX === 0 && ev.clientY === 0) return false;
+    return true;
+  }
+
   function openDraftScreen(isChest) {
     var picks = generateDraftOptions();
     if (picks.length === 0) {
       state.pendingDrafts = Math.max(0, state.pendingDrafts - 1);
       return;
     }
+    initDraftGuardUi();
     state.phase = 'draft';
     state.draftOptions = picks.map(function (b) { return b.id; });
+    state.input.keys = {};
     clearAllInputAndStop(false);
+
+    var openedNow = performance.now();
+    var totalAnimDur = DRAFT_GUARD.enterAnimMs + Math.max(0, picks.length - 1) * DRAFT_GUARD.enterStaggerMs;
+    draftGuard.active = true;
+    draftGuard.openedAtMs = openedNow;
+    draftGuard.expectedAnimEndMs = openedNow + totalAnimDur;
+    draftGuard.animEndAtMs = 0;
+    draftGuard.animDone = false;
+    draftGuard.animRafReady = false;
+    draftGuard.animPendingCount = picks.length;
+    draftGuard.fallbackFrameSeq = 0;
+    draftGuard.fallbackSamples = [];
+    draftGuard.clickableAtMs = Math.max(openedNow + DRAFT_GUARD.armDelayMs, draftGuard.expectedAnimEndMs);
+    draftGuard.armedPressCard = null;
+    draftGuard.cardEls = [];
+    draftGuard.ringCircles = [];
 
     elDraftTitle.textContent = isChest ? '宝箱奖励 · 额外三选一' : ('星能升级 Lv.' + state.level + ' · 三选一');
     elDraftSub.textContent = state.drafts < 2 ? '前期核心强化（点选立即实演）' : '全流派强化已解锁（点选立即实演）';
@@ -3763,10 +4190,14 @@
         var curStacks = state.buffs[buff.id] || 0;
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'draft-card';
+        btn.className = 'draft-card draft-card-arming draft-card-entering';
         btn.dataset.index = String(idx);
         btn.dataset.buffId = buff.id;
+        btn.dataset.armed = 'false';
+        btn.setAttribute('aria-disabled', 'true');
         btn.style.setProperty('--fam-color', fam.color);
+        btn.style.animationDuration = DRAFT_GUARD.enterAnimMs + 'ms';
+        btn.style.animationDelay = (idx * DRAFT_GUARD.enterStaggerMs) + 'ms';
 
         var deltaStr = buff.deltaText(curStacks, state.stats, state);
         btn.innerHTML =
@@ -3781,21 +4212,93 @@
             '</div>' +
           '</div>' +
           '<div class="card-delta">' + deltaStr + '</div>' +
-          '<div class="card-desc">' + buff.desc + '</div>';
+          '<div class="card-desc">' + buff.desc + '</div>' +
+          '<span class="card-arm-ring-badge" data-visible="true" data-progress="0" data-remaining-ms="' + DRAFT_GUARD.armDelayMs + '" aria-hidden="true">' +
+            '<span class="draft-arm-ring">' +
+              '<svg viewBox="0 0 36 36">' +
+                '<circle class="draft-arm-ring-track" cx="18" cy="18" r="14"></circle>' +
+                '<circle class="draft-arm-ring-progress" cx="18" cy="18" r="14" stroke-dasharray="' + DRAFT_RING_CIRCUMFERENCE.toFixed(2) + '" stroke-dashoffset="0"></circle>' +
+              '</svg>' +
+            '</span>' +
+          '</span>';
 
-        btn.addEventListener('click', function () {
+        var animCompletedForCard = false;
+        btn.dataset.enterAnimDone = 'false';
+        var onCardEnterAnimComplete = function (ev) {
+          if (animCompletedForCard || !ev || ev.animationName !== 'g03DraftCardEnter') return;
+          animCompletedForCard = true;
+          btn.dataset.enterAnimDone = 'true';
+          btn.classList.remove('draft-card-entering');
+          if (!draftGuard.active || draftGuard.openedAtMs !== openedNow) return;
+          draftGuard.animPendingCount = Math.max(0, draftGuard.animPendingCount - 1);
+          if (draftGuard.animPendingCount === 0 && !draftGuard.animDone) {
+            draftGuard.animDone = true;
+            draftGuard.animEndAtMs = performance.now();
+            draftGuard.clickableAtMs = getDraftClickableAtMs();
+            updateDraftGuardUi(draftGuard.animEndAtMs);
+          }
+        };
+        btn.addEventListener('animationend', onCardEnterAnimComplete);
+        btn.addEventListener('animationcancel', onCardEnterAnimComplete);
+
+        btn.addEventListener('pointerdown', function (ev) {
+          ev.stopPropagation();
+          var now = performance.now();
+          var hasCoords = hasValidPointerCoords(ev);
+          var inCard = hasCoords && isPointInsideRect(ev.clientX, ev.clientY, btn.getBoundingClientRect());
+          var targetInsideCard = ev.target === btn || btn.contains(ev.target);
+          if (!isDraftInteractive(now) || !inCard || !targetInsideCard) {
+            if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
+            draftGuard.swallowedClicks++;
+            if (ev.cancelable) ev.preventDefault();
+            return;
+          }
+          draftGuard.armedPressCard = btn;
+        });
+
+        btn.addEventListener('pointercancel', function () {
+          if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
+        });
+
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var now = performance.now();
+          var hasCoords = hasValidPointerCoords(ev);
+          var validDetail = typeof ev.detail === 'number' && ev.detail > 0;
+          var inCard = hasCoords && isPointInsideRect(ev.clientX, ev.clientY, btn.getBoundingClientRect());
+          var targetInsideCard = ev.target === btn || btn.contains(ev.target);
+          var pressOk = draftGuard.armedPressCard === btn;
+          draftGuard.armedPressCard = null;
+          if (!isDraftInteractive(now) || !validDetail || !inCard || !targetInsideCard || !pressOk) {
+            draftGuard.swallowedClicks++;
+            if (ev.cancelable) ev.preventDefault();
+            return;
+          }
           applyDraftPick(idx);
         });
         elDraftCards.appendChild(btn);
+        draftGuard.cardEls.push(btn);
+        draftGuard.ringCircles.push(btn.querySelector('.draft-arm-ring-progress'));
       })(i, picks[i]);
     }
 
     elDraftOverlay.classList.remove('hidden');
+    window.requestAnimationFrame(function () {
+      if (draftGuard.active && draftGuard.openedAtMs === openedNow) {
+        draftGuard.animRafReady = true;
+      }
+    });
+    updateDraftGuardUi(openedNow);
   }
 
-  function applyDraftPick(index) {
+  function applyDraftPick(index, opts) {
     if (state.phase !== 'draft') return false;
     if (index < 0 || index >= state.draftOptions.length) return false;
+    var bypassArming = !!(opts && opts.bypassArming);
+    if (!bypassArming && !isDraftInteractive(performance.now())) {
+      draftGuard.swallowedClicks++;
+      return false;
+    }
     var id = state.draftOptions[index];
     var buff = BUFF_BY_ID[id];
     if (!buff) return false;
@@ -3814,8 +4317,10 @@
     }
 
     elDraftOverlay.classList.add('hidden');
+    resetDraftGuard();
     state.draftOptions = [];
     state.phase = 'playing';
+    state.input.keys = {};
     clearAllInputAndStop(false);
     state.input.swallowUntilMs = performance.now() + TAP_CTRL.swallowMs;
 
@@ -3874,6 +4379,7 @@
   }
 
   function setMoveTarget(wx, wy, snapFacing) {
+    if (state.phase === 'draft') return;
     var tx = clampTargetX(wx);
     var ty = clampTargetY(wy);
     var p = state.player;
@@ -6188,6 +6694,8 @@
     state.drafts = 0;
     state.pendingDrafts = 0;
     state.draftOptions = [];
+    resetDraftGuard();
+    draftGuard.swallowedClicks = 0;
     state.lastPick = null;
     state.buffs = {};
     clearAllInputAndStop(false);
@@ -6261,6 +6769,8 @@
     state.drafts = 0;
     state.pendingDrafts = 0;
     state.draftOptions = [];
+    resetDraftGuard();
+    draftGuard.swallowedClicks = 0;
     state.lastPick = null;
     state.buffs = {};
 
@@ -6468,12 +6978,47 @@
   window.addEventListener('pointercancel', handlePointerEnd);
 
   window.addEventListener('keydown', function (e) {
+    if (state.phase === 'draft' || performance.now() < state.input.swallowUntilMs) return;
     state.input.keys[e.code] = true;
   });
 
   window.addEventListener('keyup', function (e) {
     state.input.keys[e.code] = false;
   });
+
+  // Draft overlay non-card-body swallow guard (ROUND3-ORDER §2 & §3)
+  if (elDraftOverlay) {
+    var swallowDraftOverlayEvent = function (e) {
+      if (state.phase !== 'draft') return;
+      e.stopPropagation();
+      var cardEl = e.target && e.target.closest ? e.target.closest('.draft-card') : null;
+      var ptX = e.clientX;
+      var ptY = e.clientY;
+      if (e.type === 'touchstart' && e.touches && e.touches.length > 0) {
+        ptX = e.touches[0].clientX;
+        ptY = e.touches[0].clientY;
+      }
+      var hasCoords = typeof ptX === 'number' && typeof ptY === 'number' && isFinite(ptX) && isFinite(ptY) && (ptX !== 0 || ptY !== 0);
+      var validDetail = e.type !== 'click' || (typeof e.detail === 'number' && e.detail > 0);
+      var hitCardBody = !!(cardEl && hasCoords && validDetail && isPointInsideRect(ptX, ptY, cardEl.getBoundingClientRect()));
+      if (!hitCardBody && (e.type === 'pointerdown' || e.type === 'pointerup')) {
+        draftGuard.armedPressCard = null;
+      }
+      if (!hitCardBody || !isDraftInteractive(performance.now())) {
+        if (e.type === 'pointerdown' || e.type === 'click') {
+          draftGuard.swallowedClicks++;
+        }
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+    elDraftOverlay.addEventListener('pointerdown', swallowDraftOverlayEvent);
+    elDraftOverlay.addEventListener('pointermove', swallowDraftOverlayEvent);
+    elDraftOverlay.addEventListener('pointerup', swallowDraftOverlayEvent);
+    elDraftOverlay.addEventListener('mousedown', swallowDraftOverlayEvent);
+    elDraftOverlay.addEventListener('mouseup', swallowDraftOverlayEvent);
+    elDraftOverlay.addEventListener('click', swallowDraftOverlayEvent);
+    elDraftOverlay.addEventListener('touchstart', swallowDraftOverlayEvent, { passive: false });
+  }
 
   for (var ci = 0; ci < elCharCards.length; ci++) {
     (function (card) {
@@ -6653,6 +7198,10 @@
     if (state.phase !== 'playing') {
       tweenClockMs += Math.min(rawFrameMs, 50);
       tweenGroup.update(tweenClockMs);
+    }
+    if (state.phase === 'draft' && draftGuard.active) {
+      draftGuard.fallbackFrameSeq++;
+      updateDraftGuardUi(performance.now());
     }
 
     render();
@@ -6854,7 +7403,23 @@
             enemyBulletDrawPx: Math.round(6 * 3.2)
           };
         })(),
-        lastPick: state.lastPick ? { id: state.lastPick.id, family: state.lastPick.family } : null
+        lastPick: state.lastPick ? { id: state.lastPick.id, family: state.lastPick.family } : null,
+        draftGuard: (function () {
+          var now = performance.now();
+          return {
+            active: state.phase === 'draft' && draftGuard.active,
+            armed: isDraftInteractive(now),
+            armDelayMs: DRAFT_GUARD.armDelayMs,
+            openedAtMs: Number(draftGuard.openedAtMs.toFixed(2)),
+            animDone: draftGuard.animDone,
+            animEndAtMs: Number(draftGuard.animEndAtMs.toFixed(2)),
+            clickableAtMs: Number(draftGuard.clickableAtMs.toFixed(2)),
+            remainingMs: Number(getDraftRemainingMs(now).toFixed(1)),
+            progress: Number(getDraftArmProgress(now).toFixed(4)),
+            swallowedClicks: draftGuard.swallowedClicks,
+            swallowUntilMs: Number(state.input.swallowUntilMs.toFixed(2))
+          };
+        })()
       };
     },
     setMove: function (x, y) {
@@ -6873,8 +7438,9 @@
     draftOptions: function () {
       return state.draftOptions.slice();
     },
-    pickDraft: function (i) {
-      return applyDraftPick(i);
+    pickDraft: function (i, opts) {
+      var respectArming = !!(opts && opts.respectArming);
+      return applyDraftPick(i, { bypassArming: !respectArming });
     },
     showRewardedAd: function (placementId) {
       return showRewardedAd(placementId);
@@ -7104,6 +7670,7 @@
   // 19. BOOTSTRAP
   // =========================================================================
   PixelSprites.init();
+  initDraftGuardUi();
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   updateRunBadge();

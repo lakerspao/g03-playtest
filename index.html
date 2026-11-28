@@ -204,6 +204,46 @@
       flex-shrink: 0;
     }
 
+    #start-codex-btn {
+      pointer-events: auto;
+      position: relative;
+      cursor: pointer;
+      font-family: var(--font-display);
+      font-size: 13px;
+      color: #ffe885;
+      background: #2f2316;
+      border: 2.5px solid #ffd23c;
+      box-shadow: 0 3px 0 var(--ink-border), inset 0 1px 0 rgba(255, 240, 210, 0.22);
+      border-radius: 12px;
+      padding: 8px 11px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: transform 0.04s ease, box-shadow 0.04s ease;
+    }
+
+    #start-codex-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink-border);
+    }
+
+    .codex-red-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #ff4d3d;
+      border: 1.5px solid #090604;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .codex-red-dot.hidden {
+      display: none;
+    }
+
     .hud-action-row {
       display: flex;
       align-items: center;
@@ -256,8 +296,18 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       margin-bottom: 10px;
+    }
+
+    .start-utility-row .ad-cta-btn {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      padding: 8px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .ad-cta-btn {
@@ -681,6 +731,40 @@
 
     .hud-buff-item .buff-stack {
       color: #fff3c4;
+    }
+
+    .hud-buff-item.hud-weapon-item {
+      background: rgba(18, 22, 30, 0.94);
+      border-width: 2.5px;
+      border-radius: 5px;
+      box-shadow: 0 2px 0 var(--ink-border), inset 0 0 0 1px rgba(255, 210, 60, 0.22);
+    }
+
+    .hud-weapon-item .weapon-affix-tag {
+      font-family: var(--font-body);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: rgba(255, 210, 60, 0.16);
+      border: 1px solid rgba(255, 210, 60, 0.45);
+      color: #ffe388;
+      line-height: 1.3;
+    }
+
+    .hud-buff-item.hud-awaken-item {
+      background: #2b2016;
+      border-width: 2.5px;
+      border-radius: 999px;
+      padding: 1px 7px;
+      box-shadow: 0 2px 0 var(--ink-border), 0 0 8px var(--fam-color, #ffd23c);
+      color: #fff6e8;
+    }
+
+    .hud-buff-item.hud-awaken-item .buff-name {
+      font-family: var(--font-display);
+      font-weight: 400;
+      color: var(--fam-color, #ffd23c);
     }
 
     /* Flying Buff Icon (driven by tween.js) */
@@ -1114,6 +1198,32 @@
       color: var(--fam-color, #ffd23c);
     }
 
+    .card-family-prog {
+      font-family: var(--font-num);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 7px;
+      background: #140f0a;
+      border: 2px solid #4a3a2c;
+      color: var(--fam-color, #ffd23c);
+      white-space: nowrap;
+    }
+
+    .card-family-prog.is-ready {
+      background: #2b2112;
+      border-color: var(--fam-color, #ffd23c);
+      color: #fff3c4;
+    }
+
+    .card-family-prog.is-awakened {
+      background: var(--fam-color, #ffd23c);
+      border-color: var(--ink-border);
+      color: #0b0806;
+      font-family: var(--font-display);
+      font-weight: 400;
+    }
+
     .card-stack {
       font-family: var(--font-num);
       font-size: 12px;
@@ -1142,6 +1252,49 @@
       font-size: 12px;
       color: var(--ink-muted);
       line-height: 1.35;
+    }
+
+    /* Distinct Weapon Draft Card Styling (ROUND4 §1.5 — never overrides draft-card-arming) */
+    .draft-card.draft-card-weapon {
+      background: linear-gradient(135deg, #241c17 0%, #1b1c26 100%);
+      border-radius: 9px;
+      border-width: 3px;
+      box-shadow: 0 5px 0 var(--ink-border), inset 4px 0 0 var(--fam-color, #3cc8ff), inset 0 2px 0 rgba(255, 245, 225, 0.16);
+      padding-left: 16px;
+    }
+
+    .draft-card.draft-card-weapon:hover,
+    .draft-card.draft-card-weapon:focus-visible {
+      background: linear-gradient(135deg, #2f251d 0%, #242634 100%);
+    }
+
+    .card-weapon-badge {
+      font-family: var(--font-display);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--fam-color, #3cc8ff);
+      color: #0b0806;
+      border: 2px solid var(--ink-border);
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+
+    .card-affix-line {
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffe388;
+      background: rgba(255, 210, 60, 0.10);
+      border: 1.5px dashed rgba(255, 210, 60, 0.45);
+      border-radius: 7px;
+      padding: 3px 8px;
+      line-height: 1.3;
+    }
+
+    .legacy-chip.legacy-chip-weapon {
+      background: #1c1f29;
+      border-style: double;
+      border-width: 3px;
     }
 
     /* End Screen */
@@ -1179,6 +1332,321 @@
 
     .end-dead .title {
       color: #ff5a3c;
+    }
+
+    /* Codex Panel UI (ROUND4-ORDER §4.2 — reuses existing card/family-color system) */
+    #codex-overlay {
+      z-index: 48;
+      background: rgba(10, 7, 5, 0.92);
+      padding: 12px;
+    }
+
+    .codex-panel {
+      width: 100%;
+      max-width: 416px;
+      max-height: 88%;
+      background: var(--surface);
+      border: 3px solid var(--ink-border);
+      border-radius: 18px;
+      padding: 13px 13px 12px;
+      box-shadow: 0 8px 0 var(--ink-border), inset 0 2px 0 rgba(255, 232, 195, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      text-align: left;
+    }
+
+    .codex-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .codex-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .codex-title {
+      font-family: var(--font-display);
+      font-size: 24px;
+      color: #ffd23c;
+      text-shadow: 0 2px 0 #090604;
+      line-height: 1.1;
+    }
+
+    .codex-progress-line {
+      font-family: var(--font-num);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    #codex-close-btn {
+      font-family: var(--font-display);
+      font-size: 14px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 2.5px solid var(--ink-border);
+      background: #2f2419;
+      color: #fff6e8;
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--ink-border);
+      flex-shrink: 0;
+    }
+
+    #codex-close-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink-border);
+    }
+
+    .codex-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .codex-tab {
+      font-family: var(--font-display);
+      font-size: 13px;
+      padding: 7px 4px;
+      border-radius: 10px;
+      border: 2.5px solid var(--ink-border);
+      background: var(--surface-deep);
+      color: var(--ink-muted);
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--ink-border);
+      text-align: center;
+      transition: background 0.06s ease, color 0.06s ease;
+    }
+
+    .codex-tab.active {
+      background: #352718;
+      border-color: #ffd23c;
+      color: #ffd23c;
+    }
+
+    #codex-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      touch-action: pan-y;
+      -webkit-overflow-scrolling: touch;
+      padding-right: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .codex-section-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: #17110c;
+      border: 2px solid #3a2c20;
+      border-radius: 9px;
+      padding: 5px 9px;
+      font-size: 11px;
+      color: #e6d7c3;
+      line-height: 1.4;
+    }
+
+    .codex-section-title {
+      font-family: var(--font-display);
+      font-size: 13px;
+      color: #ffd23c;
+    }
+
+    .codex-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 7px;
+    }
+
+    .codex-grid.two-col {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .codex-card {
+      background: var(--surface-deep);
+      border: 2.5px solid var(--fam-color, #4d3927);
+      border-radius: 12px;
+      padding: 8px 9px;
+      box-shadow: 0 3px 0 var(--ink-border);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .codex-card.is-silhouette {
+      background: #110c08;
+      border-color: #2f251c;
+      opacity: 0.86;
+    }
+
+    .codex-icon-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 9px;
+      background: #0b0806;
+      border: 2px solid var(--fam-color, #4a3a2c);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--fam-color, #ffd23c);
+    }
+
+    .codex-card.is-silhouette .codex-icon-box {
+      border-color: #2c231b;
+      color: #3a3027;
+    }
+
+    .codex-sprite-canvas {
+      width: 36px;
+      height: 36px;
+      image-rendering: pixelated;
+      display: block;
+    }
+
+    .codex-card.is-silhouette .codex-sprite-canvas {
+      filter: brightness(0) opacity(0.75);
+    }
+
+    .codex-card-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .codex-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .codex-card-name {
+      font-family: var(--font-display);
+      font-size: 15px;
+      color: #ffffff;
+      line-height: 1.15;
+    }
+
+    .codex-card.is-silhouette .codex-card-name {
+      color: #7d6f60;
+    }
+
+    .codex-tag {
+      font-family: var(--font-display);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #19130d;
+      border: 1.5px solid var(--fam-color, #594636);
+      color: var(--fam-color, #c9b9a3);
+      white-space: nowrap;
+    }
+
+    .codex-card.is-silhouette .codex-tag {
+      border-color: #382d24;
+      color: #7d6f60;
+    }
+
+    .codex-card-desc {
+      font-size: 11px;
+      color: var(--ink-muted);
+      line-height: 1.35;
+    }
+
+    .codex-card.is-silhouette .codex-card-desc {
+      color: #6f6255;
+    }
+
+    .codex-card-stat {
+      font-family: var(--font-num);
+      font-size: 11px;
+      font-weight: 800;
+      color: #3cf0b0;
+    }
+
+    .codex-card.is-silhouette .codex-card-stat {
+      color: #6a5d51;
+    }
+
+    .codex-family-group {
+      background: #19130d;
+      border: 2px solid #33261c;
+      border-left: 4px solid var(--fam-color, #ffd23c);
+      border-radius: 12px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .codex-awakening-row {
+      background: #231a12;
+      border: 2px solid var(--fam-color, #ffd23c);
+      border-radius: 9px;
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .codex-awakening-row.is-unachieved {
+      background: #130e0a;
+      border-color: #3a2e24;
+    }
+
+    .codex-awakening-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .codex-awakening-title {
+      font-family: var(--font-display);
+      font-size: 14px;
+      color: var(--fam-color, #ffd23c);
+    }
+
+    .codex-awakening-status {
+      font-family: var(--font-display);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--fam-color, #ffd23c);
+      color: #0b0806;
+    }
+
+    .codex-awakening-row.is-unachieved .codex-awakening-status {
+      background: #251d16;
+      color: #9e8f7e;
+      border: 1px solid #4a3a2c;
+    }
+
+    .codex-awakening-effect {
+      font-size: 11px;
+      color: #fff0d6;
+      line-height: 1.35;
+    }
+
+    .codex-awakening-rule {
+      font-size: 10px;
+      color: #b7a48e;
     }
   </style>
 </head>
@@ -1226,6 +1694,7 @@
         <div class="start-legacy-pill hidden" id="start-legacy-pill">传承槽：空</div>
         <div class="start-utility-row">
           <button id="start-ad-dodge-btn" class="ad-cta-btn" type="button">看广告攒避障 +10s（库存 0s / 30s）</button>
+          <button id="start-codex-btn" type="button" aria-label="打开图鉴">图鉴<span class="codex-red-dot hidden" id="codex-red-dot"></span></button>
           <button id="start-vfx-btn" type="button" aria-label="切换特效强度">特效：全</button>
         </div>
         <div class="char-section-label">选择出战核心（点选查看详情）</div>
@@ -1290,7 +1759,7 @@
           </div>
           <div class="detail-spec-row">
             <span class="detail-spec-label wpn">初始配置</span>
-            <span id="detail-char-weapon">星能发射器（开局强化：伤害 +20% / 射速 +10%）</span>
+            <span id="detail-char-weapon">星能发射器 + 初始武器【蜂刺轮炮】×1（连射预热 · 词缀每局随机）</span>
           </div>
           <div class="detail-spec-row">
             <span class="detail-spec-label mst">熟练度</span>
@@ -1301,6 +1770,26 @@
           <button id="char-back-btn" class="secondary-btn" type="button">返回换人</button>
           <button id="char-confirm-btn" class="primary-btn" type="button" style="font-size:18px;padding:10px 14px;">就选 TA</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Codex Overlay (ROUND4-ORDER §4.2: 4 tabs Monsters / Weapons / Buffs+Awakenings / Affixes) -->
+    <div class="overlay hidden" id="codex-overlay" role="dialog" aria-modal="true" aria-label="图鉴">
+      <div class="codex-panel" id="codex-panel">
+        <div class="codex-header">
+          <div class="codex-title-wrap">
+            <div class="codex-title">星能图鉴</div>
+            <div class="codex-progress-line" id="codex-progress-line">怪 0/9 · 武器 0/23 · Buff 0/21 · 词缀 0/16 · 觉醒 0/8</div>
+          </div>
+          <button id="codex-close-btn" type="button" aria-label="关闭图鉴">关闭</button>
+        </div>
+        <div class="codex-tabs" id="codex-tabs" role="tablist">
+          <button type="button" class="codex-tab active" data-codex-tab="monsters" role="tab" aria-selected="true">怪物</button>
+          <button type="button" class="codex-tab" data-codex-tab="weapons" role="tab" aria-selected="false">武器</button>
+          <button type="button" class="codex-tab" data-codex-tab="buffs" role="tab" aria-selected="false">Buff</button>
+          <button type="button" class="codex-tab" data-codex-tab="affixes" role="tab" aria-selected="false">词缀</button>
+        </div>
+        <div id="codex-body"></div>
       </div>
     </div>
 

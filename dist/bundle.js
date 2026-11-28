@@ -109,7 +109,8 @@
       roleLine: '正面弹幕压制核心，凭高额基础伤害与射速滚起前期清屏雪球。',
       posTrait: '伤害 +20% · 射速 +10%',
       negTrait: '移速 -5%',
-      initWeaponDesc: '星能发射器（开局实装强化：单发 14.4 伤害 / 2.42 射速）',
+      initWeaponId: 'w_bee',
+      initWeaponDesc: '星能发射器 + 初始武器【蜂刺轮炮】×1（连射预热 · 词缀每局随机）',
       dmgMul: 1.20,
       fireRateMul: 1.10,
       speedMul: 0.95,
@@ -126,7 +127,8 @@
       roleLine: '高机动风筝吸晶大师，大拾取圈抢先升阶，穿插拉扯躲弹幕最稳。',
       posTrait: '移速 +18% · 拾取半径 +20%',
       negTrait: '基础伤害 -10%',
-      initWeaponDesc: '星能发射器（开局实装强化：277 移速 / 55.2 拾取范围）',
+      initWeaponId: 'w_satellite',
+      initWeaponDesc: '星能发射器 + 初始武器【卫星小刀】×1（移速外扩 · 词缀每局随机）',
       dmgMul: 0.90,
       fireRateMul: 1.0,
       speedMul: 1.18,
@@ -143,7 +145,8 @@
       roleLine: '近战巨人体格支柱，开局自带撞伤与高血量，轻松走巨人碾压路线。',
       posTrait: '初始自带巨人 ×1（18 撞伤）· 生命上限 +30（130 HP）',
       negTrait: '移速 -8%',
-      initWeaponDesc: '星能发射器 + 初始巨人 ×1（开局自带 1 阶撞击判定与体型光环）',
+      initWeaponId: 'w_halfmoon',
+      initWeaponDesc: '星能发射器 + 初始武器【半月斩】×1（回斩 ×1.6 伤 · 词缀每局随机）+ 巨人 ×1',
       dmgMul: 1.0,
       fireRateMul: 1.0,
       speedMul: 0.92,
@@ -152,6 +155,267 @@
       initGiant: 1
     }
   };
+
+  // =========================================================================
+  // 1B. WEAPONS DATA TABLE (23 Weapons, Single Source of Truth, ROUND4 §1.1)
+  // =========================================================================
+  var WEAPON_MAX_DISTINCT = 6;
+  var WEAPON_MAX_STACKS = 3;
+  var WEAPON_AFFIX_DMG_CAP = 0.60;
+
+  var WEAPON_FAMILIES = {
+    gun:    { id: 'gun',    name: '枪械', color: '#3CC8FF', glyph: '⌖' },
+    melee:  { id: 'melee',  name: '近战', color: '#8BD450', glyph: '☽' },
+    build:  { id: 'build',  name: '建筑', color: '#E8A33D', glyph: '▲' },
+    summon: { id: 'summon', name: '召唤', color: '#B98CFF', glyph: '◈' }
+  };
+
+  // Mechanism Occupancy Table (WEAPONS-ORDER §2 — every weapon owns 1 unique signature keyword)
+  var WEAPON_OCCUPANCY = [
+    '预热', '交替叠伤', '二次分裂', '穿透递增', '电弧充电', '点燃火区', '落地开花', '标记接力', '光束聚焦',
+    '回斩', '轨道外扩', '斩杀线',
+    '扎根成长', '结果被啃', '优先劈精英', '轨迹布雷连环爆', '远程溅射盲区', '弹飞坠落', '聚怪吸附', '殉爆', '周期产兵', '诱饵墙',
+    '最远补刀'
+  ];
+
+  // Legacy-4 Buff <-> Weapon ID Mapping (ROUND4 §1.6: internal buff ids preserved)
+  var LEGACY_BUFF_TO_WEAPON = {
+    arc_slash: 'w_halfmoon',
+    orbit_blade: 'w_satellite',
+    turret_deploy: 'w_nailturret',
+    sapling_plant: 'w_moneytree'
+  };
+  var WEAPON_TO_LEGACY_BUFF = {
+    w_halfmoon: 'arc_slash',
+    w_satellite: 'orbit_blade',
+    w_nailturret: 'turret_deploy',
+    w_moneytree: 'sapling_plant'
+  };
+
+  var WEAPONS = [
+    // Gun (9)
+    {
+      id: 'w_bee', name: '蜂刺轮炮', family: 'gun', signee: '预热',
+      baseInterval: 0.83, dmgCoef: 0.55, affixCoef: 0.60,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '✳', color: '#FFD23C',
+      shortMech: '连射预热：持续开火越打越快，停火 1s 后衰减',
+      desc: '轮炮连射预热加速，火力越打越密'
+    },
+    {
+      id: 'w_duet', name: '鸳鸯铳', family: 'gun', signee: '交替叠伤',
+      baseInterval: 0.45, dmgCoef: 0.80, affixCoef: 0.65,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '⇄', color: '#3CC8FF',
+      shortMech: '双口左右交替开火，不断档叠伤上限 +60%',
+      desc: '双管交替连射，不断档越打越痛'
+    },
+    {
+      id: 'w_popcorn', name: '爆米花喷子', family: 'gun', signee: '二次分裂',
+      baseInterval: 0.90, dmgCoef: 0.45, affixCoef: 0.85,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '✹', color: '#FF9E2C',
+      shortMech: '3 弹丸扇形，命中概率二次分裂小弹',
+      desc: '扇形喷射弹丸，命中爆开二次小弹'
+    },
+    {
+      id: 'w_cloudline', name: '穿云线', family: 'gun', signee: '穿透递增',
+      baseInterval: 1.10, dmgCoef: 1.30, affixCoef: 1.15,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '⇶', color: '#6BE0FF',
+      shortMech: '无限穿透不衰减，每穿 1 敌伤害 +12%',
+      desc: '高速狙击射线，穿透越多伤害越高'
+    },
+    {
+      id: 'w_jumpvolt', name: '跳跳电', family: 'gun', signee: '电弧充电',
+      baseInterval: 0.80, dmgCoef: 0.70, affixCoef: 0.85,
+      appliesFlags: { projectile: false, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '⚡', color: '#5AD2FF',
+      shortMech: '电弧连跳并感电，击杀充电满 5 跳 5 目标',
+      desc: '弹跳电弧感电敌人，击杀充能增跳'
+    },
+    {
+      id: 'w_bbq', name: '烧烤架', family: 'gun', signee: '点燃火区',
+      baseInterval: 1.20, dmgCoef: 0.70, affixCoef: 1.10,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '♨', color: '#FF6B3C',
+      shortMech: '抛射火弹点燃目标，落地留火区持续灼烧',
+      desc: '投掷烈焰弹点燃敌群并留火区'
+    },
+    {
+      id: 'w_scatter', name: '天女散花', family: 'gun', signee: '落地开花',
+      baseInterval: 1.40, dmgCoef: 0.80, affixCoef: 1.15,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '✿', color: '#FF8A5C',
+      shortMech: '榴弹抛向最密怪群，落地爆开 5 颗小炸弹',
+      desc: '集束榴弹轰炸密群，落地开花连爆'
+    },
+    {
+      id: 'w_rollcall', name: '点名册', family: 'gun', signee: '标记接力',
+      baseInterval: 0.60, dmgCoef: 0.75, affixCoef: 0.80,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '⌖', color: '#FF5A78',
+      shortMech: '自动标记最强怪并专射，击杀接力下一目标',
+      desc: '锁定最强怪标记集火，击杀自动接力'
+    },
+    {
+      id: 'w_oneline', name: '一根线', family: 'gun', signee: '光束聚焦',
+      baseInterval: 0.10, dmgCoef: 0.16, affixCoef: 0.60,
+      appliesFlags: { projectile: false, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '━', color: '#47F0FF',
+      shortMech: '持续光束锁单体，聚焦越久升温伤害越高',
+      desc: '持续光束聚焦单体，升温叠加高伤'
+    },
+    // Melee (3)
+    {
+      id: 'w_halfmoon', name: '半月斩', family: 'melee', signee: '回斩',
+      baseInterval: 1.35, dmgCoef: 1.10, affixCoef: 1.00,
+      appliesFlags: { projectile: false, ranged: false, deploy: false, melee: true, summon: false },
+      implemented: true, legacyBuffId: 'arc_slash', glyph: '☽', color: '#8BD450',
+      shortMech: '回斩：140° 去程+回程两段，回程伤害 ×1.6',
+      desc: '双段半月横扫，回程金弧 ×1.6 爆发'
+    },
+    {
+      id: 'w_satellite', name: '卫星小刀', family: 'melee', signee: '轨道外扩',
+      baseInterval: 0.22, dmgCoef: 0.85, affixCoef: 0.65,
+      appliesFlags: { projectile: false, ranged: false, deploy: false, melee: true, summon: false },
+      implemented: true, legacyBuffId: 'orbit_blade', glyph: '✴', color: '#B98CFF',
+      shortMech: '轨道外扩：移速越快轨道外扩（40→85px）',
+      desc: '绕身旋刃随移速外扩，动静皆可割伤'
+    },
+    {
+      id: 'w_reaper', name: '割草机', family: 'melee', signee: '斩杀线',
+      baseInterval: 1.60, dmgCoef: 1.10, affixCoef: 1.15,
+      appliesFlags: { projectile: false, ranged: false, deploy: false, melee: true, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '⚔', color: '#78E870',
+      shortMech: '回旋巨镰往返收割，普通怪 <15% 血直接斩杀',
+      desc: '抛出回旋巨镰，低血普通怪直接斩杀'
+    },
+    // Build (10)
+    {
+      id: 'w_nailturret', name: '钉头炮台', family: 'build', signee: '扎根成长',
+      baseInterval: 0.625, dmgCoef: 0.60, affixCoef: 0.85,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: 'turret_deploy', glyph: '▲', color: '#E8A33D',
+      shortMech: '扎根成长：每存活 5s 伤害 +12%（上限 +60%）',
+      desc: '部署自动射击，存活越久扎根越猛'
+    },
+    {
+      id: 'w_moneytree', name: '摇钱树', family: 'build', signee: '结果被啃',
+      baseInterval: 8.00, dmgCoef: 0.00, affixCoef: 1.00,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: 'sapling_plant', glyph: '♣', color: '#3CF0B0',
+      shortMech: '结果被啃：成熟产 3 晶片果，怪会转火啃树',
+      desc: '成熟定期结晶片果，有血量需留意保护'
+    },
+    {
+      id: 'w_tesla', name: '避雷针', family: 'build', signee: '优先劈精英',
+      baseInterval: 2.20, dmgCoef: 1.50, affixCoef: 1.15,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '☈', color: '#6BE0FF',
+      shortMech: '每 2.2s 落雷优先劈精英/Boss 并感电 1.5s',
+      desc: '高塔周期落雷，优先重击精英与巨像'
+    },
+    {
+      id: 'w_mines', name: '踩踩乐', family: 'build', signee: '轨迹布雷连环爆',
+      baseInterval: 1.20, dmgCoef: 1.00, affixCoef: 1.10,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '✹', color: '#FF8C24',
+      shortMech: '沿移速轨迹自动布雷，触发引发连环爆',
+      desc: '沿脚印自动布雷，引爆连锁清怪'
+    },
+    {
+      id: 'w_mortar', name: '大喇叭', family: 'build', signee: '远程溅射盲区',
+      baseInterval: 1.80, dmgCoef: 1.30, affixCoef: 1.15,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '◎', color: '#E8A33D',
+      shortMech: '只轰 180–420px 密群（近身盲区不攻击）',
+      desc: '远程大范围炮击，有近身盲区需走位'
+    },
+    {
+      id: 'w_spring', name: '蹦蹦床', family: 'build', signee: '弹飞坠落',
+      baseInterval: 1.00, dmgCoef: 0.90, affixCoef: 1.00,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '⇪', color: '#FFD23C',
+      shortMech: '小怪踩中弹飞失衡并造成落地伤与击退',
+      desc: '弹簧垫弹飞小怪失衡，落地砸伤击退'
+    },
+    {
+      id: 'w_vacuum', name: '吸尘器', family: 'build', signee: '聚怪吸附',
+      baseInterval: 5.00, dmgCoef: 0.40, affixCoef: 1.15,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '◌', color: '#6BE0FF',
+      shortMech: '每 5s 飓风脉冲吸附 170px 内怪成团',
+      desc: '周期飓风把怪吸成一团，绝配范围清场'
+    },
+    {
+      id: 'w_bombtower', name: '同归于尽', family: 'build', signee: '殉爆',
+      baseInterval: 1.00, dmgCoef: 0.60, affixCoef: 1.00,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '☢', color: '#FF5436',
+      shortMech: '平时投小弹，被打爆时巨额殉爆清场',
+      desc: '吸引火力并在被毁瞬间触发巨爆'
+    },
+    {
+      id: 'w_barracks', name: '小弟工坊', family: 'build', signee: '周期产兵',
+      baseInterval: 4.00, dmgCoef: 0.50, affixCoef: 1.15,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '⊞', color: '#E8A33D',
+      shortMech: '每 4s 产小机器人自动冲锋最近怪',
+      desc: '持续制造冲锋小机器人替你贴脸换血'
+    },
+    {
+      id: 'w_wall', name: '挡道墙', family: 'build', signee: '诱饵墙',
+      baseInterval: 8.00, dmgCoef: 0.00, affixCoef: 1.00,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '▥', color: '#C9A87C',
+      shortMech: '高血墙体优先吸引怪啃咬，天然挡路诱饵',
+      desc: '高血量路障吸引仇恨，拖住怪潮'
+    },
+    // Summon (1)
+    {
+      id: 'w_sidekick', name: '跟屁虫', family: 'summon', signee: '最远补刀',
+      baseInterval: 0.70, dmgCoef: 0.65, affixCoef: 0.85,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: true },
+      implemented: true, legacyBuffId: null, glyph: '✦', color: '#B98CFF',
+      shortMech: '无人机伴飞，专打 520px 内最远怪补刀',
+      desc: '伴飞无人机专点最远目标，与主机分工'
+    }
+  ];
+
+  var WEAPON_BY_ID = {};
+  var WEAPON_BY_NAME = {};
+  for (var wi = 0; wi < WEAPONS.length; wi++) {
+    WEAPON_BY_ID[WEAPONS[wi].id] = WEAPONS[wi];
+    WEAPON_BY_NAME[WEAPONS[wi].name] = WEAPONS[wi];
+  }
+
+  // =========================================================================
+  // 1C. AFFIXES DATA TABLE (16 Affixes, ROUND4 §1.4)
+  // =========================================================================
+  var AFFIXES = [
+    { id: 'af_scorch',   name: '燎原', kind: 'synergy', val: 0.35, appliesTo: 'all',        shortDesc: '对燃烧敌人 +35%×系数伤' },
+    { id: 'af_overload', name: '过载', kind: 'synergy', val: 0.35, appliesTo: 'all',        shortDesc: '对感电敌人 +35%×系数伤' },
+    { id: 'af_execute',  name: '处刑', kind: 'synergy', val: 0.40, appliesTo: 'all',        shortDesc: '对标记敌人 +40%×系数伤' },
+    { id: 'af_shatter',  name: '碎衡', kind: 'synergy', val: 0.30, appliesTo: 'all',        shortDesc: '对失衡敌人 +30%×系数伤' },
+    { id: 'af_hunter',   name: '猎英', kind: 'synergy', val: 0.30, appliesTo: 'all',        shortDesc: '对精英 +30%×系数伤' },
+    { id: 'af_giant',    name: '屠巨', kind: 'synergy', val: 0.40, appliesTo: 'all',        shortDesc: '对 Boss +40%×系数伤' },
+    { id: 'af_first',    name: '先手', kind: 'synergy', val: 0.30, appliesTo: 'all',        shortDesc: '对满血敌人 +30%×系数伤' },
+    { id: 'af_reap',     name: '收割', kind: 'synergy', val: 0.30, appliesTo: 'all',        shortDesc: '对 <30% 血敌人 +30%×系数伤' },
+    { id: 'af_split',    name: '连珠', kind: 'rule',    val: 1,    appliesTo: 'projectile', shortDesc: '弹道 +1 · 单发伤 -15%' },
+    { id: 'af_rapid',    name: '疾射', kind: 'rule',    val: 0.20, appliesTo: 'all',        shortDesc: '射速 +20% · 伤害 -10%' },
+    { id: 'af_heavy',    name: '重锤', kind: 'rule',    val: 0.25, appliesTo: 'all',        shortDesc: '伤害 +25% · 射速 -12%' },
+    { id: 'af_pierce',   name: '贯穿', kind: 'rule',    val: 1,    appliesTo: 'projectile', shortDesc: '穿透 +1 · 射速 -10%' },
+    { id: 'af_ember',    name: '余烬', kind: 'rule',    val: 0.10, appliesTo: 'all',        shortDesc: '击杀 10% 概率小爆炸' },
+    { id: 'af_long',     name: '长程', kind: 'rule',    val: 0.25, appliesTo: 'ranged',     shortDesc: '索敌/射程 +25% · 伤害 -8%' },
+    { id: 'af_echo',     name: '共鸣', kind: 'rule',    val: 0.12, appliesTo: 'all',        shortDesc: '本武器 +12% · 其余武器 +5%' },
+    { id: 'af_eagle',    name: '鹰眼', kind: 'rule',    val: 0.20, appliesTo: 'all',        shortDesc: '本武器暴击率 +20%' }
+  ];
+
+  var AFFIX_BY_ID = {};
+  for (var ai0 = 0; ai0 < AFFIXES.length; ai0++) {
+    AFFIX_BY_ID[AFFIXES[ai0].id] = AFFIXES[ai0];
+  }
 
   var FAMILIES = {
     attack:     { id: 'attack',     name: '攻击',     color: '#FF5A3C', glyph: '✦' },
@@ -162,6 +426,79 @@
     vital:      { id: 'vital',      name: '拾取生命', color: '#FF7AB0', glyph: '♥' },
     control:    { id: 'control',    name: '控制特殊', color: '#B98CFF', glyph: '✴' },
     build:      { id: 'build',      name: '建造',     color: '#E8A33D', glyph: '▲' }
+  };
+
+  var FAMILY_ORDER = ['attack', 'firerate', 'projectile', 'giant', 'speed', 'vital', 'control', 'build'];
+  var AWAKENING_STACK_THRESHOLD = 3;
+
+  // 8 Family Awakenings (ROUND4-ORDER §4.1: triggers once per family per run when family total stacks >= 3)
+  var AWAKENINGS = {
+    attack: {
+      id: 'attack', name: '溢流',
+      shortEffect: '击杀过剩伤害 60% 传递 120px 内最近怪',
+      effect: '击杀过剩伤害的 60% 传递给 120px 内最近的另一只怪'
+    },
+    firerate: {
+      id: 'firerate', name: '暴走',
+      shortEffect: '连射 2.5s 暴走 4s：全武器伤 +25% 弹道发光',
+      effect: '连续开火 2.5s 进入暴走 4s：全武器伤害 +25%、弹道发光；停火重置计时，出暴走 3s 后可再触发'
+    },
+    projectile: {
+      id: 'projectile', name: '母弹',
+      shortEffect: '每第 8 发枪弹飞行中分裂 3 发（60%伤）',
+      effect: '每第 8 发弹道（基础枪+枪械武器）飞行中分裂为 3 发（各 60% 伤、小散角）'
+    },
+    giant: {
+      id: 'giant', name: '地颤',
+      shortEffect: '踩地与接触命中失衡 0.6s · 波纹半径 +30%',
+      effect: '踩地波纹与接触命中附带失衡 0.6s；波纹半径 +30%'
+    },
+    speed: {
+      id: 'speed', name: '残影',
+      shortEffect: '高速移满 1s 每 1.2s 留残影嘲讽 1s（上限 2）',
+      effect: '以 ≥90% 最高速移动满 1s 后，每 1.2s 留 1 个残影（上限 2），残影吸引怪仇恨 1s'
+    },
+    vital: {
+      id: 'vital', name: '溢盾',
+      shortEffect: '回复溢出转护盾（上限 30）· 有盾移速 +10%',
+      effect: '回复溢出量转为护盾（上限 30）；护盾 >0 时移速 +10%'
+    },
+    control: {
+      id: 'control', name: '回响',
+      shortEffect: '击退命中 25% 触发 70px 回响波（30%伤+击退）',
+      effect: '击退命中 25% 概率触发回响冲击波（半径 70、30% 伤 + 击退）'
+    },
+    build: {
+      id: 'build', name: '联防',
+      shortEffect: '建造层/建筑武器各 +10% 建筑伤 · 重部署 -30%',
+      effect: '每点建造家族层数与每件建筑武器各使全部建筑伤害 +10%；建筑重部署时间 −30%'
+    }
+  };
+
+  var WEAPON_SPRITE_KEY = {
+    w_bee: 'wpn_bee',
+    w_duet: 'wpn_duet',
+    w_popcorn: 'wpn_popcorn',
+    w_cloudline: 'wpn_cloudline',
+    w_jumpvolt: 'wpn_jumpvolt',
+    w_bbq: 'wpn_bbq',
+    w_scatter: 'wpn_scatter',
+    w_rollcall: 'wpn_rollcall',
+    w_oneline: 'wpn_oneline',
+    w_halfmoon: null,
+    w_satellite: 'wpn_orbit_blade',
+    w_reaper: 'wpn_reaper',
+    w_nailturret: 'dep_turret',
+    w_moneytree: 'dep_tree_3',
+    w_tesla: 'dep_tesla',
+    w_mines: 'dep_mine',
+    w_mortar: 'dep_mortar',
+    w_spring: 'dep_spring',
+    w_vacuum: 'dep_vacuum',
+    w_bombtower: 'dep_bombtower',
+    w_barracks: 'dep_barracks',
+    w_wall: 'dep_wall',
+    w_sidekick: 'wpn_sidekick'
   };
 
   // 21 Buffs / 8 Families / 2 Tiers (intuitive | complex)
@@ -263,11 +600,12 @@
       }
     },
     {
-      id: 'arc_slash', name: '挥砍弧刃', family: 'giant', tier: 'complex', max: 4, glyph: '☽',
-      desc: '周期向移动方向挥出 140° 巨刃横扫，与巨人构筑形成近战清场组合',
+      id: 'arc_slash', name: '半月斩', family: 'giant', tier: 'complex', max: 3, glyph: '☽',
+      weaponId: 'w_halfmoon',
+      desc: '双段半月横扫，回程金弧 ×1.6 爆发',
       deltaText: function (s, st) {
-        var d1 = Math.round(st.damage * (1.85 + s * 0.50));
-        return '弧刃阶数 ' + s + ' → ' + (s + 1) + ' · 横扫伤约 ' + d1;
+        var d1 = Math.round(st.damage * 1.10 * (1 + s * 0.30));
+        return '半月斩 ' + s + ' → ' + (s + 1) + '层 · 回程 ×1.6 (约 ' + Math.round(d1 * 1.6) + '伤)';
       }
     },
     // Speed (#2EE6C8)
@@ -316,25 +654,28 @@
       }
     },
     {
-      id: 'orbit_blade', name: '环绕星刃', family: 'control', tier: 'intuitive', max: 3, glyph: '✴',
-      desc: '新增绕身旋转星刃持续割伤并击退近身怪，近战与自保双绝',
+      id: 'orbit_blade', name: '卫星小刀', family: 'control', tier: 'intuitive', max: 3, glyph: '✴',
+      weaponId: 'w_satellite',
+      desc: '绕身旋刃随移速外扩（40→85px），动静皆可割伤',
       deltaText: function (s, st) {
-        return '星刃数 ' + st.orbit + ' → ' + (st.orbit + 1) + ' 颗 (85%武器伤)';
+        return '小刀数 ' + st.orbit + ' → ' + (st.orbit + 1) + ' 把 · 伤害 +30%/层';
       }
     },
     // Build / Deploy (#E8A33D)
     {
-      id: 'turret_deploy', name: '炮塔部署', family: 'build', tier: 'intuitive', max: 3, glyph: '▲',
-      desc: '脚下立刻架起琥珀自动炮塔（30秒）提供交叉火力网',
+      id: 'turret_deploy', name: '钉头炮台', family: 'build', tier: 'intuitive', max: 3, glyph: '▲',
+      weaponId: 'w_nailturret',
+      desc: '扎根成长：每存活 5s 伤害 +12%（上限 +60%）',
       deltaText: function (s) {
-        return '炮塔槽位 ' + s + ' → ' + (s + 1) + ' 座 (立即落地开火)';
+        return '炮台槽位 ' + s + ' → ' + (s + 1) + ' 座 · 伤害 +30%/层';
       }
     },
     {
-      id: 'sapling_plant', name: '树苗种植', family: 'build', tier: 'complex', max: 3, glyph: '♣',
-      desc: '脚下种下星能树苗，三阶成长成熟后定期结出 3 晶片果实',
+      id: 'sapling_plant', name: '摇钱树', family: 'build', tier: 'complex', max: 3, glyph: '♣',
+      weaponId: 'w_moneytree',
+      desc: '成熟定期结 3 晶片果，怪会转火啃树需保护',
       deltaText: function (s) {
-        return '星能树 ' + s + ' → ' + (s + 1) + ' 株 (每阶10s成熟结果)';
+        return '摇钱树 ' + s + ' → ' + (s + 1) + ' 株 · 血量 +25%/层';
       }
     }
   ];
@@ -348,7 +689,7 @@
 
   // Enemy definitions (§3, Round 2 tuned final values)
   var ENEMY_DEFS = {
-    chaser:   { type: 'chaser',   name: '潮涌仔',   debut: 0,   minRun: 1, hp: 10, speed: 52,  dmg: 7,  radius: 12, xp: 1, kbRes: 1.0,  color: '#EAD8BC', stroke: '#3A2C1D' },
+    chaser:   { type: 'chaser',   name: '潮涌仔',   debut: 0,   minRun: 1, hp: 10, speed: 56,  dmg: 7,  radius: 12, xp: 1, kbRes: 1.0,  color: '#EAD8BC', stroke: '#3A2C1D' },
     dog:      { type: 'dog',      name: '疾行犬',   debut: 20,  minRun: 1, hp: 7,  speed: 140, dmg: 7,  radius: 10, xp: 1, kbRes: 1.0,  color: '#FFE042', stroke: '#4A3600' },
     charger:  { type: 'charger',  name: '冲锋角兽', debut: 42,  minRun: 1, hp: 34, speed: 78,  dmg: 9,  dashDmg: 13, radius: 16, xp: 2, kbRes: 0.5, color: '#FF8C24', stroke: '#4A1D00' },
     spitter:  { type: 'spitter',  name: '喷吐者',   debut: 65,  minRun: 1, hp: 26, speed: 84,  dmg: 7,  radius: 13, xp: 2, kbRes: 0.9,  color: '#B85CFF', stroke: '#2D0D4A' },
@@ -430,14 +771,46 @@
       buff_control:    [0.82, 0, 340, 0.01, 0.12, 0.24, 1, 1.2, -3.0, 4, 170, 0.07, 0, 0, 18, 0, 0.04, 0.8, 0.05],
       buff_build:      [0.86, 0, 190, 0.01, 0.06, 0.18, 3, 1.4, -4.0, 0, 260, 0.06, 0, 0.2, 0, 0.1, 0.02, 0.85, 0.04],
 
+      // 8 Family Awakening L1 Signature Fanfares (ROUND4 §4.1)
+      awaken_attack:     [0.92, 0, 260, 0.01, 0.12, 0.34, 2, 1.5, 4.5, 0, 180, 0.07, 0.09, 0.12, 0, 0, 0.05, 0.9, 0.05],
+      awaken_firerate:   [0.88, 0, 580, 0.01, 0.09, 0.30, 5, 0.5, 8.0, 0, 240, 0.05, 0.07, 0, 0, 0, 0.04, 0.88, 0.04],
+      awaken_projectile: [0.88, 0, 920, 0.01, 0.10, 0.32, 0, 1.0, 3.0, 0, 380, 0.06, 0.08, 0, 0, 0, 0.05, 0.9, 0.04],
+      awaken_giant:      [0.96, 0, 96,  0.02, 0.22, 0.42, 1, 1.8, -2.0, 0, 96,  0.10, 0.12, 0.18, 0, 0.08, 0.04, 0.92, 0.07, 0, -340],
+      awaken_speed:      [0.86, 0, 680, 0.01, 0.10, 0.30, 0, 0.9, 14.0, 0, 260, 0.06, 0.08, 0.15, 0, 0, 0.04, 0.85, 0.04],
+      awaken_vital:      [0.88, 0, 480, 0.02, 0.14, 0.38, 0, 1.1, 0, 0, 240, 0.08, 0.10, 0, 0, 0, 0.06, 0.9, 0.05],
+      awaken_control:    [0.90, 0, 380, 0.01, 0.16, 0.36, 1, 1.2, -2.0, 5, 220, 0.08, 0.10, 0, 22, 0, 0.06, 0.88, 0.06],
+      awaken_build:      [0.92, 0, 210, 0.01, 0.11, 0.30, 3, 1.4, -3.0, 0, 310, 0.07, 0.09, 0.2, 0, 0.08, 0.04, 0.9, 0.05],
+
       // L2 Priority (kills with combo pitch ladder, explosions, stomp, slash)
       kill:          [0.58, 0, 330, 0.004, 0.025, 0.10, 1, 1.2, 5.5, 0, 90, 0.02, 0, 0.12, 0, 0, 0, 0.75, 0.02],
       explosion:     [0.92, 0, 95,  0.01, 0.14, 0.34, 4, 1.8, -2.0, 0, 0, 0, 0, 0.75, 0, 0.15, 0, 0.85, 0.08, 0, -520],
       giantStomp:    [0.72, 0, 74,  0.01, 0.07, 0.18, 0, 1.6, -3.5, 0, 0, 0, 0, 0.22, 0, 0, 0, 0.8, 0.04, 0, -280],
       slash:         [0.56, 0, 420, 0.005, 0.04, 0.12, 2, 0.9, -11.0, 0, 0, 0, 0, 0.32, 0, 0, 0, 0.75, 0.03],
+      reaperExecute: [0.68, 0, 880, 0.002, 0.035, 0.16, 2, 1.1, -18.0, 0, 260, 0.02, 0, 0.16, 0, 0, 0.02, 0.85, 0.03],
+      teslaStrike:   [0.64, 0, 1280, 0.002, 0.03, 0.14, 4, 1.5, -16.0, 0, -240, 0.018, 0, 0.52, 42, 0.10, 0, 0.80, 0.03],
 
       // L3 Priority (restrained: min interval 40ms + ±10% pitch rand)
       playerShoot:   [0.34, 0, 560, 0.003, 0.018, 0.06, 1, 1.0, -7.5, 0, 0, 0, 0, 0.04, 0, 0, 0, 0.7, 0.015],
+      beeShoot:      [0.30, 0, 680, 0.002, 0.014, 0.045, 2, 0.9, -5.0, 0, 0, 0, 0, 0.08, 0, 0, 0, 0.72, 0.012],
+      duetShoot:     [0.30, 0, 610, 0.002, 0.015, 0.048, 1, 0.9, -6.5, 0, 0, 0, 0, 0.06, 0, 0, 0, 0.72, 0.012],
+      popcornShoot:  [0.38, 0, 220, 0.003, 0.022, 0.075, 4, 1.3, -4.5, 0, 0, 0, 0, 0.42, 0, 0.06, 0, 0.76, 0.02],
+      cloudlineShoot:[0.36, 0, 1120, 0.001, 0.016, 0.085, 2, 0.7, -14.0, 0, 0, 0, 0, 0.14, 0, 0, 0, 0.78, 0.015],
+      voltShoot:     [0.34, 0, 840, 0.002, 0.025, 0.072, 2, 1.4, -3.0, 0, 180, 0.015, 0, 0.28, 35, 0.08, 0, 0.75, 0.015],
+      bbqShoot:      [0.34, 0, 290, 0.006, 0.030, 0.095, 4, 1.1, 3.2, 0, 0, 0, 0, 0.55, 0, 0, 0, 0.72, 0.025],
+      scatterShoot:  [0.36, 0, 185, 0.004, 0.028, 0.085, 0, 1.5, -5.5, 0, 0, 0, 0, 0.25, 0, 0.05, 0, 0.80, 0.02],
+      rollcallShoot: [0.34, 0, 740, 0.001, 0.012, 0.055, 5, 0.6, -9.0, 0, 140, 0.012, 0, 0.08, 0, 0, 0, 0.74, 0.012],
+      onelineBeam:   [0.22, 0, 520, 0.005, 0.040, 0.065, 0, 0.8, 1.5, 0, 0, 0, 0, 0.04, 18, 0, 0, 0.70, 0.018],
+      reaperThrow:   [0.38, 0, 340, 0.004, 0.035, 0.11, 1, 1.2, -6.5, 2.5, 0, 0, 0, 0.24, 14, 0, 0, 0.76, 0.022],
+      sidekickShoot: [0.32, 0, 980, 0.002, 0.014, 0.052, 0, 0.8, 7.5, 0, 220, 0.014, 0, 0.03, 0, 0, 0, 0.74, 0.012],
+      minePlant:     [0.28, 0, 460, 0.002, 0.012, 0.040, 5, 0.5, 4.0, 0, 140, 0.015, 0, 0.06, 0, 0, 0, 0.70, 0.012],
+      mineExplode:   [0.44, 0, 145, 0.003, 0.045, 0.14, 4, 1.6, -4.5, 0, 0, 0, 0, 0.62, 0, 0.08, 0, 0.82, 0.035, 0, -420],
+      mortarFire:    [0.42, 0, 130, 0.005, 0.055, 0.12, 2, 1.5, -3.2, 0, 60, 0.025, 0, 0.28, 0, 0.04, 0, 0.80, 0.03, 0, -360],
+      springBoing:   [0.38, 0, 240, 0.003, 0.035, 0.12, 0, 0.9, 16.0, -3.0, 110, 0.02, 0, 0.04, 16, 0, 0, 0.78, 0.02],
+      vacuumPull:    [0.32, 0, 195, 0.012, 0.095, 0.15, 1, 1.1, 2.8, 0, 0, 0, 0, 0.34, 24, 0, 0, 0.74, 0.03],
+      bombtowerShoot:[0.34, 0, 260, 0.003, 0.020, 0.072, 3, 1.3, -6.0, 0, 0, 0, 0, 0.22, 0, 0.05, 0, 0.76, 0.02],
+      barracksSpawn: [0.34, 0, 410, 0.003, 0.022, 0.078, 5, 0.6, 5.5, 0, 180, 0.022, 0, 0.12, 0, 0.04, 0, 0.76, 0.018],
+      wallDeploy:    [0.40, 0, 115, 0.004, 0.040, 0.11, 3, 1.6, -5.0, 0, 0, 0, 0, 0.32, 0, 0.08, 0, 0.82, 0.028, 0, -340],
+      wallHit:       [0.28, 0, 210, 0.002, 0.016, 0.055, 3, 1.3, -4.0, 0, 0, 0, 0, 0.25, 0, 0.06, 0, 0.70, 0.015],
       turretShoot:   [0.32, 0, 310, 0.003, 0.015, 0.055, 5, 0.4, -4.0, 0, 0, 0, 0, 0.10, 0, 0.05, 0, 0.7, 0.015],
       hit:           [0.26, 0, 920, 0.002, 0.01,  0.04, 0, 1.0, -9.0, 0, 0, 0, 0, 0.15, 0, 0, 0, 0.6, 0.01],
       pickup:        [0.34, 0, 1180, 0.002, 0.018, 0.065, 0, 1.0, 4.0, 0, 260, 0.02, 0, 0, 0, 0, 0, 0.75, 0.01],
@@ -1093,8 +1466,15 @@
       buffedByPriest: false,
       fuseActive: false, fuseTimer: 0,
       bossPhase: 1, bossSummonTimer: 0, bossRingTimer: 0, bossChargeTimer: 0,
-      // Hit cooldowns (for giant contact & orbit blades)
-      giantHitCd: 0, orbitHitCd: 0, slashHitCd: 0,
+      // Status layer (ROUND4 §1.2)
+      burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
+      shockTimer: 0,
+      markTimer: 0,
+      unbalanceTimer: 0,
+      // Spring pad airborne launch state (ROUND4 §3 w_spring)
+      airTimer: 0, airDur: 0.45, airLandDmg: 0, airLandCrit: false, airKbX: 0, airKbY: 0,
+      // Hit cooldowns (for giant contact, orbit blades, tree/building bite, wall block)
+      giantHitCd: 0, orbitHitCd: 0, slashHitCd: 0, treeBiteCd: 0, wallBlockCd: 0,
       color: '#EAD8BC', stroke: '#3A2C1D'
     };
   });
@@ -1107,13 +1487,44 @@
     };
   });
 
-  var pBulletPool = createPool(420, function () {
+  var pBulletPool = createPool(480, function () {
     return {
       x: 0, y: 0, vx: 0, vy: 0,
-      damage: 12, radius: 5, pierceLeft: 0, knockback: 60,
-      life: 1.5, crit: false, isTurret: false,
+      damage: 12, baseDmg: 12, radius: 5, pierceLeft: 0, knockback: 60,
+      life: 1.5, crit: false, critChance: 0.05, isTurret: false,
+      weaponId: 'base_gun',
+      kind: 'bolt', // 'bolt' | 'duet' | 'popcorn' | 'cloudline' | 'bbq_lob' | 'scatter_main' | 'scatter_mini' | 'rollcall'
       color: '#FFF2A8',
-      hitIds0: -1, hitIds1: -1, hitIds2: -1, hitIds3: -1, hitCount: 0
+      isMiniPopcorn: false,
+      isMotherBullet: false,
+      motherSplitTimer: 0,
+      isMotherChild: false,
+      isFrenzy: false,
+      piercedCount: 0,
+      burnDps: 0,
+      miniDmg: 0,
+      lobStartX: 0, lobStartY: 0,
+      lobEndX: 0, lobEndY: 0,
+      lobTime: 0, lobDur: 0.4, lobArcH: 40,
+      hitIds0: -1, hitIds1: -1, hitIds2: -1, hitIds3: -1, hitCount: 0,
+      hitExtra: []
+    };
+  });
+
+  var fireZonePool = createPool(24, function () {
+    return {
+      x: 0, y: 0, radius: 46,
+      life: 2.5, maxLife: 2.5,
+      burnDps: 3, weaponId: 'w_bbq',
+      tickCd: 0
+    };
+  });
+
+  var lightningArcPool = createPool(24, function () {
+    return {
+      points: [],
+      life: 0.20, maxLife: 0.20,
+      isSuper: false
     };
   });
 
@@ -1149,12 +1560,64 @@
     };
   });
 
-  var deployPool = createPool(24, function () {
+  var deployPool = createPool(36, function () {
     return {
-      kind: 'turret', // 'turret' | 'tree'
+      kind: 'turret', // 'turret' | 'tree' | 'tesla' | 'mortar' | 'vacuum' | 'bombtower' | 'barracks' | 'wall'
       x: 0, y: 0,
       life: 30, maxLife: 30, fireTimer: 0,
       plantedAt: 0, stage: 0, fruitTimer: 0,
+      hp: 90, maxHp: 90, hitFlash: 0,
+      rootLayers: 0,
+      pulseTimer: 0, pulseDur: 0.80,
+      radius: 16,
+      popScale: 1
+    };
+  });
+
+  // Stage C dedicated hard-capped entity pools (ROUND4 §0.4 & §3)
+  var reaperPool = createPool(12, function () {
+    return {
+      x: 0, y: 0,
+      dirX: 1, dirY: 0, perpX: 0, perpY: 1,
+      reach: 190, side: 1,
+      time: 0, dur: 0.85, rot: 0,
+      dmg: 12, critChance: 0.05, knockback: 60,
+      returned: false,
+      hitIds: []
+    };
+  });
+
+  var minePool = createPool(12, function () {
+    return {
+      x: 0, y: 0,
+      plantedAt: 0,
+      armTimer: 0,
+      triggerDelay: -1, // <0 = armed & waiting; >=0 = staggered chain detonation countdown
+      radius: 52,
+      dmg: 12, critChance: 0.05, knockback: 70,
+      popScale: 1
+    };
+  });
+
+  var springPool = createPool(3, function () {
+    return {
+      x: 0, y: 0,
+      plantedAt: 0,
+      cooldown: 0,
+      radius: 20,
+      bounceAnim: 0,
+      popScale: 1
+    };
+  });
+
+  var minionPool = createPool(5, function () {
+    return {
+      x: 0, y: 0, vx: 0, vy: 0,
+      hp: 36, maxHp: 36,
+      radius: 10,
+      hitCd: 0,
+      hitFlash: 0,
+      faceX: 1,
       popScale: 1
     };
   });
@@ -1164,13 +1627,18 @@
       x: 0, y: 0, r: 10, maxR: 80,
       life: 0.3, maxLife: 0.3,
       color: '#FFD23C', lineWidth: 4,
-      kind: 'ring', // 'ring' | 'slash'
+      kind: 'ring', // 'ring' | 'slash' | 'slash_return'
       angle: 0, arcSpan: 2.1
     };
   });
 
   var trailPool = createPool(36, function () {
     return { x: 0, y: 0, r: 12, life: 0.22, maxLife: 0.22, color: '#2EE6C8' };
+  });
+
+  // Speed awakening (残影) decoy shadow pool — hard-capped at 2 per ROUND4 §0.4 & §4.1
+  var decoyPool = createPool(2, function () {
+    return { x: 0, y: 0, life: 1.0, maxLife: 1.0, radius: 14, faceX: 1, character: 'flame' };
   });
 
   // =========================================================================
@@ -1213,6 +1681,15 @@
   var elDetailCharMastery = document.getElementById('detail-char-mastery');
   var elCharBackBtn = document.getElementById('char-back-btn');
   var elCharConfirmBtn = document.getElementById('char-confirm-btn');
+
+  var elStartCodexBtn = document.getElementById('start-codex-btn');
+  var elCodexRedDot = document.getElementById('codex-red-dot');
+  var elCodexOverlay = document.getElementById('codex-overlay');
+  var elCodexPanel = document.getElementById('codex-panel');
+  var elCodexProgressLine = document.getElementById('codex-progress-line');
+  var elCodexCloseBtn = document.getElementById('codex-close-btn');
+  var elCodexTabs = document.getElementById('codex-tabs');
+  var elCodexBody = document.getElementById('codex-body');
 
   var elDraftOverlay = document.getElementById('draft-overlay');
   var elDraftTitle = document.getElementById('draft-title');
@@ -1320,9 +1797,21 @@
     for (var bi2 = 0; bi2 < BUFFS.length; bi2++) {
       buffsMap[BUFFS[bi2].id] = { got: false, picks: 0 };
     }
+    var weaponsMap = {};
+    for (var wi2 = 0; wi2 < WEAPONS.length; wi2++) {
+      weaponsMap[WEAPONS[wi2].id] = { got: false, picks: 0 };
+    }
+    var affixesMap = {};
+    for (var afi2 = 0; afi2 < AFFIXES.length; afi2++) {
+      affixesMap[AFFIXES[afi2].id] = { seen: false };
+    }
     var charsMap = {};
     for (var ci2 = 0; ci2 < CHAR_IDS.length; ci2++) {
       charsMap[CHAR_IDS[ci2]] = { used: false, wins: 0 };
+    }
+    var awakeningsMap = {};
+    for (var awi = 0; awi < FAMILY_ORDER.length; awi++) {
+      awakeningsMap[FAMILY_ORDER[awi]] = false;
     }
     return {
       version: 1,
@@ -1337,7 +1826,9 @@
       codex: {
         monsters: monsters,
         buffs: buffsMap,
-        weapons: {},
+        weapons: weaponsMap,
+        affixes: affixesMap,
+        awakenings: awakeningsMap,
         characters: charsMap,
         hasNew: false
       }
@@ -1355,8 +1846,14 @@
     if (rawObj.vfxLevel === 'full' || rawObj.vfxLevel === 'reduced' || rawObj.vfxLevel === 'off') {
       base.vfxLevel = rawObj.vfxLevel;
     }
-    if (rawObj.legacy && typeof rawObj.legacy === 'object' && typeof rawObj.legacy.id === 'string' && BUFF_BY_ID[rawObj.legacy.id]) {
-      base.legacy = { id: rawObj.legacy.id, name: BUFF_BY_ID[rawObj.legacy.id].name, kind: rawObj.legacy.kind || 'buff' };
+    if (rawObj.legacy && typeof rawObj.legacy === 'object' && typeof rawObj.legacy.id === 'string') {
+      if ((rawObj.legacy.kind === 'weapon' || WEAPON_BY_ID[rawObj.legacy.id]) && WEAPON_BY_ID[rawObj.legacy.id]) {
+        var legW = WEAPON_BY_ID[rawObj.legacy.id];
+        var legAf = (typeof rawObj.legacy.affix === 'string' && AFFIX_BY_ID[rawObj.legacy.affix]) ? rawObj.legacy.affix : null;
+        base.legacy = { id: legW.id, name: legW.name, kind: 'weapon', affix: legAf };
+      } else if (BUFF_BY_ID[rawObj.legacy.id]) {
+        base.legacy = { id: rawObj.legacy.id, name: BUFF_BY_ID[rawObj.legacy.id].name, kind: rawObj.legacy.kind || 'buff' };
+      }
     }
     if (rawObj.mastery && typeof rawObj.mastery === 'object') {
       for (var i = 0; i < CHAR_IDS.length; i++) {
@@ -1401,13 +1898,28 @@
         }
       }
       if (rc.weapons && typeof rc.weapons === 'object') {
-        var wKeys = Object.keys(rc.weapons);
-        for (var w = 0; w < wKeys.length; w++) {
-          var wk = wKeys[w];
-          base.codex.weapons[wk] = {
-            got: !!rc.weapons[wk].got,
-            picks: Math.max(0, Math.floor(Number(rc.weapons[wk].picks) || 0))
-          };
+        for (var w = 0; w < WEAPONS.length; w++) {
+          var wk = WEAPONS[w].id;
+          if (rc.weapons[wk]) {
+            base.codex.weapons[wk].got = !!rc.weapons[wk].got;
+            base.codex.weapons[wk].picks = Math.max(0, Math.floor(Number(rc.weapons[wk].picks) || 0));
+          }
+        }
+      }
+      if (rc.affixes && typeof rc.affixes === 'object') {
+        for (var afi = 0; afi < AFFIXES.length; afi++) {
+          var afk = AFFIXES[afi].id;
+          if (rc.affixes[afk]) {
+            base.codex.affixes[afk].seen = !!(typeof rc.affixes[afk] === 'object' ? rc.affixes[afk].seen : rc.affixes[afk]);
+          }
+        }
+      }
+      if (rc.awakenings && typeof rc.awakenings === 'object') {
+        for (var awi2 = 0; awi2 < FAMILY_ORDER.length; awi2++) {
+          var awf = FAMILY_ORDER[awi2];
+          if (rc.awakenings[awf] !== undefined) {
+            base.codex.awakenings[awf] = !!(typeof rc.awakenings[awf] === 'object' ? rc.awakenings[awf].done : rc.awakenings[awf]);
+          }
         }
       }
       if (rc.characters && typeof rc.characters === 'object') {
@@ -2023,12 +2535,17 @@
     doubleAdUsed: false,
     revivesUsed: 0,
     runObtainedIds: [],
+    runObtainedWeapons: [],
     legacyApplied: null,
     runCodex: {
       seen: {},
       kills: {},
       buffsGot: {},
-      buffPicks: {}
+      buffPicks: {},
+      weaponsGot: {},
+      weaponPicks: {},
+      affixesSeen: {},
+      awakenings: {}
     },
     codexBanner: {
       queue: [],
@@ -2059,14 +2576,62 @@
       __damp: {},
       hp: 100,
       maxHp: 100,
+      shield: 0,
       radius: 14,
       invuln: 0,
       fireCd: 0,
+      beeFireCd: 0.42,
+      beeHeat: 0,
+      beeIdleTimer: 0,
+      beeBarrelAngle: 0,
+      beeAimAngle: 0,
+      duetFireCd: 0.25,
+      duetLastSide: 0,
+      duetStacks: 0,
+      duetIdleTimer: 0,
+      duetAimAngle: -Math.PI * 0.5,
+      popcornFireCd: 0.35,
+      popcornAimAngle: -Math.PI * 0.5,
+      cloudlineFireCd: 0.45,
+      cloudlineAimAngle: -Math.PI * 0.5,
+      voltFireCd: 0.30,
+      voltCharge: 0,
+      voltAimAngle: -Math.PI * 0.5,
+      bbqFireCd: 0.45,
+      bbqAimAngle: -Math.PI * 0.5,
+      scatterFireCd: 0.50,
+      scatterAimAngle: -Math.PI * 0.5,
+      rollcallFireCd: 0.25,
+      rollcallTargetId: -1,
+      rollcallAimAngle: -Math.PI * 0.5,
+      onelineTickCd: 0.10,
+      onelineTargetId: -1,
+      onelineFocus: 0,
+      onelineAimAngle: -Math.PI * 0.5,
+      onelineActive: false,
+      onelineEndX: 0,
+      onelineEndY: 0,
+      onelineSfxCd: 0,
       slashCd: 0,
       orbitAngle: 0,
+      orbitRadius: 40,
       stompDist: 0,
       trailTimer: 0,
       turretRespawnTimer: 0,
+      treeRespawnTimer: 0,
+      // Stage C weapon state (reaper, sidekick, mines, springs, building respawn timers)
+      reaperFireCd: 0.35,
+      reaperSide: 1,
+      reaperAimAngle: -Math.PI * 0.5,
+      sidekickX: W * 0.5 + 32,
+      sidekickY: H * 0.52 - 20,
+      sidekickAngle: 0,
+      sidekickFireCd: 0.25,
+      sidekickAimAngle: -Math.PI * 0.5,
+      sidekickInit: false,
+      mineLayCd: 1.20,
+      springDeployCd: 4.0,
+      buildRespawn: { tesla: 0, mortar: 0, vacuum: 0, bombtower: 0, barracks: 0, wall: 0 },
       // Tweened visual feedback properties (§11.2)
       animScaleX: 1,
       animScaleY: 1,
@@ -2076,6 +2641,51 @@
     },
 
     buffs: {},
+    weapons: {},
+    awakenings: {},
+    awakeningFx: {
+      frenzyActive: false,
+      frenzyTimer: 0,
+      frenzyCooldown: 0,
+      frenzyFireAccum: 0,
+      frenzySinceLastShot: 99,
+      frenzyFiredEver: false,
+      motherShotCount: 0,
+      motherSplits: 0,
+      speedHighTime: 0,
+      speedDecoyCd: 0,
+      overflowCount: 0,
+      echoTriggers: 0
+    },
+    pendingSlashes: [],
+    weaponFx: {
+      heat: 0,
+      sidekickTargetDist: 0,
+      dmgByWeapon: {},
+      halfmoonReturnHits: 0,
+      turretRootBonus: 0,
+      turretLastShotDmg: 0,
+      moneytreeHp: 0,
+      moneytreeFruits: 0,
+      satelliteRadius: 40,
+      duetStacks: 0,
+      voltCharge: 0,
+      onelineFocus: 0,
+      markedTargetId: -1,
+      markedHp: 0,
+      markedMaxHp: 0,
+      bbqBurnDmg: 0,
+      reaperExecutes: 0,
+      teslaEliteStrikes: 0,
+      mortarShots: 0,
+      springLaunches: 0,
+      bombtowerBlasts: 0,
+      bombtowerBlastDmg: 0,
+      minionsAlive: 0,
+      wallBlocks: 0,
+      wallHpLost: 0,
+      wallHp: 0
+    },
     stats: {
       damage: 12,
       fireRate: 2.2,
@@ -2100,6 +2710,7 @@
     },
 
     director: {
+      paused: false,
       packTimer: 0.25,
       debutDone: {},
       debutMixReadyAt: {},
@@ -2133,7 +2744,9 @@
       shakes: 0,
       levelUps: 0,
       spawnFx: 0,
-      buffFx: 0
+      buffFx: 0,
+      banners: 0,
+      lastBanner: null
     },
 
     // Input state (Tap-to-move core + WASD/Arrows)
@@ -2240,9 +2853,19 @@
     var oldMaxHp = state.player.maxHp;
     state.player.maxHp = newMaxHp;
     if (healDelta && healDelta > 0) {
+      var missingHp = Math.max(0, newMaxHp - state.player.hp);
+      var ovHeal = Math.max(0, healDelta - missingHp);
       state.player.hp = Math.min(newMaxHp, state.player.hp + healDelta);
+      if (state.awakenings.vital && ovHeal > 0) {
+        state.player.shield = Math.min(30, (state.player.shield || 0) + ovHeal);
+      }
     } else if (newMaxHp > oldMaxHp) {
       state.player.hp = Math.min(newMaxHp, state.player.hp + (newMaxHp - oldMaxHp));
+    }
+
+    // Vital awakening (溢盾): +10% move speed while shield > 0 (ROUND4 §4.1)
+    if (state.awakenings.vital && state.player.shield > 0) {
+      spd *= 1.10;
     }
 
     state.player.radius = Number((BASE_PLAYER.radius * Math.pow(1.22, giantStacks)).toFixed(2));
@@ -2266,6 +2889,443 @@
     st.slash = b.arc_slash || 0;
 
     state.hudDirty = true;
+  }
+
+  // =========================================================================
+  // 7B. WEAPON OWNERSHIP, AFFIX ENGINE & STATUS HELPERS (ROUND4 §1.2-§1.4)
+  // =========================================================================
+  function getDistinctWeaponCount() {
+    var keys = Object.keys(state.weapons);
+    var c = 0;
+    for (var i = 0; i < keys.length; i++) {
+      if (state.weapons[keys[i]] && state.weapons[keys[i]].stacks > 0) c++;
+    }
+    return c;
+  }
+
+  function hasMeleeWeapon() {
+    var keys = Object.keys(state.weapons);
+    for (var i = 0; i < keys.length; i++) {
+      var wid = keys[i];
+      if (state.weapons[wid] && state.weapons[wid].stacks > 0 && WEAPON_BY_ID[wid] && WEAPON_BY_ID[wid].family === 'melee') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function getEligibleAffixesForWeapon(weaponId) {
+    var w = WEAPON_BY_ID[weaponId];
+    if (!w) return [];
+    var out = [];
+    for (var i = 0; i < AFFIXES.length; i++) {
+      var af = AFFIXES[i];
+      if (af.appliesTo === 'all') {
+        out.push(af);
+      } else if (af.appliesTo === 'projectile' && w.appliesFlags && w.appliesFlags.projectile) {
+        out.push(af);
+      } else if (af.appliesTo === 'ranged' && w.appliesFlags && w.appliesFlags.ranged) {
+        out.push(af);
+      }
+    }
+    return out;
+  }
+
+  function rollWeaponAffix(weaponId) {
+    var pool = getEligibleAffixesForWeapon(weaponId);
+    if (pool.length === 0) return null;
+    var idx = Math.floor(simRng() * pool.length);
+    var af = pool[idx];
+    if (af) recordAffixSeen(af.id);
+    return af ? af.id : null;
+  }
+
+  function getWeaponStackDmgMul(stacks) {
+    var s = Math.max(1, stacks || 1);
+    return 1 + (s - 1) * 0.30; // +30% per stack above 1 (cap 3 stacks = 1.60x)
+  }
+
+  function getWeaponBuildHpMul(stacks) {
+    var s = Math.max(1, stacks || 1);
+    return 1 + (s - 1) * 0.25; // +25% build HP per stack above 1
+  }
+
+  function getWeaponAffixMods(weaponId) {
+    var wState = state.weapons[weaponId];
+    var afId = wState ? wState.affix : null;
+    var rawStaticDmgBonus = 0;
+    var fireRateMul = 1.0;
+    var extraProj = 0;
+    var extraPierce = 0;
+    var rangeMul = 1.0;
+    var extraCrit = 0;
+    var hasEmber = false;
+
+    if (afId === 'af_split') {
+      extraProj = 1;
+      rawStaticDmgBonus -= 0.15;
+    } else if (afId === 'af_rapid') {
+      fireRateMul = 1.20;
+      rawStaticDmgBonus -= 0.10;
+    } else if (afId === 'af_heavy') {
+      rawStaticDmgBonus += 0.25;
+      fireRateMul = 0.88;
+    } else if (afId === 'af_pierce') {
+      extraPierce = 1;
+      fireRateMul = 0.90;
+    } else if (afId === 'af_ember') {
+      hasEmber = true;
+    } else if (afId === 'af_long') {
+      rangeMul = 1.25;
+      rawStaticDmgBonus -= 0.08;
+    } else if (afId === 'af_echo') {
+      rawStaticDmgBonus += 0.12;
+    } else if (afId === 'af_eagle') {
+      extraCrit = 0.20;
+    }
+
+    // Other owned weapons with af_echo grant +5% dmg to this weapon (only applies to the 23 weapons)
+    if (WEAPON_BY_ID[weaponId]) {
+      var wKeys = Object.keys(state.weapons);
+      for (var i = 0; i < wKeys.length; i++) {
+        var otherId = wKeys[i];
+        if (otherId === weaponId) continue;
+        var ow = state.weapons[otherId];
+        if (ow && ow.stacks > 0 && ow.affix === 'af_echo') {
+          rawStaticDmgBonus += 0.05;
+        }
+      }
+    }
+
+    var cappedStaticBonus = Math.min(WEAPON_AFFIX_DMG_CAP, rawStaticDmgBonus);
+    return {
+      affixId: afId,
+      rawStaticDmgBonus: rawStaticDmgBonus,
+      staticDmgMul: Math.max(0.25, 1 + cappedStaticBonus),
+      fireRateMul: fireRateMul,
+      extraProj: extraProj,
+      extraPierce: extraPierce,
+      rangeMul: rangeMul,
+      extraCrit: extraCrit,
+      hasEmber: hasEmber
+    };
+  }
+
+  function evalSynergyAffixMultiplier(weaponId, enemy) {
+    var wDef = WEAPON_BY_ID[weaponId];
+    var wState = state.weapons[weaponId];
+    if (!wDef || !wState || !wState.affix || !enemy) return 1.0;
+    var af = AFFIX_BY_ID[wState.affix];
+    if (!af || af.kind !== 'synergy') return 1.0;
+
+    var matched = false;
+    if (af.id === 'af_scorch') matched = enemy.burnTimer > 0;
+    else if (af.id === 'af_overload') matched = enemy.shockTimer > 0;
+    else if (af.id === 'af_execute') matched = enemy.markTimer > 0;
+    else if (af.id === 'af_shatter') matched = enemy.unbalanceTimer > 0;
+    else if (af.id === 'af_hunter') matched = !!enemy.isElite;
+    else if (af.id === 'af_giant') matched = enemy.type === 'boss';
+    else if (af.id === 'af_first') matched = enemy.hp >= enemy.maxHp - 0.01;
+    else if (af.id === 'af_reap') matched = enemy.hp < enemy.maxHp * 0.30;
+
+    if (!matched) return 1.0;
+
+    var mods = getWeaponAffixMods(weaponId);
+    var synBonus = af.val * (wDef.affixCoef || 1.0);
+    var cappedStatic = Math.min(WEAPON_AFFIX_DMG_CAP, mods.rawStaticDmgBonus);
+    var cappedTotal = Math.min(WEAPON_AFFIX_DMG_CAP, mods.rawStaticDmgBonus + synBonus);
+    return Math.max(0.25, 1 + cappedTotal) / Math.max(0.25, 1 + cappedStatic);
+  }
+
+  function grantWeaponInternal(weaponId, opts) {
+    opts = opts || {};
+    var wDef = WEAPON_BY_ID[weaponId];
+    if (!wDef) return false;
+    var existing = state.weapons[weaponId];
+    if (existing && existing.stacks > 0) {
+      if (existing.stacks >= WEAPON_MAX_STACKS) return false;
+      existing.stacks += 1;
+      if (wDef.legacyBuffId) {
+        state.buffs[wDef.legacyBuffId] = existing.stacks;
+      }
+      recordWeaponObtained(weaponId, !!opts.isFromRunPick);
+      if (wDef.legacyBuffId) recordBuffObtained(wDef.legacyBuffId, !!opts.isFromRunPick);
+      return true;
+    }
+
+    if (!opts.ignoreDistinctCap && getDistinctWeaponCount() >= WEAPON_MAX_DISTINCT) {
+      return false;
+    }
+
+    var affix = null;
+    if (opts.presetAffix && AFFIX_BY_ID[opts.presetAffix]) {
+      affix = opts.presetAffix;
+      recordAffixSeen(affix);
+    } else {
+      affix = rollWeaponAffix(weaponId);
+    }
+
+    state.weapons[weaponId] = { stacks: 1, affix: affix };
+    if (wDef.legacyBuffId) {
+      state.buffs[wDef.legacyBuffId] = 1;
+    }
+    recordWeaponObtained(weaponId, !!opts.isFromRunPick);
+    if (wDef.legacyBuffId) recordBuffObtained(wDef.legacyBuffId, !!opts.isFromRunPick);
+    return true;
+  }
+
+  function isWeaponEligibleForDraft(weaponId, isForced) {
+    var wDef = WEAPON_BY_ID[weaponId];
+    if (!wDef) return false;
+    if (!isForced && !wDef.implemented) return false;
+    var owned = state.weapons[weaponId];
+    if (owned && owned.stacks > 0) {
+      return owned.stacks < WEAPON_MAX_STACKS;
+    }
+    return getDistinctWeaponCount() < WEAPON_MAX_DISTINCT;
+  }
+
+  function applyEnemyStatus(enemy, statusType, duration, opts) {
+    if (!enemy || duration <= 0) return;
+    opts = opts || {};
+    if (statusType === 'burn') {
+      enemy.burnTimer = Math.max(enemy.burnTimer, duration);
+      if (typeof opts.dps === 'number' && opts.dps > enemy.burnDps) {
+        enemy.burnDps = opts.dps;
+      }
+      if (opts.weaponId) enemy.burnWeaponId = opts.weaponId;
+    } else if (statusType === 'shock') {
+      enemy.shockTimer = Math.max(enemy.shockTimer, duration);
+    } else if (statusType === 'mark') {
+      enemy.markTimer = Math.max(enemy.markTimer, duration);
+    } else if (statusType === 'unbalance') {
+      enemy.unbalanceTimer = Math.max(enemy.unbalanceTimer, duration);
+    }
+  }
+
+  // =========================================================================
+  // 7C. FAMILY AWAKENINGS ENGINE (ROUND4-ORDER §4.1)
+  // Trigger rule: buff family TOTAL stacks in current run >= 3 (once/family/run, permanent)
+  // =========================================================================
+  function computeFamilyStacks() {
+    var out = {};
+    for (var fi = 0; fi < FAMILY_ORDER.length; fi++) {
+      out[FAMILY_ORDER[fi]] = 0;
+    }
+    for (var i = 0; i < BUFFS.length; i++) {
+      var b = BUFFS[i];
+      var cnt = state.buffs[b.id] || 0;
+      if (cnt > 0 && out[b.family] !== undefined) {
+        out[b.family] += cnt;
+      }
+    }
+    return out;
+  }
+
+  function getBuildAwakeningDmgMul() {
+    if (!state.awakenings.build) return 1.0;
+    var fStacks = computeFamilyStacks().build || 0;
+    var ownedBuilds = 0;
+    var wKeys = Object.keys(state.weapons);
+    for (var i = 0; i < wKeys.length; i++) {
+      var wid = wKeys[i];
+      if (state.weapons[wid] && state.weapons[wid].stacks > 0 && WEAPON_BY_ID[wid] && WEAPON_BY_ID[wid].family === 'build') {
+        ownedBuilds++;
+      }
+    }
+    return 1 + 0.10 * (fStacks + ownedBuilds);
+  }
+
+  function getBuildRedeployMul() {
+    return state.awakenings.build ? 0.70 : 1.0;
+  }
+
+  function notifyPlayerFired() {
+    var afx = state.awakeningFx;
+    var gap = afx.frenzySinceLastShot;
+    if (state.awakenings.firerate && !afx.frenzyActive && afx.frenzyCooldown <= 0) {
+      if (afx.frenzyFiredEver) {
+        var fireInterval = 1 / Math.max(0.5, state.stats.fireRate);
+        if (gap > fireInterval + 0.10) {
+          afx.frenzyFireAccum = 0;
+        } else {
+          afx.frenzyFireAccum += gap;
+        }
+      } else {
+        afx.frenzyFireAccum = 0;
+      }
+      if (afx.frenzyFireAccum >= 2.5) {
+        afx.frenzyActive = true;
+        afx.frenzyTimer = 4.0;
+        afx.frenzyFireAccum = 0;
+        var p = state.player;
+        spawnRingFx(p.x, p.y, 70, '#FFD23C', 0.32, 4, 'ring');
+        AudioEngine.playSfx('buff_firerate', 2);
+      }
+    }
+    afx.frenzySinceLastShot = 0;
+    afx.frenzyFiredEver = true;
+  }
+
+  function healPlayer(amount) {
+    if (amount <= 0) return 0;
+    var p = state.player;
+    var hadShield = p.shield > 0;
+    var missing = Math.max(0, p.maxHp - p.hp);
+    var healed = Math.min(missing, amount);
+    var overflow = Math.max(0, amount - healed);
+    if (healed > 0) {
+      p.hp = Math.min(p.maxHp, p.hp + healed);
+      state.hudDirty = true;
+    }
+    if (state.awakenings.vital && overflow > 0) {
+      var prevShield = p.shield;
+      p.shield = Math.min(30, p.shield + overflow);
+      if (p.shield !== prevShield) state.hudDirty = true;
+    }
+    if ((p.shield > 0) !== hadShield) {
+      recalcStats(0);
+    }
+    return healed;
+  }
+
+  function triggerFamilyAwakening(famId) {
+    var fam = FAMILIES[famId];
+    var aw = AWAKENINGS[famId];
+    if (!fam || !aw || state.awakenings[famId]) return false;
+
+    state.awakenings[famId] = true;
+    var everBefore = !!(profile.codex && profile.codex.awakenings && profile.codex.awakenings[famId]);
+    state.runCodex.awakenings[famId] = true;
+    if (!everBefore) {
+      if (!profile.codex.awakenings) profile.codex.awakenings = {};
+      profile.codex.awakenings[famId] = true;
+      profile.codex.hasNew = true;
+      saveProfile(profile);
+      enqueueCodexUnlock('觉醒·' + fam.name + '【' + aw.name + '】');
+      if (typeof updateCodexEntryBadge === 'function') updateCodexEntryBadge();
+    }
+
+    // 4-Piece Awakening Feedback (ROUND4 §4.1):
+    // 1) Banner (family color + awakening name)
+    showBanner('家族觉醒 · ' + fam.name + '【' + aw.name + '】', aw.shortEffect, fam.color, 1.8);
+    // 2) Family signature L1 SFX
+    AudioEngine.playSfx('awaken_' + famId, 1);
+    // 3) Single low-alpha full-screen family-color pulse via sanctioned VFX pipeline (zero fillRect, respects vfxLevel)
+    triggerEdgePulse(fam.color, 0.48, 520);
+    // Expanding ground ring & sparks (governed by VFX switch)
+    var p = state.player;
+    spawnRingFx(p.x, p.y, 165, fam.color, 0.48, 6, 'ring');
+    spawnParticles(p.x, p.y, 12, fam.color, 100, 230, 3, 6, { decorative: true });
+    // 4) Persistent HUD marker (and persistent character ring rendered in renderPlayer)
+    renderHudBuffs(null);
+    state.hudDirty = true;
+    return true;
+  }
+
+  function checkFamilyAwakenings() {
+    var stacks = computeFamilyStacks();
+    var triggered = [];
+    for (var i = 0; i < FAMILY_ORDER.length; i++) {
+      var fid = FAMILY_ORDER[i];
+      if (!state.awakenings[fid] && (stacks[fid] || 0) >= AWAKENING_STACK_THRESHOLD) {
+        if (triggerFamilyAwakening(fid)) {
+          triggered.push(fid);
+        }
+      }
+    }
+    return triggered;
+  }
+
+  function emitControlEchoWave(cx, cy, echoDmg, excludeId) {
+    var r = 70;
+    var dmg = Math.max(1, echoDmg);
+    var kb = state.stats.knockback * 0.85;
+    state.awakeningFx.echoTriggers++;
+    spawnRingFx(cx, cy, r, '#B98CFF', 0.24, 3.5, 'ring');
+    for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+      var ee = enemyPool.items[ei];
+      if (excludeId !== undefined && ee.id === excludeId) continue;
+      var dx = ee.x - cx;
+      var dy = ee.y - cy;
+      var dist = Math.hypot(dx, dy);
+      if (dist <= r + ee.radius) {
+        var nx = dist > 0.1 ? dx / dist : 1;
+        var ny = dist > 0.1 ? dy / dist : 0;
+        damageEnemy(ei, dmg, false, nx * kb, ny * kb, { isEcho: true, skipEmber: true });
+      }
+    }
+  }
+
+  function updateAwakenings(dt) {
+    var afx = state.awakeningFx;
+    var p = state.player;
+
+    // 1) firerate 暴走: firing continuously 2.5s -> Frenzy 4s (+25% ALL weapons dmg + glowing tracers), 3s cooldown after; stop fire resets build-up
+    if (state.awakenings.firerate) {
+      if (afx.frenzyActive) {
+        afx.frenzyTimer -= dt;
+        if (afx.frenzyTimer <= 0) {
+          afx.frenzyActive = false;
+          afx.frenzyTimer = 0;
+          afx.frenzyCooldown = 3.0;
+          afx.frenzyFireAccum = 0;
+        }
+      } else if (afx.frenzyCooldown > 0) {
+        afx.frenzyCooldown = Math.max(0, afx.frenzyCooldown - dt);
+        afx.frenzyFireAccum = 0;
+        afx.frenzySinceLastShot += dt;
+      } else {
+        afx.frenzySinceLastShot += dt;
+        var fireInterval = 1 / Math.max(0.5, state.stats.fireRate);
+        if (afx.frenzySinceLastShot > fireInterval + 0.10) {
+          afx.frenzyFireAccum = 0;
+        }
+      }
+    }
+
+    // 2) speed 残影: decay active decoys + spawn decoy every 1.2s (max 2 alive) while moving >=90% max speed for 1s
+    for (var di = decoyPool.count - 1; di >= 0; di--) {
+      decoyPool.items[di].life -= dt;
+      if (decoyPool.items[di].life <= 0) {
+        decoyPool.freeAt(di);
+      }
+    }
+    if (state.awakenings.speed) {
+      var curSpd = Math.hypot(p.vx, p.vy);
+      var vmax = Math.max(1, getEffectiveVmax());
+      if (curSpd >= vmax * 0.90 - 0.5) {
+        afx.speedHighTime += dt;
+        if (afx.speedHighTime >= 1.0) {
+          if (afx.speedDecoyCd <= 0) {
+            if (decoyPool.count >= 2) {
+              var oldestIdx = 0;
+              for (var oi = 1; oi < decoyPool.count; oi++) {
+                if (decoyPool.items[oi].life < decoyPool.items[oldestIdx].life) oldestIdx = oi;
+              }
+              decoyPool.freeAt(oldestIdx);
+            }
+            var dec = decoyPool.alloc();
+            if (dec) {
+              dec.x = p.x;
+              dec.y = p.y;
+              dec.life = 1.0;
+              dec.maxLife = 1.0;
+              dec.radius = p.radius;
+              dec.faceX = p.faceX;
+              dec.character = state.character;
+              spawnRingFx(dec.x, dec.y, 40, '#2EE6C8', 0.25, 3, 'ring');
+            }
+            afx.speedDecoyCd = 1.2;
+          } else {
+            afx.speedDecoyCd = Math.max(0, afx.speedDecoyCd - dt);
+          }
+        }
+      } else {
+        afx.speedHighTime = 0;
+        afx.speedDecoyCd = 0;
+      }
+    }
   }
 
   // =========================================================================
@@ -2303,7 +3363,7 @@
       state.juice.shakeX = 0;
       state.juice.shakeY = 0;
       for (var ri = ringFxPool.count - 1; ri >= 0; ri--) {
-        if (ringFxPool.items[ri].kind !== 'slash') ringFxPool.freeAt(ri);
+        if (ringFxPool.items[ri].kind !== 'slash' && ringFxPool.items[ri].kind !== 'slash_return') ringFxPool.freeAt(ri);
       }
     }
     enforceParticleCap();
@@ -2484,12 +3544,12 @@
   function spawnRingFx(x, y, maxR, color, dur, lineWidth, kind, angle, arcSpan) {
     var budget = getParticleBudget();
     // In 'off' mode, keep essential L0/L1 slash hitbox arc, skip decorative ground rings
-    if (!budget.ringsEnabled && kind !== 'slash') return;
+    if (!budget.ringsEnabled && kind !== 'slash' && kind !== 'slash_return') return;
     var rf = ringFxPool.alloc();
     if (!rf) return;
     rf.x = x;
     rf.y = y;
-    rf.r = kind === 'slash' ? maxR : 10;
+    rf.r = (kind === 'slash' || kind === 'slash_return') ? maxR : 10;
     rf.maxR = maxR;
     rf.maxLife = dur || 0.30;
     rf.life = rf.maxLife;
@@ -2514,10 +3574,75 @@
     state.director.bannerColor = color || '#FFD23C';
     state.director.bannerTimer = dur || 1.0;
     state.director.bannerScale = 0.6;
+    state.fx.banners = (state.fx.banners || 0) + 1;
+    state.fx.lastBanner = { text: text, sub: sub || '', color: color || '#FFD23C', time: Number(state.time.toFixed(3)) };
     new window.TWEEN.Tween(state.director, tweenGroup)
       .to({ bannerScale: 1.0 }, 180)
       .easing(window.TWEEN.Easing.Back.Out)
       .start(tweenClockMs);
+  }
+
+  function triggerWeaponEvent(weaponDef) {
+    var wFam = WEAPON_FAMILIES[weaponDef.family] || WEAPON_FAMILIES.gun;
+    var audioFam = weaponDef.family === 'gun' ? 'projectile' : (weaponDef.family === 'melee' ? 'giant' : (weaponDef.family === 'build' ? 'build' : 'control'));
+    state.fx.buffFx++;
+    state.lastPick = { id: weaponDef.id, family: weaponDef.family };
+
+    AudioEngine.playSfx('buff_' + audioFam, 1);
+
+    var p = state.player;
+    p.animFlash = 1.0;
+    p.animFlashColor = wFam.color;
+    new window.TWEEN.Tween(p, tweenGroup)
+      .to({ animFlash: 0 }, 340)
+      .easing(window.TWEEN.Easing.Cubic.Out)
+      .start(tweenClockMs);
+
+    p.animScaleX = 1.28;
+    p.animScaleY = 0.78;
+    p.animJumpY = -14;
+    new window.TWEEN.Tween(p, tweenGroup)
+      .to({ animScaleX: 1, animScaleY: 1, animJumpY: 0 }, 320)
+      .easing(window.TWEEN.Easing.Back.Out)
+      .start(tweenClockMs);
+
+    triggerEdgePulse(wFam.color, 0.72, 420);
+    spawnRingFx(p.x, p.y, 125, wFam.color, 0.42, 6, 'ring');
+    spawnParticles(p.x, p.y, 12, wFam.color, 90, 220, 3, 6, { decorative: true });
+
+    renderHudBuffs(weaponDef.id);
+    launchFlyingBuffIcon(weaponDef, wFam.color);
+
+    // Live 1s weapon demonstration
+    if (weaponDef.id === 'w_bee') {
+      fireBeeVolley(true);
+    } else if (weaponDef.id === 'w_duet') {
+      fireDuetShot(true);
+    } else if (weaponDef.id === 'w_popcorn') {
+      firePopcornVolley(true);
+    } else if (weaponDef.id === 'w_cloudline') {
+      fireCloudlineShot(true);
+    } else if (weaponDef.id === 'w_jumpvolt') {
+      fireJumpvoltArc(true);
+    } else if (weaponDef.id === 'w_bbq') {
+      fireBbqGlob(true);
+    } else if (weaponDef.id === 'w_scatter') {
+      fireScatterGrenade(true);
+    } else if (weaponDef.id === 'w_rollcall') {
+      fireRollcallShot(true);
+    } else if (weaponDef.id === 'w_oneline') {
+      fireOnelineShowcase();
+    } else if (weaponDef.id === 'w_halfmoon') {
+      performArcSlash(true);
+    } else if (weaponDef.id === 'w_nailturret') {
+      spawnTurretAtPlayer();
+    } else if (weaponDef.id === 'w_moneytree') {
+      spawnTreeAtPlayer();
+    } else if (weaponDef.id === 'w_satellite') {
+      spawnRingFx(p.x, p.y, p.orbitRadius + 10, '#B98CFF', 0.35, 4, 'ring');
+    } else {
+      onStageCWeaponGained(weaponDef.id, true);
+    }
   }
 
   // Buff Pick 4-Piece Event + 1-Second Live Demo (§7.2, all eased with tween.js)
@@ -2665,6 +3790,7 @@
     var t = deployPool.alloc();
     if (!t) return;
     var ang = simRng() * Math.PI * 2;
+    var tStacks = (state.weapons.w_nailturret && state.weapons.w_nailturret.stacks) || state.buffs.turret_deploy || 1;
     t.kind = 'turret';
     t.x = clamp(state.player.x + Math.cos(ang) * 24, 24, W - 24);
     t.y = clamp(state.player.y + Math.sin(ang) * 24, 86, H - 24);
@@ -2674,6 +3800,10 @@
     t.plantedAt = state.time;
     t.stage = 0;
     t.fruitTimer = 0;
+    t.maxHp = Math.round(80 * getWeaponBuildHpMul(tStacks));
+    t.hp = t.maxHp;
+    t.hitFlash = 0;
+    t.rootLayers = 0;
     t.popScale = 0.3;
 
     new window.TWEEN.Tween(t, tweenGroup)
@@ -2696,6 +3826,7 @@
     var tr = deployPool.alloc();
     if (!tr) return;
     var ang = simRng() * Math.PI * 2;
+    var trStacks = (state.weapons.w_moneytree && state.weapons.w_moneytree.stacks) || state.buffs.sapling_plant || 1;
     tr.kind = 'tree';
     tr.x = clamp(state.player.x + Math.cos(ang) * 28, 28, W - 28);
     tr.y = clamp(state.player.y + Math.sin(ang) * 28, 92, H - 28);
@@ -2704,6 +3835,10 @@
     tr.plantedAt = state.time;
     tr.stage = 0;
     tr.fruitTimer = 0;
+    tr.maxHp = Math.round(90 * getWeaponBuildHpMul(trStacks));
+    tr.hp = tr.maxHp;
+    tr.hitFlash = 0;
+    tr.rootLayers = 0;
     tr.popScale = 0.3;
 
     new window.TWEEN.Tween(tr, tweenGroup)
@@ -2711,17 +3846,35 @@
       .easing(window.TWEEN.Easing.Back.Out)
       .start(tweenClockMs);
 
+    updateMoneytreeHpField();
     addTrauma(0.16);
     spawnRingFx(tr.x, tr.y, 44, '#8BD450', 0.28, 3, 'ring');
     spawnParticles(tr.x, tr.y, 8, '#3CF0B0', 50, 130, 3, 5, { decorative: true });
   }
 
+  function updateMoneytreeHpField() {
+    var totalHp = 0;
+    for (var i = 0; i < deployPool.count; i++) {
+      var d = deployPool.items[i];
+      if (d.kind === 'tree' && d.hp > 0) totalHp += d.hp;
+    }
+    state.weaponFx.moneytreeHp = Math.max(0, Math.round(totalHp));
+  }
+
   function updateDeployables(dt) {
-    var turretStacks = state.buffs.turret_deploy || 0;
+    var turretStacks = (state.weapons.w_nailturret && state.weapons.w_nailturret.stacks) || state.buffs.turret_deploy || 0;
+    var treeStacks = (state.weapons.w_moneytree && state.weapons.w_moneytree.stacks) || state.buffs.sapling_plant || 0;
+    var turretMods = getWeaponAffixMods('w_nailturret');
+    var treeMods = getWeaponAffixMods('w_moneytree');
     var activeTurrets = 0;
+    var activeTrees = 0;
+    var maxRootBonus = 0;
+    var stageCActive = {};
 
     for (var i = deployPool.count - 1; i >= 0; i--) {
       var d = deployPool.items[i];
+      if (d.hitFlash > 0) d.hitFlash = Math.max(0, d.hitFlash - dt);
+
       if (d.kind === 'turret') {
         activeTurrets++;
         d.life -= dt;
@@ -2731,23 +3884,33 @@
           activeTurrets--;
           continue;
         }
+        // Rooting growth: +12% dmg per 5s alive, cap +60% (5 layers, ROUND4 §1.6)
+        var aliveSec = Math.max(0, state.time - d.plantedAt);
+        d.rootLayers = Math.min(5, Math.floor(aliveSec / 5));
+        var rootBonus = d.rootLayers * 0.12;
+        if (rootBonus > maxRootBonus) maxRootBonus = rootBonus;
+
         d.fireTimer -= dt;
         if (d.fireTimer <= 0) {
-          var target = findNearestEnemy(d.x, d.y, 380);
+          var tRange = 380 * turretMods.rangeMul;
+          var target = findNearestEnemy(d.x, d.y, tRange);
           if (target) {
-            d.fireTimer = 1 / 1.6; // 1.6 shots/s (§6)
+            d.fireTimer = (1 / 1.6) / turretMods.fireRateMul; // 1.6 shots/s * affix fireRateMul
             var dx = target.x - d.x;
             var dy = target.y - d.y;
             var dist = Math.hypot(dx, dy) || 1;
+            var tDmg = state.stats.damage * 0.60 * getWeaponStackDmgMul(turretStacks) * (1 + rootBonus) * turretMods.staticDmgMul;
+            state.weaponFx.turretLastShotDmg = Number((tDmg * getBuildAwakeningDmgMul()).toFixed(2));
             spawnPlayerBullet(
               d.x, d.y,
               (dx / dist) * (state.stats.projSpeed * 0.92),
               (dy / dist) * (state.stats.projSpeed * 0.92),
-              state.stats.damage * 0.60,
+              tDmg,
               Math.max(4.5, state.stats.projSize * 0.85),
-              state.stats.pierce,
+              state.stats.pierce + turretMods.extraPierce,
               state.stats.knockback * 0.65,
-              true
+              true,
+              { weaponId: 'w_nailturret', critChance: turretMods.extraCrit }
             );
             state.deployStats.turretShots++;
             AudioEngine.playSfx('turretShoot', 3, { rand: fxRng() });
@@ -2756,6 +3919,13 @@
           }
         }
       } else if (d.kind === 'tree') {
+        if (d.hp <= 0) {
+          spawnRingFx(d.x, d.y, 38, '#FF8C24', 0.25, 3, 'ring');
+          spawnParticles(d.x, d.y, 6, '#8BD450', 40, 110, 2, 4, { decorative: true });
+          deployPool.freeAt(i);
+          continue;
+        }
+        activeTrees++;
         var age = Math.max(0, state.time - d.plantedAt);
         var newStage = Math.min(3, Math.floor(age / 10)); // 3 stages, 10s each (§6)
         if (newStage > d.stage) {
@@ -2768,7 +3938,7 @@
           spawnRingFx(d.x, d.y, 34 + d.stage * 8, '#3CF0B0', 0.25, 3, 'ring');
         }
         if (d.stage >= 3) {
-          d.fruitTimer += dt;
+          d.fruitTimer += dt * treeMods.fireRateMul;
           if (d.fruitTimer >= 8.0) { // Mature: drops 1 crystal fruit (= 3 XP) every 8s
             d.fruitTimer -= 8.0;
             var fa = simRng() * Math.PI * 2;
@@ -2778,21 +3948,872 @@
               3,
               'fruit'
             );
+            state.weaponFx.moneytreeFruits++;
             spawnParticles(d.x, d.y - 8, 6, '#3CF0B0', 40, 110, 2, 4, { decorative: true });
+          }
+        }
+      } else if (d.kind === 'tesla' || d.kind === 'mortar' || d.kind === 'vacuum' || d.kind === 'bombtower' || d.kind === 'barracks' || d.kind === 'wall') {
+        var bWid = STAGE_C_BUILD_WEAPON_ID[d.kind];
+        var bOw = state.weapons[bWid];
+        var bStacks = bOw ? bOw.stacks : 1;
+        var bMods = getWeaponAffixMods(bWid);
+
+        if (d.hp <= 0) {
+          var deadX = d.x;
+          var deadY = d.y;
+          var deadKind = d.kind;
+          deployPool.freeAt(i);
+          if (deadKind === 'bombtower') {
+            triggerBombtowerExplosion(deadX, deadY, bStacks, bMods);
+          } else {
+            spawnRingFx(deadX, deadY, 38, '#E8A33D', 0.25, 3, 'ring');
+            spawnParticles(deadX, deadY, 6, '#E8A33D', 40, 110, 2, 4, { decorative: true });
+          }
+          continue;
+        }
+
+        stageCActive[d.kind] = (stageCActive[d.kind] || 0) + 1;
+
+        if (d.kind === 'tesla') {
+          d.fireTimer -= dt;
+          if (d.fireTimer <= 0) {
+            var teslaRange = 260 * bMods.rangeMul;
+            var tRes = findTeslaTarget(d.x, d.y, teslaRange);
+            if (tRes && tRes.enemy) {
+              d.fireTimer = 2.20 / bMods.fireRateMul;
+              var te = tRes.enemy;
+              var teId = te.id;
+              var tx = te.x;
+              var ty = te.y;
+              var teslaBase = state.stats.damage * 1.50 * getWeaponStackDmgMul(bStacks) * bMods.staticDmgMul;
+              var teslaCritCh = clamp(state.stats.critChance + bMods.extraCrit, 0, 0.95);
+              var teslaCrit = teslaCritCh > 0 && simRng() < teslaCritCh;
+              var teslaDmg = teslaCrit ? teslaBase * state.stats.critMul : teslaBase;
+              if (te.isElite || te.type === 'boss') {
+                state.weaponFx.teslaEliteStrikes++;
+              }
+              var teDead = damageEnemy(tRes.idx, teslaDmg, teslaCrit, 0, 0, { weaponId: 'w_tesla' });
+              if (!teDead && tRes.idx < enemyPool.count && enemyPool.items[tRes.idx].id === teId) {
+                applyEnemyStatus(enemyPool.items[tRes.idx], 'shock', 1.5, { weaponId: 'w_tesla' });
+              }
+              spawnLightningArc([
+                { x: tx, y: Math.max(24, ty - 150) },
+                { x: tx, y: ty }
+              ], !!(te.isElite || te.type === 'boss'));
+              spawnLightningArc([
+                { x: d.x, y: d.y - 16 },
+                { x: tx, y: ty }
+              ], false);
+              spawnRingFx(tx, ty, 32, '#6BE0FF', 0.24, 3.5, 'ring');
+              spawnParticles(tx, ty, 5, '#6BE0FF', 50, 140, 2.5, 4.5, { decorative: true });
+              AudioEngine.playSfx('teslaStrike', 2);
+            } else {
+              d.fireTimer = 0.14;
+            }
+          }
+        } else if (d.kind === 'mortar') {
+          d.fireTimer -= dt;
+          if (d.fireTimer <= 0) {
+            var mortarMaxR = 420 * bMods.rangeMul;
+            var mTarget = findMortarClusterTarget(d.x, d.y, 180, mortarMaxR, 64);
+            if (mTarget) {
+              d.fireTimer = 1.80 / bMods.fireRateMul;
+              var mx = mTarget.x;
+              var my = mTarget.y;
+              var mDist = Math.hypot(mx - d.x, my - d.y);
+              var mDur = clamp(mDist / 380, 0.34, 0.68);
+              var mDmg = state.stats.damage * 1.30 * getWeaponStackDmgMul(bStacks) * bMods.staticDmgMul;
+              var mCritCh = clamp(state.stats.critChance + bMods.extraCrit, 0, 0.95);
+              spawnPlayerBullet(
+                d.x, d.y - 10,
+                (mx - d.x) / mDur, (my - (d.y - 10)) / mDur,
+                mDmg, 7.5, 0, state.stats.knockback * 1.15,
+                false,
+                {
+                  weaponId: 'w_mortar',
+                  kind: 'mortar_shell',
+                  color: '#E8A33D',
+                  critChance: mCritCh,
+                  lobStartX: d.x, lobStartY: d.y - 10,
+                  lobEndX: mx, lobEndY: my,
+                  lobDur: mDur, lobArcH: 74,
+                  life: mDur + 0.6
+                }
+              );
+              state.weaponFx.mortarShots++;
+              d.popScale = 1.24;
+              new window.TWEEN.Tween(d, tweenGroup)
+                .to({ popScale: 1.0 }, 200)
+                .easing(window.TWEEN.Easing.Back.Out)
+                .start(tweenClockMs);
+              AudioEngine.playSfx('mortarFire', 3, { rand: fxRng() });
+            } else {
+              d.fireTimer = 0.14;
+            }
+          }
+        } else if (d.kind === 'vacuum') {
+          var vacR = 170 * bMods.rangeMul;
+          if (d.pulseTimer > 0) {
+            d.pulseTimer -= dt;
+            for (var vi = 0; vi < enemyPool.count; vi++) {
+              var ve = enemyPool.items[vi];
+              var vdx = d.x - ve.x;
+              var vdy = d.y - ve.y;
+              var vDist = Math.hypot(vdx, vdy);
+              if (vDist > 14 && vDist <= vacR + ve.radius) {
+                var pullMul = (ve.isElite || ve.type === 'boss') ? 0.30 : 1.0;
+                var pullStep = Math.min(vDist - 12, 175 * pullMul * dt);
+                ve.x += (vdx / vDist) * pullStep;
+                ve.y += (vdy / vDist) * pullStep;
+              }
+            }
+            if (d.pulseTimer <= 0) {
+              d.pulseTimer = 0;
+              var vacBase = state.stats.damage * 0.40 * getWeaponStackDmgMul(bStacks) * bMods.staticDmgMul;
+              var vacCritCh = clamp(state.stats.critChance + bMods.extraCrit, 0, 0.95);
+              for (var vi2 = enemyPool.count - 1; vi2 >= 0; vi2--) {
+                var ve2 = enemyPool.items[vi2];
+                var vdx2 = ve2.x - d.x;
+                var vdy2 = ve2.y - d.y;
+                if (vdx2 * vdx2 + vdy2 * vdy2 <= (vacR + ve2.radius) * (vacR + ve2.radius)) {
+                  var vacCrit = vacCritCh > 0 && simRng() < vacCritCh;
+                  var vacDmg = vacCrit ? vacBase * state.stats.critMul : vacBase;
+                  damageEnemy(vi2, vacDmg, vacCrit, 0, 0, { weaponId: 'w_vacuum' });
+                }
+              }
+              spawnRingFx(d.x, d.y, vacR * 0.65, '#6BE0FF', 0.26, 3.5, 'ring');
+              spawnParticles(d.x, d.y, 6, '#6BE0FF', 45, 130, 2.5, 4.5, { decorative: true });
+            }
+          } else {
+            d.fireTimer -= dt;
+            if (d.fireTimer <= 0) {
+              d.fireTimer = 5.00 / bMods.fireRateMul;
+              d.pulseDur = 0.80;
+              d.pulseTimer = 0.80;
+              spawnRingFx(d.x, d.y, vacR, '#6BE0FF', 0.40, 2.5, 'ring');
+              AudioEngine.playSfx('vacuumPull', 3, { rand: fxRng() });
+            }
+          }
+        } else if (d.kind === 'bombtower') {
+          d.fireTimer -= dt;
+          if (d.fireTimer <= 0) {
+            var btRange = 300 * bMods.rangeMul;
+            var btTarget = findNearestEnemy(d.x, d.y, btRange);
+            if (btTarget) {
+              d.fireTimer = 1.00 / bMods.fireRateMul;
+              var btx = btTarget.x;
+              var bty = btTarget.y;
+              var btDist = Math.hypot(btx - d.x, bty - d.y);
+              var btDur = clamp(btDist / 380, 0.24, 0.52);
+              var btDmg = state.stats.damage * 0.60 * getWeaponStackDmgMul(bStacks) * bMods.staticDmgMul;
+              var btCritCh = clamp(state.stats.critChance + bMods.extraCrit, 0, 0.95);
+              spawnPlayerBullet(
+                d.x, d.y - 8,
+                (btx - d.x) / btDur, (bty - (d.y - 8)) / btDur,
+                btDmg, 5.5, 0, state.stats.knockback * 0.70,
+                false,
+                {
+                  weaponId: 'w_bombtower',
+                  kind: 'bombtower_bomb',
+                  color: '#FF5436',
+                  critChance: btCritCh,
+                  lobStartX: d.x, lobStartY: d.y - 8,
+                  lobEndX: btx, lobEndY: bty,
+                  lobDur: btDur, lobArcH: 38,
+                  life: btDur + 0.5
+                }
+              );
+              AudioEngine.playSfx('bombtowerShoot', 3, { rand: fxRng() });
+            } else {
+              d.fireTimer = 0.14;
+            }
+          }
+        } else if (d.kind === 'barracks') {
+          var minionCap = Math.min(5, 3 + Math.max(0, bStacks - 1));
+          if (minionPool.count < minionCap) {
+            d.fireTimer -= dt;
+            if (d.fireTimer <= 0) {
+              d.fireTimer = 4.00 / bMods.fireRateMul;
+              spawnMinionFromBarracks(d.x, d.y, bStacks);
+            }
+          } else if (d.fireTimer > 0) {
+            d.fireTimer = Math.max(0, d.fireTimer - dt);
           }
         }
       }
     }
 
-    // Auto-redeploy expired turrets if player owns stacks (every 4s up to owned stacks)
+    state.weaponFx.turretRootBonus = Number(maxRootBonus.toFixed(2));
+    updateMoneytreeHpField();
+    updateWallHpField();
+
+    // Auto-redeploy expired turrets if player owns stacks (every 4s * build redeploy mul)
+    var redeployMul = getBuildRedeployMul();
     if (turretStacks > activeTurrets) {
       state.player.turretRespawnTimer += dt;
-      if (state.player.turretRespawnTimer >= 4.0) {
+      if (state.player.turretRespawnTimer >= 4.0 * redeployMul) {
         state.player.turretRespawnTimer = 0;
         spawnTurretAtPlayer();
       }
     } else {
       state.player.turretRespawnTimer = 0;
+    }
+
+    // Auto-redeploy destroyed moneytrees after 6s (* build redeploy mul) if player owns stacks (ROUND4 §3 & §4.1)
+    if (treeStacks > activeTrees) {
+      state.player.treeRespawnTimer += dt;
+      if (state.player.treeRespawnTimer >= 6.0 * redeployMul) {
+        state.player.treeRespawnTimer = 0;
+        spawnTreeAtPlayer();
+      }
+    } else {
+      state.player.treeRespawnTimer = 0;
+    }
+
+    // Auto-redeploy destroyed Stage C buildings after 6s (wall: 8s) * build redeploy mul (ROUND4 §3 & §4.1)
+    var respMap = state.player.buildRespawn;
+    for (var sbi = 0; sbi < STAGE_C_BUILD_KINDS.length; sbi++) {
+      var bk = STAGE_C_BUILD_KINDS[sbi];
+      var bWid2 = STAGE_C_BUILD_WEAPON_ID[bk];
+      var ownedB = state.weapons[bWid2] && state.weapons[bWid2].stacks > 0;
+      if (ownedB && !stageCActive[bk]) {
+        respMap[bk] = (respMap[bk] || 0) + dt;
+        var respDelay = ((bk === 'wall') ? 8.0 : 6.0) * redeployMul;
+        if (respMap[bk] >= respDelay) {
+          respMap[bk] = 0;
+          spawnStageCBuilding(bk);
+        }
+      } else {
+        respMap[bk] = 0;
+      }
+    }
+  }
+
+  // =========================================================================
+  // 9B. STAGE C BUILDINGS, MINES, SPRINGS & MINIONS (ROUND4 §3)
+  // =========================================================================
+  var STAGE_C_BUILD_KINDS = ['tesla', 'mortar', 'vacuum', 'bombtower', 'barracks', 'wall'];
+  var STAGE_C_BUILD_WEAPON_ID = {
+    tesla: 'w_tesla',
+    mortar: 'w_mortar',
+    vacuum: 'w_vacuum',
+    bombtower: 'w_bombtower',
+    barracks: 'w_barracks',
+    wall: 'w_wall'
+  };
+  var STAGE_C_BUILD_BASE_HP = {
+    tesla: 100,
+    mortar: 100,
+    vacuum: 100,
+    bombtower: 75,
+    barracks: 110,
+    wall: 260
+  };
+  var teslaCandBuf = [];
+
+  function updateWallHpField() {
+    var totalHp = 0;
+    for (var i = 0; i < deployPool.count; i++) {
+      var d = deployPool.items[i];
+      if (d.kind === 'wall' && d.hp > 0) totalHp += d.hp;
+    }
+    state.weaponFx.wallHp = Math.max(0, Math.round(totalHp));
+  }
+
+  function findTeslaTarget(ox, oy, maxRange) {
+    var r2 = maxRange * maxRange;
+    var bestElite = null;
+    var bestEliteIdx = -1;
+    var bestElitePri = -1;
+    var bestEliteD2 = 1e12;
+    teslaCandBuf.length = 0;
+
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      var dx = e.x - ox;
+      var dy = e.y - oy;
+      var d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      if (e.isElite || e.type === 'boss') {
+        var pri = e.type === 'boss' ? 2 : 1;
+        if (pri > bestElitePri || (pri === bestElitePri && (d2 < bestEliteD2 || (d2 === bestEliteD2 && bestElite && e.id < bestElite.id)))) {
+          bestElitePri = pri;
+          bestEliteD2 = d2;
+          bestElite = e;
+          bestEliteIdx = i;
+        }
+      } else {
+        teslaCandBuf.push(i);
+      }
+    }
+    if (bestElite) return { enemy: bestElite, idx: bestEliteIdx };
+    if (teslaCandBuf.length > 0) {
+      var pickIdx = teslaCandBuf[Math.floor(simRng() * teslaCandBuf.length)];
+      return { enemy: enemyPool.items[pickIdx], idx: pickIdx };
+    }
+    return null;
+  }
+
+  function findMortarClusterTarget(ox, oy, minRange, maxRange, clusterR) {
+    var minR2 = minRange * minRange;
+    var maxR2 = maxRange * maxRange;
+    var clR2 = clusterR * clusterR;
+    var best = null;
+    var bestCount = -1;
+    var bestDist2 = 1e12;
+
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      var dx = e.x - ox;
+      var dy = e.y - oy;
+      var d2 = dx * dx + dy * dy;
+      if (d2 < minR2 || d2 > maxR2) continue;
+      var cnt = 0;
+      for (var j = 0; j < enemyPool.count; j++) {
+        var o = enemyPool.items[j];
+        var odx = o.x - e.x;
+        var ody = o.y - e.y;
+        if (odx * odx + ody * ody <= clR2) cnt++;
+      }
+      if (cnt > bestCount || (cnt === bestCount && (d2 < bestDist2 || (d2 === bestDist2 && best && e.id < best.id)))) {
+        bestCount = cnt;
+        bestDist2 = d2;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  function spawnStageCBuilding(kind) {
+    var wid = STAGE_C_BUILD_WEAPON_ID[kind];
+    if (!wid) return null;
+    var wOw = state.weapons[wid];
+    var stacks = (wOw && wOw.stacks) ? wOw.stacks : 1;
+    var hpMul = getWeaponBuildHpMul(stacks);
+    var newMaxHp = Math.round((STAGE_C_BUILD_BASE_HP[kind] || 100) * hpMul);
+
+    // If an active building of this kind already exists, scale its HP up (+25%/stack)
+    for (var ei = 0; ei < deployPool.count; ei++) {
+      var ex = deployPool.items[ei];
+      if (ex.kind === kind && ex.hp > 0) {
+        var delta = Math.max(0, newMaxHp - ex.maxHp);
+        ex.maxHp = newMaxHp;
+        ex.hp = Math.min(newMaxHp, ex.hp + delta);
+        ex.popScale = 1.25;
+        new window.TWEEN.Tween(ex, tweenGroup)
+          .to({ popScale: 1.0 }, 240)
+          .easing(window.TWEEN.Easing.Back.Out)
+          .start(tweenClockMs);
+        if (kind === 'wall') updateWallHpField();
+        return ex;
+      }
+    }
+
+    var d = deployPool.alloc();
+    if (!d) return null;
+    var p = state.player;
+    var offDist = (kind === 'wall') ? 36 : 26;
+    var ang;
+    if (kind === 'wall') {
+      var ne = findNearestEnemy(p.x, p.y, 400);
+      ang = ne ? Math.atan2(ne.y - p.y, ne.x - p.x) : Math.atan2(p.faceY, p.faceX);
+    } else {
+      ang = simRng() * Math.PI * 2;
+    }
+
+    d.kind = kind;
+    d.x = clamp(p.x + Math.cos(ang) * offDist, 28, W - 28);
+    d.y = clamp(p.y + Math.sin(ang) * offDist, 92, H - 28);
+    d.life = 9999;
+    d.maxLife = 9999;
+    d.plantedAt = state.time;
+    d.stage = 0;
+    d.fruitTimer = 0;
+    d.maxHp = newMaxHp;
+    d.hp = newMaxHp;
+    d.hitFlash = 0;
+    d.rootLayers = 0;
+    d.pulseTimer = 0;
+    d.pulseDur = 0.80;
+    d.radius = (kind === 'wall') ? 22 : 16;
+    d.popScale = 0.3;
+
+    if (kind === 'tesla') d.fireTimer = 0.25;
+    else if (kind === 'mortar') d.fireTimer = 0.25;
+    else if (kind === 'vacuum') d.fireTimer = 0.30;
+    else if (kind === 'bombtower') d.fireTimer = 0.25;
+    else if (kind === 'barracks') d.fireTimer = 0.20;
+    else d.fireTimer = 0;
+
+    new window.TWEEN.Tween(d, tweenGroup)
+      .to({ popScale: 1.0 }, 260)
+      .easing(window.TWEEN.Easing.Back.Out)
+      .start(tweenClockMs);
+
+    if (kind === 'wall') {
+      updateWallHpField();
+      AudioEngine.playSfx('wallDeploy', 3, { rand: fxRng() });
+    }
+    addTrauma(0.16);
+    spawnRingFx(d.x, d.y, 44, '#E8A33D', 0.28, 3.5, 'ring');
+    spawnParticles(d.x, d.y, 6, '#E8A33D', 50, 130, 2.5, 4.5, { decorative: true });
+    return d;
+  }
+
+  function triggerBombtowerExplosion(bx, by, stacks, mods) {
+    var radius = 90 * (mods ? mods.rangeMul : 1.0);
+    var baseDmg = state.stats.damage * 3.0 * getWeaponStackDmgMul(stacks) * (mods ? mods.staticDmgMul : 1.0);
+    var critCh = clamp(state.stats.critChance + (mods ? mods.extraCrit : 0), 0, 0.95);
+
+    state.weaponFx.bombtowerBlasts++;
+    spawnRingFx(bx, by, radius, '#FF5436', 0.38, 7, 'ring');
+    spawnRingFx(bx, by, radius * 0.60, '#FFD23C', 0.26, 4.5, 'ring');
+    spawnParticles(bx, by, getParticleBudget().killCount, '#FF7A36', 80, 250, 4, 7.5, { isKill: true });
+    addTrauma(0.48);
+    AudioEngine.playSfx('explosion', 2);
+
+    // Documented deviation (ROUND4 §3): player takes knockback ONLY, NO damage!
+    var p = state.player;
+    var pdx = p.x - bx;
+    var pdy = p.y - by;
+    var pDist = Math.hypot(pdx, pdy);
+    if (pDist <= radius + p.radius) {
+      var pnx = pDist > 0.1 ? pdx / pDist : 1;
+      var pny = pDist > 0.1 ? pdy / pDist : 0;
+      p.vx += pnx * 240;
+      p.vy += pny * 240;
+    }
+
+    // Damages ENEMIES ONLY
+    var beforeDmg = state.weaponFx.dmgByWeapon.w_bombtower || 0;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      var dx = e.x - bx;
+      var dy = e.y - by;
+      var dist = Math.hypot(dx, dy);
+      if (dist <= radius + e.radius) {
+        var nx = dist > 0.1 ? dx / dist : 1;
+        var ny = dist > 0.1 ? dy / dist : 0;
+        var isCrit = critCh > 0 && simRng() < critCh;
+        var dmg = isCrit ? baseDmg * state.stats.critMul : baseDmg;
+        damageEnemy(i, dmg, isCrit, nx * 240, ny * 240, { weaponId: 'w_bombtower' });
+      }
+    }
+    var afterDmg = state.weaponFx.dmgByWeapon.w_bombtower || 0;
+    state.weaponFx.bombtowerBlastDmg = Number(((state.weaponFx.bombtowerBlastDmg || 0) + Math.max(0, afterDmg - beforeDmg)).toFixed(2));
+  }
+
+  function spawnMineAtPlayer(atExactOffset) {
+    var wMine = state.weapons.w_mines;
+    if (!wMine || wMine.stacks <= 0) return null;
+    // HARD CAP 12 mines: remove oldest before planting new one
+    if (minePool.count >= 12) {
+      var oldestIdx = 0;
+      var minTime = minePool.items[0].plantedAt;
+      for (var mi = 1; mi < minePool.count; mi++) {
+        if (minePool.items[mi].plantedAt < minTime) {
+          minTime = minePool.items[mi].plantedAt;
+          oldestIdx = mi;
+        }
+      }
+      minePool.freeAt(oldestIdx);
+    }
+
+    var m = minePool.alloc();
+    if (!m) return null;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_mines');
+    var pSpd = Math.hypot(p.vx, p.vy);
+    var mx, my;
+    if (pSpd > 25) {
+      // Along player's movement trail (slightly behind travel direction)
+      mx = p.x - (p.vx / pSpd) * 16;
+      my = p.y - (p.vy / pSpd) * 16;
+    } else if (atExactOffset) {
+      mx = p.x + 18;
+      my = p.y;
+    } else {
+      var ang = simRng() * Math.PI * 2;
+      mx = p.x + Math.cos(ang) * (14 + simRng() * 14);
+      my = p.y + Math.sin(ang) * (14 + simRng() * 14);
+    }
+
+    m.x = clamp(mx, 20, W - 20);
+    m.y = clamp(my, 82, H - 20);
+    m.plantedAt = state.time + minePool.count * 0.0001;
+    m.armTimer = 0.08;
+    m.triggerDelay = -1;
+    m.radius = 52 * mods.rangeMul;
+    m.dmg = state.stats.damage * 1.00 * getWeaponStackDmgMul(wMine.stacks) * mods.staticDmgMul;
+    m.critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    m.knockback = state.stats.knockback * 1.05;
+    m.popScale = 0.35;
+
+    new window.TWEEN.Tween(m, tweenGroup)
+      .to({ popScale: 1.0 }, 180)
+      .easing(window.TWEEN.Easing.Back.Out)
+      .start(tweenClockMs);
+
+    AudioEngine.playSfx('minePlant', 3, { rand: fxRng() });
+    return m;
+  }
+
+  function detonateMineAt(idx) {
+    if (idx < 0 || idx >= minePool.count) return;
+    var m = minePool.items[idx];
+    var mx = m.x;
+    var my = m.y;
+    var rad = m.radius;
+    var baseDmg = m.dmg;
+    var critCh = m.critChance;
+    var kb = m.knockback;
+    minePool.freeAt(idx);
+
+    // Chain explosions: stagger nearby armed mines by 0.15s (ROUND4 §3)
+    var chainR = rad * 1.55;
+    var chainR2 = chainR * chainR;
+    for (var ci = 0; ci < minePool.count; ci++) {
+      var om = minePool.items[ci];
+      if (om.triggerDelay < 0) {
+        var cdx = om.x - mx;
+        var cdy = om.y - my;
+        if (cdx * cdx + cdy * cdy <= chainR2) {
+          om.triggerDelay = 0.15;
+        }
+      }
+    }
+
+    // Damage enemies within radius 52
+    for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+      var e = enemyPool.items[ei];
+      var dx = e.x - mx;
+      var dy = e.y - my;
+      var dist = Math.hypot(dx, dy);
+      if (dist <= rad + e.radius) {
+        var nx = dist > 0.1 ? dx / dist : 1;
+        var ny = dist > 0.1 ? dy / dist : 0;
+        var isCrit = critCh > 0 && simRng() < critCh;
+        var dmg = isCrit ? baseDmg * state.stats.critMul : baseDmg;
+        damageEnemy(ei, dmg, isCrit, nx * kb, ny * kb, { weaponId: 'w_mines' });
+      }
+    }
+
+    spawnRingFx(mx, my, rad, '#FF8C24', 0.26, 4.5, 'ring');
+    spawnParticles(mx, my, 5, '#FFD23C', 50, 150, 2.5, 4.5, { decorative: true });
+    AudioEngine.playSfx('mineExplode', 3, { rand: fxRng() });
+  }
+
+  function updateMinesWeapon(dt) {
+    var wMine = state.weapons.w_mines;
+    if (wMine && wMine.stacks > 0) {
+      var mods = getWeaponAffixMods('w_mines');
+      state.player.mineLayCd -= dt;
+      if (state.player.mineLayCd <= 0) {
+        state.player.mineLayCd = 1.20 / mods.fireRateMul;
+        spawnMineAtPlayer(false);
+      }
+    }
+    if (minePool.count <= 0) return;
+
+    // 1) Process staggered chain countdowns
+    for (var i = minePool.count - 1; i >= 0; i--) {
+      var m = minePool.items[i];
+      if (m.armTimer > 0) m.armTimer = Math.max(0, m.armTimer - dt);
+      if (m.triggerDelay >= 0) {
+        m.triggerDelay -= dt;
+        if (m.triggerDelay <= 0) {
+          detonateMineAt(i);
+          continue;
+        }
+      }
+    }
+
+    // 2) Enemy proximity triggers armed idle mines
+    for (var j = minePool.count - 1; j >= 0; j--) {
+      var m2 = minePool.items[j];
+      if (m2.armTimer > 0 || m2.triggerDelay >= 0) continue;
+      var triggered = false;
+      var mcx = clamp(Math.floor(m2.x / GRID_CELL), 0, GRID_COLS - 1);
+      var mcy = clamp(Math.floor(m2.y / GRID_CELL), 0, GRID_ROWS - 1);
+      for (var gy = Math.max(0, mcy - 1); gy <= Math.min(GRID_ROWS - 1, mcy + 1) && !triggered; gy++) {
+        for (var gx = Math.max(0, mcx - 1); gx <= Math.min(GRID_COLS - 1, mcx + 1) && !triggered; gx++) {
+          var cell = gy * GRID_COLS + gx;
+          var cnt = gridCounts[cell];
+          var base = cell * GRID_CAP;
+          for (var k = 0; k < cnt; k++) {
+            var eIdx = gridBuckets[base + k];
+            if (eIdx >= enemyPool.count) continue;
+            var e = enemyPool.items[eIdx];
+            var dx = e.x - m2.x;
+            var dy = e.y - m2.y;
+            var trigR = 24 + e.radius;
+            if (dx * dx + dy * dy <= trigR * trigR) {
+              triggered = true;
+              break;
+            }
+          }
+        }
+      }
+      if (triggered) {
+        detonateMineAt(j);
+      }
+    }
+  }
+
+  function spawnSpringAtPlayer() {
+    // HARD CAP 3 spring pads
+    if (springPool.count >= 3) {
+      var oldestIdx = 0;
+      var minTime = springPool.items[0].plantedAt;
+      for (var si = 1; si < springPool.count; si++) {
+        if (springPool.items[si].plantedAt < minTime) {
+          minTime = springPool.items[si].plantedAt;
+          oldestIdx = si;
+        }
+      }
+      springPool.freeAt(oldestIdx);
+    }
+    var sp = springPool.alloc();
+    if (!sp) return null;
+    var p = state.player;
+    var ne = findNearestEnemy(p.x, p.y, 320);
+    var ang = ne ? Math.atan2(ne.y - p.y, ne.x - p.x) : Math.atan2(p.faceY, p.faceX);
+    sp.x = clamp(p.x + Math.cos(ang) * 24, 24, W - 24);
+    sp.y = clamp(p.y + Math.sin(ang) * 24, 86, H - 24);
+    sp.plantedAt = state.time + springPool.count * 0.0001;
+    sp.cooldown = 0;
+    sp.radius = 22;
+    sp.bounceAnim = 0;
+    sp.popScale = 0.35;
+
+    new window.TWEEN.Tween(sp, tweenGroup)
+      .to({ popScale: 1.0 }, 240)
+      .easing(window.TWEEN.Easing.Back.Out)
+      .start(tweenClockMs);
+
+    spawnRingFx(sp.x, sp.y, 34, '#FFD23C', 0.25, 3, 'ring');
+    return sp;
+  }
+
+  function updateSpringsWeapon(dt) {
+    var wSpr = state.weapons.w_spring;
+    if (wSpr && wSpr.stacks > 0 && springPool.count < 3) {
+      state.player.springDeployCd -= dt;
+      if (state.player.springDeployCd <= 0) {
+        state.player.springDeployCd = 5.0;
+        var p = state.player;
+        var tooClose = false;
+        for (var ci = 0; ci < springPool.count; ci++) {
+          if (Math.hypot(springPool.items[ci].x - p.x, springPool.items[ci].y - p.y) < 75) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (!tooClose) spawnSpringAtPlayer();
+      }
+    }
+    if (springPool.count <= 0) return;
+
+    var stacks = (wSpr && wSpr.stacks) ? wSpr.stacks : 1;
+    var mods = getWeaponAffixMods('w_spring');
+    var fallBase = state.stats.damage * 0.90 * getWeaponStackDmgMul(stacks) * mods.staticDmgMul;
+    var critCh = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var p2 = state.player;
+
+    for (var i = 0; i < springPool.count; i++) {
+      var pad = springPool.items[i];
+      if (pad.cooldown > 0) pad.cooldown = Math.max(0, pad.cooldown - dt);
+      if (pad.bounceAnim > 0) pad.bounceAnim = Math.max(0, pad.bounceAnim - dt * 4.5);
+      if (pad.cooldown > 0) continue;
+
+      var pcx = clamp(Math.floor(pad.x / GRID_CELL), 0, GRID_COLS - 1);
+      var pcy = clamp(Math.floor(pad.y / GRID_CELL), 0, GRID_ROWS - 1);
+      var launchedAny = false;
+      for (var gy = Math.max(0, pcy - 1); gy <= Math.min(GRID_ROWS - 1, pcy + 1) && !launchedAny; gy++) {
+        for (var gx = Math.max(0, pcx - 1); gx <= Math.min(GRID_COLS - 1, pcx + 1) && !launchedAny; gx++) {
+          var cell = gy * GRID_COLS + gx;
+          var cnt = gridCounts[cell];
+          var base = cell * GRID_CAP;
+          for (var k = 0; k < cnt; k++) {
+            var eIdx = gridBuckets[base + k];
+            if (eIdx >= enemyPool.count) continue;
+            var e = enemyPool.items[eIdx];
+            if (e.airTimer > 0) continue;
+            var dx = e.x - pad.x;
+            var dy = e.y - pad.y;
+            var trigR = pad.radius + e.radius;
+            if (dx * dx + dy * dy <= trigR * trigR) {
+              launchedAny = true;
+              pad.cooldown = 1.00 / mods.fireRateMul;
+              pad.bounceAnim = 1.0;
+
+              var kdx = e.x - p2.x;
+              var kdy = e.y - p2.y;
+              var kd = Math.hypot(kdx, kdy);
+              var nx = kd > 0.1 ? kdx / kd : 1;
+              var ny = kd > 0.1 ? kdy / kd : 0;
+
+              if (e.isElite || e.type === 'boss') {
+                // Elites / Boss: knockback ONLY (no launch, no unbalance)
+                e.vx += nx * 240 * e.kbRes;
+                e.vy += ny * 240 * e.kbRes;
+              } else {
+                // Small / normal enemy: launch (unbalance status) + fall damage on landing + knockback
+                applyEnemyStatus(e, 'unbalance', 1.15, { weaponId: 'w_spring' });
+                var isCrit = critCh > 0 && simRng() < critCh;
+                e.airDur = 0.42;
+                e.airTimer = 0.42;
+                e.airLandDmg = isCrit ? fallBase * state.stats.critMul : fallBase;
+                e.airLandCrit = isCrit;
+                e.airKbX = nx * 210;
+                e.airKbY = ny * 210;
+                e.vx += nx * 130 * e.kbRes;
+                e.vy += ny * 130 * e.kbRes;
+                state.weaponFx.springLaunches++;
+              }
+              spawnRingFx(pad.x, pad.y, 38, '#FFD23C', 0.24, 3.5, 'ring');
+              spawnParticles(pad.x, pad.y, 4, '#FFD23C', 45, 130, 2, 4, { decorative: true });
+              AudioEngine.playSfx('springBoing', 3, { rand: fxRng() });
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function spawnMinionFromBarracks(bx, by, stacks) {
+    // HARD CAP 5 robot minions total
+    if (minionPool.count >= 5) return null;
+    var m = minionPool.alloc();
+    if (!m) return null;
+    var ang = simRng() * Math.PI * 2;
+    var maxHp = Math.round(36 * getWeaponBuildHpMul(stacks));
+    m.x = clamp(bx + Math.cos(ang) * 18, 16, W - 16);
+    m.y = clamp(by + Math.sin(ang) * 18, 78, H - 16);
+    m.vx = 0;
+    m.vy = 0;
+    m.maxHp = maxHp;
+    m.hp = maxHp;
+    m.radius = 10;
+    m.hitCd = 0;
+    m.hitFlash = 0;
+    m.faceX = 1;
+    m.popScale = 0.35;
+
+    new window.TWEEN.Tween(m, tweenGroup)
+      .to({ popScale: 1.0 }, 200)
+      .easing(window.TWEEN.Easing.Back.Out)
+      .start(tweenClockMs);
+
+    state.weaponFx.minionsAlive = minionPool.count;
+    spawnParticles(m.x, m.y, 4, '#E8A33D', 35, 95, 2, 3.5, { decorative: true });
+    AudioEngine.playSfx('barracksSpawn', 3, { rand: fxRng() });
+    return m;
+  }
+
+  function updateMinions(dt) {
+    if (minionPool.count <= 0) {
+      state.weaponFx.minionsAlive = 0;
+      return;
+    }
+    var wBar = state.weapons.w_barracks;
+    var stacks = (wBar && wBar.stacks) ? wBar.stacks : 1;
+    var mods = getWeaponAffixMods('w_barracks');
+    var baseDmg = state.stats.damage * 0.50 * getWeaponStackDmgMul(stacks) * mods.staticDmgMul;
+    var critCh = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var seekRange = 620 * mods.rangeMul;
+
+    for (var i = minionPool.count - 1; i >= 0; i--) {
+      var m = minionPool.items[i];
+      if (m.hitCd > 0) m.hitCd = Math.max(0, m.hitCd - dt);
+      if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt);
+      if (m.hp <= 0) {
+        spawnParticles(m.x, m.y, 5, '#E8A33D', 45, 130, 2, 4, { decorative: true });
+        minionPool.freeAt(i);
+        continue;
+      }
+
+      var target = findNearestEnemy(m.x, m.y, seekRange);
+      if (target) {
+        var dx = target.x - m.x;
+        var dy = target.y - m.y;
+        var dist = Math.hypot(dx, dy) || 1;
+        var spd = 195;
+        m.vx = (dx / dist) * spd;
+        m.vy = (dy / dist) * spd;
+        if (Math.abs(dx) > 1) m.faceX = dx >= 0 ? 1 : -1;
+      } else {
+        // Orbit/follow player loosely when no enemies present
+        var pdx = state.player.x - m.x;
+        var pdy = state.player.y - m.y;
+        var pDist = Math.hypot(pdx, pdy) || 1;
+        if (pDist > 52) {
+          m.vx = (pdx / pDist) * 140;
+          m.vy = (pdy / pDist) * 140;
+          m.faceX = pdx >= 0 ? 1 : -1;
+        } else {
+          m.vx *= 0.85;
+          m.vy *= 0.85;
+        }
+      }
+
+      m.x = clamp(m.x + m.vx * dt, 14, W - 14);
+      m.y = clamp(m.y + m.vy * dt, 76, H - 14);
+
+      // Contact attack against nearest overlapping enemy via spatial grid
+      if (m.hitCd <= 0 && enemyPool.count > 0) {
+        var mcx = clamp(Math.floor(m.x / GRID_CELL), 0, GRID_COLS - 1);
+        var mcy = clamp(Math.floor(m.y / GRID_CELL), 0, GRID_ROWS - 1);
+        var attacked = false;
+        for (var gy = Math.max(0, mcy - 1); gy <= Math.min(GRID_ROWS - 1, mcy + 1) && !attacked; gy++) {
+          for (var gx = Math.max(0, mcx - 1); gx <= Math.min(GRID_COLS - 1, mcx + 1) && !attacked; gx++) {
+            var cell = gy * GRID_COLS + gx;
+            var cnt = gridCounts[cell];
+            var base = cell * GRID_CAP;
+            for (var k = 0; k < cnt; k++) {
+              var eIdx = gridBuckets[base + k];
+              if (eIdx >= enemyPool.count) continue;
+              var e = enemyPool.items[eIdx];
+              var edx = e.x - m.x;
+              var edy = e.y - m.y;
+              var hitR = m.radius + e.radius + 3;
+              if (edx * edx + edy * edy <= hitR * hitR) {
+                attacked = true;
+                m.hitCd = 0.55 / mods.fireRateMul;
+                var ed = Math.hypot(edx, edy) || 1;
+                var isCrit = critCh > 0 && simRng() < critCh;
+                var dmg = isCrit ? baseDmg * state.stats.critMul : baseDmg;
+                var enemyRetaliate = Math.max(4, Math.round(e.dmg * 0.55));
+                damageEnemy(eIdx, dmg, isCrit, (edx / ed) * 90, (edy / ed) * 90, { weaponId: 'w_barracks' });
+                m.hp = Math.max(0, m.hp - enemyRetaliate);
+                m.hitFlash = 0.12;
+                spawnParticles(m.x, m.y, 3, '#6BE0FF', 30, 90, 2, 3.5, { decorative: true });
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    state.weaponFx.minionsAlive = minionPool.count;
+  }
+
+  function onStageCWeaponGained(weaponId, isShowcase) {
+    if (weaponId === 'w_tesla') spawnStageCBuilding('tesla');
+    else if (weaponId === 'w_mortar') spawnStageCBuilding('mortar');
+    else if (weaponId === 'w_vacuum') spawnStageCBuilding('vacuum');
+    else if (weaponId === 'w_bombtower') spawnStageCBuilding('bombtower');
+    else if (weaponId === 'w_barracks') spawnStageCBuilding('barracks');
+    else if (weaponId === 'w_wall') spawnStageCBuilding('wall');
+    else if (weaponId === 'w_mines') spawnMineAtPlayer(true);
+    else if (weaponId === 'w_spring') spawnSpringAtPlayer();
+    else if (weaponId === 'w_reaper' && isShowcase) fireReaperScythe(true);
+    else if (weaponId === 'w_sidekick') {
+      state.player.sidekickInit = true;
+      state.player.sidekickX = clamp(state.player.x + 32, 20, W - 20);
+      state.player.sidekickY = clamp(state.player.y - 20, 82, H - 20);
+      if (isShowcase) fireSidekickBolt(true);
     }
   }
 
@@ -2890,9 +4911,24 @@
     e.dashDirY = 0;
     e.fuseActive = false;
     e.fuseTimer = 0;
+    e.burnTimer = 0;
+    e.burnDps = 0;
+    e.burnTickAccum = 0;
+    e.burnWeaponId = null;
+    e.shockTimer = 0;
+    e.markTimer = 0;
+    e.unbalanceTimer = 0;
+    e.airTimer = 0;
+    e.airDur = 0.45;
+    e.airLandDmg = 0;
+    e.airLandCrit = false;
+    e.airKbX = 0;
+    e.airKbY = 0;
     e.giantHitCd = 0;
     e.orbitHitCd = 0;
     e.slashHitCd = 0;
+    e.treeBiteCd = 0;
+    e.wallBlockCd = 0;
     e.flankPhase = simRng() * Math.PI * 2;
     e.flankDir = simRng() < 0.5 ? -1 : 1;
     e.speedMul = 0.85 + simRng() * 0.30; // ±15% speed variance (§4)
@@ -3000,6 +5036,27 @@
     }
   }
 
+  function recordWeaponObtained(weaponId, isFromRunPick) {
+    var wDef = WEAPON_BY_ID[weaponId];
+    if (!wDef) return;
+    if (state.runObtainedWeapons.indexOf(weaponId) < 0) {
+      state.runObtainedWeapons.push(weaponId);
+    }
+    var persisted = profile.codex.weapons[weaponId] && profile.codex.weapons[weaponId].got;
+    if (!persisted && !state.runCodex.weaponsGot[weaponId]) {
+      state.runCodex.weaponsGot[weaponId] = true;
+      if (isFromRunPick && !wDef.legacyBuffId) enqueueCodexUnlock(wDef.name);
+    }
+    if (isFromRunPick) {
+      state.runCodex.weaponPicks[weaponId] = (state.runCodex.weaponPicks[weaponId] || 0) + 1;
+    }
+  }
+
+  function recordAffixSeen(affixId) {
+    if (!AFFIX_BY_ID[affixId]) return;
+    state.runCodex.affixesSeen[affixId] = true;
+  }
+
   function updateCodexBanner(dt) {
     var cb = state.codexBanner;
     if (cb.timer > 0) {
@@ -3039,6 +5096,34 @@
         bObj.got = true;
       }
     }
+    for (var w = 0; w < WEAPONS.length; w++) {
+      var wid = WEAPONS[w].id;
+      var wObj = profile.codex.weapons[wid] || (profile.codex.weapons[wid] = { got: false, picks: 0 });
+      if (state.runCodex.weaponsGot[wid]) {
+        if (!wObj.got) hasAnyNew = true;
+        wObj.got = true;
+      }
+      if (state.runCodex.weaponPicks[wid]) {
+        wObj.picks += state.runCodex.weaponPicks[wid];
+        wObj.got = true;
+      }
+    }
+    for (var afi = 0; afi < AFFIXES.length; afi++) {
+      var afid = AFFIXES[afi].id;
+      var afObj = profile.codex.affixes[afid] || (profile.codex.affixes[afid] = { seen: false });
+      if (state.runCodex.affixesSeen[afid]) {
+        if (!afObj.seen) hasAnyNew = true;
+        afObj.seen = true;
+      }
+    }
+    if (!profile.codex.awakenings) profile.codex.awakenings = {};
+    for (var awfi = 0; awfi < FAMILY_ORDER.length; awfi++) {
+      var awfid = FAMILY_ORDER[awfi];
+      if (state.runCodex.awakenings && state.runCodex.awakenings[awfid]) {
+        if (!profile.codex.awakenings[awfid]) hasAnyNew = true;
+        profile.codex.awakenings[awfid] = true;
+      }
+    }
     if (profile.codex.characters[state.character]) {
       profile.codex.characters[state.character].used = true;
       if (outcome === 'won') {
@@ -3071,6 +5156,36 @@
       if (got) buffsGot++;
     }
 
+    var weapons = {};
+    var weaponsGot = 0;
+    for (var w = 0; w < WEAPONS.length; w++) {
+      var wid = WEAPONS[w].id;
+      var pW = (profile.codex.weapons && profile.codex.weapons[wid]) || { got: false, picks: 0 };
+      var wGot = !!(pW.got || state.runCodex.weaponsGot[wid]);
+      var wPicks = pW.picks + (state.runCodex.weaponPicks[wid] || 0);
+      weapons[wid] = { got: wGot, picks: wPicks };
+      if (wGot) weaponsGot++;
+    }
+
+    var affixes = {};
+    var affixesSeen = 0;
+    for (var afi = 0; afi < AFFIXES.length; afi++) {
+      var afid = AFFIXES[afi].id;
+      var pAf = (profile.codex.affixes && profile.codex.affixes[afid]) || { seen: false };
+      var afSeen = !!(pAf.seen || state.runCodex.affixesSeen[afid]);
+      affixes[afid] = { seen: afSeen };
+      if (afSeen) affixesSeen++;
+    }
+
+    var awakenings = {};
+    var awakeningsDone = 0;
+    for (var awi = 0; awi < FAMILY_ORDER.length; awi++) {
+      var awf = FAMILY_ORDER[awi];
+      var awDone = !!((profile.codex.awakenings && profile.codex.awakenings[awf]) || (state.runCodex.awakenings && state.runCodex.awakenings[awf]));
+      awakenings[awf] = awDone;
+      if (awDone) awakeningsDone++;
+    }
+
     var ch1 = true;
     for (var c1 = 0; c1 < CHAPTER_1_MONSTERS.length; c1++) {
       if (!monsters[CHAPTER_1_MONSTERS[c1]].seen) { ch1 = false; break; }
@@ -3085,9 +5200,18 @@
       monstersTotal: MONSTER_IDS.length,
       buffsGot: buffsGot,
       buffsTotal: BUFFS.length,
+      weaponsGot: weaponsGot,
+      weaponsTotal: WEAPONS.length,
+      affixesSeen: affixesSeen,
+      affixesTotal: AFFIXES.length,
+      awakeningsDone: awakeningsDone,
+      awakeningsTotal: FAMILY_ORDER.length,
       chapters: { 1: ch1, 2: ch2 },
       monsters: monsters,
       buffs: buffs,
+      weapons: weapons,
+      affixes: affixes,
+      awakenings: awakenings,
       characters: JSON.parse(JSON.stringify(profile.codex.characters))
     };
   }
@@ -3202,6 +5326,7 @@
   }
 
   function updateDirector(dt) {
+    if (state.director.paused) return;
     var t = state.time;
 
     // Trigger debut beats on schedule
@@ -3228,12 +5353,15 @@
     var totalPresent = enemyPool.count + spawnWarnPool.count;
     var targetMin = band.min;
     var targetMax = band.max;
-    if (state.runIndex === 1 && t > 100) {
-      targetMin = Math.round(band.min * 0.89);
-      targetMax = Math.round(band.max * 0.89);
-    } else if (state.runIndex === 2 && t > 155) {
-      targetMin = Math.round(band.min * 0.86);
-      targetMax = Math.round(band.max * 0.86);
+    // Round 4 calibration (coordinator, enemy-only knobs): full weapon/affix/awakening
+    // power pushed all clear rates out of band, so the old Run1/Run2 relief factors are
+    // removed and Run 2 / Run 3+ get density pressure instead.
+    if (state.runIndex === 2 && t > 155) {
+      targetMin = Math.round(band.min * 1.06);
+      targetMax = Math.round(band.max * 1.06);
+    } else if (state.runIndex >= 3) {
+      targetMin = Math.round(band.min * 1.12);
+      targetMax = Math.round(band.max * 1.12);
     }
     if (state.legacyApplied) {
       targetMin = Math.round(targetMin * 1.10);
@@ -3262,7 +5390,7 @@
           queueEnemySpawn(unitType, sx, sy, ex, ey, false, false);
         }
       }
-      var intMul = state.runIndex === 1 && t > 100 ? 1.11 : 1.0;
+      var intMul = 1.0; // Round 4 calibration: Run 1 pack-interval relief (was 1.11) removed
       state.director.packTimer = band.packInt * intMul * (urgentCatchup ? 0.55 : 1.0);
     }
 
@@ -3300,24 +5428,79 @@
     return '#FFF2A8'; // Warm yellow-white default; NEVER magenta!
   }
 
-  function spawnPlayerBullet(x, y, vx, vy, dmg, radius, pierce, kb, isTurret) {
+  function spawnPlayerBullet(x, y, vx, vy, dmg, radius, pierce, kb, isTurret, opts) {
     var b = pBulletPool.alloc();
-    if (!b) return;
-    var isCrit = !isTurret && simRng() < state.stats.critChance;
+    if (!b) return null;
+    opts = opts || {};
+    var weaponId = opts.weaponId || (isTurret ? 'w_nailturret' : 'base_gun');
+    var critChance = (typeof opts.critChance === 'number')
+      ? clamp(opts.critChance, 0, 0.95)
+      : (isTurret ? 0 : state.stats.critChance);
+    var isCrit = opts.forceNoCrit ? false : (critChance > 0 && simRng() < critChance);
     b.x = x;
     b.y = y;
     b.vx = vx;
     b.vy = vy;
+    b.baseDmg = dmg;
     b.damage = isCrit ? dmg * state.stats.critMul : dmg;
     b.radius = radius;
     b.pierceLeft = pierce;
     b.knockback = kb;
-    b.life = 1.6;
+    b.life = (typeof opts.life === 'number') ? opts.life : 1.6;
     b.crit = isCrit;
+    b.critChance = critChance;
     b.isTurret = !!isTurret;
-    b.color = isTurret ? '#F5A623' : getPlayerBulletColor();
+    b.weaponId = weaponId;
+    b.kind = opts.kind || 'bolt';
+    b.color = opts.color || (isTurret ? '#F5A623' : getPlayerBulletColor());
+    b.isMiniPopcorn = !!opts.isMiniPopcorn;
+    b.isMotherBullet = false;
+    b.motherSplitTimer = 0;
+    b.isMotherChild = !!opts.isMotherChild;
+    b.isFrenzy = !!(state.awakenings.firerate && state.awakeningFx.frenzyActive);
+    b.piercedCount = 0;
+    b.burnDps = opts.burnDps || 0;
+    b.miniDmg = opts.miniDmg || 0;
+    b.lobStartX = opts.lobStartX || x;
+    b.lobStartY = opts.lobStartY || y;
+    b.lobEndX = opts.lobEndX || x;
+    b.lobEndY = opts.lobEndY || y;
+    b.lobTime = 0;
+    b.lobDur = opts.lobDur || 0.4;
+    b.lobArcH = opts.lobArcH || 40;
     b.hitIds0 = -1; b.hitIds1 = -1; b.hitIds2 = -1; b.hitIds3 = -1;
     b.hitCount = 0;
+    b.hitExtra.length = 0;
+    if (opts.hitHistory && opts.hitHistory.hitCount > 0) {
+      var hh = opts.hitHistory;
+      b.hitCount = hh.hitCount;
+      b.hitIds0 = hh.hitIds0;
+      b.hitIds1 = hh.hitIds1;
+      b.hitIds2 = hh.hitIds2;
+      b.hitIds3 = hh.hitIds3;
+      if (hh.hitExtra && hh.hitExtra.length > 0) {
+        for (var hi = 0; hi < hh.hitExtra.length; hi++) {
+          b.hitExtra.push(hh.hitExtra[hi]);
+        }
+      }
+    }
+    if (typeof opts.ignoreEnemyId === 'number' && opts.ignoreEnemyId >= 0) {
+      if (!bulletAlreadyHit(b, opts.ignoreEnemyId)) {
+        recordBulletHit(b, opts.ignoreEnemyId);
+      }
+    }
+
+    // Projectile awakening (母弹): every 8th projectile (base gun + gun weapons) splits mid-flight into 3 at 60% dmg (ROUND4 §4.1)
+    var isGunProj = (weaponId === 'base_gun') || (WEAPON_BY_ID[weaponId] && WEAPON_BY_ID[weaponId].family === 'gun');
+    if (state.awakenings.projectile && isGunProj && !b.isMotherChild && !b.isMiniPopcorn && !isTurret && b.kind !== 'scatter_mini') {
+      state.awakeningFx.motherShotCount++;
+      if (state.awakeningFx.motherShotCount % 8 === 0) {
+        b.isMotherBullet = true;
+        b.motherSplitTimer = 0.22;
+        b.radius = Math.max(b.radius * 1.25, 6);
+      }
+    }
+    return b;
   }
 
   function firePlayerVolley(isShowcase) {
@@ -3347,14 +5530,1190 @@
         state.stats.projSize,
         state.stats.pierce,
         state.stats.knockback,
-        false
+        false,
+        { weaponId: 'base_gun' }
       );
     }
+    if (!isShowcase) notifyPlayerFired();
     AudioEngine.playSfx('playerShoot', 3, { rand: fxRng() });
     return true;
   }
 
-  function emitRadialKnockback(cx, cy, radius, kbForce, dmg) {
+  // w_bee 蜂刺轮炮: sustained fire ramps heat 0->1 over 2.5s (interval 0.83s->0.22s), idle >1s decays
+  function fireBeeVolley(isShowcase) {
+    var wBee = state.weapons.w_bee;
+    if (!wBee || wBee.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_bee');
+    var range = 340 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    var baseAng;
+    if (target) {
+      baseAng = Math.atan2(target.y - p.y, target.x - p.x);
+    } else if (isShowcase) {
+      baseAng = Math.atan2(p.faceY, p.faceX);
+    } else {
+      return false;
+    }
+    p.beeAimAngle = baseAng;
+
+    var count = 1 + mods.extraProj;
+    var spread = count > 1 ? 0.14 : 0;
+    var heat = p.beeHeat;
+    // Heat-driven bolt color: warm yellow -> amber -> fiery orange (NEVER magenta!)
+    var boltCol = heat >= 0.72 ? '#FF5A3C' : (heat >= 0.35 ? '#FF9E2C' : '#FFE066');
+    var boltDmg = state.stats.damage * 0.55 * getWeaponStackDmgMul(wBee.stacks) * mods.staticDmgMul;
+    var boltSpd = state.stats.projSpeed * (1.05 + heat * 0.15);
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+
+    var mountOffX = Math.cos(baseAng + Math.PI * 0.45) * (p.radius * 0.75);
+    var mountOffY = Math.sin(baseAng + Math.PI * 0.45) * (p.radius * 0.75);
+    var muzzleX = p.x + mountOffX + Math.cos(baseAng) * 10;
+    var muzzleY = p.y + mountOffY + Math.sin(baseAng) * 10;
+
+    for (var i = 0; i < count; i++) {
+      var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
+      var jitter = (simRng() - 0.5) * (0.04 + heat * 0.04);
+      var ang = baseAng + frac * spread + jitter;
+      spawnPlayerBullet(
+        muzzleX,
+        muzzleY,
+        Math.cos(ang) * boltSpd,
+        Math.sin(ang) * boltSpd,
+        boltDmg,
+        4.2 + heat * 1.1,
+        mods.extraPierce,
+        state.stats.knockback * 0.55,
+        false,
+        { weaponId: 'w_bee', color: boltCol, critChance: critChance }
+      );
+    }
+    if (!isShowcase) notifyPlayerFired();
+    AudioEngine.playSfx('beeShoot', 3, { rand: fxRng(), rate: 0.85 + heat * 0.65 });
+    return true;
+  }
+
+  function updateBeeWeapon(dt) {
+    var wBee = state.weapons.w_bee;
+    var p = state.player;
+    if (!wBee || wBee.stacks <= 0) {
+      p.beeHeat = 0;
+      state.weaponFx.heat = 0;
+      return;
+    }
+    var mods = getWeaponAffixMods('w_bee');
+    var range = 340 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    if (target) {
+      p.beeIdleTimer = 0;
+      p.beeAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      // Ramp heat 0 -> 1 over 2.5s sustained firing
+      p.beeHeat = Math.min(1, p.beeHeat + dt / 2.5);
+      p.beeBarrelAngle += dt * (4.0 + p.beeHeat * 24.0);
+      p.beeFireCd -= dt;
+      if (p.beeFireCd <= 0) {
+        if (fireBeeVolley(false)) {
+          // Interval ramps smoothly from 0.83s -> 0.22s as heat goes 0 -> 1
+          var baseInt = 0.83 - (0.83 - 0.22) * p.beeHeat;
+          p.beeFireCd = baseInt / mods.fireRateMul;
+        }
+      }
+    } else {
+      p.beeIdleTimer += dt;
+      // Decay heat after 1.0s idle
+      if (p.beeIdleTimer >= 1.0) {
+        p.beeHeat = Math.max(0, p.beeHeat - dt * 0.50);
+      }
+      p.beeBarrelAngle += dt * (p.beeHeat * 10.0);
+      if (p.beeFireCd > 0) p.beeFireCd = Math.max(0, p.beeFireCd - dt);
+    }
+    state.weaponFx.heat = Number(p.beeHeat.toFixed(3));
+  }
+
+  // =========================================================================
+  // 11B. STAGE B GUN-FAMILY WEAPON MODULES (8 Weapons, ROUND4 §2)
+  // =========================================================================
+  function findEnemyIndexById(enemyId) {
+    if (enemyId < 0) return -1;
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].id === enemyId) return i;
+    }
+    return -1;
+  }
+
+  function getEnemyStrengthRank(e) {
+    if (e.type === 'boss') return 3;
+    if (e.isElite) return 2;
+    return 1;
+  }
+
+  // Deterministic strongest living enemy selector (boss > elite > normal, maxHp, hp, nearest, id)
+  function findStrongestLivingEnemy() {
+    var best = null;
+    var bestRank = -1;
+    var bestMaxHp = -1;
+    var bestHp = -1;
+    var bestDist2 = 1e15;
+    var p = state.player;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      var rank = getEnemyStrengthRank(e);
+      var dx = e.x - p.x;
+      var dy = e.y - p.y;
+      var d2 = dx * dx + dy * dy;
+      var better = false;
+      if (rank !== bestRank) {
+        better = rank > bestRank;
+      } else if (e.maxHp !== bestMaxHp) {
+        better = e.maxHp > bestMaxHp;
+      } else if (e.hp !== bestHp) {
+        better = e.hp > bestHp;
+      } else if (d2 !== bestDist2) {
+        better = d2 < bestDist2;
+      } else if (best && e.id < best.id) {
+        better = true;
+      }
+      if (better) {
+        best = e;
+        bestRank = rank;
+        bestMaxHp = e.maxHp;
+        bestHp = e.hp;
+        bestDist2 = d2;
+      }
+    }
+    return best;
+  }
+
+  // Deterministic densest cluster selector within maxRange (no Math.random)
+  function findDensestClusterTarget(cx, cy, maxRange, clusterRadius) {
+    var r2 = maxRange * maxRange;
+    var cr2 = clusterRadius * clusterRadius;
+    var best = null;
+    var bestCnt = -1;
+    var bestDist2 = 1e15;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      var dx = e.x - cx;
+      var dy = e.y - cy;
+      var d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      var cnt = 0;
+      for (var j = 0; j < enemyPool.count; j++) {
+        var o = enemyPool.items[j];
+        var odx = o.x - e.x;
+        var ody = o.y - e.y;
+        if (odx * odx + ody * ody <= cr2) cnt++;
+      }
+      if (cnt > bestCnt || (cnt === bestCnt && d2 < bestDist2) || (cnt === bestCnt && d2 === bestDist2 && best && e.id < best.id)) {
+        best = e;
+        bestCnt = cnt;
+        bestDist2 = d2;
+      }
+    }
+    return best;
+  }
+
+  function spawnFireZone(x, y, radius, duration, burnDps, weaponId) {
+    var z = fireZonePool.alloc();
+    if (!z) {
+      // Replace oldest zone cleanly if pool full
+      fireZonePool.freeAt(0);
+      z = fireZonePool.alloc();
+    }
+    if (!z) return null;
+    z.x = clamp(x, 16, W - 16);
+    z.y = clamp(y, 76, H - 16);
+    z.radius = radius || 46;
+    z.life = duration || 2.5;
+    z.maxLife = z.life;
+    z.burnDps = burnDps || 3;
+    z.weaponId = weaponId || 'w_bbq';
+    z.tickCd = 0;
+    return z;
+  }
+
+  function updateFireZones(dt) {
+    for (var i = fireZonePool.count - 1; i >= 0; i--) {
+      var z = fireZonePool.items[i];
+      z.life -= dt;
+      if (z.life <= 0) {
+        fireZonePool.freeAt(i);
+        continue;
+      }
+      z.tickCd -= dt;
+      if (z.tickCd <= 0) {
+        z.tickCd = 0.20;
+        for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+          var e = enemyPool.items[ei];
+          var dx = e.x - z.x;
+          var dy = e.y - z.y;
+          var rr = z.radius + e.radius;
+          if (dx * dx + dy * dy <= rr * rr) {
+            applyEnemyStatus(e, 'burn', 3.0, { dps: z.burnDps, weaponId: z.weaponId });
+          }
+        }
+      }
+    }
+  }
+
+  function spawnLightningArc(pts, isSuper) {
+    var arc = lightningArcPool.alloc();
+    if (!arc) {
+      lightningArcPool.freeAt(0);
+      arc = lightningArcPool.alloc();
+    }
+    if (!arc) return;
+    arc.points = pts;
+    arc.life = isSuper ? 0.26 : 0.19;
+    arc.maxLife = arc.life;
+    arc.isSuper = !!isSuper;
+  }
+
+  function updateLightningArcs(dt) {
+    for (var i = lightningArcPool.count - 1; i >= 0; i--) {
+      var arc = lightningArcPool.items[i];
+      arc.life -= dt;
+      if (arc.life <= 0) {
+        lightningArcPool.freeAt(i);
+      }
+    }
+  }
+
+  // 1) w_duet 鸳鸯铳: alternating L/R muzzles, +4%/shot (cap +60% = 15 stacks), reset on same-side double-fire or 2s idle
+  function fireDuetShot(isShowcase, forcedSide) {
+    var wDuet = state.weapons.w_duet;
+    if (!wDuet || wDuet.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_duet');
+    var range = 350 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    var baseAng;
+    if (target) {
+      baseAng = Math.atan2(target.y - p.y, target.x - p.x);
+    } else if (isShowcase) {
+      baseAng = Math.atan2(p.faceY, p.faceX);
+    } else {
+      return false;
+    }
+    p.duetAimAngle = baseAng;
+
+    var side = (forcedSide === -1 || forcedSide === 1)
+      ? forcedSide
+      : (p.duetLastSide === -1 ? 1 : -1);
+
+    if (p.duetLastSide !== 0) {
+      if (side !== p.duetLastSide) {
+        p.duetStacks = Math.min(15, p.duetStacks + 1);
+      } else {
+        // Same-side double-fire resets stack
+        p.duetStacks = 0;
+      }
+    }
+    p.duetLastSide = side;
+    state.weaponFx.duetStacks = p.duetStacks;
+
+    var stackMul = 1 + p.duetStacks * 0.04; // up to 1.60 (+60%)
+    var dmg = state.stats.damage * 0.80 * getWeaponStackDmgMul(wDuet.stacks) * mods.staticDmgMul * stackMul;
+    var spd = state.stats.projSpeed * 1.15;
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var count = 1 + mods.extraProj;
+    var spread = count > 1 ? 0.11 : 0;
+
+    var perpX = -Math.sin(baseAng) * side * (p.radius * 0.72 + 5);
+    var perpY = Math.cos(baseAng) * side * (p.radius * 0.72 + 5);
+    var muzzleX = p.x + perpX + Math.cos(baseAng) * 10;
+    var muzzleY = p.y + perpY + Math.sin(baseAng) * 10;
+    var boltCol = side < 0 ? '#3CC8FF' : '#FFD23C'; // Left cyan / Right gold, never magenta
+
+    for (var i = 0; i < count; i++) {
+      var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
+      var ang = baseAng + frac * spread;
+      spawnPlayerBullet(
+        muzzleX, muzzleY,
+        Math.cos(ang) * spd, Math.sin(ang) * spd,
+        dmg, 4.6, mods.extraPierce, state.stats.knockback * 0.65,
+        false,
+        { weaponId: 'w_duet', kind: 'duet', color: boltCol, critChance: critChance }
+      );
+    }
+    if (!isShowcase) notifyPlayerFired();
+    AudioEngine.playSfx('duetShoot', 3, { rand: fxRng(), rate: side < 0 ? 0.94 : 1.12 });
+    return true;
+  }
+
+  function updateDuetWeapon(dt) {
+    var wDuet = state.weapons.w_duet;
+    var p = state.player;
+    if (!wDuet || wDuet.stacks <= 0) {
+      p.duetStacks = 0;
+      p.duetLastSide = 0;
+      state.weaponFx.duetStacks = 0;
+      return;
+    }
+    var mods = getWeaponAffixMods('w_duet');
+    var range = 350 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    if (target) {
+      p.duetIdleTimer = 0;
+      p.duetAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      p.duetFireCd -= dt;
+      if (p.duetFireCd <= 0) {
+        if (fireDuetShot(false)) {
+          p.duetFireCd = 0.45 / mods.fireRateMul;
+        }
+      }
+    } else {
+      p.duetIdleTimer += dt;
+      if (p.duetIdleTimer >= 2.0) {
+        p.duetStacks = 0;
+        p.duetLastSide = 0;
+      }
+      if (p.duetFireCd > 0) p.duetFireCd = Math.max(0, p.duetFireCd - dt);
+    }
+    state.weaponFx.duetStacks = p.duetStacks;
+  }
+
+  // 2) w_popcorn 爆米花喷子: 3-pellet spread, on-hit 25% split into 2 mini pellets at 40% dmg (interval 0.9s, dmgCoef 0.45)
+  function firePopcornVolley(isShowcase) {
+    var wPop = state.weapons.w_popcorn;
+    if (!wPop || wPop.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_popcorn');
+    var range = 290 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    var baseAng;
+    if (target) {
+      baseAng = Math.atan2(target.y - p.y, target.x - p.x);
+    } else if (isShowcase) {
+      baseAng = Math.atan2(p.faceY, p.faceX);
+    } else {
+      return false;
+    }
+    p.popcornAimAngle = baseAng;
+
+    var count = 3 + mods.extraProj;
+    var spread = 0.42 + mods.extraProj * 0.10;
+    var dmg = state.stats.damage * 0.45 * getWeaponStackDmgMul(wPop.stacks) * mods.staticDmgMul;
+    var spd = state.stats.projSpeed * 0.92;
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var muzzleX = p.x + Math.cos(baseAng) * (p.radius + 8);
+    var muzzleY = p.y + Math.sin(baseAng) * (p.radius + 8);
+
+    for (var i = 0; i < count; i++) {
+      var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
+      var ang = baseAng + frac * spread;
+      spawnPlayerBullet(
+        muzzleX, muzzleY,
+        Math.cos(ang) * spd, Math.sin(ang) * spd,
+        dmg, 5.2, mods.extraPierce, state.stats.knockback * 0.85,
+        false,
+        { weaponId: 'w_popcorn', kind: 'popcorn', color: '#FF9E2C', critChance: critChance, life: 0.72 * mods.rangeMul }
+      );
+    }
+    if (!isShowcase) notifyPlayerFired();
+    AudioEngine.playSfx('popcornShoot', 3, { rand: fxRng() });
+    return true;
+  }
+
+  function updatePopcornWeapon(dt) {
+    var wPop = state.weapons.w_popcorn;
+    var p = state.player;
+    if (!wPop || wPop.stacks <= 0) return;
+    var mods = getWeaponAffixMods('w_popcorn');
+    var range = 290 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    if (target) {
+      p.popcornAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      p.popcornFireCd -= dt;
+      if (p.popcornFireCd <= 0) {
+        if (firePopcornVolley(false)) {
+          p.popcornFireCd = 0.90 / mods.fireRateMul;
+        }
+      }
+    } else if (p.popcornFireCd > 0) {
+      p.popcornFireCd = Math.max(0, p.popcornFireCd - dt);
+    }
+  }
+
+  // 3) w_cloudline 穿云线: unlimited pierce no falloff, +12% dmg per enemy pierced (interval 1.1s, dmgCoef 1.30)
+  function fireCloudlineShot(isShowcase) {
+    var wCloud = state.weapons.w_cloudline;
+    if (!wCloud || wCloud.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_cloudline');
+    var range = 480 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    var baseAng;
+    if (target) {
+      baseAng = Math.atan2(target.y - p.y, target.x - p.x);
+    } else if (isShowcase) {
+      baseAng = Math.atan2(p.faceY, p.faceX);
+    } else {
+      return false;
+    }
+    p.cloudlineAimAngle = baseAng;
+
+    var count = 1 + mods.extraProj;
+    var spread = count > 1 ? 0.08 : 0;
+    var dmg = state.stats.damage * 1.30 * getWeaponStackDmgMul(wCloud.stacks) * mods.staticDmgMul;
+    var spd = state.stats.projSpeed * 1.75;
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var muzzleX = p.x + Math.cos(baseAng) * (p.radius + 10);
+    var muzzleY = p.y + Math.sin(baseAng) * (p.radius + 10);
+
+    for (var i = 0; i < count; i++) {
+      var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
+      var ang = baseAng + frac * spread;
+      spawnPlayerBullet(
+        muzzleX, muzzleY,
+        Math.cos(ang) * spd, Math.sin(ang) * spd,
+        dmg, 5.0, 9999, state.stats.knockback * 0.55,
+        false,
+        { weaponId: 'w_cloudline', kind: 'cloudline', color: '#6BE0FF', critChance: critChance, life: 1.25 }
+      );
+    }
+    if (!isShowcase) notifyPlayerFired();
+    AudioEngine.playSfx('cloudlineShoot', 3, { rand: fxRng() });
+    return true;
+  }
+
+  function updateCloudlineWeapon(dt) {
+    var wCloud = state.weapons.w_cloudline;
+    var p = state.player;
+    if (!wCloud || wCloud.stacks <= 0) return;
+    var mods = getWeaponAffixMods('w_cloudline');
+    var range = 480 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    if (target) {
+      p.cloudlineAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      p.cloudlineFireCd -= dt;
+      if (p.cloudlineFireCd <= 0) {
+        if (fireCloudlineShot(false)) {
+          p.cloudlineFireCd = 1.10 / mods.fireRateMul;
+        }
+      }
+    } else if (p.cloudlineFireCd > 0) {
+      p.cloudlineFireCd = Math.max(0, p.cloudlineFireCd - dt);
+    }
+  }
+
+  // 4) w_jumpvolt 跳跳电: chain lightning 3 targets (x0.85 falloff/jump), shock 2s, kills charge +1, at 5 jumps 5 & consumes
+  function fireJumpvoltArc(isShowcase) {
+    var wVolt = state.weapons.w_jumpvolt;
+    if (!wVolt || wVolt.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_jumpvolt');
+    var range = 340 * mods.rangeMul;
+    var jumpRange = 155 * mods.rangeMul;
+    var first = findNearestEnemy(p.x, p.y, range);
+    if (!first) {
+      if (isShowcase) {
+        var sAng = Math.atan2(p.faceY, p.faceX);
+        p.voltAimAngle = sAng;
+        spawnLightningArc([
+          { x: p.x + Math.cos(sAng) * (p.radius + 8), y: p.y + Math.sin(sAng) * (p.radius + 8) },
+          { x: p.x + Math.cos(sAng) * 115, y: p.y + Math.sin(sAng) * 115 }
+        ], false);
+        AudioEngine.playSfx('voltShoot', 3, { rand: fxRng() });
+        return true;
+      }
+      return false;
+    }
+
+    p.voltAimAngle = Math.atan2(first.y - p.y, first.x - p.x);
+    var isSuper = p.voltCharge >= 5;
+    var maxJumps = isSuper ? 5 : 3;
+    if (isSuper) p.voltCharge = 0;
+
+    var baseDmg = state.stats.damage * 0.70 * getWeaponStackDmgMul(wVolt.stacks) * mods.staticDmgMul;
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var muzzleX = p.x + Math.cos(p.voltAimAngle) * (p.radius + 8);
+    var muzzleY = p.y + Math.sin(p.voltAimAngle) * (p.radius + 8);
+    var arcPts = [{ x: muzzleX, y: muzzleY }];
+    var hitIds = {};
+    var curTargetId = first.id;
+
+    for (var j = 0; j < maxJumps; j++) {
+      var eIdx = findEnemyIndexById(curTargetId);
+      if (eIdx < 0) break;
+      var e = enemyPool.items[eIdx];
+      var tx = e.x;
+      var ty = e.y;
+      hitIds[e.id] = true;
+      arcPts.push({ x: tx, y: ty });
+
+      var jumpBase = baseDmg * Math.pow(0.85, j);
+      var isCrit = critChance > 0 && simRng() < critChance;
+      var jumpDmg = isCrit ? jumpBase * state.stats.critMul : jumpBase;
+      var dx = tx - p.x;
+      var dy = ty - p.y;
+      var d = Math.hypot(dx, dy) || 1;
+      var killed = damageEnemy(eIdx, jumpDmg, isCrit, (dx / d) * state.stats.knockback * 0.35, (dy / d) * state.stats.knockback * 0.35, { weaponId: 'w_jumpvolt' });
+      if (killed) {
+        p.voltCharge = Math.min(5, p.voltCharge + 1);
+      } else if (eIdx < enemyPool.count && enemyPool.items[eIdx].id === curTargetId) {
+        applyEnemyStatus(enemyPool.items[eIdx], 'shock', 2.0, { weaponId: 'w_jumpvolt' });
+      }
+
+      if (j + 1 >= maxJumps) break;
+      // Deterministically find nearest un-hit enemy within jumpRange
+      var nextBest = null;
+      var nextBestD2 = jumpRange * jumpRange;
+      for (var k = 0; k < enemyPool.count; k++) {
+        var cand = enemyPool.items[k];
+        if (hitIds[cand.id]) continue;
+        var cdx = cand.x - tx;
+        var cdy = cand.y - ty;
+        var cd2 = cdx * cdx + cdy * cdy;
+        if (cd2 < nextBestD2 || (cd2 === nextBestD2 && nextBest && cand.id < nextBest.id)) {
+          nextBestD2 = cd2;
+          nextBest = cand;
+        }
+      }
+      if (!nextBest) break;
+      curTargetId = nextBest.id;
+    }
+
+    spawnLightningArc(arcPts, isSuper);
+    if (isSuper) {
+      spawnRingFx(arcPts[1].x, arcPts[1].y, 44, '#5AD2FF', 0.22, 3, 'ring');
+    }
+    state.weaponFx.voltCharge = p.voltCharge;
+    if (!isShowcase) notifyPlayerFired();
+    AudioEngine.playSfx('voltShoot', 3, { rand: fxRng(), rate: isSuper ? 1.28 : 1.0 });
+    return true;
+  }
+
+  function updateJumpvoltWeapon(dt) {
+    var wVolt = state.weapons.w_jumpvolt;
+    var p = state.player;
+    if (!wVolt || wVolt.stacks <= 0) {
+      p.voltCharge = 0;
+      state.weaponFx.voltCharge = 0;
+      return;
+    }
+    var mods = getWeaponAffixMods('w_jumpvolt');
+    var range = 340 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    if (target) {
+      p.voltAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      p.voltFireCd -= dt;
+      if (p.voltFireCd <= 0) {
+        if (fireJumpvoltArc(false)) {
+          p.voltFireCd = 0.80 / mods.fireRateMul;
+        }
+      }
+    } else if (p.voltFireCd > 0) {
+      p.voltFireCd = Math.max(0, p.voltFireCd - dt);
+    }
+    state.weaponFx.voltCharge = p.voltCharge;
+  }
+
+  // 5) w_bbq 烧烤架: lobbed fire glob -> direct hit (dmgCoef 0.70) + burn 3s (30% weapon dmg/s) + fire zone 2.5s (r=46)
+  function fireBbqGlob(isShowcase) {
+    var wBbq = state.weapons.w_bbq;
+    if (!wBbq || wBbq.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_bbq');
+    var range = 340 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    var tx, ty, baseAng;
+    if (target) {
+      tx = target.x;
+      ty = target.y;
+      baseAng = Math.atan2(ty - p.y, tx - p.x);
+    } else if (isShowcase) {
+      baseAng = Math.atan2(p.faceY, p.faceX);
+      tx = clamp(p.x + Math.cos(baseAng) * 140, 24, W - 24);
+      ty = clamp(p.y + Math.sin(baseAng) * 140, 82, H - 24);
+    } else {
+      return false;
+    }
+    p.bbqAimAngle = baseAng;
+
+    var count = 1 + mods.extraProj;
+    var dmg = state.stats.damage * 0.70 * getWeaponStackDmgMul(wBbq.stacks) * mods.staticDmgMul;
+    var burnDps = dmg * 0.30; // 30% weapon dmg/s DoT via Stage-A status layer
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var muzzleX = p.x + Math.cos(baseAng) * (p.radius + 8);
+    var muzzleY = p.y + Math.sin(baseAng) * (p.radius + 8);
+
+    for (var i = 0; i < count; i++) {
+      var offIdx = count > 1 ? (i - (count - 1) * 0.5) : 0;
+      var perpX = -Math.sin(baseAng) * offIdx * 36;
+      var perpY = Math.cos(baseAng) * offIdx * 36;
+      var endX = clamp(tx + perpX, 20, W - 20);
+      var endY = clamp(ty + perpY, 80, H - 20);
+      var dist = Math.hypot(endX - muzzleX, endY - muzzleY);
+      var lobDur = clamp(dist / 360, 0.26, 0.62);
+      spawnPlayerBullet(
+        muzzleX, muzzleY,
+        (endX - muzzleX) / lobDur, (endY - muzzleY) / lobDur,
+        dmg, 7.0, mods.extraPierce, state.stats.knockback * 0.50,
+        false,
+        {
+          weaponId: 'w_bbq',
+          kind: 'bbq_lob',
+          color: '#FF6B3C',
+          critChance: critChance,
+          burnDps: burnDps,
+          lobStartX: muzzleX, lobStartY: muzzleY,
+          lobEndX: endX, lobEndY: endY,
+          lobDur: lobDur, lobArcH: 44,
+          life: lobDur + 1.5
+        }
+      );
+    }
+    if (!isShowcase) notifyPlayerFired();
+    AudioEngine.playSfx('bbqShoot', 3, { rand: fxRng() });
+    return true;
+  }
+
+  function updateBbqWeapon(dt) {
+    var wBbq = state.weapons.w_bbq;
+    var p = state.player;
+    if (!wBbq || wBbq.stacks <= 0) return;
+    var mods = getWeaponAffixMods('w_bbq');
+    var range = 340 * mods.rangeMul;
+    var target = findNearestEnemy(p.x, p.y, range);
+    if (target) {
+      p.bbqAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      p.bbqFireCd -= dt;
+      if (p.bbqFireCd <= 0) {
+        if (fireBbqGlob(false)) {
+          p.bbqFireCd = 1.20 / mods.fireRateMul;
+        }
+      }
+    } else if (p.bbqFireCd > 0) {
+      p.bbqFireCd = Math.max(0, p.bbqFireCd - dt);
+    }
+  }
+
+  // 6) w_scatter 天女散花: grenade lobbed at densest cluster (dmgCoef 0.80), bursts into 5 mini bombs (dmgCoef 0.45)
+  function fireScatterGrenade(isShowcase) {
+    var wScat = state.weapons.w_scatter;
+    if (!wScat || wScat.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_scatter');
+    var range = 360 * mods.rangeMul;
+    var target = findDensestClusterTarget(p.x, p.y, range, 75);
+    var tx, ty, baseAng;
+    if (target) {
+      tx = target.x;
+      ty = target.y;
+      baseAng = Math.atan2(ty - p.y, tx - p.x);
+    } else if (isShowcase) {
+      baseAng = Math.atan2(p.faceY, p.faceX);
+      tx = clamp(p.x + Math.cos(baseAng) * 150, 24, W - 24);
+      ty = clamp(p.y + Math.sin(baseAng) * 150, 82, H - 24);
+    } else {
+      return false;
+    }
+    p.scatterAimAngle = baseAng;
+
+    var count = 1 + mods.extraProj;
+    var stackMul = getWeaponStackDmgMul(wScat.stacks);
+    var mainDmg = state.stats.damage * 0.80 * stackMul * mods.staticDmgMul;
+    var miniDmg = state.stats.damage * 0.45 * stackMul * mods.staticDmgMul;
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var muzzleX = p.x + Math.cos(baseAng) * (p.radius + 8);
+    var muzzleY = p.y + Math.sin(baseAng) * (p.radius + 8);
+
+    for (var i = 0; i < count; i++) {
+      var offIdx = count > 1 ? (i - (count - 1) * 0.5) : 0;
+      var perpX = -Math.sin(baseAng) * offIdx * 42;
+      var perpY = Math.cos(baseAng) * offIdx * 42;
+      var endX = clamp(tx + perpX, 24, W - 24);
+      var endY = clamp(ty + perpY, 82, H - 24);
+      var dist = Math.hypot(endX - muzzleX, endY - muzzleY);
+      var lobDur = clamp(dist / 340, 0.30, 0.68);
+      spawnPlayerBullet(
+        muzzleX, muzzleY,
+        (endX - muzzleX) / lobDur, (endY - muzzleY) / lobDur,
+        mainDmg, 7.5, mods.extraPierce, state.stats.knockback * 0.90,
+        false,
+        {
+          weaponId: 'w_scatter',
+          kind: 'scatter_main',
+          color: '#FF8A5C',
+          critChance: critChance,
+          miniDmg: miniDmg,
+          lobStartX: muzzleX, lobStartY: muzzleY,
+          lobEndX: endX, lobEndY: endY,
+          lobDur: lobDur, lobArcH: 58,
+          life: lobDur + 1.0
+        }
+      );
+    }
+    if (!isShowcase) notifyPlayerFired();
+    AudioEngine.playSfx('scatterShoot', 3, { rand: fxRng() });
+    return true;
+  }
+
+  function updateScatterWeapon(dt) {
+    var wScat = state.weapons.w_scatter;
+    var p = state.player;
+    if (!wScat || wScat.stacks <= 0) return;
+    var mods = getWeaponAffixMods('w_scatter');
+    var range = 360 * mods.rangeMul;
+    var target = findDensestClusterTarget(p.x, p.y, range, 75);
+    if (target) {
+      p.scatterAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      p.scatterFireCd -= dt;
+      if (p.scatterFireCd <= 0) {
+        if (fireScatterGrenade(false)) {
+          p.scatterFireCd = 1.40 / mods.fireRateMul;
+        }
+      }
+    } else if (p.scatterFireCd > 0) {
+      p.scatterFireCd = Math.max(0, p.scatterFireCd - dt);
+    }
+  }
+
+  // 7) w_rollcall 点名册: auto-marks strongest living enemy (mark status), fires only at marked target, relays on death
+  function ensureRollcallMark() {
+    var p = state.player;
+    var idx = findEnemyIndexById(p.rollcallTargetId);
+    var target = idx >= 0 ? enemyPool.items[idx] : null;
+    if (!target) {
+      target = findStrongestLivingEnemy();
+      p.rollcallTargetId = target ? target.id : -1;
+    }
+    if (target) {
+      applyEnemyStatus(target, 'mark', 1.5, { weaponId: 'w_rollcall' });
+      state.weaponFx.markedTargetId = target.id;
+      state.weaponFx.markedHp = Number(Math.max(0, target.hp).toFixed(1));
+      state.weaponFx.markedMaxHp = Number(target.maxHp.toFixed(1));
+    } else {
+      state.weaponFx.markedTargetId = -1;
+      state.weaponFx.markedHp = 0;
+      state.weaponFx.markedMaxHp = 0;
+    }
+    return target;
+  }
+
+  function fireRollcallShot(isShowcase) {
+    var wRc = state.weapons.w_rollcall;
+    if (!wRc || wRc.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_rollcall');
+    var range = 540 * mods.rangeMul;
+    var target = ensureRollcallMark();
+    var baseAng;
+    if (target) {
+      var dist = Math.hypot(target.x - p.x, target.y - p.y);
+      if (dist > range && !isShowcase) return false;
+      baseAng = Math.atan2(target.y - p.y, target.x - p.x);
+    } else if (isShowcase) {
+      baseAng = Math.atan2(p.faceY, p.faceX);
+    } else {
+      return false;
+    }
+    p.rollcallAimAngle = baseAng;
+
+    var count = 1 + mods.extraProj;
+    var spread = count > 1 ? 0.08 : 0;
+    var dmg = state.stats.damage * 0.75 * getWeaponStackDmgMul(wRc.stacks) * mods.staticDmgMul;
+    var spd = state.stats.projSpeed * 1.25;
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var muzzleX = p.x + Math.cos(baseAng) * (p.radius + 9);
+    var muzzleY = p.y + Math.sin(baseAng) * (p.radius + 9);
+
+    for (var i = 0; i < count; i++) {
+      var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
+      var ang = baseAng + frac * spread;
+      spawnPlayerBullet(
+        muzzleX, muzzleY,
+        Math.cos(ang) * spd, Math.sin(ang) * spd,
+        dmg, 4.8, mods.extraPierce, state.stats.knockback * 0.60,
+        false,
+        { weaponId: 'w_rollcall', kind: 'rollcall', color: '#FF5A78', critChance: critChance, life: 1.5 }
+      );
+    }
+    if (!isShowcase) notifyPlayerFired();
+    AudioEngine.playSfx('rollcallShoot', 3, { rand: fxRng() });
+    return true;
+  }
+
+  function updateRollcallWeapon(dt) {
+    var wRc = state.weapons.w_rollcall;
+    var p = state.player;
+    if (!wRc || wRc.stacks <= 0) {
+      p.rollcallTargetId = -1;
+      state.weaponFx.markedTargetId = -1;
+      state.weaponFx.markedHp = 0;
+      state.weaponFx.markedMaxHp = 0;
+      return;
+    }
+    var mods = getWeaponAffixMods('w_rollcall');
+    var range = 540 * mods.rangeMul;
+    var target = ensureRollcallMark();
+    if (target) {
+      var dist = Math.hypot(target.x - p.x, target.y - p.y);
+      p.rollcallAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      if (dist <= range) {
+        p.rollcallFireCd -= dt;
+        if (p.rollcallFireCd <= 0) {
+          if (fireRollcallShot(false)) {
+            p.rollcallFireCd = 0.60 / mods.fireRateMul;
+          }
+        }
+      } else if (p.rollcallFireCd > 0) {
+        p.rollcallFireCd = Math.max(0, p.rollcallFireCd - dt);
+      }
+    } else if (p.rollcallFireCd > 0) {
+      p.rollcallFireCd = Math.max(0, p.rollcallFireCd - dt);
+    }
+  }
+
+  // 8) w_oneline 一根线: continuous beam on one target, focus +20%/s (cap +150%), resets on switch/death, 10 ticks/s, dmgCoef 0.16
+  function fireOnelineShowcase() {
+    var p = state.player;
+    var ang = Math.atan2(p.faceY, p.faceX);
+    p.onelineAimAngle = ang;
+    spawnRingFx(p.x + Math.cos(ang) * 48, p.y + Math.sin(ang) * 48, 28, '#47F0FF', 0.24, 3, 'ring');
+    AudioEngine.playSfx('onelineBeam', 3, { rand: fxRng(), rate: 1.0 });
+  }
+
+  function updateOnelineWeapon(dt) {
+    var wOne = state.weapons.w_oneline;
+    var p = state.player;
+    if (!wOne || wOne.stacks <= 0) {
+      p.onelineActive = false;
+      p.onelineFocus = 0;
+      p.onelineTargetId = -1;
+      state.weaponFx.onelineFocus = 0;
+      return;
+    }
+    var mods = getWeaponAffixMods('w_oneline');
+    var range = 360 * mods.rangeMul;
+
+    var tIdx = findEnemyIndexById(p.onelineTargetId);
+    var target = null;
+    if (tIdx >= 0) {
+      var cand = enemyPool.items[tIdx];
+      if (Math.hypot(cand.x - p.x, cand.y - p.y) <= range) {
+        target = cand;
+      } else {
+        // Left range -> target lost, reset focus
+        p.onelineFocus = 0;
+        p.onelineTargetId = -1;
+      }
+    } else if (p.onelineTargetId >= 0) {
+      // Previous target died -> reset focus
+      p.onelineFocus = 0;
+      p.onelineTargetId = -1;
+    }
+
+    if (!target) {
+      var nextT = findNearestEnemy(p.x, p.y, range);
+      if (nextT) {
+        p.onelineTargetId = nextT.id;
+        p.onelineFocus = 0;
+        tIdx = findEnemyIndexById(nextT.id);
+        target = tIdx >= 0 ? enemyPool.items[tIdx] : null;
+      }
+    }
+
+    if (target && tIdx >= 0) {
+      p.onelineActive = true;
+      p.onelineFocus = Math.min(1.50, p.onelineFocus + dt * 0.20); // +20%/s, cap +150%
+      p.onelineAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+      p.onelineEndX = target.x;
+      p.onelineEndY = target.y;
+
+      p.onelineSfxCd -= dt;
+      if (p.onelineSfxCd <= 0) {
+        p.onelineSfxCd = 0.18;
+        AudioEngine.playSfx('onelineBeam', 3, { rand: fxRng(), rate: 0.90 + (p.onelineFocus / 1.50) * 0.55 });
+      }
+
+      p.onelineTickCd -= dt;
+      if (p.onelineTickCd <= 0) {
+        notifyPlayerFired();
+        p.onelineTickCd = 0.10 / mods.fireRateMul; // 10 ticks/s base
+        var tickBase = state.stats.damage * 0.16 * getWeaponStackDmgMul(wOne.stacks) * mods.staticDmgMul * (1 + p.onelineFocus);
+        var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+        var isCrit = critChance > 0 && simRng() < critChance;
+        var tickDmg = isCrit ? tickBase * state.stats.critMul : tickBase;
+        var dx = target.x - p.x;
+        var dy = target.y - p.y;
+        var d = Math.hypot(dx, dy) || 1;
+        var killed = damageEnemy(tIdx, tickDmg, isCrit, (dx / d) * state.stats.knockback * 0.10, (dy / d) * state.stats.knockback * 0.10, { weaponId: 'w_oneline' });
+        if (killed) {
+          p.onelineFocus = 0;
+          p.onelineTargetId = -1;
+          p.onelineActive = false;
+        }
+      }
+    } else {
+      p.onelineActive = false;
+      p.onelineFocus = 0;
+      p.onelineTargetId = -1;
+      if (p.onelineTickCd > 0) p.onelineTickCd = Math.max(0, p.onelineTickCd - dt);
+    }
+    state.weaponFx.onelineFocus = Number(p.onelineFocus.toFixed(3));
+  }
+
+  function updateStageBGunWeapons(dt) {
+    updateDuetWeapon(dt);
+    updatePopcornWeapon(dt);
+    updateCloudlineWeapon(dt);
+    updateJumpvoltWeapon(dt);
+    updateBbqWeapon(dt);
+    updateScatterWeapon(dt);
+    updateRollcallWeapon(dt);
+    updateOnelineWeapon(dt);
+  }
+
+  // =========================================================================
+  // 12B. STAGE C WEAPON MODULES (w_reaper Melee + w_sidekick Summon, ROUND4 §3)
+  // =========================================================================
+  function fireReaperScythe(isShowcase) {
+    var wReap = state.weapons.w_reaper;
+    if (!wReap || wReap.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_reaper');
+    var reach = 190 + (wReap.stacks - 1) * 20;
+    var target = findNearestEnemy(p.x, p.y, reach + 90);
+    var dirX, dirY;
+    if (target) {
+      var d = Math.hypot(target.x - p.x, target.y - p.y) || 1;
+      dirX = (target.x - p.x) / d;
+      dirY = (target.y - p.y) / d;
+    } else if (isShowcase) {
+      dirX = p.faceX;
+      dirY = p.faceY;
+    } else {
+      return false;
+    }
+
+    var sc = reaperPool.alloc();
+    if (!sc) return false;
+    p.reaperAimAngle = Math.atan2(dirY, dirX);
+    p.reaperSide = -p.reaperSide;
+    sc.x = p.x;
+    sc.y = p.y;
+    sc.dirX = dirX;
+    sc.dirY = dirY;
+    sc.perpX = -dirY;
+    sc.perpY = dirX;
+    sc.reach = reach;
+    sc.side = p.reaperSide || 1;
+    sc.time = 0;
+    sc.dur = 0.85;
+    sc.rot = 0;
+    sc.dmg = state.stats.damage * 1.10 * getWeaponStackDmgMul(wReap.stacks) * mods.staticDmgMul;
+    sc.critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    sc.knockback = state.stats.knockback * 0.90;
+    sc.returned = false;
+    sc.hitIds.length = 0;
+
+    AudioEngine.playSfx('reaperThrow', 3, { rand: fxRng() });
+    return true;
+  }
+
+  function updateReaperWeapon(dt) {
+    var wReap = state.weapons.w_reaper;
+    var p = state.player;
+    if (wReap && wReap.stacks > 0) {
+      var mods = getWeaponAffixMods('w_reaper');
+      p.reaperFireCd -= dt;
+      if (p.reaperFireCd <= 0) {
+        if (fireReaperScythe(false)) {
+          p.reaperFireCd = 1.60 / mods.fireRateMul;
+        } else {
+          p.reaperFireCd = 0.10;
+        }
+      }
+    }
+
+    if (reaperPool.count <= 0) return;
+
+    for (var i = reaperPool.count - 1; i >= 0; i--) {
+      var sc = reaperPool.items[i];
+      sc.time += dt;
+      sc.rot += dt * 18.0;
+      var u = sc.time / Math.max(0.1, sc.dur);
+      if (u >= 1.0) {
+        reaperPool.freeAt(i);
+        continue;
+      }
+
+      if (u >= 0.5 && !sc.returned) {
+        sc.returned = true;
+        sc.hitIds.length = 0; // Allow slicing enemies again on return arc
+      }
+
+      // Boomerang arc out-and-back relative to player
+      var fwd = Math.sin(u * Math.PI);
+      var lat = Math.sin(u * Math.PI * 2) * 30 * sc.side;
+      sc.x = p.x + sc.dirX * sc.reach * fwd + sc.perpX * lat;
+      sc.y = p.y + sc.dirY * sc.reach * fwd + sc.perpY * lat;
+
+      var scx = clamp(Math.floor(sc.x / GRID_CELL), 0, GRID_COLS - 1);
+      var scy = clamp(Math.floor(sc.y / GRID_CELL), 0, GRID_ROWS - 1);
+      for (var gy = Math.max(0, scy - 1); gy <= Math.min(GRID_ROWS - 1, scy + 1); gy++) {
+        for (var gx = Math.max(0, scx - 1); gx <= Math.min(GRID_COLS - 1, scx + 1); gx++) {
+          var cell = gy * GRID_COLS + gx;
+          var cnt = gridCounts[cell];
+          var base = cell * GRID_CAP;
+          for (var k = 0; k < cnt; k++) {
+            var eIdx = gridBuckets[base + k];
+            if (eIdx >= enemyPool.count) continue;
+            var e = enemyPool.items[eIdx];
+            if (sc.hitIds.indexOf(e.id) >= 0) continue;
+
+            var dx = e.x - sc.x;
+            var dy = e.y - sc.y;
+            var hitR = 28 + e.radius;
+            if (dx * dx + dy * dy <= hitR * hitR) {
+              sc.hitIds.push(e.id);
+              var eId = e.id;
+              var ex = e.x;
+              var ey = e.y;
+              var dist = Math.hypot(dx, dy) || 1;
+              var nx = dx / dist;
+              var ny = dy / dist;
+              var isNormal = !e.isElite && e.type !== 'boss';
+              var wasBelow15 = isNormal && e.hp < e.maxHp * 0.15;
+
+              if (wasBelow15) {
+                var execAmt = Math.max(sc.dmg, e.hp + e.shieldHp + 1);
+                damageEnemy(eIdx, execAmt, true, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' });
+                state.weaponFx.reaperExecutes++;
+                spawnRingFx(ex, ey, 34, '#78E870', 0.24, 4, 'ring');
+                spawnParticles(ex, ey, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
+                AudioEngine.playSfx('reaperExecute', 2);
+              } else {
+                var isCrit = sc.critChance > 0 && simRng() < sc.critChance;
+                var hitDmg = isCrit ? sc.dmg * state.stats.critMul : sc.dmg;
+                var killed = damageEnemy(eIdx, hitDmg, isCrit, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' });
+                if (!killed && isNormal && eIdx < enemyPool.count && enemyPool.items[eIdx].id === eId) {
+                  var eAfter = enemyPool.items[eIdx];
+                  if (eAfter.hp > 0 && eAfter.hp < eAfter.maxHp * 0.15) {
+                    var finAmt = eAfter.hp + eAfter.shieldHp + 1;
+                    damageEnemy(eIdx, finAmt, true, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' });
+                    state.weaponFx.reaperExecutes++;
+                    spawnRingFx(ex, ey, 34, '#78E870', 0.24, 4, 'ring');
+                    spawnParticles(ex, ey, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
+                    AudioEngine.playSfx('reaperExecute', 2);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function findFarthestEnemyFromPlayer(maxRange) {
+    var p = state.player;
+    var maxR2 = maxRange * maxRange;
+    var best = null;
+    var bestD2 = -1;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      var dx = e.x - p.x;
+      var dy = e.y - p.y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 <= maxR2) {
+        if (d2 > bestD2 || (d2 === bestD2 && best && e.id < best.id)) {
+          bestD2 = d2;
+          best = e;
+        }
+      }
+    }
+    return best ? { enemy: best, dist: Math.sqrt(bestD2) } : null;
+  }
+
+  function fireSidekickBolt(isShowcase) {
+    var wSk = state.weapons.w_sidekick;
+    if (!wSk || wSk.stacks <= 0) return false;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_sidekick');
+    var range = 520 * mods.rangeMul;
+    var res = findFarthestEnemyFromPlayer(range);
+    var baseAng;
+    if (res && res.enemy) {
+      baseAng = Math.atan2(res.enemy.y - p.sidekickY, res.enemy.x - p.sidekickX);
+      state.weaponFx.sidekickTargetDist = Number(res.dist.toFixed(1));
+    } else if (isShowcase) {
+      baseAng = Math.atan2(p.faceY, p.faceX);
+    } else {
+      return false;
+    }
+    p.sidekickAimAngle = baseAng;
+
+    var count = 1 + mods.extraProj;
+    var spread = count > 1 ? 0.12 : 0;
+    var dmg = state.stats.damage * 0.65 * getWeaponStackDmgMul(wSk.stacks) * mods.staticDmgMul;
+    var spd = state.stats.projSpeed * 1.15;
+    var critCh = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+
+    for (var i = 0; i < count; i++) {
+      var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
+      var ang = baseAng + frac * spread;
+      spawnPlayerBullet(
+        p.sidekickX, p.sidekickY,
+        Math.cos(ang) * spd, Math.sin(ang) * spd,
+        dmg, 4.8, mods.extraPierce, state.stats.knockback * 0.55,
+        false,
+        { weaponId: 'w_sidekick', kind: 'sidekick', color: '#B98CFF', critChance: critCh, life: 1.6 }
+      );
+    }
+    AudioEngine.playSfx('sidekickShoot', 3, { rand: fxRng() });
+    return true;
+  }
+
+  function updateSidekickWeapon(dt) {
+    var wSk = state.weapons.w_sidekick;
+    var p = state.player;
+    if (!wSk || wSk.stacks <= 0) {
+      state.weaponFx.sidekickTargetDist = 0;
+      return;
+    }
+    if (!p.sidekickInit) {
+      p.sidekickInit = true;
+      p.sidekickX = p.x + 32;
+      p.sidekickY = p.y - 20;
+    }
+    p.sidekickAngle += dt * 1.65;
+    var goalX = clamp(p.x + Math.cos(p.sidekickAngle) * 34, 18, W - 18);
+    var goalY = clamp(p.y + Math.sin(p.sidekickAngle) * 28 - 10, 78, H - 18);
+    var follow = Math.min(1, dt * 10);
+    p.sidekickX += (goalX - p.sidekickX) * follow;
+    p.sidekickY += (goalY - p.sidekickY) * follow;
+
+    var mods = getWeaponAffixMods('w_sidekick');
+    var range = 520 * mods.rangeMul;
+    var res = findFarthestEnemyFromPlayer(range);
+    if (res && res.enemy) {
+      state.weaponFx.sidekickTargetDist = Number(res.dist.toFixed(1));
+      p.sidekickAimAngle = Math.atan2(res.enemy.y - p.sidekickY, res.enemy.x - p.sidekickX);
+      p.sidekickFireCd -= dt;
+      if (p.sidekickFireCd <= 0) {
+        if (fireSidekickBolt(false)) {
+          p.sidekickFireCd = 0.70 / mods.fireRateMul;
+        }
+      }
+    } else {
+      state.weaponFx.sidekickTargetDist = 0;
+      if (p.sidekickFireCd > 0) p.sidekickFireCd = Math.max(0, p.sidekickFireCd - dt);
+    }
+  }
+
+  function updateStageCWeapons(dt) {
+    updateReaperWeapon(dt);
+    updateSidekickWeapon(dt);
+    updateMinesWeapon(dt);
+    updateSpringsWeapon(dt);
+    updateMinions(dt);
+  }
+
+  function emitRadialKnockback(cx, cy, radius, kbForce, dmg, opts) {
+    opts = opts || {};
     var r2 = radius * radius;
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
@@ -3365,10 +6724,15 @@
         var dist = Math.sqrt(d2);
         var nx = dx / dist;
         var ny = dy / dist;
+        var eId = e.id;
         e.vx += nx * kbForce * e.kbRes;
         e.vy += ny * kbForce * e.kbRes;
+        var died = false;
         if (dmg > 0) {
-          damageEnemy(i, dmg, false, nx * kbForce * 0.5, ny * kbForce * 0.5);
+          died = damageEnemy(i, dmg, false, nx * kbForce * 0.5, ny * kbForce * 0.5);
+        }
+        if (!died && opts.unbalanceDur > 0 && i < enemyPool.count && enemyPool.items[i].id === eId) {
+          applyEnemyStatus(enemyPool.items[i], 'unbalance', opts.unbalanceDur);
         }
       }
     }
@@ -3378,36 +6742,26 @@
     var steps = getSizeSteps();
     if (steps <= 0) return;
     var p = state.player;
-    var stompR = p.radius + 72 + steps * 8;
+    var stompR = (p.radius + 72 + steps * 8) * (state.awakenings.giant ? 1.30 : 1.0);
     var stompDmg = Math.max(14, state.stats.contactDmg * 0.90);
     spawnRingFx(p.x, p.y, stompR, '#8BD450', 0.34, 5, 'ring');
     addTrauma(isDemo ? 0.24 : 0.16);
     AudioEngine.playSfx('giantStomp', 2);
-    emitRadialKnockback(p.x, p.y, stompR, state.stats.knockback * 1.85, stompDmg);
+    emitRadialKnockback(p.x, p.y, stompR, state.stats.knockback * 1.85, stompDmg, state.awakenings.giant ? { unbalanceDur: 0.6 } : null);
   }
 
-  function performArcSlash(isDemo) {
-    var stacks = state.stats.slash;
-    if (stacks <= 0) return;
+  function executeHalfmoonPass(baseAng, range, halfArc, dmg, isCrit, dirX, dirY, kbForce, isReturn) {
     var p = state.player;
-    var dirX = p.faceX;
-    var dirY = p.faceY;
-    var nearest = findNearestEnemy(p.x, p.y, 200);
-    if (nearest) {
-      var nd = Math.hypot(nearest.x - p.x, nearest.y - p.y) || 1;
-      dirX = (nearest.x - p.x) / nd;
-      dirY = (nearest.y - p.y) / nd;
-    }
-    var baseAng = Math.atan2(dirY, dirX);
-    var range = 112 + p.radius * 0.85 + (stacks - 1) * 14;
-    var halfArc = (Math.PI * 140 / 180) * 0.5;
-    var dmg = state.stats.damage * (1.85 + (stacks - 1) * 0.50);
-    var isCrit = simRng() < state.stats.critChance;
-    if (isCrit) dmg *= state.stats.critMul;
-
-    spawnRingFx(p.x, p.y, range, '#A8F564', 0.24, 15, 'slash', baseAng, halfArc * 2);
-    AudioEngine.playSfx('slash', 2);
-    if (isDemo) addTrauma(0.14);
+    spawnRingFx(
+      p.x, p.y, range,
+      isReturn ? '#FFD23C' : '#A8F564',
+      0.24,
+      isReturn ? 17 : 15,
+      isReturn ? 'slash_return' : 'slash',
+      baseAng,
+      halfArc * 2
+    );
+    AudioEngine.playSfx('slash', 2, isReturn ? { rate: 1.24 } : undefined);
 
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
@@ -3420,8 +6774,65 @@
         if (diff <= halfArc + 0.18) {
           var nx = dist > 0.1 ? dx / dist : dirX;
           var ny = dist > 0.1 ? dy / dist : dirY;
-          damageEnemy(i, dmg, isCrit, nx * state.stats.knockback * 1.65, ny * state.stats.knockback * 1.65);
+          if (isReturn) state.weaponFx.halfmoonReturnHits++;
+          damageEnemy(i, dmg, isCrit, nx * kbForce, ny * kbForce, { weaponId: 'w_halfmoon' });
         }
+      }
+    }
+  }
+
+  function getHalfmoonRange(stacks) {
+    return 62 + state.player.radius * 0.55 + Math.max(0, (stacks || 1) - 1) * 12;
+  }
+
+  function performArcSlash(isDemo) {
+    var stacks = (state.weapons.w_halfmoon && state.weapons.w_halfmoon.stacks) || state.stats.slash || 0;
+    if (stacks <= 0) return;
+    var p = state.player;
+    var mods = getWeaponAffixMods('w_halfmoon');
+    var range = getHalfmoonRange(stacks);
+    var dirX = p.faceX;
+    var dirY = p.faceY;
+    var nearest = findNearestEnemy(p.x, p.y, range + 32);
+    if (nearest) {
+      var nd = Math.hypot(nearest.x - p.x, nearest.y - p.y) || 1;
+      dirX = (nearest.x - p.x) / nd;
+      dirY = (nearest.y - p.y) / nd;
+    }
+    var baseAng = Math.atan2(dirY, dirX);
+    var halfArc = (Math.PI * 140 / 180) * 0.5;
+    var outBaseDmg = state.stats.damage * 1.10 * getWeaponStackDmgMul(stacks) * mods.staticDmgMul;
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var outCrit = simRng() < critChance;
+    var outDmg = outCrit ? outBaseDmg * state.stats.critMul : outBaseDmg;
+    var kbForce = state.stats.knockback * 0.95;
+
+    if (isDemo) addTrauma(0.14);
+    executeHalfmoonPass(baseAng, range, halfArc, outDmg, outCrit, dirX, dirY, kbForce, false);
+
+    // Schedule Halfmoon Return Pass (回斩: x1.6 dmg, distinct golden return color, deterministic sim timer)
+    state.pendingSlashes.push({
+      timer: 0.18,
+      baseAng: baseAng,
+      range: range + 4,
+      halfArc: halfArc,
+      baseDmg: outBaseDmg * 1.60,
+      critChance: critChance,
+      dirX: dirX,
+      dirY: dirY,
+      kbForce: state.stats.knockback * 1.35
+    });
+  }
+
+  function updatePendingSlashes(dt) {
+    for (var i = state.pendingSlashes.length - 1; i >= 0; i--) {
+      var ps = state.pendingSlashes[i];
+      ps.timer -= dt;
+      if (ps.timer <= 0) {
+        state.pendingSlashes.splice(i, 1);
+        var retCrit = simRng() < ps.critChance;
+        var retDmg = retCrit ? ps.baseDmg * state.stats.critMul : ps.baseDmg;
+        executeHalfmoonPass(ps.baseAng, ps.range, ps.halfArc, retDmg, retCrit, ps.dirX, ps.dirY, ps.kbForce, true);
       }
     }
   }
@@ -3452,6 +6863,23 @@
       hurtPlayer(damage);
     }
 
+    // Also damages nearby living deployables (wall/bombtower/tree/buildings)
+    for (var di = 0; di < deployPool.count; di++) {
+      var dep = deployPool.items[di];
+      if (dep.hp <= 0 || dep.kind === 'turret') continue;
+      if (Math.hypot(dep.x - bx, dep.y - by) <= radius + (dep.radius || 16)) {
+        var bLost = Math.min(dep.hp, damage);
+        dep.hp = Math.max(0, dep.hp - damage);
+        dep.hitFlash = 0.14;
+        if (dep.kind === 'wall') {
+          state.weaponFx.wallHpLost += bLost;
+          updateWallHpField();
+        } else if (dep.kind === 'tree') {
+          updateMoneytreeHpField();
+        }
+      }
+    }
+
     // Friendly fire: ALSO damages nearby enemies (§3: 敌我通炸)!
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
@@ -3466,32 +6894,76 @@
     }
   }
 
-  function damageEnemy(idx, amount, isCrit, kbX, kbY) {
+  function damageEnemy(idx, amount, isCrit, kbX, kbY, meta) {
     if (idx < 0 || idx >= enemyPool.count) return false;
     var e = enemyPool.items[idx];
+    var weaponId = (meta && meta.weaponId) ? meta.weaponId : null;
+    var isDerivedHit = !!(meta && (meta.isOverflow || meta.isEcho));
+
+    // Unified status, affix synergy & awakening damage resolution (ROUND4 §1.2, §1.4 & §4.1)
+    var finalAmt = amount;
+    if (e.markTimer > 0) {
+      finalAmt *= 1.10; // Marked enemies take +10% damage
+    }
+    if (weaponId && WEAPON_BY_ID[weaponId]) {
+      finalAmt *= evalSynergyAffixMultiplier(weaponId, e);
+    }
+    // firerate 暴走: +25% damage for ALL weapons while in Frenzy
+    if (state.awakenings.firerate && state.awakeningFx.frenzyActive && weaponId && !isDerivedHit) {
+      finalAmt *= 1.25;
+    }
+    // build 联防: +10% building damage per build-family stack and per owned building weapon
+    if (state.awakenings.build && weaponId && WEAPON_BY_ID[weaponId] && WEAPON_BY_ID[weaponId].family === 'build' && !isDerivedHit) {
+      finalAmt *= getBuildAwakeningDmgMul();
+    }
+
+    var targetId = e.id;
+    var hitX = e.x;
+    var hitY = e.y;
     e.flashTimer = ENEMY_HIT_FLASH_SEC; // Strictly <= 2 rendered frames at 60fps (§2.6 / FINISH2-ORDER #7)
 
+    var kbMag = (kbX || kbY) ? Math.hypot(kbX || 0, kbY || 0) : 0;
     if (kbX || kbY) {
       e.vx += (kbX || 0) * e.kbRes;
       e.vy += (kbY || 0) * e.kbRes;
     }
 
-    var rem = amount;
+    // control 回响: knockback hits have 25% chance (simRng) to emit an echo shockwave (r=70, 30% dmg + knockback)
+    var triggerEcho = !!(
+      state.awakenings.control &&
+      kbMag > 1 &&
+      !isDerivedHit &&
+      !(meta && meta.isStatusTick) &&
+      simRng() < 0.25
+    );
+
+    var rem = finalAmt;
     if (e.shieldHp > 0) {
       var absorbed = Math.min(e.shieldHp, rem);
       e.shieldHp -= absorbed;
       rem -= absorbed;
     }
     e.hp -= rem;
+    var overkill = e.hp < 0 ? (-e.hp) : 0;
 
-    spawnDmgNum(e.x, e.y - e.radius * 0.5, amount, isCrit, e.id);
+    if (weaponId) {
+      state.weaponFx.dmgByWeapon[weaponId] = Number(((state.weaponFx.dmgByWeapon[weaponId] || 0) + finalAmt).toFixed(2));
+      if (meta && meta.isStatusTick && weaponId === 'w_bbq') {
+        state.weaponFx.bbqBurnDmg = Number(((state.weaponFx.bbqBurnDmg || 0) + finalAmt).toFixed(2));
+      }
+    }
+
+    spawnDmgNum(e.x, e.y - e.radius * 0.5, finalAmt, isCrit, e.id);
 
     if (e.type === 'charger' || e.type === 'elite' || e.type === 'boss') {
-      if (amount >= 14 || isCrit) addTrauma(0.11);
+      if (finalAmt >= 14 || isCrit) addTrauma(0.11);
     }
 
     if (e.hp > 0) {
       AudioEngine.playSfx('hit', 3, { rand: fxRng() });
+      if (triggerEcho) {
+        emitControlEchoWave(hitX, hitY, finalAmt * 0.30, targetId);
+      }
       return false;
     }
 
@@ -3547,6 +7019,59 @@
       }
     }
 
+    // attack 溢流: on kill, 60% of overkill damage transfers to nearest other enemy within 120px (ROUND4 §4.1)
+    if (state.awakenings.attack && overkill > 0.01 && !isDerivedHit) {
+      var ovNearIdx = -1;
+      var ovBestD2 = 120 * 120;
+      var ovBestId = 1e12;
+      for (var oi2 = 0; oi2 < enemyPool.count; oi2++) {
+        var oe2 = enemyPool.items[oi2];
+        var odx2 = oe2.x - ex;
+        var ody2 = oe2.y - ey;
+        var od2 = odx2 * odx2 + ody2 * ody2;
+        if (od2 <= ovBestD2 && (od2 < ovBestD2 - 0.001 || oe2.id < ovBestId)) {
+          ovBestD2 = od2;
+          ovBestId = oe2.id;
+          ovNearIdx = oi2;
+        }
+      }
+      if (ovNearIdx >= 0) {
+        var ovTarget = enemyPool.items[ovNearIdx];
+        var ovTransfer = overkill * 0.60;
+        state.awakeningFx.overflowCount++;
+        spawnRingFx(ovTarget.x, ovTarget.y, 26, '#FF5A3C', 0.22, 3, 'ring');
+        spawnParticles(ovTarget.x, ovTarget.y, 3, '#FF5A3C', 40, 100, 2, 4, { decorative: true });
+        damageEnemy(ovNearIdx, ovTransfer, false, 0, 0, { isOverflow: true, skipEmber: true });
+      }
+    }
+
+    // control 回响 on killing knockback hit
+    if (triggerEcho) {
+      emitControlEchoWave(hitX, hitY, finalAmt * 0.30, targetId);
+    }
+
+    // Affix af_ember (余烬): 10% chance on weapon kill -> small explosion (r=40, 50% weapon dmg)
+    if (weaponId && WEAPON_BY_ID[weaponId] && !(meta && meta.skipEmber)) {
+      var wOw = state.weapons[weaponId];
+      if (wOw && wOw.affix === 'af_ember' && simRng() < 0.10) {
+        var emR = 40;
+        var emDmg = Math.max(1, finalAmt * 0.50);
+        spawnRingFx(ex, ey, emR, '#FF8C24', 0.22, 3, 'ring');
+        spawnParticles(ex, ey, Math.min(4, killBudget.killCount), '#FF8C24', 50, 140, 2, 4, { decorative: true });
+        for (var ei2 = enemyPool.count - 1; ei2 >= 0; ei2--) {
+          var ee = enemyPool.items[ei2];
+          var edx = ee.x - ex;
+          var edy = ee.y - ey;
+          var ed = Math.hypot(edx, edy);
+          if (ed <= emR + ee.radius) {
+            var enx = ed > 0.1 ? edx / ed : 1;
+            var eny = ed > 0.1 ? edy / ed : 0;
+            damageEnemy(ei2, emDmg, false, enx * 60, eny * 60, { weaponId: weaponId, skipEmber: true });
+          }
+        }
+      }
+    }
+
     // Blast Core splash on kill (§6)
     if (state.stats.splash > 0) {
       var spR = 48 + (state.stats.splash - 1) * 12;
@@ -3588,16 +7113,29 @@
   function hurtPlayer(amount) {
     if (state.phase !== 'playing') return;
     if (state.player.invuln > 0) return;
-    state.player.hp = Math.max(0, state.player.hp - amount);
+    var hadShield = state.player.shield > 0;
+    var remDmg = amount;
+    if (state.player.shield > 0) {
+      var absorbed = Math.min(state.player.shield, remDmg);
+      state.player.shield = Math.max(0, state.player.shield - absorbed);
+      remDmg -= absorbed;
+      spawnRingFx(state.player.x, state.player.y, state.player.radius + 18, '#FF7AB0', 0.22, 3, 'ring');
+    }
+    if ((state.player.shield > 0) !== hadShield) {
+      recalcStats(0);
+    }
+    if (remDmg > 0) {
+      state.player.hp = Math.max(0, state.player.hp - remDmg);
+    }
     state.player.invuln = BASE_PLAYER.invulnDur;
     state.player.animFlash = 1.0;
-    state.player.animFlashColor = '#FF3B3B';
+    state.player.animFlashColor = remDmg > 0 ? '#FF3B3B' : '#FF7AB0';
     new window.TWEEN.Tween(state.player, tweenGroup)
       .to({ animFlash: 0 }, 240)
       .easing(window.TWEEN.Easing.Cubic.Out)
       .start(tweenClockMs);
 
-    addTrauma(0.32);
+    addTrauma(remDmg > 0 ? 0.32 : 0.14);
     AudioEngine.playSfx('playerHurt', 3, { rand: fxRng() });
     state.hudDirty = true;
 
@@ -3686,45 +7224,105 @@
   }
 
   // =========================================================================
-  // 12. DRAFT GENERATION & SELECTION (§6)
+  // 12. DRAFT GENERATION & SELECTION (§6 & ROUND4 §1.5)
   // =========================================================================
   function generateDraftOptions() {
-    var isEarly = state.drafts < 2; // First 2 drafts: intuitive only + splitter ×3 (§6)
-    var eligible = [];
+    var isEarly = state.drafts < 2; // First 2 drafts: intuitive only + splitter ×3 (buff slots only)
+    var wantWeaponSlot = state.drafts >= 1; // From 2nd draft onward: 1 weapon card (random slot) while pool non-empty
+    var forcedId = state.forcedOptionId;
+    state.forcedOptionId = null;
+
+    var eligibleBuffs = [];
     for (var i = 0; i < BUFFS.length; i++) {
       var b = BUFFS[i];
       var stacks = state.buffs[b.id] || 0;
       if (stacks >= b.max) continue;
-      if (isEarly && b.tier === 'complex' && b.id !== state.forcedOptionId) continue;
-      eligible.push(b);
+      if (LEGACY_BUFF_TO_WEAPON[b.id]) {
+        if (!isWeaponEligibleForDraft(LEGACY_BUFF_TO_WEAPON[b.id], b.id === forcedId)) continue;
+      }
+      if (isEarly && b.tier === 'complex' && b.id !== forcedId) continue;
+      eligibleBuffs.push(b);
     }
 
-    var picks = [];
-    function hasPick(id) {
-      for (var k = 0; k < picks.length; k++) if (picks[k].id === id) return true;
+    var eligibleStandaloneWeapons = [];
+    for (var wi = 0; wi < WEAPONS.length; wi++) {
+      var w = WEAPONS[wi];
+      if (!w.implemented || w.legacyBuffId) continue;
+      if (!isWeaponEligibleForDraft(w.id, false)) continue;
+      eligibleStandaloneWeapons.push(w);
+    }
+
+    var weaponPick = null;
+    var buffPicks = [];
+
+    function hasBuffPick(id) {
+      for (var k = 0; k < buffPicks.length; k++) if (buffPicks[k].id === id) return true;
       return false;
     }
 
-    // 1) Forced option from debug.forceOption(id)
-    if (state.forcedOptionId) {
-      var forced = BUFF_BY_ID[state.forcedOptionId];
-      state.forcedOptionId = null;
-      if (forced && (state.buffs[forced.id] || 0) < forced.max) {
-        picks.push(forced);
+    function conflictsWithWeaponPick(buffId) {
+      if (!weaponPick) return false;
+      if (weaponPick.buffDef && weaponPick.buffDef.id === buffId) return true;
+      if (LEGACY_BUFF_TO_WEAPON[buffId] && LEGACY_BUFF_TO_WEAPON[buffId] === weaponPick.weaponDef.id) return true;
+      return false;
+    }
+
+    // 1) Forced option from debug.forceOption(id) — accepts both buff ids and weapon ids
+    if (forcedId) {
+      if (WEAPON_BY_ID[forcedId]) {
+        if (isWeaponEligibleForDraft(forcedId, true)) {
+          var fwDef = WEAPON_BY_ID[forcedId];
+          weaponPick = {
+            kind: 'weapon',
+            id: fwDef.id,
+            weaponDef: fwDef,
+            buffDef: fwDef.legacyBuffId ? BUFF_BY_ID[fwDef.legacyBuffId] : null
+          };
+        }
+      } else if (BUFF_BY_ID[forcedId]) {
+        var fbForced = BUFF_BY_ID[forcedId];
+        var fLegW = LEGACY_BUFF_TO_WEAPON[fbForced.id];
+        var fOk = fLegW ? isWeaponEligibleForDraft(fLegW, true) : ((state.buffs[fbForced.id] || 0) < fbForced.max);
+        if (fOk) {
+          buffPicks.push({ kind: 'buff', id: fbForced.id, buffDef: fbForced, weaponDef: fLegW ? WEAPON_BY_ID[fLegW] : null });
+        }
       }
     }
 
-    // 2) Guarantee at least 1 firepower item ({splitter, rapid_mod, power_core}) (§6)
+    // 2) Weapon slot from 2nd draft onward (if not already forced a weapon and standalone weapon pool non-empty)
+    if (!weaponPick && wantWeaponSlot && eligibleStandaloneWeapons.length > 0) {
+      var wPool = [];
+      var wTotal = 0;
+      var giantHeavy = (state.buffs.giant || 0) >= 2;
+      for (var swi = 0; swi < eligibleStandaloneWeapons.length; swi++) {
+        var sw = eligibleStandaloneWeapons[swi];
+        var swWeight = (giantHeavy && sw.family === 'melee') ? 1.5 : 1.0;
+        wPool.push({ w: sw, weight: swWeight });
+        wTotal += swWeight;
+      }
+      var wRoll = simRng() * wTotal;
+      for (var swj = 0; swj < wPool.length; swj++) {
+        wRoll -= wPool[swj].weight;
+        if (wRoll <= 0) {
+          weaponPick = { kind: 'weapon', id: wPool[swj].w.id, weaponDef: wPool[swj].w, buffDef: null };
+          break;
+        }
+      }
+    }
+
+    var targetBuffCount = weaponPick ? 2 : 3;
+
+    // 3) Guarantee at least 1 firepower item ({splitter, rapid_mod, power_core}) in buff slots (§6)
     var fpIds = ['splitter', 'rapid_mod', 'power_core'];
     var hasFp = false;
-    for (var p = 0; p < picks.length; p++) {
-      if (fpIds.indexOf(picks[p].id) >= 0) hasFp = true;
+    for (var p = 0; p < buffPicks.length; p++) {
+      if (fpIds.indexOf(buffPicks[p].id) >= 0) hasFp = true;
     }
-    if (!hasFp) {
+    if (!hasFp && buffPicks.length < targetBuffCount) {
       var fpPool = [];
       for (var fi = 0; fi < fpIds.length; fi++) {
         var fb = BUFF_BY_ID[fpIds[fi]];
-        if (fb && (state.buffs[fb.id] || 0) < fb.max && !hasPick(fb.id)) {
+        if (fb && (state.buffs[fb.id] || 0) < fb.max && !hasBuffPick(fb.id)) {
           var fw = (fb.id === 'splitter' && isEarly) ? 3 : 1;
           fpPool.push({ buff: fb, w: fw });
         }
@@ -3735,24 +7333,35 @@
         var fr = simRng() * fTot;
         for (var j2 = 0; j2 < fpPool.length; j2++) {
           fr -= fpPool[j2].w;
-          if (fr <= 0) { picks.push(fpPool[j2].buff); break; }
+          if (fr <= 0) {
+            buffPicks.push({ kind: 'buff', id: fpPool[j2].buff.id, buffDef: fpPool[j2].buff, weaponDef: null });
+            break;
+          }
         }
       }
     }
 
-    // 3) Fill remaining slots up to 3 distinct items
+    // 4) Fill remaining buff slots up to targetBuffCount (2 when weapon slot active, 3 otherwise)
+    var meleeOwned = hasMeleeWeapon();
+    var giantCount = state.buffs.giant || 0;
     var safety = 0;
-    while (picks.length < 3 && safety < 50) {
+    while (buffPicks.length < targetBuffCount && safety < 50) {
       safety++;
       var pool = [];
       var wSum = 0;
-      for (var ei = 0; ei < eligible.length; ei++) {
-        var eb = eligible[ei];
-        if (hasPick(eb.id)) continue;
+      for (var ei = 0; ei < eligibleBuffs.length; ei++) {
+        var eb = eligibleBuffs[ei];
+        if (hasBuffPick(eb.id) || conflictsWithWeaponPick(eb.id)) continue;
         var weight = 1;
         if (eb.id === 'splitter' && isEarly) weight = 3; // §6: splitter ×3 in first two rounds
-        if (getSizeSteps() > 0 && (eb.id === 'giant' || eb.id === 'arc_slash' || eb.id === 'orbit_blade')) {
-          weight *= 2.2; // Melee build tag synergy
+        // Bidirectional melee <-> giant x1.5 weighting (WEAPONS-ORDER §3.5 / ROUND4 §1.5)
+        if (meleeOwned && (eb.family === 'giant' || eb.id === 'shockwave')) {
+          weight *= 1.5;
+        }
+        if (giantCount >= 2 && (eb.id === 'arc_slash' || eb.id === 'orbit_blade')) {
+          weight *= 1.5;
+        } else if (giantCount > 0 && eb.id === 'giant') {
+          weight *= 1.4;
         }
         pool.push({ buff: eb, w: weight });
         wSum += weight;
@@ -3762,10 +7371,24 @@
       for (var pi = 0; pi < pool.length; pi++) {
         roll -= pool[pi].w;
         if (roll <= 0) {
-          picks.push(pool[pi].buff);
+          var chosenB = pool[pi].buff;
+          var legWId = LEGACY_BUFF_TO_WEAPON[chosenB.id];
+          buffPicks.push({
+            kind: 'buff',
+            id: chosenB.id,
+            buffDef: chosenB,
+            weaponDef: legWId ? WEAPON_BY_ID[legWId] : null
+          });
           break;
         }
       }
+    }
+
+    // 5) Insert weaponPick at a random slot (0..2) via simRng (ROUND4 §1.5)
+    var picks = buffPicks.slice();
+    if (weaponPick) {
+      var slotIdx = Math.floor(simRng() * (picks.length + 1));
+      picks.splice(slotIdx, 0, weaponPick);
     }
 
     return picks;
@@ -4183,36 +7806,89 @@
     elDraftTitle.textContent = isChest ? '宝箱奖励 · 额外三选一' : ('星能升级 Lv.' + state.level + ' · 三选一');
     elDraftSub.textContent = state.drafts < 2 ? '前期核心强化（点选立即实演）' : '全流派强化已解锁（点选立即实演）';
     elDraftCards.innerHTML = '';
+    var famStacksForDraft = computeFamilyStacks();
 
     for (var i = 0; i < picks.length; i++) {
-      (function (idx, buff) {
-        var fam = FAMILIES[buff.family];
-        var curStacks = state.buffs[buff.id] || 0;
+      (function (idx, pick) {
+        var isWeaponCard = !!pick.weaponDef;
+        var wDef = pick.weaponDef;
+        var buff = pick.buffDef;
+        var fam = isWeaponCard
+          ? (WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun)
+          : FAMILIES[buff.family];
+        var curStacks = isWeaponCard
+          ? ((state.weapons[wDef.id] && state.weapons[wDef.id].stacks) || 0)
+          : (state.buffs[buff.id] || 0);
+        var maxStacks = isWeaponCard ? WEAPON_MAX_STACKS : buff.max;
+        var cardGlyph = isWeaponCard ? wDef.glyph : buff.glyph;
+        var cardName = isWeaponCard ? wDef.name : buff.name;
+        var famProgHtml = '';
+        if (buff && FAMILIES[buff.family]) {
+          var bfId = buff.family;
+          var bfStacks = famStacksForDraft[bfId] || 0;
+          var bfAw = !!state.awakenings[bfId];
+          var bfText = bfAw ? '★已觉醒' : (Math.min(bfStacks, AWAKENING_STACK_THRESHOLD) + '/' + AWAKENING_STACK_THRESHOLD);
+          var bfCls = 'card-family-prog' + (bfAw ? ' is-awakened' : (bfStacks === AWAKENING_STACK_THRESHOLD - 1 ? ' is-ready' : ''));
+          famProgHtml = '<span class="' + bfCls + '" data-family-prog="' + bfId + '">' + bfText + '</span>';
+        }
+
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'draft-card draft-card-arming draft-card-entering';
+        btn.className = 'draft-card' + (isWeaponCard ? ' draft-card-weapon' : '') + ' draft-card-arming draft-card-entering';
         btn.dataset.index = String(idx);
-        btn.dataset.buffId = buff.id;
+        btn.dataset.buffId = pick.id;
+        if (isWeaponCard) btn.dataset.weaponId = wDef.id;
         btn.dataset.armed = 'false';
         btn.setAttribute('aria-disabled', 'true');
         btn.style.setProperty('--fam-color', fam.color);
         btn.style.animationDuration = DRAFT_GUARD.enterAnimMs + 'ms';
         btn.style.animationDelay = (idx * DRAFT_GUARD.enterStaggerMs) + 'ms';
 
-        var deltaStr = buff.deltaText(curStacks, state.stats, state);
-        btn.innerHTML =
-          '<div class="card-top">' +
-            '<div class="card-name-wrap">' +
-              '<span class="card-icon">' + buff.glyph + '</span>' +
-              '<span class="card-name">' + buff.name + '</span>' +
+        var bodyHtml;
+        if (isWeaponCard) {
+          var ownedW = state.weapons[wDef.id];
+          var afObj = (ownedW && ownedW.affix && AFFIX_BY_ID[ownedW.affix]) ? AFFIX_BY_ID[ownedW.affix] : null;
+          var affixLine = afObj
+            ? ('已持词缀：【' + afObj.name + '】' + afObj.shortDesc)
+            : '词缀：获得时随机';
+          var wDelta = curStacks > 0
+            ? ('叠层 ' + curStacks + ' → ' + (curStacks + 1) + ' (伤害 +30%' + (wDef.family === 'build' ? ' · 建筑血 +25%' : '') + ')')
+            : ('新武器 · ' + wDef.shortMech);
+          bodyHtml =
+            '<div class="card-top">' +
+              '<div class="card-name-wrap">' +
+                '<span class="card-icon">' + cardGlyph + '</span>' +
+                '<span class="card-name">' + cardName + '</span>' +
+              '</div>' +
+              '<div class="card-badges">' +
+                '<span class="card-weapon-badge">武器</span>' +
+                '<span class="card-family-tag">' + fam.name + '</span>' +
+                famProgHtml +
+                '<span class="card-stack">层数 ' + curStacks + '/' + maxStacks + '</span>' +
+              '</div>' +
             '</div>' +
-            '<div class="card-badges">' +
-              '<span class="card-family-tag">' + fam.name + '</span>' +
-              '<span class="card-stack">层数 ' + curStacks + '/' + buff.max + '</span>' +
+            '<div class="card-delta">' + wDelta + '</div>' +
+            '<div class="card-affix-line">' + affixLine + '</div>' +
+            '<div class="card-desc">' + wDef.desc + '</div>';
+        } else {
+          var deltaStr = buff.deltaText(curStacks, state.stats, state);
+          bodyHtml =
+            '<div class="card-top">' +
+              '<div class="card-name-wrap">' +
+                '<span class="card-icon">' + cardGlyph + '</span>' +
+                '<span class="card-name">' + cardName + '</span>' +
+              '</div>' +
+              '<div class="card-badges">' +
+                '<span class="card-family-tag">' + fam.name + '</span>' +
+                famProgHtml +
+                '<span class="card-stack">层数 ' + curStacks + '/' + maxStacks + '</span>' +
+              '</div>' +
             '</div>' +
-          '</div>' +
-          '<div class="card-delta">' + deltaStr + '</div>' +
-          '<div class="card-desc">' + buff.desc + '</div>' +
+            '<div class="card-delta">' + deltaStr + '</div>' +
+            '<div class="card-desc">' + buff.desc + '</div>';
+        }
+
+        btn.innerHTML = bodyHtml +
           '<span class="card-arm-ring-badge" data-visible="true" data-progress="0" data-remaining-ms="' + DRAFT_GUARD.armDelayMs + '" aria-hidden="true">' +
             '<span class="draft-arm-ring">' +
               '<svg viewBox="0 0 36 36">' +
@@ -4300,11 +7976,18 @@
       return false;
     }
     var id = state.draftOptions[index];
-    var buff = BUFF_BY_ID[id];
-    if (!buff) return false;
+    var weaponDef = WEAPON_BY_ID[id] || null;
+    var buff = BUFF_BY_ID[id] || null;
+    if (!weaponDef && !buff) return false;
 
-    state.buffs[id] = (state.buffs[id] || 0) + 1;
-    recordBuffObtained(id, true);
+    if (weaponDef) {
+      grantWeaponInternal(weaponDef.id, { isFromRunPick: true, ignoreDistinctCap: false });
+    } else if (LEGACY_BUFF_TO_WEAPON[id]) {
+      grantWeaponInternal(LEGACY_BUFF_TO_WEAPON[id], { isFromRunPick: true, ignoreDistinctCap: false });
+    } else {
+      state.buffs[id] = (state.buffs[id] || 0) + 1;
+      recordBuffObtained(id, true);
+    }
     state.drafts++;
     state.pendingDrafts = Math.max(0, state.pendingDrafts - 1);
 
@@ -4324,8 +8007,14 @@
     clearAllInputAndStop(false);
     state.input.swallowUntilMs = performance.now() + TAP_CTRL.swallowMs;
 
-    // Trigger 4-piece buff event + 1s live demo (§7.2)
-    triggerBuffEvent(buff);
+    // Trigger 4-piece event + 1s live demo (§7.2)
+    if (weaponDef) {
+      triggerWeaponEvent(weaponDef);
+    } else {
+      triggerBuffEvent(buff);
+    }
+    // Check family awakenings (total family stacks >= 3 -> once per family per run, ROUND4 §4.1)
+    checkFamilyAwakenings();
     updateHudDom();
 
     // If another level-up/chest draft is queued, open it cleanly on next tick
@@ -4663,9 +8352,9 @@
       if (fe.flashTimer > 0) fe.flashTimer = Math.max(0, fe.flashTimer - dt);
     }
 
-    // Player passive HP regen
-    if (st.regen > 0 && p.hp < p.maxHp) {
-      p.hp = Math.min(p.maxHp, p.hp + st.regen * dt);
+    // Player passive HP regen (overflows into vital shield when vital awakening active, ROUND4 §4.1)
+    if (st.regen > 0 && (p.hp < p.maxHp || (state.awakenings.vital && p.shield < 30))) {
+      healPlayer(st.regen * dt);
     }
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
 
@@ -4675,7 +8364,7 @@
     // 2) Spawn director
     updateDirector(dt);
 
-    // 3) Auto-fire weapon
+    // 3) Auto-fire base weapon (星能发射器)
     p.fireCd -= dt;
     if (p.fireCd <= 0 && enemyPool.count > 0) {
       if (firePlayerVolley(false)) {
@@ -4683,13 +8372,26 @@
       }
     }
 
-    // 4) Arc Slash melee skill (§6)
+    // 3b) Independent weapon modules: w_bee + Stage B 8 gun-family weapons
+    updateBeeWeapon(dt);
+    updateStageBGunWeapons(dt);
+    updateFireZones(dt);
+    updateLightningArcs(dt);
+
+    // 3c) Family awakenings runtime update (firerate 暴走 & speed 残影)
+    updateAwakenings(dt);
+
+    // 4) Halfmoon Slash melee weapon (w_halfmoon / arc_slash, ROUND4 §1.6)
     if (st.slash > 0) {
-      p.slashCd -= dt;
-      if (p.slashCd <= 0) {
-        p.slashCd = 0.95 / (1 + (st.slash - 1) * 0.15);
+      var hmMods = getWeaponAffixMods('w_halfmoon');
+      if (p.slashCd > 0) p.slashCd -= dt;
+      if (p.slashCd <= 0 && findNearestEnemy(p.x, p.y, getHalfmoonRange(st.slash) + 18)) {
+        p.slashCd = (1.35 / (1 + (st.slash - 1) * 0.12)) / hmMods.fireRateMul;
         performArcSlash(false);
       }
+    }
+    if (state.pendingSlashes.length > 0) {
+      updatePendingSlashes(dt);
     }
 
     // 5) Rebuild Spatial Hash Grid for enemies
@@ -4715,14 +8417,26 @@
       }
     }
 
-    // 7) Update Deployables (Turrets & Sapling Trees)
+    // 7) Update Deployables (Nailturret, Moneytree, Stage C Buildings) & Stage C Weapons
     updateDeployables(dt);
+    updateStageCWeapons(dt);
 
-    // 8) Update Orbit Blades (§6)
+    // 8) Update Satellite Knives (w_satellite / orbit_blade, ROUND4 §1.6: radius maps player speed 40->85px)
     if (st.orbit > 0) {
-      p.orbitAngle += dt * 4.6;
-      var orbR = p.radius + 46;
-      var orbDmg = st.damage * 0.85;
+      var satStacks = (state.weapons.w_satellite && state.weapons.w_satellite.stacks) || st.orbit;
+      var satMods = getWeaponAffixMods('w_satellite');
+      p.orbitAngle += dt * 4.6 * satMods.fireRateMul;
+      var pSpd = Math.hypot(p.vx, p.vy);
+      var vmax = Math.max(1, getEffectiveVmax());
+      var speedFrac = clamp(pSpd / vmax, 0, 1);
+      var targetOrbR = Math.max(40 + 45 * speedFrac, p.radius + 14);
+      p.orbitRadius += (targetOrbR - p.orbitRadius) * Math.min(1, dt * 8.5);
+      var orbR = p.orbitRadius;
+      state.weaponFx.satelliteRadius = Number(orbR.toFixed(1));
+      var orbBaseDmg = st.damage * 0.85 * getWeaponStackDmgMul(satStacks) * satMods.staticDmgMul;
+      var satCritChance = clamp(st.critChance + satMods.extraCrit, 0, 0.95);
+      var satHitCd = 0.22 / satMods.fireRateMul;
+
       for (var oi = 0; oi < st.orbit; oi++) {
         var oa = p.orbitAngle + (oi * Math.PI * 2) / st.orbit;
         var ox = p.x + Math.cos(oa) * orbR;
@@ -4744,9 +8458,11 @@
               var ody = oe.y - oy;
               var hitR = 15 + oe.radius;
               if (odx * odx + ody * ody <= hitR * hitR) {
-                oe.orbitHitCd = 0.22;
+                oe.orbitHitCd = satHitCd;
                 var od = Math.hypot(oe.x - p.x, oe.y - p.y) || 1;
-                damageEnemy(eIdx, orbDmg, false, ((oe.x - p.x) / od) * st.knockback * 1.15, ((oe.y - p.y) / od) * st.knockback * 1.15);
+                var satCrit = satCritChance > 0 && simRng() < satCritChance;
+                var satDmg = satCrit ? orbBaseDmg * st.critMul : orbBaseDmg;
+                damageEnemy(eIdx, satDmg, satCrit, ((oe.x - p.x) / od) * st.knockback * 1.15, ((oe.y - p.y) / od) * st.knockback * 1.15, { weaponId: 'w_satellite' });
               }
             }
           }
@@ -4771,19 +8487,145 @@
     AudioEngine.updateIntensity(state.time, enemyPool.count, p.hp / p.maxHp);
   }
 
+  function findNearestLivingBuilding(kind, x, y, maxRange) {
+    var best = null;
+    var bestD2 = maxRange * maxRange;
+    for (var i = 0; i < deployPool.count; i++) {
+      var d = deployPool.items[i];
+      if (d.kind !== kind || d.hp <= 0) continue;
+      var dx = d.x - x;
+      var dy = d.y - y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = d;
+      }
+    }
+    return best;
+  }
+
   function updateEnemies(dt) {
     var p = state.player;
     var st = state.stats;
     var giantSteps = getSizeSteps();
+    var anyTreeAlive = false;
+    var anyWallAlive = false;
+    var anyBombTowerAlive = false;
+    var anyStandingBuildAlive = false;
+    for (var ti0 = 0; ti0 < deployPool.count; ti0++) {
+      var dep0 = deployPool.items[ti0];
+      if (dep0.hp <= 0) continue;
+      if (dep0.kind === 'tree') anyTreeAlive = true;
+      else if (dep0.kind === 'wall') anyWallAlive = true;
+      else if (dep0.kind === 'bombtower') anyBombTowerAlive = true;
+      else if (dep0.kind === 'tesla' || dep0.kind === 'mortar' || dep0.kind === 'vacuum' || dep0.kind === 'barracks') {
+        anyStandingBuildAlive = true;
+      }
+    }
+    var wallRangeMul = anyWallAlive ? getWeaponAffixMods('w_wall').rangeMul : 1.0;
 
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
       if (e.giantHitCd > 0) e.giantHitCd = Math.max(0, e.giantHitCd - dt);
       if (e.orbitHitCd > 0) e.orbitHitCd = Math.max(0, e.orbitHitCd - dt);
       if (e.slashHitCd > 0) e.slashHitCd = Math.max(0, e.slashHitCd - dt);
+      if (e.treeBiteCd > 0) e.treeBiteCd = Math.max(0, e.treeBiteCd - dt);
+      if (e.wallBlockCd > 0) e.wallBlockCd = Math.max(0, e.wallBlockCd - dt);
 
-      var dx = p.x - e.x;
-      var dy = p.y - e.y;
+      // Spring pad airborne launch landing damage (ROUND4 §3 w_spring)
+      if (e.airTimer > 0) {
+        e.airTimer -= dt;
+        if (e.airTimer <= 0) {
+          e.airTimer = 0;
+          var landX = e.x;
+          var landY = e.y;
+          var landDmg = e.airLandDmg;
+          var landCrit = e.airLandCrit;
+          var landKbX = e.airKbX;
+          var landKbY = e.airKbY;
+          e.airLandDmg = 0;
+          spawnRingFx(landX, landY, 24, '#FFD23C', 0.20, 3, 'ring');
+          spawnParticles(landX, landY, 4, '#E8A33D', 35, 100, 2, 3.5, { decorative: true });
+          if (landDmg > 0) {
+            var landDead = damageEnemy(i, landDmg, landCrit, landKbX, landKbY, { weaponId: 'w_spring' });
+            if (landDead) continue;
+          }
+        }
+      }
+
+      // Status layer tick (ROUND4 §1.2)
+      if (e.burnTimer > 0) {
+        e.burnTimer = Math.max(0, e.burnTimer - dt);
+        e.burnTickAccum += dt;
+        if (e.burnTickAccum >= 0.50) {
+          e.burnTickAccum -= 0.50;
+          var burnDmg = Math.max(1, e.burnDps * 0.50);
+          var burnedDead = damageEnemy(i, burnDmg, false, 0, 0, { weaponId: e.burnWeaponId || null, isStatusTick: true });
+          if (burnedDead) continue;
+        }
+        if (e.burnTimer <= 0) {
+          e.burnDps = 0;
+          e.burnTickAccum = 0;
+        }
+      }
+      if (e.shockTimer > 0) e.shockTimer = Math.max(0, e.shockTimer - dt);
+      if (e.markTimer > 0) e.markTimer = Math.max(0, e.markTimer - dt);
+      var isUnbalanced = false;
+      if (e.unbalanceTimer > 0) {
+        e.unbalanceTimer = Math.max(0, e.unbalanceTimer - dt);
+        isUnbalanced = true;
+      }
+
+      // Target selection: Speed Decoy (残影) / Wall taunt priority > Moneytree > Bombtower > Player (ROUND4 §1.6, §3 & §4.1)
+      var targetX = p.x;
+      var targetY = p.y;
+      var targetBuilding = null;
+      var targetDecoy = null;
+      var distToPlayer = Math.hypot(p.x - e.x, p.y - e.y) || 0.001;
+      if (decoyPool.count > 0 && e.type !== 'priest') {
+        var bestDecD2 = 240 * 240;
+        for (var dci = 0; dci < decoyPool.count; dci++) {
+          var dc = decoyPool.items[dci];
+          var dcdx = dc.x - e.x;
+          var dcdy = dc.y - e.y;
+          var dcd2 = dcdx * dcdx + dcdy * dcdy;
+          if (dcd2 < bestDecD2) {
+            bestDecD2 = dcd2;
+            targetDecoy = dc;
+          }
+        }
+        if (targetDecoy) {
+          targetX = targetDecoy.x;
+          targetY = targetDecoy.y;
+        }
+      }
+      if (!targetDecoy && anyWallAlive && e.type !== 'priest') {
+        var nearWall = findNearestLivingBuilding('wall', e.x, e.y, 260 * wallRangeMul);
+        if (nearWall) {
+          targetBuilding = nearWall;
+          targetX = nearWall.x;
+          targetY = nearWall.y;
+        }
+      }
+      if (!targetDecoy && !targetBuilding && anyTreeAlive && e.type !== 'boss' && e.type !== 'priest') {
+        var nearTree = findNearestLivingBuilding('tree', e.x, e.y, Math.max(175, distToPlayer * 0.95));
+        if (nearTree) {
+          targetBuilding = nearTree;
+          targetX = nearTree.x;
+          targetY = nearTree.y;
+        }
+      }
+      if (!targetDecoy && !targetBuilding && anyBombTowerAlive && e.type !== 'boss' && e.type !== 'priest') {
+        var nearBomb = findNearestLivingBuilding('bombtower', e.x, e.y, Math.max(175, distToPlayer * 0.95));
+        if (nearBomb) {
+          targetBuilding = nearBomb;
+          targetX = nearBomb.x;
+          targetY = nearBomb.y;
+        }
+      }
+
+      var dx = targetX - e.x;
+      var dy = targetY - e.y;
       var dist = Math.hypot(dx, dy) || 0.001;
       var nx = dx / dist;
       var ny = dy / dist;
@@ -4798,7 +8640,11 @@
 
       var moveX = 0, moveY = 0;
 
-      if (e.type === 'boss') {
+      if (isUnbalanced) {
+        // Unbalanced / stunned: halts voluntary movement and AI actions (ROUND4 §1.2)
+        moveX = 0;
+        moveY = 0;
+      } else if (e.type === 'boss') {
         // Boss 2-phase logic (§3)
         if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
           e.bossPhase = 2;
@@ -4988,6 +8834,27 @@
       e.x += (moveX + e.vx + sepX) * dt;
       e.y += (moveY + e.vy + sepY) * dt;
 
+      // Solid pathing block by living w_wall barricade (ROUND4 §3)
+      if (anyWallAlive) {
+        for (var wi3 = 0; wi3 < deployPool.count; wi3++) {
+          var wd = deployPool.items[wi3];
+          if (wd.kind !== 'wall' || wd.hp <= 0) continue;
+          var wdx = e.x - wd.x;
+          var wdy = e.y - wd.y;
+          var minW = e.radius + (wd.radius || 22);
+          var wd2 = wdx * wdx + wdy * wdy;
+          if (wd2 < minW * minW) {
+            var wDist = Math.sqrt(wd2) || 0.001;
+            e.x = wd.x + (wdx / wDist) * minW;
+            e.y = wd.y + (wdy / wDist) * minW;
+            if (e.wallBlockCd <= 0) {
+              e.wallBlockCd = 0.25;
+              state.weaponFx.wallBlocks++;
+            }
+          }
+        }
+      }
+
       // Keep priest / spitter inside arena once entered
       if (e.type === 'priest' || e.type === 'spitter') {
         if (e.x > 14 && e.x < W - 14 && e.y > 76 && e.y < H - 14) {
@@ -5006,16 +8873,65 @@
         e.giantHitCd = 0.35;
         var gnx = pDist > 0.1 ? pdx / pDist : 1;
         var gny = pDist > 0.1 ? pdy / pDist : 0;
+        var gTargetId = e.id;
         var died = damageEnemy(i, st.contactDmg, false, gnx * st.knockback * 2.2, gny * st.knockback * 2.2);
         if (died) continue;
+        // Re-validate enemy slot before post-hit status & knockback movement
+        if (i >= enemyPool.count || enemyPool.items[i] !== e || enemyPool.items[i].id !== gTargetId) continue;
+        // giant 地颤: giant contact hits apply unbalance 0.6s via status layer (ROUND4 §4.1)
+        if (state.awakenings.giant) {
+          applyEnemyStatus(e, 'unbalance', 0.6);
+        }
         // Re-check distance after strong knockback push
         e.x += gnx * 9 * e.kbRes;
         e.y += gny * 9 * e.kbRes;
         pDist = Math.hypot(e.x - p.x, e.y - p.y);
       }
 
+      // Enemy attacking a living targeted building (wall, moneytree, bombtower; ROUND4 §1.6 & §3)
+      if (!isUnbalanced && targetBuilding && targetBuilding.hp > 0) {
+        var tdx = targetBuilding.x - e.x;
+        var tdy = targetBuilding.y - e.y;
+        var tDist = Math.hypot(tdx, tdy);
+        var bReach = e.radius + (targetBuilding.kind === 'wall' ? 27 : 18);
+        if (tDist <= bReach && e.treeBiteCd <= 0) {
+          e.treeBiteCd = 0.75;
+          var biteDmg = Math.max(1, Math.round(e.dmg * auraMul));
+          var actualLost = Math.min(targetBuilding.hp, biteDmg);
+          targetBuilding.hp = Math.max(0, targetBuilding.hp - biteDmg);
+          targetBuilding.hitFlash = 0.12;
+          if (targetBuilding.kind === 'tree') {
+            spawnParticles(targetBuilding.x, targetBuilding.y - 4, 3, '#8BD450', 30, 85, 2, 3.5, { decorative: true });
+            updateMoneytreeHpField();
+          } else if (targetBuilding.kind === 'wall') {
+            state.weaponFx.wallHpLost += actualLost;
+            updateWallHpField();
+            spawnParticles(targetBuilding.x, targetBuilding.y - 2, 3, '#C9A87C', 30, 85, 2, 3.5, { decorative: true });
+            AudioEngine.playSfx('wallHit', 3, { rand: fxRng() });
+          } else if (targetBuilding.kind === 'bombtower') {
+            spawnParticles(targetBuilding.x, targetBuilding.y - 2, 3, '#FF5436', 30, 90, 2, 3.5, { decorative: true });
+          }
+        }
+      } else if (!isUnbalanced && anyStandingBuildAlive && e.treeBiteCd <= 0) {
+        // Collateral melee bump against non-taunt standing buildings (tesla/mortar/vacuum/barracks)
+        for (var bi3 = 0; bi3 < deployPool.count; bi3++) {
+          var bd = deployPool.items[bi3];
+          if (bd.hp <= 0 || (bd.kind !== 'tesla' && bd.kind !== 'mortar' && bd.kind !== 'vacuum' && bd.kind !== 'barracks')) continue;
+          var bdx2 = bd.x - e.x;
+          var bdy2 = bd.y - e.y;
+          var bR2 = e.radius + 14;
+          if (bdx2 * bdx2 + bdy2 * bdy2 <= bR2 * bR2) {
+            e.treeBiteCd = 0.75;
+            bd.hp = Math.max(0, bd.hp - Math.max(1, Math.round(e.dmg * auraMul)));
+            bd.hitFlash = 0.12;
+            spawnParticles(bd.x, bd.y - 2, 3, '#E8A33D', 30, 85, 2, 3.5, { decorative: true });
+            break;
+          }
+        }
+      }
+
       // Enemy contact damage against player (0.4s invuln window, §3)
-      if (pDist < hitDist - 1.5) {
+      if (!isUnbalanced && pDist < hitDist - 1.5) {
         var cDmg = (behavior === 'charger' && e.aiState === 2) ? (ENEMY_DEFS.charger.dashDmg || 16) : e.dmg;
         hurtPlayer(Math.round(cDmg * auraMul));
       }
@@ -5044,10 +8960,18 @@
   }
 
   function bulletAlreadyHit(b, enemyId) {
-    return (b.hitCount > 0 && b.hitIds0 === enemyId) ||
-           (b.hitCount > 1 && b.hitIds1 === enemyId) ||
-           (b.hitCount > 2 && b.hitIds2 === enemyId) ||
-           (b.hitCount > 3 && b.hitIds3 === enemyId);
+    if ((b.hitCount > 0 && b.hitIds0 === enemyId) ||
+        (b.hitCount > 1 && b.hitIds1 === enemyId) ||
+        (b.hitCount > 2 && b.hitIds2 === enemyId) ||
+        (b.hitCount > 3 && b.hitIds3 === enemyId)) {
+      return true;
+    }
+    if (b.hitCount > 4 && b.hitExtra.length > 0) {
+      for (var i = 0; i < b.hitExtra.length; i++) {
+        if (b.hitExtra[i] === enemyId) return true;
+      }
+    }
+    return false;
   }
 
   function recordBulletHit(b, enemyId) {
@@ -5055,18 +8979,255 @@
     else if (b.hitCount === 1) b.hitIds1 = enemyId;
     else if (b.hitCount === 2) b.hitIds2 = enemyId;
     else if (b.hitCount === 3) b.hitIds3 = enemyId;
+    else b.hitExtra.push(enemyId);
     b.hitCount++;
   }
 
   function updatePlayerBullets(dt) {
     for (var i = pBulletPool.count - 1; i >= 0; i--) {
       var b = pBulletPool.items[i];
+
+      // Lobbed projectiles (w_bbq fire glob, w_scatter main grenade & mini bombs, w_mortar shell, w_bombtower mini bomb)
+      if (b.kind === 'bbq_lob' || b.kind === 'scatter_main' || b.kind === 'scatter_mini' || b.kind === 'mortar_shell' || b.kind === 'bombtower_bomb') {
+        b.lobTime += dt;
+        var prog = Math.min(1, b.lobTime / Math.max(0.05, b.lobDur));
+        b.x = b.lobStartX + (b.lobEndX - b.lobStartX) * prog;
+        b.y = b.lobStartY + (b.lobEndY - b.lobStartY) * prog;
+        b.life -= dt;
+
+        // projectile 母弹: mid-flight split for lobbed gun projectiles (w_bbq / w_scatter)
+        if (b.isMotherBullet && prog >= 0.45 && (b.kind === 'bbq_lob' || b.kind === 'scatter_main')) {
+          var lCurX = b.x, lCurY = b.y;
+          var lRemX = b.lobEndX - lCurX, lRemY = b.lobEndY - lCurY;
+          var lRemDist = Math.hypot(lRemX, lRemY) || 40;
+          var lBaseAng = Math.atan2(lRemY, lRemX);
+          var lRemDur = Math.max(0.16, b.lobDur * (1 - prog));
+          var lKind = b.kind, lWid = b.weaponId, lColor = b.color;
+          var lBaseDmg = b.baseDmg * 0.60, lMiniDmg = b.miniDmg * 0.60, lBurnDps = b.burnDps * 0.60;
+          var lCrit = b.critChance, lKb = b.knockback * 0.75, lPierce = b.pierceLeft, lRad = b.radius * 0.85;
+          pBulletPool.freeAt(i);
+          state.awakeningFx.motherSplits++;
+          spawnRingFx(lCurX, lCurY, 22, '#3CC8FF', 0.18, 2.5, 'ring');
+          var lobOffs = [-0.20, 0, 0.20];
+          for (var lsi = 0; lsi < 3; lsi++) {
+            var la2 = lBaseAng + lobOffs[lsi];
+            var leX = clamp(lCurX + Math.cos(la2) * lRemDist, 20, W - 20);
+            var leY = clamp(lCurY + Math.sin(la2) * lRemDist, 80, H - 20);
+            spawnPlayerBullet(
+              lCurX, lCurY,
+              (leX - lCurX) / lRemDur, (leY - lCurY) / lRemDur,
+              lBaseDmg, lRad, lPierce, lKb, false,
+              {
+                weaponId: lWid, kind: lKind, color: lColor,
+                critChance: lCrit, burnDps: lBurnDps, miniDmg: lMiniDmg,
+                lobStartX: lCurX, lobStartY: lCurY, lobEndX: leX, lobEndY: leY,
+                lobDur: lRemDur, lobArcH: 28, life: lRemDur + 0.5,
+                isMotherChild: true
+              }
+            );
+          }
+          continue;
+        }
+
+        if (prog >= 1) {
+          var lx = b.lobEndX;
+          var ly = b.lobEndY;
+          if (b.kind === 'bbq_lob') {
+            var bbqHitR = 26;
+            for (var bi = enemyPool.count - 1; bi >= 0; bi--) {
+              var be = enemyPool.items[bi];
+              var bdx = be.x - lx;
+              var bdy = be.y - ly;
+              var bDist = Math.hypot(bdx, bdy);
+              if (bDist <= bbqHitR + be.radius) {
+                var beId = be.id;
+                var bnx = bDist > 0.1 ? bdx / bDist : 1;
+                var bny = bDist > 0.1 ? bdy / bDist : 0;
+                var bbqDead = damageEnemy(bi, b.damage, b.crit, bnx * b.knockback, bny * b.knockback, { weaponId: 'w_bbq' });
+                if (!bbqDead && bi < enemyPool.count && enemyPool.items[bi].id === beId) {
+                  applyEnemyStatus(enemyPool.items[bi], 'burn', 3.0, { dps: b.burnDps, weaponId: 'w_bbq' });
+                }
+              }
+            }
+            // Spawn fire zone 2.5s (radius 46) that applies the same burn via Stage-A status layer
+            spawnFireZone(lx, ly, 46, 2.5, b.burnDps, 'w_bbq');
+            spawnRingFx(lx, ly, 46, '#FF6B3C', 0.28, 3, 'ring');
+            spawnParticles(lx, ly, 5, '#FF9E2C', 40, 120, 2.5, 4.5, { decorative: true });
+
+            if (b.pierceLeft > 0) {
+              // af_pierce skips the fire glob forward one more hop
+              b.pierceLeft--;
+              var dirAng = Math.atan2(b.lobEndY - b.lobStartY, b.lobEndX - b.lobStartX);
+              b.lobStartX = lx;
+              b.lobStartY = ly;
+              b.lobEndX = clamp(lx + Math.cos(dirAng) * 68, 20, W - 20);
+              b.lobEndY = clamp(ly + Math.sin(dirAng) * 68, 80, H - 20);
+              b.lobTime = 0;
+              b.lobDur = 0.24;
+              b.lobArcH = 26;
+            } else {
+              pBulletPool.freeAt(i);
+            }
+          } else if (b.kind === 'scatter_main') {
+            var mainR = 42;
+            for (var si = enemyPool.count - 1; si >= 0; si--) {
+              var se = enemyPool.items[si];
+              var sdx = se.x - lx;
+              var sdy = se.y - ly;
+              var sDist = Math.hypot(sdx, sdy);
+              if (sDist <= mainR + se.radius) {
+                var snx = sDist > 0.1 ? sdx / sDist : 1;
+                var sny = sDist > 0.1 ? sdy / sDist : 0;
+                damageEnemy(si, b.damage, b.crit, snx * b.knockback, sny * b.knockback, { weaponId: 'w_scatter' });
+              }
+            }
+            spawnRingFx(lx, ly, mainR, '#FF8A5C', 0.26, 4, 'ring');
+            spawnParticles(lx, ly, 6, '#FF8A5C', 55, 160, 3, 5, { decorative: true });
+            AudioEngine.playSfx('scatterShoot', 3, { rand: fxRng(), rate: 1.35 });
+
+            // Burst into 5 mini bombs (+extraPierce if af_pierce rolled)
+            var miniCount = 5 + Math.max(0, b.pierceLeft);
+            var baseFan = simRng() * Math.PI * 2;
+            var miniDmgVal = b.miniDmg;
+            var miniCrit = b.critChance;
+            var miniKb = b.knockback * 0.60;
+            pBulletPool.freeAt(i);
+
+            for (var mi = 0; mi < miniCount; mi++) {
+              var mAng = baseFan + (mi * Math.PI * 2) / miniCount + (simRng() - 0.5) * 0.22;
+              var mDist = 34 + simRng() * 24;
+              var mEndX = clamp(lx + Math.cos(mAng) * mDist, 20, W - 20);
+              var mEndY = clamp(ly + Math.sin(mAng) * mDist, 80, H - 20);
+              var mDur = 0.26 + simRng() * 0.08;
+              spawnPlayerBullet(
+                lx, ly,
+                (mEndX - lx) / mDur, (mEndY - ly) / mDur,
+                miniDmgVal, 4.8, 0, miniKb,
+                false,
+                {
+                  weaponId: 'w_scatter',
+                  kind: 'scatter_mini',
+                  color: '#FFD23C',
+                  critChance: miniCrit,
+                  lobStartX: lx, lobStartY: ly,
+                  lobEndX: mEndX, lobEndY: mEndY,
+                  lobDur: mDur, lobArcH: 26,
+                  life: mDur + 0.5
+                }
+              );
+            }
+          } else if (b.kind === 'mortar_shell') {
+            // w_mortar 大喇叭: splash radius 64
+            var mortR = 64;
+            for (var msi = enemyPool.count - 1; msi >= 0; msi--) {
+              var mse = enemyPool.items[msi];
+              var msdx = mse.x - lx;
+              var msdy = mse.y - ly;
+              var msDist = Math.hypot(msdx, msdy);
+              if (msDist <= mortR + mse.radius) {
+                var msnx = msDist > 0.1 ? msdx / msDist : 1;
+                var msny = msDist > 0.1 ? msdy / msDist : 0;
+                damageEnemy(msi, b.damage, b.crit, msnx * b.knockback, msny * b.knockback, { weaponId: 'w_mortar' });
+              }
+            }
+            spawnRingFx(lx, ly, mortR, '#E8A33D', 0.30, 5, 'ring');
+            spawnRingFx(lx, ly, mortR * 0.55, '#FFD23C', 0.22, 3, 'ring');
+            spawnParticles(lx, ly, 6, '#E8A33D', 55, 165, 3, 5, { decorative: true });
+            AudioEngine.playSfx('mineExplode', 3, { rand: fxRng(), rate: 0.85 });
+            pBulletPool.freeAt(i);
+          } else if (b.kind === 'bombtower_bomb') {
+            // w_bombtower normal small bomb splash (r=34)
+            var btbR = 34;
+            for (var bti = enemyPool.count - 1; bti >= 0; bti--) {
+              var bte = enemyPool.items[bti];
+              var btdx = bte.x - lx;
+              var btdy = bte.y - ly;
+              var btDist = Math.hypot(btdx, btdy);
+              if (btDist <= btbR + bte.radius) {
+                var btnx = btDist > 0.1 ? btdx / btDist : 1;
+                var btny = btDist > 0.1 ? btdy / btDist : 0;
+                damageEnemy(bti, b.damage, b.crit, btnx * b.knockback, btny * b.knockback, { weaponId: 'w_bombtower' });
+              }
+            }
+            spawnRingFx(lx, ly, btbR, '#FF5436', 0.22, 3.5, 'ring');
+            spawnParticles(lx, ly, 4, '#FF8C24', 40, 120, 2, 4, { decorative: true });
+            pBulletPool.freeAt(i);
+          } else {
+            // scatter_mini small-radius explosion
+            var miniR = 30;
+            for (var smi = enemyPool.count - 1; smi >= 0; smi--) {
+              var sme = enemyPool.items[smi];
+              var smdx = sme.x - lx;
+              var smdy = sme.y - ly;
+              var smDist = Math.hypot(smdx, smdy);
+              if (smDist <= miniR + sme.radius) {
+                var smnx = smDist > 0.1 ? smdx / smDist : 1;
+                var smny = smDist > 0.1 ? smdy / smDist : 0;
+                damageEnemy(smi, b.damage, b.crit, smnx * b.knockback, smny * b.knockback, { weaponId: 'w_scatter' });
+              }
+            }
+            spawnRingFx(lx, ly, miniR, '#FFD23C', 0.20, 2.5, 'ring');
+            spawnParticles(lx, ly, 3, '#FFD23C', 35, 110, 2, 3.5, { decorative: true });
+            pBulletPool.freeAt(i);
+          }
+        }
+        continue;
+      }
+
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
       if (b.life <= 0 || b.x < -30 || b.x > W + 30 || b.y < -30 || b.y > H + 30) {
         pBulletPool.freeAt(i);
         continue;
+      }
+
+      // projectile 母弹: mid-flight split into 3 projectiles at 60% damage with small spread (ROUND4 §4.1)
+      if (b.isMotherBullet) {
+        b.motherSplitTimer -= dt;
+        if (b.motherSplitTimer <= 0) {
+          var mx0 = b.x, my0 = b.y;
+          var mAng0 = Math.atan2(b.vy, b.vx);
+          var mSpd0 = Math.hypot(b.vx, b.vy) || 480;
+          var mBaseDmg0 = b.baseDmg * 0.60;
+          var mRad0 = Math.max(3.5, b.radius * 0.80);
+          var mPierce0 = b.pierceLeft;
+          var mKb0 = b.knockback * 0.80;
+          var mWid0 = b.weaponId;
+          var mKind0 = b.kind;
+          var mCol0 = b.color;
+          var mCrit0 = b.critChance;
+          var mRemLife0 = b.life;
+          var mHitHistory0 = null;
+          if (b.hitCount > 0) {
+            mHitHistory0 = {
+              hitCount: b.hitCount,
+              hitIds0: b.hitIds0,
+              hitIds1: b.hitIds1,
+              hitIds2: b.hitIds2,
+              hitIds3: b.hitIds3,
+              hitExtra: b.hitExtra.length > 0 ? b.hitExtra.slice() : null
+            };
+          }
+          pBulletPool.freeAt(i);
+          state.awakeningFx.motherSplits++;
+          spawnRingFx(mx0, my0, 20, '#3CC8FF', 0.18, 2.5, 'ring');
+          var spOffs = [-0.16, 0, 0.16];
+          for (var msi2 = 0; msi2 < 3; msi2++) {
+            var ca = mAng0 + spOffs[msi2];
+            spawnPlayerBullet(
+              mx0, my0,
+              Math.cos(ca) * mSpd0, Math.sin(ca) * mSpd0,
+              mBaseDmg0, mRad0, mPierce0, mKb0, false,
+              {
+                weaponId: mWid0, kind: mKind0, color: mCol0,
+                critChance: mCrit0, life: mRemLife0, isMotherChild: true,
+                hitHistory: mHitHistory0
+              }
+            );
+          }
+          continue;
+        }
       }
 
       var cx = clamp(Math.floor(b.x / GRID_CELL), 0, GRID_COLS - 1);
@@ -5088,9 +9249,54 @@
             var dy = e.y - b.y;
             var rr = b.radius + e.radius;
             if (dx * dx + dy * dy <= rr * rr) {
-              recordBulletHit(b, e.id);
-              var bSpd = Math.hypot(b.vx, b.vy) || 1;
-              damageEnemy(eIdx, b.damage, b.crit, (b.vx / bSpd) * b.knockback, (b.vy / bSpd) * b.knockback);
+              var hitEnemyId = e.id;
+              var hitX = b.x;
+              var hitY = b.y;
+              var bVx = b.vx;
+              var bVy = b.vy;
+              var bKind = b.kind;
+              var bIsMiniPop = b.isMiniPopcorn;
+              var bBaseDmg = b.baseDmg;
+              var bCritChance = b.critChance;
+              var bKb = b.knockback;
+
+              recordBulletHit(b, hitEnemyId);
+              var bSpd = Math.hypot(bVx, bVy) || 1;
+              var hitDmg = b.damage;
+              if (bKind === 'cloudline') {
+                // +12% dmg per enemy pierced (per shot), unlimited pierce no falloff
+                hitDmg = b.damage * (1 + 0.12 * b.piercedCount);
+                b.piercedCount++;
+              }
+              damageEnemy(eIdx, hitDmg, b.crit, (bVx / bSpd) * bKb, (bVy / bSpd) * bKb, { weaponId: b.weaponId || 'base_gun' });
+
+              // w_popcorn: on-hit 25% split into 2 mini pellets at 40% dmg (simRng only)
+              if (bKind === 'popcorn' && !bIsMiniPop && simRng() < 0.25) {
+                var travelAng = Math.atan2(bVy, bVx);
+                var miniSpd = 430;
+                var miniPopDmg = bBaseDmg * 0.40;
+                spawnParticles(hitX, hitY, 3, '#FFF2A8', 40, 120, 2, 3.5, { decorative: true });
+                for (var pi2 = 0; pi2 < 2; pi2++) {
+                  var pSide = pi2 === 0 ? -1 : 1;
+                  var mAng2 = travelAng + pSide * (0.45 + simRng() * 0.30);
+                  spawnPlayerBullet(
+                    hitX, hitY,
+                    Math.cos(mAng2) * miniSpd, Math.sin(mAng2) * miniSpd,
+                    miniPopDmg, 3.5, 0, bKb * 0.45,
+                    false,
+                    {
+                      weaponId: 'w_popcorn',
+                      kind: 'popcorn',
+                      isMiniPopcorn: true,
+                      color: '#FFE066',
+                      critChance: bCritChance,
+                      life: 0.48,
+                      ignoreEnemyId: hitEnemyId
+                    }
+                  );
+                }
+              }
+
               if (b.pierceLeft > 0) {
                 b.pierceLeft--;
               } else {
@@ -5116,6 +9322,33 @@
         eBulletPool.freeAt(i);
         continue;
       }
+      // Wall & Bombtower can intercept enemy magenta plasma orbs
+      var blockedByBuild = false;
+      if (deployPool.count > 0) {
+        for (var di2 = 0; di2 < deployPool.count; di2++) {
+          var bd2 = deployPool.items[di2];
+          if (bd2.hp <= 0 || (bd2.kind !== 'wall' && bd2.kind !== 'bombtower')) continue;
+          var br = (bd2.radius || 18) + b.radius;
+          var bdx3 = bd2.x - b.x;
+          var bdy3 = bd2.y - b.y;
+          if (bdx3 * bdx3 + bdy3 * bdy3 <= br * br) {
+            var lost2 = Math.min(bd2.hp, b.damage);
+            bd2.hp = Math.max(0, bd2.hp - b.damage);
+            bd2.hitFlash = 0.12;
+            if (bd2.kind === 'wall') {
+              state.weaponFx.wallHpLost += lost2;
+              updateWallHpField();
+              AudioEngine.playSfx('wallHit', 3, { rand: fxRng() });
+            }
+            spawnParticles(b.x, b.y, 3, '#E8A33D', 35, 95, 2, 3.5, { decorative: true });
+            eBulletPool.freeAt(i);
+            blockedByBuild = true;
+            break;
+          }
+        }
+      }
+      if (blockedByBuild) continue;
+
       var dx = p.x - b.x;
       var dy = p.y - b.y;
       var rr = p.radius + b.radius - 2;
@@ -5691,7 +9924,7 @@
         '...kkk..kkk...'
       ], { k: '#091F18', C: '#3CF0B0', H: '#C4FFEA', D: '#1A8C66', Y: '#FFD23C', T: '#6B4423' }, 2, false);
 
-      // Orbit Star-Blade (silver-blue dagger from weapons-lineup.webp top-right)
+      // Satellite Knife (silver-blue dagger from weapons-lineup.webp top-right)
       cache.wpn_orbit_blade = bakeMatrix([
         '....kkk....',
         '...kWHWk...',
@@ -5705,6 +9938,333 @@
         '....kBk....',
         '....kkk....'
       ], { k: '#111824', W: '#FFFFFF', H: '#D8ECFF', S: '#8AB0D6', B: '#4C6B8C' }, 2, false);
+
+      // Bee Rotary Cannon (w_bee 蜂刺轮炮: original pixel matrix, gun-blue + honey-gold rotary drum & multi-barrels)
+      cache.wpn_bee = bakeMatrix([
+        '..kkkk........',
+        '.kCYYCk.......',
+        'kCYHHYkkkkkkkk',
+        'kCYYYYkMHMHMHk',
+        'kCYDDYkSSSSSSk',
+        'kCYYYYkMHMHMHk',
+        'kCYHHYkkkkkkkk',
+        '.kCYYCk.......',
+        '..kkkk........'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', Y: '#FFD23C', H: '#FFF6B8',
+        D: '#C87814', M: '#A8B6C8', S: '#4C5668'
+      }, 2, false);
+
+      // Duet Twin Cannon (w_duet 鸳鸯铳: original pixel matrix, alternating cyan/gold twin barrels)
+      cache.wpn_duet = bakeMatrix([
+        '..kkkkkkkkkkk',
+        '.kBCCkCMWMMCk',
+        'kBBBBkCCCCCCk',
+        'kBWWBkSSSSSSk',
+        'kBBBBkkkkkkkk',
+        'kBYYBkYYYYYYk',
+        '.kYYBkYMWMMYk',
+        '..kSkkkkkkkkk',
+        '..kkk........'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', B: '#1B6FA8', Y: '#FFD23C',
+        W: '#FFFFFF', M: '#A8B6C8', S: '#4C5668'
+      }, 2, false);
+
+      // Popcorn Scattergun (w_popcorn 爆米花喷子: original pixel matrix, flared blunderbuss & amber kernel drum)
+      cache.wpn_popcorn = bakeMatrix([
+        '..........kkkk',
+        '..kkkkkk.kMMWk',
+        '.kBCCCCkkkMMMk',
+        'kBCOYOCMMMSSSk',
+        'kBCOOYOMMMMMMk',
+        'kBCOYOCMMMSSSk',
+        '.kBBBBkkkkMMMk',
+        '..kSSk...kMMWk',
+        '..kkkk....kkkk'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', B: '#1B6FA8', O: '#FF9E2C',
+        Y: '#FFE066', M: '#A8B6C8', S: '#4C5668', W: '#FFFFFF'
+      }, 2, false);
+
+      // Cloudline Railgun (w_cloudline 穿云线: original pixel matrix, long slender ice-cyan rail rifle)
+      cache.wpn_cloudline = bakeMatrix([
+        '..kkkkkkkkkkkkkk',
+        '.kBCCCCMMIMMMIMk',
+        'kBWWWWIIIIIIIIWk',
+        'kBBBBBMSSSSSSSMk',
+        'kBCCCCMMIMMMIMMk',
+        '.kkBBkkkkkkkkkkk',
+        '..kkk...........'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', B: '#1B6FA8', I: '#6BE0FF',
+        W: '#FFFFFF', M: '#A8B6C8', S: '#4C5668'
+      }, 2, false);
+
+      // Jumpvolt Arc Rifle (w_jumpvolt 跳跳电: original pixel matrix, twin-pronged electric tesla emitter)
+      cache.wpn_jumpvolt = bakeMatrix([
+        '.......kkkkkkk',
+        '..kkkkkEEWWEkk',
+        '.kBCCCMkSSkkkk',
+        'kBCEECMMk.....',
+        'kBCWWCMMk.....',
+        'kBCEECMMk.....',
+        '.kBCCCMkSSkkkk',
+        '..kkkkkEEWWEkk',
+        '.......kkkkkkk'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', B: '#1B6FA8', E: '#5AD2FF',
+        W: '#FFFFFF', M: '#A8B6C8', S: '#4C5668'
+      }, 2, false);
+
+      // BBQ Grill-Flamer (w_bbq 烧烤架: original pixel matrix, slatted ember firebox & wide flame spout)
+      cache.wpn_bbq = bakeMatrix([
+        '..kkkkkkkk....',
+        '.kBCSSSSCBkkk.',
+        'kBCFYFYFYCMMMk',
+        'kBCSSSSSSCMWWk',
+        'kBCFYFYFYCMFFk',
+        'kBCSSSSSSCMWWk',
+        '.kBBBBBBBBMMMk',
+        '..kkSSkkSSkkk.',
+        '...kkkk..kkk..'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', B: '#1B6FA8', F: '#FF6B3C',
+        Y: '#FFD23C', M: '#A8B6C8', S: '#4C5668', W: '#FFF2A8'
+      }, 2, false);
+
+      // Scatter Cluster Launcher (w_scatter 天女散花: original pixel matrix, chunky coral-drum grenade launcher)
+      cache.wpn_scatter = bakeMatrix([
+        '....kkkkk.....',
+        '..kkAAYAAkkkkk',
+        '.kBCAASAAkMMWk',
+        'kBCCAAYAAkMMMk',
+        'kBBCAASAAkSSSk',
+        'kBCCAAYAAkMMMk',
+        '.kBBAAAAAkMMWk',
+        '..kkBBBBkkkkkk',
+        '...kSSSk......',
+        '...kkkkk......'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', B: '#1B6FA8', A: '#FF8A5C',
+        Y: '#FFD23C', M: '#A8B6C8', S: '#4C5668', W: '#FFFFFF'
+      }, 2, false);
+
+      // Rollcall Scoped Carbine (w_rollcall 点名册: original pixel matrix, tactical optical scope & coral lens)
+      cache.wpn_rollcall = bakeMatrix([
+        '....kkkkkk.....',
+        '...kSSMMWRk....',
+        '....kkSSkk.....',
+        '.kkkkkkkkkkkkkk',
+        'kBCCCCMMMMMWMMk',
+        'kBBRBSSSSSSSSSk',
+        'kBBBBkkkkkkkkkk',
+        '.kSSk..........',
+        '.kkkk..........'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', B: '#1B6FA8', R: '#FF5A78',
+        W: '#FFFFFF', M: '#A8B6C8', S: '#4C5668'
+      }, 2, false);
+
+      // Oneline Focus Beam Rifle (w_oneline 一根线: original pixel matrix, prism emitter lens rifle)
+      cache.wpn_oneline = bakeMatrix([
+        '...kkkkkkkkk...',
+        '.kkBCCCCCCMMkkk',
+        'kBCCCLLLLLMMWLk',
+        'kBBBBWWWWWWWWLk',
+        'kBCCCLLLLLMMWLk',
+        '.kkBBBBBBBMMkkk',
+        '...kkkkkkkkk...'
+      ], {
+        k: '#0E0906', C: '#3CC8FF', B: '#1B6FA8', L: '#47F0FF',
+        W: '#FFFFFF', M: '#A8B6C8'
+      }, 2, false);
+
+      // --- STAGE C WEAPONS, BUILDINGS, DRONE & MINION (original code pixel matrices, ROUND4 §3) ---
+      // Reaper Boomerang Scythe (w_reaper 割草机: jade-green curved execution blade + dark steel haft)
+      cache.wpn_reaper = bakeMatrix([
+        '....kkkkkkkk...',
+        '..kkGGWWWWGGkk.',
+        '.kGGWWGGGGGGWkk',
+        'kGWWGGkkkkGGWWk',
+        'kGGkk.....kGGk.',
+        '.kk.......kSSk.',
+        '.........kSMMk.',
+        '........kSSk...',
+        '.......kSMMk...',
+        '......kOOk.....',
+        '.....kOOk......',
+        '.....kkk.......'
+      ], {
+        k: '#0A140B', G: '#78E870', W: '#E8FFE6', S: '#4C5668', M: '#9BA4B2', O: '#E8A33D'
+      }, 2, false);
+
+      // Sidekick Companion Drone (w_sidekick 跟屁虫: summon lavender hull + glowing cyan optic + hover pods)
+      cache.wpn_sidekick = bakeMatrix([
+        '...kkkkkkkk...',
+        '.kkVVWWWWVVkk.',
+        'kVVVVCCCCVVVVk',
+        'kVDVCWCCWCVDVk',
+        'kVVVVCCCCVVVVk',
+        '.kkVVDDDDVVkk.',
+        'kMMk.kkkk.kMMk',
+        'kCCk......kCCk',
+        '.kk........kk.'
+      ], {
+        k: '#120C1E', V: '#B98CFF', D: '#6E4BB8', C: '#6BE0FF', W: '#FFFFFF', M: '#9BA4B2'
+      }, 2, false);
+
+      // Tesla Spire (w_tesla 避雷针: build amber base + copper coil rings + electric cyan lightning orb)
+      cache.dep_tesla = bakeMatrix([
+        '.....kkkk.....',
+        '....kCWWCk....',
+        '....kCCCCk....',
+        '.....kMMk.....',
+        '...kkOOHHkk...',
+        '...kOOOOOOk...',
+        '....kkMMkk....',
+        '..kkOOHHOOkk..',
+        '..kOOOOOOOOk..',
+        '....kSSSSk....',
+        '..kkOOMMOOk...',
+        '.kOSSSSSSSSOk.',
+        '.kkkkkkkkkkkk.'
+      ], {
+        k: '#0E0906', O: '#E8A33D', H: '#FFE08A', C: '#6BE0FF', W: '#FFFFFF', M: '#9BA4B2', S: '#5B6270'
+      }, 2, false);
+
+      // Trail Mine (w_mines 踩踩乐: amber octagonal mine + blinking orange trigger dome)
+      cache.dep_mine = bakeMatrix([
+        '...kkkkkk...',
+        '.kkOOHHOOkk.',
+        'kOOkFFFFkOOk',
+        'kOkFFWWFFkOk',
+        'kOOkFFFFkOOk',
+        'kSSOOOOOOSSk',
+        '.kkSSSSSSkk.',
+        '...kkkkkk...'
+      ], {
+        k: '#0E0906', O: '#E8A33D', H: '#FFE08A', F: '#FF8C24', W: '#FFF2A8', S: '#5B6270'
+      }, 2, false);
+
+      // Mortar Megaphone (w_mortar 大喇叭: build amber chassis + big flared megaphone horn pointing skyward)
+      cache.dep_mortar = bakeMatrix([
+        '....kkkkkkkk..',
+        '...kMHHHHHHMk.',
+        '..kMOSSSSSSOMk',
+        '..kMOOSSSSOOMk',
+        '...kMOOOOOOMk.',
+        '....kMOHOOMk..',
+        '....kMOOOMk...',
+        '..kkkSSSSSkkk.',
+        '.kOOOOMMMOOOOk',
+        '.kOSSSSSSSSOOk',
+        'kMMk.kkkk.kMMk',
+        'kkk........kkk'
+      ], {
+        k: '#0E0906', O: '#E8A33D', H: '#FFE08A', M: '#9BA4B2', S: '#4C5668'
+      }, 2, false);
+
+      // Spring Pad (w_spring 蹦蹦床: amber coil legs + bright yellow ribbed launch pad with chevron)
+      cache.dep_spring = bakeMatrix([
+        '.kkkkkkkkkkkk.',
+        'kYYYYWYYWYYYYk',
+        'kYHHYWWWWYHHYk',
+        'kOOOOOOOOOOOOk',
+        '.kkkkkkkkkkkk.',
+        '..kMk.kk.kMk..',
+        '...kMk..kMk...',
+        '..kMk....kMk..',
+        '.kSSSk..kSSSk.',
+        '.kkkk....kkkk.'
+      ], {
+        k: '#0E0906', O: '#E8A33D', Y: '#FFD23C', H: '#FFF6B8', W: '#FFFFFF', M: '#9BA4B2', S: '#5B6270'
+      }, 2, false);
+
+      // Vacuum Turbine (w_vacuum 吸尘器: amber canister body + wide cyan swirl intake funnel)
+      cache.dep_vacuum = bakeMatrix([
+        '..kkkkkkkkkk..',
+        '.kCCWWWWWWCCk.',
+        'kCCMMMMMMMMCCk',
+        '.kCCSSSSSSCCk.',
+        '..kkOOHHOOkk..',
+        '..kOOOOOOOOk..',
+        '..kOOCWWCOOk..',
+        '..kOOCWWCOOk..',
+        '..kOOOOOOOOk..',
+        '.kSSOOOOOOSSk.',
+        '.kkkkkkkkkkkk.'
+      ], {
+        k: '#0E0906', O: '#E8A33D', H: '#FFE08A', C: '#6BE0FF', W: '#FFFFFF', M: '#9BA4B2', S: '#4C5668'
+      }, 2, false);
+
+      // Bombtower (w_bombtower 同归于尽: amber tripod + chunky red-orange warhead + glowing spark fuse)
+      cache.dep_bombtower = bakeMatrix([
+        '......kWWk....',
+        '.....kYOOYk...',
+        '....kkSSSSkk..',
+        '..kkRRHHHHkk..',
+        '.kRRRRRRRRRRk.',
+        '.kRRWWRRRDRRk.',
+        '.kRRRRRRDDRRk.',
+        '..kkRRDDDRkk..',
+        '..kOOMMMMOOk..',
+        '.kOOkSSSSkOOk.',
+        'kOOk.kkkk.kOOk',
+        'kkk........kkk'
+      ], {
+        k: '#0E0906', O: '#E8A33D', R: '#FF5436', H: '#FFA28A', D: '#B52616',
+        Y: '#FFD23C', W: '#FFFFFF', M: '#9BA4B2', S: '#4C5668'
+      }, 2, false);
+
+      // Barracks Workshop (w_barracks 小弟工坊: amber factory bunker + hangar arch + chimney)
+      cache.dep_barracks = bakeMatrix([
+        '........kkk...',
+        '.......kSSk...',
+        '..kkkkkkMMkk..',
+        '.kOOHHHHHHOOk.',
+        'kOOOOOOOOOOOOk',
+        'kOOMMOOOOOOMOk',
+        'kOOkkkkkkkkOOk',
+        'kOOkSSCCSSkOOk',
+        'kOOkSSSSSSkOOk',
+        'kOOkSSSSSSkOOk',
+        'kSSkSSSSSSkSSk',
+        'kkkkkkkkkkkkkk'
+      ], {
+        k: '#0E0906', O: '#E8A33D', H: '#FFE08A', C: '#6BE0FF', M: '#9BA4B2', S: '#4C5668'
+      }, 2, false);
+
+      // Barracks Robot Minion (ent_minion: amber mini-bot with cyan visor, antenna & treads)
+      cache.ent_minion = bakeMatrix([
+        '....kCk....',
+        '....kMk....',
+        '..kkOOOkk..',
+        '.kOOHHHOOk.',
+        'kOkCCWWCCkOk',
+        'kOOOOOOOOOk',
+        '.kOOMMMOOk.',
+        '.kSSk.kSSk.',
+        '.kkk...kkk.'
+      ], {
+        k: '#0E0906', O: '#E8A33D', H: '#FFE08A', C: '#6BE0FF', W: '#FFFFFF', M: '#9BA4B2', S: '#4C5668'
+      }, 2, false);
+
+      // Wall Barricade (w_wall 挡道墙: wide fortified amber + sand-tan armored shield wall with rivets)
+      cache.dep_wall = bakeMatrix([
+        '.kkkkkkkkkkkkkkkk.',
+        'kOOHHBBBBBBBBHHOOk',
+        'kOOBBTTTTTTTTBBOOk',
+        'kOOBBTMTTTTMTBBOOk',
+        'kOOBBTTTTTTTTBBOOk',
+        'kOOBBTTTTTTTTBBOOk',
+        'kOOBBTMTTTTMTBBOOk',
+        'kOOHHBBBBBBBBHHOOk',
+        'kSSSSOOOOOOOOSSSSk',
+        '.kkkkkkkkkkkkkkkk.'
+      ], {
+        k: '#0E0906', O: '#E8A33D', H: '#FFE08A', T: '#C9A87C', B: '#8F6F4A', M: '#D8E2EE', S: '#4C5668'
+      }, 2, false);
 
       // Enemy Magenta Plasma Orb (9x9 @ 2px = 18x18, strict system magenta #FF2EF5, larger & brighter than player bolts, §2.6)
       cache.proj_enemy = bakeMatrix([
@@ -5753,7 +10313,7 @@
       ], { k: '#140C05', G: '#FFD23C', H: '#FFF7C2', D: '#B87A14', W: '#FFFFFF', Y: '#FF8C24' }, 2, false);
 
       // Pre-bake player projectile bolts by family color
-      var boltColors = ['#FFF2A8', '#FF8859', '#FFE066', '#6BE0FF', '#A4F066', '#F5A623'];
+      var boltColors = ['#FFF2A8', '#FF8859', '#FFE066', '#6BE0FF', '#A4F066', '#F5A623', '#FF9E2C', '#FF5A3C', '#3CC8FF', '#FF6B3C', '#FF8A5C', '#FF5A78'];
       cache.bolts = {};
       for (var bi = 0; bi < boltColors.length; bi++) {
         var bc = boltColors[bi];
@@ -5889,6 +10449,37 @@
     // 4) Deployables (Turrets & Sapling Trees)
     renderDeployables(c);
 
+    // 4b) BBQ Fire Zones (w_bbq ground burning zones, radius 46, outline-first, zero full-screen flash)
+    for (var fz = 0; fz < fireZonePool.count; fz++) {
+      var z = fireZonePool.items[fz];
+      var za = Math.min(1, z.life / 0.45);
+      c.save();
+      c.globalAlpha = za;
+      c.beginPath();
+      c.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      if (vfxLvRender !== 'off') {
+        c.fillStyle = 'rgba(255, 107, 60, 0.14)';
+        c.fill();
+      }
+      c.strokeStyle = '#FF6B3C';
+      c.lineWidth = 2.5;
+      c.setLineDash([6, 4]);
+      c.stroke();
+      c.setLineDash([]);
+      // Crisp pixel ember specks inside zone
+      if (vfxLvRender !== 'off') {
+        for (var fi2 = 0; fi2 < 4; fi2++) {
+          var fang = state.time * 3.5 + fi2 * 1.57 + fz;
+          var fr = z.radius * (0.35 + 0.35 * ((fi2 % 2) + 0.3));
+          var ex2 = Math.round(z.x + Math.cos(fang) * fr);
+          var ey2 = Math.round(z.y + Math.sin(fang) * fr - Math.abs(Math.sin(state.time * 10 + fi2)) * 4);
+          c.fillStyle = fi2 % 2 === 0 ? '#FFD23C' : '#FF8C24';
+          c.fillRect(ex2 - 2, ey2 - 2, 4, 4);
+        }
+      }
+      c.restore();
+    }
+
     // 5) Gems (Mint-green breathing diamonds, golden chests, tree fruits)
     renderGems(c);
 
@@ -5900,8 +10491,9 @@
       c.globalAlpha = a;
       c.strokeStyle = rf.color;
       c.lineWidth = rf.lineWidth * (0.4 + 0.6 * a);
-      if (rf.kind === 'slash') {
-        // Chunky pixel-stepped crescent slash matching weapons-lineup.webp cyan-jade scimitar
+      if (rf.kind === 'slash' || rf.kind === 'slash_return') {
+        // Chunky pixel-stepped crescent slash (outgoing jade-cyan vs return pass golden-amber, ROUND4 §1.6)
+        var isRetSlash = rf.kind === 'slash_return';
         var steps = 14;
         var a0 = rf.angle - rf.arcSpan * 0.5;
         var stepAng = rf.arcSpan / steps;
@@ -5912,11 +10504,11 @@
           var sz = Math.max(3, Math.round(blk * (0.45 + 0.75 * taper)));
           var sx = Math.round(rf.x + Math.cos(sa) * rf.r);
           var sy = Math.round(rf.y + Math.sin(sa) * rf.r);
-          c.fillStyle = '#165E4A';
+          c.fillStyle = isRetSlash ? '#7D350A' : '#165E4A';
           c.fillRect(sx - sz, sy - sz, sz * 2, sz * 2);
-          c.fillStyle = '#3CF0B0';
+          c.fillStyle = isRetSlash ? '#FF9E2C' : '#3CF0B0';
           c.fillRect(sx - Math.round(sz * 0.7), sy - Math.round(sz * 0.7), Math.round(sz * 1.4), Math.round(sz * 1.4));
-          c.fillStyle = '#D4FFF0';
+          c.fillStyle = isRetSlash ? '#FFF5B8' : '#D4FFF0';
           c.fillRect(sx - Math.round(sz * 0.35), sy - Math.round(sz * 0.35), Math.max(2, Math.round(sz * 0.7)), Math.max(2, Math.round(sz * 0.7)));
         }
       } else {
@@ -5945,15 +10537,348 @@
     // 8) Enemies
     renderEnemies(c);
 
+    // 8b) Stage C Barracks Robot Minions (ent_minion)
+    if (minionPool.count > 0) {
+      var minSp = PixelSprites.get('ent_minion');
+      for (var mi2 = 0; mi2 < minionPool.count; mi2++) {
+        var mn = minionPool.items[mi2];
+        c.save();
+        c.translate(Math.round(mn.x), Math.round(mn.y));
+        c.scale(mn.popScale * (mn.faceX < 0 ? -1 : 1), mn.popScale);
+        if (minSp) {
+          c.drawImage(minSp.canvas, -Math.round(minSp.w * 0.5), -Math.round(minSp.h * 0.5));
+        }
+        c.restore();
+        if (mn.hitFlash > 0) {
+          c.strokeStyle = '#FFFFFF';
+          c.lineWidth = 1.5;
+          c.strokeRect(Math.round(mn.x - 10), Math.round(mn.y - 8), 20, 16);
+        }
+        if (mn.hp < mn.maxHp) {
+          var mRatio = clamp(mn.hp / Math.max(1, mn.maxHp), 0, 1);
+          c.fillStyle = '#090604';
+          c.fillRect(Math.round(mn.x - 10), Math.round(mn.y + 10), 20, 4);
+          c.fillStyle = mRatio > 0.4 ? '#E8A33D' : '#FF5A3C';
+          c.fillRect(Math.round(mn.x - 9), Math.round(mn.y + 11), Math.round(18 * mRatio), 2);
+        }
+      }
+    }
+
     // 9) Player + Build-on-body (Giant rings, Dominant family aura, Orbit blades)
     renderPlayer(c);
 
-    // 10) Player Bullets — Pre-baked pixel energy bolts (warm family colors — NEVER magenta!)
+    // 9b) Stage C Companion Drone (w_sidekick 跟屁虫) & Boomerang Scythes (w_reaper 割草机)
+    if (state.weapons.w_sidekick && state.weapons.w_sidekick.stacks > 0) {
+      var skSp = PixelSprites.get('wpn_sidekick');
+      var skBob = Math.round(Math.sin(state.time * 7.5) * 2.5);
+      var skX = Math.round(state.player.sidekickX);
+      var skY = Math.round(state.player.sidekickY + skBob);
+      c.save();
+      c.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      c.fillRect(skX - 7, Math.round(state.player.sidekickY + 10), 14, 3);
+      c.translate(skX, skY);
+      if (skSp) {
+        c.drawImage(skSp.canvas, -Math.round(skSp.w * 0.5), -Math.round(skSp.h * 0.5));
+      }
+      c.restore();
+    }
+
+    if (decoyPool.count > 0) {
+      // Speed awakening (残影) decoy shadows (max 2, taunt enemies 1s, ROUND4 §4.1)
+      for (var dci2 = 0; dci2 < decoyPool.count; dci2++) {
+        var dc2 = decoyPool.items[dci2];
+        var dAlpha = clamp(dc2.life / Math.max(0.1, dc2.maxLife), 0, 1);
+        var dcSp = PixelSprites.get('hero_' + dc2.character) || PixelSprites.get('hero_flame');
+        c.save();
+        c.translate(Math.round(dc2.x), Math.round(dc2.y));
+        c.globalAlpha = 0.55 * dAlpha;
+        c.strokeStyle = '#2EE6C8';
+        c.lineWidth = 2;
+        c.setLineDash([4, 3]);
+        c.beginPath();
+        c.arc(0, 0, dc2.radius + 10, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = 'rgba(46, 230, 200, 0.25)';
+        c.beginPath();
+        c.arc(0, 0, dc2.radius + 4, 0, Math.PI * 2);
+        c.fill();
+        if (dcSp) {
+          c.globalAlpha = 0.60 * dAlpha;
+          var dcFlip = dc2.faceX < -0.15 ? -1 : 1;
+          c.scale(dcFlip, 1);
+          c.drawImage(dcSp.canvas, -Math.round(dcSp.w * 0.5), -Math.round(dcSp.h * 0.56));
+        }
+        c.restore();
+      }
+    }
+
+    if (reaperPool.count > 0) {
+      var reapSp = PixelSprites.get('wpn_reaper');
+      for (var rpi = 0; rpi < reaperPool.count; rpi++) {
+        var sc = reaperPool.items[rpi];
+        c.save();
+        c.translate(Math.round(sc.x), Math.round(sc.y));
+        c.rotate(sc.rot);
+        // Subtle green kinetic spin ring
+        c.strokeStyle = 'rgba(120, 232, 112, 0.55)';
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(0, 0, 17, 0, Math.PI * 1.35);
+        c.stroke();
+        if (reapSp) {
+          c.drawImage(reapSp.canvas, -Math.round(reapSp.w * 0.5), -Math.round(reapSp.h * 0.5));
+        }
+        c.restore();
+      }
+    }
+
+    // 10) Player Bullets & Beams/Arcs — Distinct shapes/colors per weapon (NEVER magenta!)
+    // 10a) w_rollcall subtle targeting sightline to marked target
+    if (state.weapons.w_rollcall && state.weapons.w_rollcall.stacks > 0 && state.player.rollcallTargetId >= 0 && vfxLvRender !== 'off') {
+      var rcIdx = findEnemyIndexById(state.player.rollcallTargetId);
+      if (rcIdx >= 0) {
+        var rcTarget = enemyPool.items[rcIdx];
+        c.save();
+        c.globalAlpha = 0.30;
+        c.strokeStyle = '#FF5A78';
+        c.lineWidth = 1.5;
+        c.setLineDash([5, 5]);
+        c.beginPath();
+        c.moveTo(state.player.x, state.player.y);
+        c.lineTo(rcTarget.x, rcTarget.y);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+      }
+    }
+
+    // 10b) w_oneline continuous focus beam (width & color intensify with focus 0->1.50)
+    if (state.weapons.w_oneline && state.weapons.w_oneline.stacks > 0 && state.player.onelineActive) {
+      var op = state.player;
+      var focRatio = clamp(op.onelineFocus / 1.50, 0, 1);
+      var bAngO = op.onelineAimAngle || 0;
+      var bStartX = op.x + Math.cos(bAngO) * (op.radius + 10);
+      var bStartY = op.y + Math.sin(bAngO) * (op.radius + 10);
+      var outerCol = focRatio >= 0.70 ? '#FFD23C' : (focRatio >= 0.35 ? '#7CFFEE' : '#47F0FF');
+      c.save();
+      c.lineCap = 'round';
+      c.strokeStyle = outerCol;
+      c.globalAlpha = 0.65;
+      c.lineWidth = 3.5 + focRatio * 4.5;
+      c.beginPath();
+      c.moveTo(bStartX, bStartY);
+      c.lineTo(op.onelineEndX, op.onelineEndY);
+      c.stroke();
+      c.globalAlpha = 0.95;
+      c.strokeStyle = '#FFFFFF';
+      c.lineWidth = 1.5 + focRatio * 2.0;
+      c.beginPath();
+      c.moveTo(bStartX, bStartY);
+      c.lineTo(op.onelineEndX, op.onelineEndY);
+      c.stroke();
+      // Pulsing focal impact dot
+      var dotSz = Math.round(5 + focRatio * 5 + Math.sin(state.time * 28) * 1.5);
+      c.fillStyle = outerCol;
+      c.fillRect(Math.round(op.onelineEndX - dotSz * 0.5), Math.round(op.onelineEndY - dotSz * 0.5), dotSz, dotSz);
+      c.fillStyle = '#FFFFFF';
+      c.fillRect(Math.round(op.onelineEndX - 2), Math.round(op.onelineEndY - 2), 4, 4);
+      c.restore();
+    }
+
+    // 10c) w_jumpvolt chain lightning arcs
+    for (var la = 0; la < lightningArcPool.count; la++) {
+      var arc = lightningArcPool.items[la];
+      var aa = Math.max(0, arc.life / arc.maxLife);
+      if (arc.points.length < 2) continue;
+      c.save();
+      c.globalAlpha = aa;
+      c.strokeStyle = arc.isSuper ? '#FFD23C' : '#5AD2FF';
+      c.lineWidth = arc.isSuper ? 4.5 : 3.0;
+      c.beginPath();
+      c.moveTo(arc.points[0].x, arc.points[0].y);
+      for (var ap = 1; ap < arc.points.length; ap++) {
+        var p0 = arc.points[ap - 1];
+        var p1 = arc.points[ap];
+        var mx = (p0.x + p1.x) * 0.5 + (fxRng() - 0.5) * 14;
+        var my = (p0.y + p1.y) * 0.5 + (fxRng() - 0.5) * 14;
+        c.lineTo(mx, my);
+        c.lineTo(p1.x, p1.y);
+      }
+      c.stroke();
+      c.strokeStyle = '#E8FFFF';
+      c.lineWidth = arc.isSuper ? 2.0 : 1.3;
+      c.stroke();
+      c.restore();
+    }
+
+    // 10d) Player projectile pool — distinct shapes per weapon kind
     for (var pb = 0; pb < pBulletPool.count; pb++) {
       var b = pBulletPool.items[pb];
-      var bSp = PixelSprites.getBolt(b.color);
-      var bSz = Math.max(10, Math.round(b.radius * 2.4));
-      c.drawImage(bSp.canvas, Math.round(b.x - bSz * 0.5), Math.round(b.y - bSz * 0.5), bSz, bSz);
+      // firerate 暴走 glowing tracer behind projectiles while in Frenzy
+      if (b.isFrenzy && vfxLvRender !== 'off' && (b.vx || b.vy)) {
+        var fSpd = Math.hypot(b.vx, b.vy) || 1;
+        var fLen = Math.min(24, Math.max(10, fSpd * 0.032));
+        var fTx = b.x - (b.vx / fSpd) * fLen;
+        var fTy = b.y - (b.vy / fSpd) * fLen;
+        c.save();
+        c.lineCap = 'round';
+        c.strokeStyle = '#FFD23C';
+        c.globalAlpha = 0.72;
+        c.lineWidth = Math.max(3, b.radius * 0.9);
+        c.beginPath();
+        c.moveTo(fTx, fTy);
+        c.lineTo(b.x, b.y);
+        c.stroke();
+        c.strokeStyle = '#FFF8CC';
+        c.globalAlpha = 0.90;
+        c.lineWidth = 1.5;
+        c.stroke();
+        c.restore();
+      }
+      // projectile 母弹 distinct cyan aura ring before mid-flight split
+      if (b.isMotherBullet) {
+        c.save();
+        c.strokeStyle = '#3CC8FF';
+        c.lineWidth = 2;
+        c.globalAlpha = 0.85;
+        c.beginPath();
+        c.arc(Math.round(b.x), Math.round(b.y), Math.max(8, b.radius + 4), 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+      }
+      if (b.kind === 'duet') {
+        var dAng = Math.atan2(b.vy, b.vx);
+        c.save();
+        c.translate(Math.round(b.x), Math.round(b.y));
+        c.rotate(dAng);
+        c.fillStyle = '#0E0906';
+        c.fillRect(-7, -3, 14, 6);
+        c.fillStyle = b.color;
+        c.fillRect(-6, -2, 12, 4);
+        c.fillStyle = '#FFFFFF';
+        c.fillRect(-2, -1, 7, 2);
+        c.restore();
+      } else if (b.kind === 'popcorn') {
+        var pSz = b.isMiniPopcorn ? 7 : 10;
+        var pHalf = Math.round(pSz * 0.5);
+        c.fillStyle = '#140C08';
+        c.fillRect(Math.round(b.x) - pHalf - 1, Math.round(b.y) - pHalf - 1, pSz + 2, pSz + 2);
+        c.fillStyle = b.color;
+        c.fillRect(Math.round(b.x) - pHalf, Math.round(b.y) - pHalf, pSz, pSz);
+        c.fillStyle = '#FFF6C8';
+        c.fillRect(Math.round(b.x) - pHalf + 1, Math.round(b.y) - pHalf + 1, Math.max(2, pHalf), Math.max(2, pHalf));
+      } else if (b.kind === 'cloudline') {
+        var cAng = Math.atan2(b.vy, b.vx);
+        c.save();
+        c.translate(Math.round(b.x), Math.round(b.y));
+        c.rotate(cAng);
+        c.fillStyle = '#0A1C28';
+        c.fillRect(-16, -3, 28, 6);
+        c.fillStyle = '#6BE0FF';
+        c.fillRect(-15, -2, 26, 4);
+        c.fillStyle = '#FFFFFF';
+        c.fillRect(-8, -1, 18, 2);
+        c.restore();
+      } else if (b.kind === 'rollcall') {
+        var rAng = Math.atan2(b.vy, b.vx);
+        c.save();
+        c.translate(Math.round(b.x), Math.round(b.y));
+        c.rotate(rAng);
+        c.fillStyle = '#14080A';
+        c.fillRect(-7, -3, 15, 6);
+        c.fillStyle = '#FF5A78';
+        c.fillRect(-6, -2, 11, 4);
+        c.fillStyle = '#FFFFFF';
+        c.fillRect(3, -1, 4, 2);
+        c.restore();
+      } else if (b.kind === 'sidekick') {
+        // Distinct lavender-cyan chevron drone bolt (never magenta #FF2EF5)
+        var skAng = Math.atan2(b.vy, b.vx);
+        c.save();
+        c.translate(Math.round(b.x), Math.round(b.y));
+        c.rotate(skAng);
+        c.fillStyle = '#120C1E';
+        c.fillRect(-7, -4, 15, 8);
+        c.fillStyle = '#B98CFF';
+        c.fillRect(-6, -3, 12, 6);
+        c.fillStyle = '#6BE0FF';
+        c.fillRect(-2, -2, 7, 4);
+        c.fillStyle = '#FFFFFF';
+        c.fillRect(2, -1, 4, 2);
+        c.restore();
+      } else if (b.kind === 'bbq_lob' || b.kind === 'scatter_main' || b.kind === 'scatter_mini' || b.kind === 'mortar_shell' || b.kind === 'bombtower_bomb') {
+        var lProg = clamp(b.lobTime / Math.max(0.05, b.lobDur), 0, 1);
+        var arcZ = Math.sin(lProg * Math.PI) * b.lobArcH;
+        var drawBx = Math.round(b.x);
+        var drawBy = Math.round(b.y - arcZ);
+        // Ground shadow
+        c.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        var shW = (b.kind === 'scatter_mini' || b.kind === 'bombtower_bomb') ? 6 : 10;
+        c.fillRect(Math.round(b.x - shW * 0.5), Math.round(b.y - 2), shW, 4);
+        if (b.kind === 'bbq_lob') {
+          c.fillStyle = '#140905';
+          c.fillRect(drawBx - 7, drawBy - 7, 14, 14);
+          c.fillStyle = '#FF6B3C';
+          c.fillRect(drawBx - 6, drawBy - 6, 12, 12);
+          c.fillStyle = '#FFD23C';
+          c.fillRect(drawBx - 4, drawBy - 4, 8, 8);
+          c.fillStyle = '#FFFFFF';
+          c.fillRect(drawBx - 2, drawBy - 2, 4, 4);
+        } else if (b.kind === 'scatter_main') {
+          c.fillStyle = '#140905';
+          c.fillRect(drawBx - 7, drawBy - 7, 14, 14);
+          c.fillStyle = '#FF8A5C';
+          c.fillRect(drawBx - 6, drawBy - 6, 12, 12);
+          c.fillStyle = '#4C5668';
+          c.fillRect(drawBx - 2, drawBy - 8, 4, 3);
+          c.fillStyle = '#FFF2A8';
+          c.fillRect(drawBx - 3, drawBy - 3, 4, 4);
+        } else if (b.kind === 'mortar_shell') {
+          // Subtle landing target ring for mortar splash (r=64)
+          if (vfxLvRender !== 'off') {
+            c.save();
+            c.globalAlpha = 0.25 + lProg * 0.25;
+            c.strokeStyle = '#E8A33D';
+            c.lineWidth = 1.5;
+            c.setLineDash([4, 4]);
+            c.beginPath();
+            c.arc(b.lobEndX, b.lobEndY, 16 + (1 - lProg) * 18, 0, Math.PI * 2);
+            c.stroke();
+            c.setLineDash([]);
+            c.restore();
+          }
+          c.fillStyle = '#0E0906';
+          c.fillRect(drawBx - 8, drawBy - 8, 16, 16);
+          c.fillStyle = '#E8A33D';
+          c.fillRect(drawBx - 7, drawBy - 7, 14, 14);
+          c.fillStyle = '#FFD23C';
+          c.fillRect(drawBx - 4, drawBy - 4, 8, 8);
+          c.fillStyle = '#FFFFFF';
+          c.fillRect(drawBx - 2, drawBy - 2, 4, 4);
+        } else if (b.kind === 'bombtower_bomb') {
+          c.fillStyle = '#0E0906';
+          c.fillRect(drawBx - 6, drawBy - 6, 12, 12);
+          c.fillStyle = '#FF5436';
+          c.fillRect(drawBx - 5, drawBy - 5, 10, 10);
+          c.fillStyle = '#FFD23C';
+          c.fillRect(drawBx - 2, drawBy - 7, 4, 3);
+          c.fillStyle = '#FFF2A8';
+          c.fillRect(drawBx - 2, drawBy - 2, 3, 3);
+        } else {
+          // scatter_mini
+          c.fillStyle = '#140905';
+          c.fillRect(drawBx - 5, drawBy - 5, 10, 10);
+          c.fillStyle = '#FFD23C';
+          c.fillRect(drawBx - 4, drawBy - 4, 8, 8);
+          c.fillStyle = '#FFFFFF';
+          c.fillRect(drawBx - 2, drawBy - 2, 3, 3);
+        }
+      } else {
+        var bSp = PixelSprites.getBolt(b.color);
+        var bSz = Math.max(10, Math.round(b.radius * 2.4));
+        c.drawImage(bSp.canvas, Math.round(b.x - bSz * 0.5), Math.round(b.y - bSz * 0.5), bSz, bSz);
+      }
     }
 
     // 11) Enemy Bullets — Pre-baked pixel MAGENTA plasma orbs (visually larger & higher prominence than player bolts, §2.6)
@@ -6141,6 +11066,47 @@
   }
 
   function renderDeployables(c) {
+    var vfxLv = getVfxLevel();
+    // 1) Floor spring pads (w_spring 蹦蹦床, cap 3)
+    if (springPool.count > 0) {
+      var spSpr = PixelSprites.get('dep_spring');
+      for (var si = 0; si < springPool.count; si++) {
+        var pad = springPool.items[si];
+        var bounceY = 1 + pad.bounceAnim * 0.35;
+        var bounceX = 1 - pad.bounceAnim * 0.18;
+        c.save();
+        c.translate(Math.round(pad.x), Math.round(pad.y));
+        c.scale(pad.popScale * bounceX, pad.popScale * bounceY);
+        if (pad.cooldown > 0) c.globalAlpha = 0.65;
+        if (spSpr) {
+          c.drawImage(spSpr.canvas, -Math.round(spSpr.w * 0.5), -Math.round(spSpr.h * 0.5));
+        }
+        c.restore();
+      }
+    }
+
+    // 2) Trail mines (w_mines 踩踩乐, cap 12)
+    if (minePool.count > 0) {
+      var mineSp = PixelSprites.get('dep_mine');
+      for (var mi = 0; mi < minePool.count; mi++) {
+        var mn = minePool.items[mi];
+        c.save();
+        c.translate(Math.round(mn.x), Math.round(mn.y));
+        c.scale(mn.popScale, mn.popScale);
+        if (mineSp) {
+          c.drawImage(mineSp.canvas, -Math.round(mineSp.w * 0.5), -Math.round(mineSp.h * 0.5));
+        }
+        var blinkFast = mn.triggerDelay >= 0;
+        var ledOn = blinkFast ? (Math.floor(state.time * 28) % 2 === 0) : (Math.floor(state.time * 4 + mi) % 2 === 0);
+        if (ledOn) {
+          c.fillStyle = blinkFast ? '#FFFFFF' : '#FFD23C';
+          c.fillRect(-2, -2, 4, 4);
+        }
+        c.restore();
+      }
+    }
+
+    // 3) Standing buildings (turret, tree, tesla, mortar, vacuum, bombtower, barracks, wall)
     var turretSp = PixelSprites.get('dep_turret');
     for (var i = 0; i < deployPool.count; i++) {
       var d = deployPool.items[i];
@@ -6148,7 +11114,7 @@
       c.translate(Math.round(d.x), Math.round(d.y));
       c.scale(d.popScale, d.popScale);
       if (d.kind === 'turret') {
-        // Pre-baked pixel spider-leg turret (from weapons-lineup.webp)
+        // Pre-baked pixel spider-leg nailturret
         c.drawImage(turretSp.canvas, -Math.round(turretSp.w * 0.5), -Math.round(turretSp.h * 0.5));
         // Remaining lifetime arc
         var lf = Math.max(0, d.life / d.maxLife);
@@ -6157,10 +11123,83 @@
         c.beginPath();
         c.arc(0, 0, 19, -Math.PI * 0.5, -Math.PI * 0.5 + lf * Math.PI * 2);
         c.stroke();
-      } else {
-        // Pre-baked pixel sapling/tree stages 0..3
+        // Rooting growth layer pips overhead (0..5 layers, +12% dmg/5s, cap +60%, ROUND4 §1.6)
+        var rLayers = d.rootLayers || 0;
+        var pipY = -Math.round(turretSp.h * 0.5) - 7;
+        for (var rp = 0; rp < 5; rp++) {
+          var pipX = (rp - 2) * 5 - 1;
+          c.fillStyle = '#090604';
+          c.fillRect(pipX - 1, pipY - 1, 5, 5);
+          c.fillStyle = rp < rLayers ? '#FFD23C' : '#3A2B1D';
+          c.fillRect(pipX, pipY, 3, 3);
+        }
+      } else if (d.kind === 'tree') {
+        // Pre-baked pixel moneytree stages 0..3 + HP bar (ROUND4 §1.6)
         var tSp = PixelSprites.get('dep_tree_' + Math.min(3, Math.max(0, d.stage)));
         c.drawImage(tSp.canvas, -Math.round(tSp.w * 0.5), -Math.round(tSp.h * 0.55));
+        if (d.hitFlash > 0) {
+          c.strokeStyle = '#FF5A3C';
+          c.lineWidth = 2;
+          c.strokeRect(-Math.round(tSp.w * 0.45), -Math.round(tSp.h * 0.5), Math.round(tSp.w * 0.9), Math.round(tSp.h * 0.9));
+        }
+        var hpRatio = clamp((d.hp || 0) / Math.max(1, d.maxHp || 90), 0, 1);
+        var barW = 24;
+        var barY = Math.round(tSp.h * 0.45) + 2;
+        c.fillStyle = '#090604';
+        c.fillRect(-13, barY - 1, barW + 2, 5);
+        c.fillStyle = hpRatio > 0.4 ? '#3CF0B0' : '#FF5A3C';
+        c.fillRect(-12, barY, Math.round(barW * hpRatio), 3);
+      } else {
+        // Stage C buildings: tesla, mortar, vacuum, bombtower, barracks, wall
+        if (d.kind === 'mortar' && vfxLv !== 'off') {
+          // Subtle 180px blind-zone dashed guide ring
+          c.save();
+          c.globalAlpha = 0.14;
+          c.strokeStyle = '#E8A33D';
+          c.lineWidth = 1.5;
+          c.setLineDash([6, 6]);
+          c.beginPath();
+          c.arc(0, 0, 180, 0, Math.PI * 2);
+          c.stroke();
+          c.setLineDash([]);
+          c.restore();
+        } else if (d.kind === 'vacuum' && d.pulseTimer > 0 && vfxLv !== 'off') {
+          // Contracting vortex suction rings during 0.8s pull pulse
+          var vp = clamp(d.pulseTimer / Math.max(0.1, d.pulseDur || 0.8), 0, 1);
+          c.save();
+          c.globalAlpha = 0.45;
+          c.strokeStyle = '#6BE0FF';
+          c.lineWidth = 2.5;
+          c.beginPath();
+          c.arc(0, 0, 18 + vp * 150, 0, Math.PI * 2);
+          c.stroke();
+          c.globalAlpha = 0.30;
+          c.beginPath();
+          c.arc(0, 0, 14 + ((vp + 0.5) % 1) * 150, 0, Math.PI * 2);
+          c.stroke();
+          c.restore();
+        }
+
+        var bSp = PixelSprites.get('dep_' + d.kind) || turretSp;
+        c.drawImage(bSp.canvas, -Math.round(bSp.w * 0.5), -Math.round(bSp.h * 0.52));
+
+        if (d.hitFlash > 0) {
+          c.strokeStyle = '#FF5A3C';
+          c.lineWidth = 2;
+          c.strokeRect(-Math.round(bSp.w * 0.48), -Math.round(bSp.h * 0.5), Math.round(bSp.w * 0.96), Math.round(bSp.h * 0.96));
+        }
+
+        // Render HP bar on damaged buildings (always visible on wall & bombtower like moneytree)
+        var showHpBar = (d.hp < d.maxHp) || d.kind === 'wall' || d.kind === 'bombtower';
+        if (showHpBar && d.maxHp > 0) {
+          var bHpR = clamp((d.hp || 0) / Math.max(1, d.maxHp), 0, 1);
+          var bw2 = d.kind === 'wall' ? 32 : 24;
+          var by2 = Math.round(bSp.h * 0.48) + 2;
+          c.fillStyle = '#090604';
+          c.fillRect(-Math.round(bw2 * 0.5) - 1, by2 - 1, bw2 + 2, 5);
+          c.fillStyle = bHpR > 0.4 ? (d.kind === 'bombtower' ? '#FF8C24' : '#E8A33D') : '#FF5A3C';
+          c.fillRect(-Math.round(bw2 * 0.5), by2, Math.round(bw2 * bHpR), 3);
+        }
       }
       c.restore();
     }
@@ -6227,6 +11266,13 @@
       if (beh === 'priest') {
         bobY = Math.round(Math.sin(state.time * 6 + e.flankPhase) * 3);
       }
+      // Spring pad airborne launch lift + ground shadow (ROUND4 §3 w_spring)
+      if (e.airTimer > 0) {
+        var airProg = clamp(1 - e.airTimer / Math.max(0.05, e.airDur || 0.42), 0, 1);
+        bobY -= Math.round(Math.sin(airProg * Math.PI) * 38);
+        c.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        c.fillRect(Math.round(e.x - r * 0.7), Math.round(e.y - 2), Math.round(r * 1.4), 4);
+      }
 
       // Target draw size anchored tightly to logical collision radius (silhouette fidelity)
       var targetScale = (r * 2.25) / Math.max(sp.w, sp.h);
@@ -6284,6 +11330,49 @@
         c.strokeText(e.affix === 'shield' ? '护盾' : '疾行', drawX, drawY - r - 10);
         c.fillText(e.affix === 'shield' ? '护盾' : '疾行', drawX, drawY - r - 10);
       }
+
+      // Status layer rendering cues (ROUND4 §1.2: burn orange sparks, shock blue arc, mark crosshair, unbalance stars)
+      if (e.burnTimer > 0) {
+        var bOsc = Math.sin(state.time * 16 + e.id);
+        c.fillStyle = '#FF8C24';
+        c.fillRect(drawX - Math.round(r * 0.55), drawY - Math.round(r * 0.65) - Math.round(bOsc * 2), 4, 4);
+        c.fillStyle = '#FFD23C';
+        c.fillRect(drawX + Math.round(r * 0.35), drawY - Math.round(r * 0.5) + Math.round(bOsc * 2), 3, 3);
+      }
+      if (e.shockTimer > 0) {
+        c.strokeStyle = '#3CC8FF';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(drawX - r * 0.6, drawY - r * 0.2);
+        c.lineTo(drawX - r * 0.1, drawY - r * 0.55);
+        c.lineTo(drawX + r * 0.15, drawY + r * 0.1);
+        c.lineTo(drawX + r * 0.6, drawY - r * 0.25);
+        c.stroke();
+      }
+      if (e.markTimer > 0) {
+        var mr = r + 5;
+        c.strokeStyle = '#FF3D68';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(drawX, drawY, mr, 0, Math.PI * 2);
+        c.moveTo(drawX - mr - 3, drawY); c.lineTo(drawX - mr + 3, drawY);
+        c.moveTo(drawX + mr - 3, drawY); c.lineTo(drawX + mr + 3, drawY);
+        c.moveTo(drawX, drawY - mr - 3); c.lineTo(drawX, drawY - mr + 3);
+        c.moveTo(drawX, drawY + mr - 3); c.lineTo(drawX, drawY + mr + 3);
+        c.stroke();
+      }
+      if (e.unbalanceTimer > 0) {
+        var uAng = state.time * 8 + e.id;
+        for (var ui = 0; ui < 3; ui++) {
+          var ua = uAng + (ui * Math.PI * 2) / 3;
+          var ux = Math.round(drawX + Math.cos(ua) * (r * 0.65));
+          var uy = Math.round(drawY - r - 6 + Math.sin(ua) * 3);
+          c.fillStyle = '#090604';
+          c.fillRect(ux - 2, uy - 2, 5, 5);
+          c.fillStyle = '#FFD23C';
+          c.fillRect(ux - 1, uy - 1, 3, 3);
+        }
+      }
     }
   }
 
@@ -6332,6 +11421,62 @@
       c.restore();
     }
 
+    // Persistent family-colored ring marker on character while awakened (ROUND4 §4.1)
+    var awFams = [];
+    for (var awri = 0; awri < FAMILY_ORDER.length; awri++) {
+      var awrf = FAMILY_ORDER[awri];
+      if (state.awakenings[awrf] && FAMILIES[awrf]) awFams.push(awrf);
+    }
+    if (awFams.length > 0) {
+      c.save();
+      var awRingR = p.radius + 8;
+      var awBaseAng = state.time * 1.15;
+      var segSpan = (Math.PI * 2) / awFams.length;
+      c.lineWidth = 2.8;
+      for (var awsi = 0; awsi < awFams.length; awsi++) {
+        var awCol = FAMILIES[awFams[awsi]].color;
+        var a0 = awBaseAng + awsi * segSpan;
+        var a1 = a0 + segSpan - (awFams.length > 1 ? 0.14 : 0);
+        c.strokeStyle = awCol;
+        c.globalAlpha = 0.88;
+        c.beginPath();
+        c.arc(0, 0, awRingR, a0, a1);
+        c.stroke();
+        // Small family-colored orbiting diamond pip
+        var pipX = Math.cos(a0) * awRingR;
+        var pipY = Math.sin(a0) * awRingR;
+        c.fillStyle = '#FFFFFF';
+        c.fillRect(Math.round(pipX - 2.5), Math.round(pipY - 2.5), 5, 5);
+        c.fillStyle = awCol;
+        c.fillRect(Math.round(pipX - 1.5), Math.round(pipY - 1.5), 3, 3);
+      }
+      c.restore();
+    }
+
+    // firerate 暴走 active golden halo pulse
+    if (state.awakenings.firerate && state.awakeningFx.frenzyActive) {
+      c.save();
+      c.strokeStyle = '#FFD23C';
+      c.lineWidth = 2.5;
+      c.globalAlpha = 0.65 + Math.sin(state.time * 16) * 0.20;
+      c.beginPath();
+      c.arc(0, 0, p.radius + 13, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
+
+    // vital 溢盾 active shield bubble ring
+    if (p.shield > 0) {
+      c.save();
+      c.strokeStyle = '#FF7AB0';
+      c.lineWidth = 2.5;
+      c.globalAlpha = 0.78;
+      c.beginPath();
+      c.arc(0, 0, p.radius + 5.5, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
+
     // Giant stack rings on body: ring count = exact giant stacks (§2, §7.2)
     if (giantSteps > 0) {
       for (var gs = 1; gs <= giantSteps; gs++) {
@@ -6345,10 +11490,10 @@
       c.globalAlpha = 1;
     }
 
-    // Orbit star-blades — pre-baked silver-blue pixel dagger (from weapons-lineup.webp)
+    // Satellite knives — pre-baked silver-blue pixel dagger with speed-mapped radius (40->85px, ROUND4 §1.6)
     if (state.stats.orbit > 0) {
       var bladeSp = PixelSprites.get('wpn_orbit_blade');
-      var orbR = p.radius + 44;
+      var orbR = p.orbitRadius || 40;
       for (var oi = 0; oi < state.stats.orbit; oi++) {
         var oa = p.orbitAngle + (oi * Math.PI * 2) / state.stats.orbit;
         var ox = Math.cos(oa) * orbR;
@@ -6375,8 +11520,75 @@
     var hw = Math.round(heroSp.w * scaleMul * 1.05);
     var hh = Math.round(heroSp.h * scaleMul * 1.05);
 
+    c.save();
     c.scale(p.animScaleX * flipHero, p.animScaleY);
     c.drawImage(heroImg, -Math.round(hw * 0.5), -Math.round(hh * 0.56), hw, hh);
+    c.restore();
+
+    // Mounted w_bee 蜂刺轮炮 sprite + spinning barrel glow driven by heat (0->1)
+    if (state.weapons.w_bee && state.weapons.w_bee.stacks > 0) {
+      var beeSp = PixelSprites.get('wpn_bee');
+      var bAng = p.beeAimAngle || 0;
+      var mOffX = Math.cos(bAng + Math.PI * 0.45) * (p.radius * 0.85 + 5);
+      var mOffY = Math.sin(bAng + Math.PI * 0.45) * (p.radius * 0.85 + 5);
+      c.save();
+      c.translate(Math.round(mOffX), Math.round(mOffY));
+      c.rotate(bAng);
+      if (beeSp) {
+        c.drawImage(beeSp.canvas, -Math.round(beeSp.w * 0.35), -Math.round(beeSp.h * 0.5));
+      }
+      // Visible muzzle spin oscillation + heat glow bar on barrel
+      var spinY = Math.round(Math.sin(p.beeBarrelAngle) * 2.5);
+      c.fillStyle = p.beeHeat > 0.65 ? '#FF5A3C' : (p.beeHeat > 0.25 ? '#FF9E2C' : '#FFE066');
+      c.fillRect(10, spinY - 2, 4 + Math.round(p.beeHeat * 4), 4);
+      if (p.beeHeat > 0.05) {
+        c.fillStyle = '#090604';
+        c.fillRect(-8, -11, 16, 4);
+        c.fillStyle = p.beeHeat > 0.7 ? '#FF5A3C' : '#FFD23C';
+        c.fillRect(-7, -10, Math.round(14 * p.beeHeat), 2);
+      }
+      c.restore();
+    }
+
+    // Mounted Stage B Gun-Family Weapon Sprites (orbiting perimeter mounts, facing aim angles)
+    var stageBGunSpecs = [
+      { id: 'w_duet',      sprite: 'wpn_duet',      ang: p.duetAimAngle,      slot: -0.55 },
+      { id: 'w_popcorn',   sprite: 'wpn_popcorn',   ang: p.popcornAimAngle,   slot: 2.35 },
+      { id: 'w_cloudline', sprite: 'wpn_cloudline', ang: p.cloudlineAimAngle, slot: -2.35 },
+      { id: 'w_jumpvolt',  sprite: 'wpn_jumpvolt',  ang: p.voltAimAngle,      slot: 1.55 },
+      { id: 'w_bbq',       sprite: 'wpn_bbq',       ang: p.bbqAimAngle,       slot: -1.55 },
+      { id: 'w_scatter',   sprite: 'wpn_scatter',   ang: p.scatterAimAngle,   slot: 3.10 },
+      { id: 'w_rollcall',  sprite: 'wpn_rollcall',  ang: p.rollcallAimAngle,  slot: 0.75 },
+      { id: 'w_oneline',   sprite: 'wpn_oneline',   ang: p.onelineAimAngle,   slot: -0.95 }
+    ];
+    for (var sgi = 0; sgi < stageBGunSpecs.length; sgi++) {
+      var sg = stageBGunSpecs[sgi];
+      if (!state.weapons[sg.id] || state.weapons[sg.id].stacks <= 0) continue;
+      var sgSp = PixelSprites.get(sg.sprite);
+      var sgR = p.radius * 0.92 + 7;
+      var sgOffX = Math.cos(sg.slot) * sgR;
+      var sgOffY = Math.sin(sg.slot) * sgR;
+      c.save();
+      c.translate(Math.round(sgOffX), Math.round(sgOffY));
+      c.rotate(sg.ang || 0);
+      if (sgSp) {
+        c.drawImage(sgSp.canvas, -Math.round(sgSp.w * 0.35), -Math.round(sgSp.h * 0.5));
+      }
+      if (sg.id === 'w_jumpvolt' && p.voltCharge > 0) {
+        // 5-charge indicator pips above jumpvolt
+        for (var vc = 0; vc < p.voltCharge; vc++) {
+          c.fillStyle = p.voltCharge >= 5 ? '#FFD23C' : '#5AD2FF';
+          c.fillRect(-7 + vc * 3, -11, 2, 2);
+        }
+      } else if (sg.id === 'w_duet' && p.duetStacks > 0) {
+        c.fillStyle = p.duetLastSide < 0 ? '#3CC8FF' : '#FFD23C';
+        c.fillRect(-6, -10, Math.min(14, Math.ceil(p.duetStacks * 0.95)), 2);
+      } else if (sg.id === 'w_oneline' && p.onelineFocus > 0.05) {
+        c.fillStyle = p.onelineFocus > 1.0 ? '#FFD23C' : '#47F0FF';
+        c.fillRect(-6, -9, Math.round(14 * (p.onelineFocus / 1.50)), 2);
+      }
+      c.restore();
+    }
 
     c.restore();
   }
@@ -6428,9 +11640,52 @@
 
   function renderHudBuffs(highlightId) {
     elHudBuffs.innerHTML = '';
+    // 0) Persistent markers for awakened families (ROUND4 §4.1)
+    for (var awhi = 0; awhi < FAMILY_ORDER.length; awhi++) {
+      var awFid = FAMILY_ORDER[awhi];
+      if (!state.awakenings[awFid]) continue;
+      var awFam = FAMILIES[awFid];
+      var awDef = AWAKENINGS[awFid];
+      if (!awFam || !awDef) continue;
+      var awDiv = document.createElement('div');
+      awDiv.className = 'hud-buff-item hud-awaken-item';
+      awDiv.dataset.awakenFamily = awFid;
+      awDiv.style.setProperty('--fam-color', awFam.color);
+      awDiv.innerHTML =
+        '<span class="buff-glyph">★</span>' +
+        '<span class="buff-name">' + awDef.name + '</span>';
+      elHudBuffs.appendChild(awDiv);
+    }
+
+    // 1) Owned weapons with affix mini-tag (ROUND4 §1.4 HUD weapon visibility)
+    var wKeys = Object.keys(state.weapons);
+    for (var wi = 0; wi < wKeys.length; wi++) {
+      var wid = wKeys[wi];
+      var wObj = state.weapons[wid];
+      if (!wObj || wObj.stacks <= 0) continue;
+      var wDef = WEAPON_BY_ID[wid];
+      if (!wDef) continue;
+      var wFam = WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun;
+      var afName = (wObj.affix && AFFIX_BY_ID[wObj.affix]) ? AFFIX_BY_ID[wObj.affix].name : '';
+      var wDiv = document.createElement('div');
+      wDiv.className = 'hud-buff-item hud-weapon-item';
+      wDiv.dataset.weaponId = wid;
+      if (wDef.legacyBuffId) wDiv.dataset.buffId = wDef.legacyBuffId;
+      else wDiv.dataset.buffId = wid;
+      wDiv.style.setProperty('--fam-color', wFam.color);
+      wDiv.innerHTML =
+        '<span class="buff-glyph">' + wDef.glyph + '</span>' +
+        '<span class="buff-name">' + wDef.name + '</span>' +
+        (afName ? '<span class="weapon-affix-tag">' + afName + '</span>' : '') +
+        '<span class="buff-stack">×' + wObj.stacks + '</span>';
+      elHudBuffs.appendChild(wDiv);
+    }
+
+    // 2) Regular (non-weapon) buffs
     var keys = Object.keys(state.buffs);
     for (var i = 0; i < keys.length; i++) {
       var id = keys[i];
+      if (LEGACY_BUFF_TO_WEAPON[id]) continue; // Already displayed in weapons row above with affix
       var stacks = state.buffs[id] || 0;
       if (stacks <= 0) continue;
       var def = BUFF_BY_ID[id];
@@ -6459,7 +11714,10 @@
 
     var hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
     elHpFill.style.width = hpPct.toFixed(1) + '%';
-    elHpLabel.textContent = '生命 ' + Math.ceil(p.hp) + ' / ' + Math.round(p.maxHp);
+    var shVal = Math.floor(p.shield || 0);
+    elHpLabel.textContent = shVal > 0
+      ? ('生命 ' + Math.ceil(p.hp) + ' / ' + Math.round(p.maxHp) + ' (+盾 ' + shVal + ')')
+      : ('生命 ' + Math.ceil(p.hp) + ' / ' + Math.round(p.maxHp));
 
     var xpPct = Math.max(0, Math.min(100, (state.xp / state.xpNext) * 100));
     elXpFill.style.width = xpPct.toFixed(1) + '%';
@@ -6584,9 +11842,249 @@
     if (elCharDetailOverlay) elCharDetailOverlay.classList.add('hidden');
   }
 
+  // =========================================================================
+  // 15B. CODEX PANEL UI (ROUND4-ORDER §4.2: Monsters / Weapons / Buffs+Awakenings / Affixes)
+  // =========================================================================
+  var codexActiveTab = 'monsters';
+  var CODEX_TABS = ['monsters', 'weapons', 'buffs', 'affixes'];
+  var AFFIX_APPLIES_LABELS = {
+    all: '全部武器',
+    projectile: '弹道武器',
+    ranged: '枪械/建筑/召唤'
+  };
+
+  function updateCodexEntryBadge() {
+    if (!elCodexRedDot) return;
+    var hasNew = !!(profile && profile.codex && profile.codex.hasNew);
+    elCodexRedDot.classList.toggle('hidden', !hasNew);
+  }
+
+  function drawSpriteToCodexCanvas(canvasEl, spriteKey) {
+    if (!canvasEl) return;
+    var ctx = canvasEl.getContext('2d');
+    if (!ctx) return;
+    var cw = canvasEl.width;
+    var ch = canvasEl.height;
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = false;
+    var sp = spriteKey ? PixelSprites.get(spriteKey) : null;
+    if (!sp) return;
+    var pad = 2;
+    var sc = Math.min((cw - pad * 2) / sp.w, (ch - pad * 2) / sp.h);
+    var dw = Math.max(1, Math.round(sp.w * sc));
+    var dh = Math.max(1, Math.round(sp.h * sc));
+    ctx.drawImage(sp.canvas, Math.round((cw - dw) * 0.5), Math.round((ch - dh) * 0.5), dw, dh);
+  }
+
+  function renderCodexPanel(tabId) {
+    if (tabId && CODEX_TABS.indexOf(tabId) >= 0) {
+      codexActiveTab = tabId;
+    }
+    var summary = getCodexSummary();
+
+    if (elCodexProgressLine) {
+      elCodexProgressLine.textContent =
+        '怪 ' + summary.monstersSeen + '/' + summary.monstersTotal +
+        ' · 武器 ' + summary.weaponsGot + '/' + summary.weaponsTotal +
+        ' · Buff ' + summary.buffsGot + '/' + summary.buffsTotal +
+        ' · 词缀 ' + summary.affixesSeen + '/' + summary.affixesTotal +
+        ' · 觉醒 ' + summary.awakeningsDone + '/' + summary.awakeningsTotal;
+    }
+
+    if (elCodexTabs) {
+      var tabBtns = elCodexTabs.querySelectorAll('.codex-tab');
+      for (var ti = 0; ti < tabBtns.length; ti++) {
+        var isAct = tabBtns[ti].dataset.codexTab === codexActiveTab;
+        tabBtns[ti].classList.toggle('active', isAct);
+        tabBtns[ti].setAttribute('aria-selected', isAct ? 'true' : 'false');
+      }
+    }
+
+    if (!elCodexBody) return;
+    var html = '';
+
+    if (codexActiveTab === 'monsters') {
+      html +=
+        '<div class="codex-section-bar">' +
+          '<span class="codex-section-title">怪物档案 · ' + summary.monstersSeen + '/' + summary.monstersTotal + '</span>' +
+          '<span>一章 ' + (summary.chapters[1] ? '已全见' : '探索中') + ' · 二章 ' + (summary.chapters[2] ? '已全见' : '探索中') + '</span>' +
+        '</div>';
+      html += '<div class="codex-grid two-col">';
+      for (var mi = 0; mi < MONSTER_IDS.length; mi++) {
+        var mid = MONSTER_IDS[mi];
+        var mDef = ENEMY_DEFS[mid];
+        var mEntry = summary.monsters[mid] || { seen: false, kills: 0 };
+        var isCh1 = CHAPTER_1_MONSTERS.indexOf(mid) >= 0;
+        var mTag = !mEntry.seen ? '未遭遇' : (mid === 'boss' ? '首领' : (mid === 'elite' ? '精英' : (isCh1 ? '第1章' : '第2章')));
+        var mName = mEntry.seen ? mDef.name : '???';
+        var mDesc = mEntry.seen ? ('登场 t=' + mDef.debut + 's · 血量 ' + mDef.hp) : '剪影 · 局内遭遇后点亮';
+        var mStat = '击杀 ' + mEntry.kills;
+        html +=
+          '<div class="codex-card' + (mEntry.seen ? '' : ' is-silhouette') + '" data-codex-monster="' + mid + '" data-seen="' + (mEntry.seen ? 'true' : 'false') + '" style="--fam-color:' + mDef.color + ';">' +
+            '<div class="codex-icon-box"><canvas class="codex-sprite-canvas" width="36" height="36" data-codex-sprite="enemy_' + mid + '"></canvas></div>' +
+            '<div class="codex-card-info">' +
+              '<div class="codex-card-head">' +
+                '<span class="codex-card-name">' + mName + '</span>' +
+                '<span class="codex-tag">' + mTag + '</span>' +
+              '</div>' +
+              '<div class="codex-card-desc">' + mDesc + '</div>' +
+              '<div class="codex-card-stat">' + mStat + '</div>' +
+            '</div>' +
+          '</div>';
+      }
+      html += '</div>';
+    } else if (codexActiveTab === 'weapons') {
+      html +=
+        '<div class="codex-section-bar">' +
+          '<span class="codex-section-title">武器全表 · ' + summary.weaponsGot + '/' + summary.weaponsTotal + '</span>' +
+          '<span>含 4 件经典武器化</span>' +
+        '</div>';
+      html += '<div class="codex-grid">';
+      for (var wi = 0; wi < WEAPONS.length; wi++) {
+        var wDef = WEAPONS[wi];
+        var wFam = WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun;
+        var wEntry = summary.weapons[wDef.id] || { got: false, picks: 0 };
+        var spKey = WEAPON_SPRITE_KEY[wDef.id] || '';
+        var iconInner = spKey
+          ? ('<canvas class="codex-sprite-canvas" width="36" height="36" data-codex-sprite="' + spKey + '"></canvas>')
+          : (wEntry.got ? wDef.glyph : '?');
+        var wName = wEntry.got ? wDef.name : '???';
+        var wTags = '<span class="codex-tag">' + wFam.name + '</span>' +
+          (wEntry.got ? ('<span class="codex-tag">' + wDef.signee + '</span>') : '');
+        var wDesc = wEntry.got ? wDef.shortMech : '未获得 · 局内草案或初始配置解锁';
+        var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) : '已获次数：0';
+        html +=
+          '<div class="codex-card' + (wEntry.got ? '' : ' is-silhouette') + '" data-codex-weapon="' + wDef.id + '" data-got="' + (wEntry.got ? 'true' : 'false') + '" style="--fam-color:' + wFam.color + ';">' +
+            '<div class="codex-icon-box">' + iconInner + '</div>' +
+            '<div class="codex-card-info">' +
+              '<div class="codex-card-head">' +
+                '<span class="codex-card-name">' + wName + '</span>' +
+                '<span style="display:inline-flex;gap:4px;align-items:center;">' + wTags + '</span>' +
+              '</div>' +
+              '<div class="codex-card-desc">' + wDesc + '</div>' +
+              '<div class="codex-card-stat">' + wStat + '</div>' +
+            '</div>' +
+          '</div>';
+      }
+      html += '</div>';
+    } else if (codexActiveTab === 'buffs') {
+      var persistedAw = (profile && profile.codex && profile.codex.awakenings) ? profile.codex.awakenings : {};
+      var persistedAwDone = 0;
+      for (var pawi = 0; pawi < FAMILY_ORDER.length; pawi++) {
+        if (persistedAw[FAMILY_ORDER[pawi]]) persistedAwDone++;
+      }
+      html +=
+        '<div class="codex-section-bar">' +
+          '<span class="codex-section-title">Buff ' + summary.buffsGot + '/' + summary.buffsTotal + ' · 觉醒 ' + persistedAwDone + '/' + FAMILY_ORDER.length + '</span>' +
+          '<span>同家族单局总层数 3/3 触发觉醒</span>' +
+        '</div>';
+      for (var fi = 0; fi < FAMILY_ORDER.length; fi++) {
+        var fid = FAMILY_ORDER[fi];
+        var fam = FAMILIES[fid];
+        var aw = AWAKENINGS[fid];
+        var awDone = !!persistedAw[fid];
+        html +=
+          '<div class="codex-family-group" data-codex-family="' + fid + '" style="--fam-color:' + fam.color + ';">' +
+            '<div class="codex-card-head">' +
+              '<span class="codex-card-name" style="color:' + fam.color + ';">' + fam.glyph + ' ' + fam.name + '家族</span>' +
+              '<span class="codex-tag">' + (awDone ? '历史已达成' : '未达成') + '</span>' +
+            '</div>' +
+            '<div class="codex-awakening-row' + (awDone ? '' : ' is-unachieved') + '" data-codex-awakening="' + fid + '" data-achieved="' + (awDone ? 'true' : 'false') + '">' +
+              '<div class="codex-awakening-head">' +
+                '<span class="codex-awakening-title">★ 觉醒 · ' + aw.name + '</span>' +
+                '<span class="codex-awakening-status">' + (awDone ? '历史已达成' : '未达成') + '</span>' +
+              '</div>' +
+              '<div class="codex-awakening-effect">' + aw.effect + '</div>' +
+              '<div class="codex-awakening-rule">触发规则：单局内' + fam.name + '家族 Buff 总层数达到 ' + AWAKENING_STACK_THRESHOLD + ' 层（x/3）即永久觉醒（每局每家族 1 次）</div>' +
+            '</div>' +
+            '<div class="codex-grid two-col">';
+        for (var bi = 0; bi < BUFFS.length; bi++) {
+          var bDef = BUFFS[bi];
+          if (bDef.family !== fid) continue;
+          var bEntry = summary.buffs[bDef.id] || { got: false, picks: 0 };
+          var bName = bEntry.got ? bDef.name : '???';
+          var bDesc = bEntry.got ? bDef.desc : '剪影 · 局内选取后点亮';
+          var bStat = '已选 ' + bEntry.picks + ' 次';
+          html +=
+            '<div class="codex-card' + (bEntry.got ? '' : ' is-silhouette') + '" data-codex-buff="' + bDef.id + '" data-got="' + (bEntry.got ? 'true' : 'false') + '" style="--fam-color:' + fam.color + ';">' +
+              '<div class="codex-icon-box">' + (bEntry.got ? bDef.glyph : '?') + '</div>' +
+              '<div class="codex-card-info">' +
+                '<div class="codex-card-head">' +
+                  '<span class="codex-card-name">' + bName + '</span>' +
+                '</div>' +
+                '<div class="codex-card-desc">' + bDesc + '</div>' +
+                '<div class="codex-card-stat">' + bStat + '</div>' +
+              '</div>' +
+            '</div>';
+        }
+        html += '</div></div>';
+      }
+    } else if (codexActiveTab === 'affixes') {
+      html +=
+        '<div class="codex-section-bar">' +
+          '<span class="codex-section-title">词缀图鉴 · ' + summary.affixesSeen + '/' + summary.affixesTotal + '</span>' +
+          '<span>协同 8 条 · 规则 8 条（增伤封顶 +60%）</span>' +
+        '</div>';
+      html += '<div class="codex-grid two-col">';
+      for (var afi = 0; afi < AFFIXES.length; afi++) {
+        var afDef = AFFIXES[afi];
+        var afEntry = summary.affixes[afDef.id] || { seen: false };
+        var afColor = afDef.kind === 'synergy' ? '#FF9E2C' : '#3CC8FF';
+        var afKindLabel = afDef.kind === 'synergy' ? '协同' : '规则';
+        var afName = afEntry.seen ? afDef.name : '???';
+        var afTag = afEntry.seen ? afKindLabel : '未见';
+        var afDesc = afEntry.seen ? afDef.shortDesc : '剪影 · 获得带该词缀武器后点亮';
+        var afStat = afEntry.seen ? ('适用：' + (AFFIX_APPLIES_LABELS[afDef.appliesTo] || '全部武器')) : '适用：???';
+        html +=
+          '<div class="codex-card' + (afEntry.seen ? '' : ' is-silhouette') + '" data-codex-affix="' + afDef.id + '" data-seen="' + (afEntry.seen ? 'true' : 'false') + '" style="--fam-color:' + afColor + ';">' +
+            '<div class="codex-icon-box">' + (afEntry.seen ? (afDef.kind === 'synergy' ? '✦' : '⚙') : '?') + '</div>' +
+            '<div class="codex-card-info">' +
+              '<div class="codex-card-head">' +
+                '<span class="codex-card-name">' + afName + '</span>' +
+                '<span class="codex-tag">' + afTag + '</span>' +
+              '</div>' +
+              '<div class="codex-card-desc">' + afDesc + '</div>' +
+              '<div class="codex-card-stat">' + afStat + '</div>' +
+            '</div>' +
+          '</div>';
+      }
+      html += '</div>';
+    }
+
+    elCodexBody.innerHTML = html;
+    var spCanvases = elCodexBody.querySelectorAll('canvas[data-codex-sprite]');
+    for (var sci = 0; sci < spCanvases.length; sci++) {
+      drawSpriteToCodexCanvas(spCanvases[sci], spCanvases[sci].dataset.codexSprite);
+    }
+    elCodexBody.scrollTop = 0;
+  }
+
+  function openCodexPanel(tabId) {
+    if (!elCodexOverlay) return false;
+    if (profile && profile.codex && profile.codex.hasNew) {
+      profile.codex.hasNew = false;
+      saveProfile(profile);
+      updateCodexEntryBadge();
+    }
+    renderCodexPanel(tabId || codexActiveTab || 'monsters');
+    elCodexOverlay.classList.remove('hidden');
+    return true;
+  }
+
+  function closeCodexPanel() {
+    if (!elCodexOverlay) return false;
+    elCodexOverlay.classList.add('hidden');
+    return true;
+  }
+
   function updateStartLegacyUi() {
     if (!elStartLegacyPill) return;
-    if (profile.legacy && BUFF_BY_ID[profile.legacy.id]) {
+    if (profile.legacy && profile.legacy.kind === 'weapon' && WEAPON_BY_ID[profile.legacy.id]) {
+      var wDef = WEAPON_BY_ID[profile.legacy.id];
+      var afName = (profile.legacy.affix && AFFIX_BY_ID[profile.legacy.affix]) ? ('【' + AFFIX_BY_ID[profile.legacy.affix].name + '】') : '';
+      elStartLegacyPill.textContent = '传承槽已就绪：' + wDef.glyph + ' ' + wDef.name + afName + '（武器带入 ×1 · 敌密 ×1.10）';
+      elStartLegacyPill.classList.remove('hidden');
+    } else if (profile.legacy && BUFF_BY_ID[profile.legacy.id]) {
       var bDef = BUFF_BY_ID[profile.legacy.id];
       elStartLegacyPill.textContent = '传承槽已就绪：' + bDef.glyph + ' ' + bDef.name + '（开局自动带入 ×1 · 敌密 ×1.10）';
       elStartLegacyPill.classList.remove('hidden');
@@ -6595,8 +12093,8 @@
     }
   }
 
-  function selectLegacySlot(buffId) {
-    if (buffId === null) {
+  function selectLegacySlot(itemId) {
+    if (itemId === null) {
       if (elLegacySkipBtn) elLegacySkipBtn.classList.add('chosen');
       var chips0 = elLegacyOptions ? elLegacyOptions.querySelectorAll('.legacy-chip') : [];
       for (var c0 = 0; c0 < chips0.length; c0++) chips0[c0].classList.remove('chosen');
@@ -6607,7 +12105,30 @@
       }
       return true;
     }
-    var def = BUFF_BY_ID[buffId];
+
+    var wDef = WEAPON_BY_ID[itemId];
+    if (!wDef && LEGACY_BUFF_TO_WEAPON[itemId]) {
+      wDef = WEAPON_BY_ID[LEGACY_BUFF_TO_WEAPON[itemId]];
+    }
+    if (wDef) {
+      var curW = state.weapons[wDef.id];
+      var carryAffix = (curW && curW.affix && AFFIX_BY_ID[curW.affix]) ? curW.affix : null;
+      var afLabel = carryAffix ? ('【' + AFFIX_BY_ID[carryAffix].name + '】') : '';
+      profile.legacy = { id: wDef.id, name: wDef.name, kind: 'weapon', affix: carryAffix };
+      saveProfile(profile);
+      updateStartLegacyUi();
+      if (elLegacySkipBtn) elLegacySkipBtn.classList.remove('chosen');
+      var wChips = elLegacyOptions ? elLegacyOptions.querySelectorAll('.legacy-chip') : [];
+      for (var wi = 0; wi < wChips.length; wi++) {
+        wChips[wi].classList.toggle('chosen', wChips[wi].dataset.legacyId === wDef.id);
+      }
+      if (elLegacyStatus) {
+        elLegacyStatus.textContent = '已存入传承槽：' + wDef.name + afLabel + '（下局原样带入）';
+      }
+      return true;
+    }
+
+    var def = BUFF_BY_ID[itemId];
     if (!def) return false;
     profile.legacy = { id: def.id, name: def.name, kind: 'buff' };
     saveProfile(profile);
@@ -6628,33 +12149,65 @@
     elLegacyOptions.innerHTML = '';
     if (elLegacySkipBtn) elLegacySkipBtn.classList.remove('chosen');
     if (elLegacyStatus) {
+      var curAfStr = (profile.legacy && profile.legacy.affix && AFFIX_BY_ID[profile.legacy.affix])
+        ? ('【' + AFFIX_BY_ID[profile.legacy.affix].name + '】') : '';
       elLegacyStatus.textContent = profile.legacy
-        ? ('当前传承槽：' + profile.legacy.name + '（点击下方可替换）')
+        ? ('当前传承槽：' + profile.legacy.name + curAfStr + '（点击下方可替换）')
         : '当前传承槽：空（点选一件带入下局）';
     }
-    if (!state.runObtainedIds || state.runObtainedIds.length === 0) {
+    var hasWeapons = state.runObtainedWeapons && state.runObtainedWeapons.length > 0;
+    var hasBuffs = state.runObtainedIds && state.runObtainedIds.length > 0;
+    if (!hasWeapons && !hasBuffs) {
       var empty = document.createElement('div');
       empty.className = 'legacy-empty';
-      empty.textContent = '本局尚未获得可传承强化（获得任意草案强化后可传承）';
+      empty.textContent = '本局尚未获得可传承强化（获得任意武器或强化后可传承）';
       elLegacyOptions.appendChild(empty);
       return;
     }
-    for (var i = 0; i < state.runObtainedIds.length; i++) {
-      (function (bid) {
-        var def = BUFF_BY_ID[bid];
-        if (!def) return;
-        var fam = FAMILIES[def.family] || FAMILIES.attack;
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'legacy-chip';
-        btn.dataset.legacyId = def.id;
-        btn.style.setProperty('--fam-color', fam.color);
-        btn.textContent = def.glyph + ' ' + def.name;
-        btn.addEventListener('click', function () {
-          selectLegacySlot(def.id);
-        });
-        elLegacyOptions.appendChild(btn);
-      })(state.runObtainedIds[i]);
+    // Render weapons gained this run (with their rolled affix)
+    if (hasWeapons) {
+      for (var wi = 0; wi < state.runObtainedWeapons.length; wi++) {
+        (function (wid) {
+          var wDef = WEAPON_BY_ID[wid];
+          if (!wDef) return;
+          var wFam = WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun;
+          var wSt = state.weapons[wid];
+          var afTxt = (wSt && wSt.affix && AFFIX_BY_ID[wSt.affix]) ? ('·' + AFFIX_BY_ID[wSt.affix].name) : '';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'legacy-chip legacy-chip-weapon';
+          btn.dataset.legacyId = wDef.id;
+          btn.dataset.legacyKind = 'weapon';
+          btn.style.setProperty('--fam-color', wFam.color);
+          btn.textContent = '⚔ ' + wDef.name + afTxt;
+          btn.addEventListener('click', function () {
+            selectLegacySlot(wDef.id);
+          });
+          elLegacyOptions.appendChild(btn);
+        })(state.runObtainedWeapons[wi]);
+      }
+    }
+    // Render non-weapon buffs gained this run
+    if (hasBuffs) {
+      for (var i = 0; i < state.runObtainedIds.length; i++) {
+        (function (bid) {
+          if (LEGACY_BUFF_TO_WEAPON[bid]) return; // Already shown as weapon chip with affix
+          var def = BUFF_BY_ID[bid];
+          if (!def) return;
+          var fam = FAMILIES[def.family] || FAMILIES.attack;
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'legacy-chip';
+          btn.dataset.legacyId = def.id;
+          btn.dataset.legacyKind = 'buff';
+          btn.style.setProperty('--fam-color', fam.color);
+          btn.textContent = def.glyph + ' ' + def.name;
+          btn.addEventListener('click', function () {
+            selectLegacySlot(def.id);
+          });
+          elLegacyOptions.appendChild(btn);
+        })(state.runObtainedIds[i]);
+      }
     }
   }
 
@@ -6662,13 +12215,20 @@
     enemyPool.clear();
     spawnWarnPool.clear();
     pBulletPool.clear();
+    fireZonePool.clear();
+    lightningArcPool.clear();
     eBulletPool.clear();
     gemPool.clear();
     particlePool.clear();
     dmgNumPool.clear();
     deployPool.clear();
+    reaperPool.clear();
+    minePool.clear();
+    springPool.clear();
+    minionPool.clear();
     ringFxPool.clear();
     trailPool.clear();
+    decoyPool.clear();
     tweenGroup.removeAll();
     state.phase = 'ready';
     state.runSettled = false;
@@ -6684,8 +12244,9 @@
     state.doubleAdUsed = false;
     state.revivesUsed = 0;
     state.runObtainedIds = [];
+    state.runObtainedWeapons = [];
     state.legacyApplied = null;
-    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {} };
+    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {} };
     state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
     state.dodge.active = false;
     state.dodge.usedThisRun = 0;
@@ -6698,6 +12259,52 @@
     draftGuard.swallowedClicks = 0;
     state.lastPick = null;
     state.buffs = {};
+    state.weapons = {};
+    state.awakenings = {};
+    state.awakeningFx = {
+      frenzyActive: false,
+      frenzyTimer: 0,
+      frenzyCooldown: 0,
+      frenzyFireAccum: 0,
+      frenzySinceLastShot: 99,
+      frenzyFiredEver: false,
+      motherShotCount: 0,
+      motherSplits: 0,
+      speedHighTime: 0,
+      speedDecoyCd: 0,
+      overflowCount: 0,
+      echoTriggers: 0
+    };
+    state.player.shield = 0;
+    state.pendingSlashes = [];
+    state.weaponFx = {
+      heat: 0,
+      sidekickTargetDist: 0,
+      dmgByWeapon: {},
+      halfmoonReturnHits: 0,
+      turretRootBonus: 0,
+      turretLastShotDmg: 0,
+      moneytreeHp: 0,
+      moneytreeFruits: 0,
+      satelliteRadius: 40,
+      duetStacks: 0,
+      voltCharge: 0,
+      onelineFocus: 0,
+      markedTargetId: -1,
+      markedHp: 0,
+      markedMaxHp: 0,
+      bbqBurnDmg: 0,
+      reaperExecutes: 0,
+      teslaEliteStrikes: 0,
+      mortarShots: 0,
+      springLaunches: 0,
+      bombtowerBlasts: 0,
+      bombtowerBlastDmg: 0,
+      minionsAlive: 0,
+      wallBlocks: 0,
+      wallHpLost: 0,
+      wallHp: 0
+    };
     clearAllInputAndStop(false);
     // Intentionally NEVER touches g03_profile_v1 / profile!
     return true;
@@ -6736,13 +12343,20 @@
     enemyPool.clear();
     spawnWarnPool.clear();
     pBulletPool.clear();
+    fireZonePool.clear();
+    lightningArcPool.clear();
     eBulletPool.clear();
     gemPool.clear();
     particlePool.clear();
     dmgNumPool.clear();
     deployPool.clear();
+    reaperPool.clear();
+    minePool.clear();
+    springPool.clear();
+    minionPool.clear();
     ringFxPool.clear();
     trailPool.clear();
+    decoyPool.clear();
     tweenGroup.removeAll();
 
     // Reset state
@@ -6758,8 +12372,9 @@
     state.doubleAdUsed = false;
     state.revivesUsed = 0;
     state.runObtainedIds = [];
+    state.runObtainedWeapons = [];
     state.legacyApplied = null;
-    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {} };
+    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {} };
     state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
     state.dodge.active = false;
     state.dodge.usedThisRun = 0;
@@ -6773,19 +12388,80 @@
     draftGuard.swallowedClicks = 0;
     state.lastPick = null;
     state.buffs = {};
+    state.weapons = {};
+    state.awakenings = {};
+    state.awakeningFx = {
+      frenzyActive: false,
+      frenzyTimer: 0,
+      frenzyCooldown: 0,
+      frenzyFireAccum: 0,
+      frenzySinceLastShot: 99,
+      frenzyFiredEver: false,
+      motherShotCount: 0,
+      motherSplits: 0,
+      speedHighTime: 0,
+      speedDecoyCd: 0,
+      overflowCount: 0,
+      echoTriggers: 0
+    };
+    state.pendingSlashes = [];
+    state.weaponFx = {
+      heat: 0,
+      sidekickTargetDist: 0,
+      dmgByWeapon: {},
+      halfmoonReturnHits: 0,
+      turretRootBonus: 0,
+      turretLastShotDmg: 0,
+      moneytreeHp: 0,
+      moneytreeFruits: 0,
+      satelliteRadius: 40,
+      duetStacks: 0,
+      voltCharge: 0,
+      onelineFocus: 0,
+      markedTargetId: -1,
+      markedHp: 0,
+      markedMaxHp: 0,
+      bbqBurnDmg: 0,
+      reaperExecutes: 0,
+      teslaEliteStrikes: 0,
+      mortarShots: 0,
+      springLaunches: 0,
+      bombtowerBlasts: 0,
+      bombtowerBlastDmg: 0,
+      minionsAlive: 0,
+      wallBlocks: 0,
+      wallHpLost: 0,
+      wallHp: 0
+    };
 
     var ch = CHARACTERS[state.character] || CHARACTERS.flame;
     if (ch.initGiant > 0) {
       state.buffs.giant = ch.initGiant;
     }
 
-    // Apply Legacy Carry-Over item automatically at run start (§4)
+    // Apply Legacy Carry-Over item automatically at run start (§4 & ROUND4 §1.8)
     var legacyDef = null;
-    if (profile.legacy && BUFF_BY_ID[profile.legacy.id]) {
+    var legacyWeaponDef = null;
+    if (profile.legacy && profile.legacy.kind === 'weapon' && WEAPON_BY_ID[profile.legacy.id]) {
+      legacyWeaponDef = WEAPON_BY_ID[profile.legacy.id];
+      var legAffix = (profile.legacy.affix && AFFIX_BY_ID[profile.legacy.affix]) ? profile.legacy.affix : null;
+      grantWeaponInternal(legacyWeaponDef.id, { presetAffix: legAffix, isFromRunPick: false });
+      var grantedAffix = state.weapons[legacyWeaponDef.id] ? state.weapons[legacyWeaponDef.id].affix : legAffix;
+      state.legacyApplied = { id: legacyWeaponDef.id, name: legacyWeaponDef.name, kind: 'weapon', affix: grantedAffix };
+    } else if (profile.legacy && BUFF_BY_ID[profile.legacy.id]) {
       legacyDef = BUFF_BY_ID[profile.legacy.id];
-      state.legacyApplied = { id: legacyDef.id, name: legacyDef.name };
-      state.buffs[legacyDef.id] = (state.buffs[legacyDef.id] || 0) + 1;
-      recordBuffObtained(legacyDef.id, false);
+      state.legacyApplied = { id: legacyDef.id, name: legacyDef.name, kind: 'buff' };
+      if (LEGACY_BUFF_TO_WEAPON[legacyDef.id]) {
+        grantWeaponInternal(LEGACY_BUFF_TO_WEAPON[legacyDef.id], { isFromRunPick: false });
+      } else {
+        state.buffs[legacyDef.id] = (state.buffs[legacyDef.id] || 0) + 1;
+        recordBuffObtained(legacyDef.id, false);
+      }
+    }
+
+    // Grant Character Starting Weapon (ROUND4 §1.7: flame=w_bee, gale=w_satellite, maul=w_halfmoon; 1 stack, affix rolled, does not occupy draft)
+    if (ch.initWeaponId && WEAPON_BY_ID[ch.initWeaponId]) {
+      grantWeaponInternal(ch.initWeaponId, { isFromRunPick: false });
     }
 
     var p = state.player;
@@ -6804,21 +12480,69 @@
     state.input.markerPulse = 0;
     p.invuln = 0;
     p.fireCd = 0.1;
-    p.slashCd = 0.2;
+    p.beeFireCd = 0.42;
+    p.beeHeat = 0;
+    p.beeIdleTimer = 0;
+    p.beeBarrelAngle = 0;
+    p.beeAimAngle = -Math.PI * 0.5;
+    p.duetFireCd = 0.25;
+    p.duetLastSide = 0;
+    p.duetStacks = 0;
+    p.duetIdleTimer = 0;
+    p.duetAimAngle = -Math.PI * 0.5;
+    p.popcornFireCd = 0.35;
+    p.popcornAimAngle = -Math.PI * 0.5;
+    p.cloudlineFireCd = 0.45;
+    p.cloudlineAimAngle = -Math.PI * 0.5;
+    p.voltFireCd = 0.30;
+    p.voltCharge = 0;
+    p.voltAimAngle = -Math.PI * 0.5;
+    p.bbqFireCd = 0.45;
+    p.bbqAimAngle = -Math.PI * 0.5;
+    p.scatterFireCd = 0.50;
+    p.scatterAimAngle = -Math.PI * 0.5;
+    p.rollcallFireCd = 0.25;
+    p.rollcallTargetId = -1;
+    p.rollcallAimAngle = -Math.PI * 0.5;
+    p.onelineTickCd = 0.10;
+    p.onelineTargetId = -1;
+    p.onelineFocus = 0;
+    p.onelineAimAngle = -Math.PI * 0.5;
+    p.onelineActive = false;
+    p.onelineEndX = 0;
+    p.onelineEndY = 0;
+    p.onelineSfxCd = 0;
+    p.slashCd = 0.25;
     p.orbitAngle = 0;
+    p.orbitRadius = 40;
     p.stompDist = 0;
     p.trailTimer = 0;
     p.turretRespawnTimer = 0;
+    p.treeRespawnTimer = 0;
+    p.reaperFireCd = 0.35;
+    p.reaperSide = 1;
+    p.reaperAimAngle = -Math.PI * 0.5;
+    p.sidekickX = p.x + 32;
+    p.sidekickY = p.y - 20;
+    p.sidekickAngle = 0;
+    p.sidekickFireCd = 0.25;
+    p.sidekickAimAngle = -Math.PI * 0.5;
+    p.sidekickInit = false;
+    p.mineLayCd = 1.20;
+    p.springDeployCd = 4.0;
+    p.buildRespawn = { tesla: 0, mortar: 0, vacuum: 0, bombtower: 0, barracks: 0, wall: 0 };
     p.animScaleX = 1;
     p.animScaleY = 1;
     p.animJumpY = 0;
     p.animFlash = 0;
 
+    state.player.shield = 0;
     state.player.maxHp = 0;
     recalcStats(0);
     state.player.hp = state.player.maxHp;
 
     state.deployStats.turretShots = 0;
+    state.director.paused = false;
     state.director.packTimer = 0.10;
     state.director.debutDone = {};
     state.director.debutMixReadyAt = {};
@@ -6827,13 +12551,6 @@
     state.director.bannerText = '';
     state.director.bannerSub = '';
     state.director.bannerTimer = 0;
-
-    if (legacyDef) {
-      if (legacyDef.id === 'turret_deploy') spawnTurretAtPlayer();
-      else if (legacyDef.id === 'sapling_plant') spawnTreeAtPlayer();
-      var legFam = FAMILIES[legacyDef.family] || FAMILIES.attack;
-      showBanner('传承带入：' + legacyDef.name, '敌方密度补偿 ×1.10 已生效', legFam.color, 1.4);
-    }
 
     state.juice.trauma = 0;
     state.juice.shakeX = 0;
@@ -6851,12 +12568,33 @@
     state.fx.levelUps = 0;
     state.fx.spawnFx = 0;
     state.fx.buffFx = 0;
+    state.fx.banners = 0;
+    state.fx.lastBanner = null;
+
+    if (legacyWeaponDef) {
+      if (legacyWeaponDef.id === 'w_nailturret') spawnTurretAtPlayer();
+      else if (legacyWeaponDef.id === 'w_moneytree') spawnTreeAtPlayer();
+      else onStageCWeaponGained(legacyWeaponDef.id, false);
+      var legWFam = WEAPON_FAMILIES[legacyWeaponDef.family] || WEAPON_FAMILIES.gun;
+      var legWAfName = (state.legacyApplied && state.legacyApplied.affix && AFFIX_BY_ID[state.legacyApplied.affix])
+        ? ('【' + AFFIX_BY_ID[state.legacyApplied.affix].name + '】') : '';
+      showBanner('传承武器：' + legacyWeaponDef.name + legWAfName, '敌方密度补偿 ×1.10 已生效', legWFam.color, 1.4);
+    } else if (legacyDef) {
+      if (legacyDef.id === 'turret_deploy') spawnTurretAtPlayer();
+      else if (legacyDef.id === 'sapling_plant') spawnTreeAtPlayer();
+      var legFam = FAMILIES[legacyDef.family] || FAMILIES.attack;
+      showBanner('传承带入：' + legacyDef.name, '敌方密度补偿 ×1.10 已生效', legFam.color, 1.4);
+    }
+
+    // In case legacy + character start already reach >=3 stacks in a family (e.g. maul + giant legacy)
+    checkFamilyAwakenings();
 
     AudioEngine.resetRunCounters();
     AudioEngine.startBgm();
 
     elStartOverlay.classList.add('hidden');
     if (elCharDetailOverlay) elCharDetailOverlay.classList.add('hidden');
+    if (elCodexOverlay) elCodexOverlay.classList.add('hidden');
     detailOpenCharId = null;
     elDraftOverlay.classList.add('hidden');
     elEndOverlay.classList.add('hidden');
@@ -6886,6 +12624,7 @@
     profile.mastery[state.character] = (profile.mastery[state.character] || 0) + 1;
     flushRunCodexToProfile(outcome);
     saveProfile(profile);
+    updateCodexEntryBadge();
     updateMasteryCardsUi();
     updateStartLegacyUi();
     renderLegacySelector();
@@ -7055,7 +12794,37 @@
     updateDodgeUi();
     updateMasteryCardsUi();
     updateStartLegacyUi();
+    updateCodexEntryBadge();
   });
+
+  if (elStartCodexBtn) {
+    elStartCodexBtn.addEventListener('click', function () {
+      openCodexPanel();
+    });
+  }
+
+  if (elCodexCloseBtn) {
+    elCodexCloseBtn.addEventListener('click', function () {
+      closeCodexPanel();
+    });
+  }
+
+  if (elCodexOverlay) {
+    elCodexOverlay.addEventListener('click', function (e) {
+      if (e.target === elCodexOverlay) {
+        closeCodexPanel();
+      }
+    });
+  }
+
+  if (elCodexTabs) {
+    elCodexTabs.addEventListener('click', function (e) {
+      var target = e.target && e.target.closest ? e.target.closest('.codex-tab') : null;
+      if (target && target.dataset.codexTab) {
+        renderCodexPanel(target.dataset.codexTab);
+      }
+    });
+  }
 
   if (elLegacySkipBtn) {
     elLegacySkipBtn.addEventListener('click', function () {
@@ -7232,13 +13001,15 @@
   }
 
   function getDeployablesSummary() {
-    var turrets = 0, trees = 0, treeStageMax = 0, fruits = 0;
+    var turrets = 0, trees = 0, treeStageMax = 0, fruits = 0, buildings = 0;
     for (var i = 0; i < deployPool.count; i++) {
       var d = deployPool.items[i];
       if (d.kind === 'turret') turrets++;
       else if (d.kind === 'tree') {
         trees++;
         if (d.stage > treeStageMax) treeStageMax = d.stage;
+      } else if (d.hp > 0) {
+        buildings++;
       }
     }
     for (var j = 0; j < gemPool.count; j++) {
@@ -7249,13 +13020,25 @@
       turretShots: state.deployStats.turretShots,
       trees: trees,
       treeStageMax: treeStageMax,
-      fruits: fruits
+      fruits: fruits,
+      buildings: buildings,
+      mines: minePool.count,
+      springs: springPool.count,
+      minions: minionPool.count
     };
   }
 
   function resolveBuffId(idOrName) {
     if (BUFF_BY_ID[idOrName]) return idOrName;
     if (BUFF_BY_NAME[idOrName]) return BUFF_BY_NAME[idOrName].id;
+    return null;
+  }
+
+  function resolveOptionId(idOrName) {
+    if (WEAPON_BY_ID[idOrName]) return idOrName;
+    if (BUFF_BY_ID[idOrName]) return idOrName;
+    if (BUFF_BY_NAME[idOrName]) return BUFF_BY_NAME[idOrName].id;
+    if (WEAPON_BY_NAME[idOrName]) return WEAPON_BY_NAME[idOrName].id;
     return null;
   }
 
@@ -7274,7 +13057,30 @@
       for (var i = 0; i < bKeys.length; i++) {
         buffsCopy[bKeys[i]] = state.buffs[bKeys[i]];
       }
+      var weaponsCopy = {};
+      var wKeys = Object.keys(state.weapons);
+      for (var wi2 = 0; wi2 < wKeys.length; wi2++) {
+        var wk = wKeys[wi2];
+        if (state.weapons[wk] && state.weapons[wk].stacks > 0) {
+          weaponsCopy[wk] = {
+            stacks: state.weapons[wk].stacks,
+            affix: state.weapons[wk].affix || null
+          };
+        }
+      }
+      var dmgByWeaponCopy = {};
+      var dKeys = Object.keys(state.weaponFx.dmgByWeapon);
+      for (var di2 = 0; di2 < dKeys.length; di2++) {
+        dmgByWeaponCopy[dKeys[di2]] = state.weaponFx.dmgByWeapon[dKeys[di2]];
+      }
+      var strongestLiving = findStrongestLivingEnemy();
       var st = state.stats;
+      var awakeningsCopy = {};
+      var awKeys = Object.keys(state.awakenings);
+      for (var awi3 = 0; awi3 < awKeys.length; awi3++) {
+        if (state.awakenings[awKeys[awi3]]) awakeningsCopy[awKeys[awi3]] = true;
+      }
+      var familyStacksCopy = computeFamilyStacks();
       return {
         phase: state.phase,
         runIndex: state.runIndex,
@@ -7282,6 +13088,7 @@
         time: Number(state.time.toFixed(3)),
         hp: Number(state.player.hp.toFixed(2)),
         maxHp: Number(state.player.maxHp.toFixed(2)),
+        shield: Number((state.player.shield || 0).toFixed(2)),
         level: state.level,
         xp: Math.floor(state.xp),
         xpNext: state.xpNext,
@@ -7304,6 +13111,51 @@
         enemies: enemyPool.count,
         enemiesByType: getEnemiesByType(),
         buffs: buffsCopy,
+        weapons: weaponsCopy,
+        awakenings: awakeningsCopy,
+        familyStacks: familyStacksCopy,
+        awakeningFx: {
+          frenzyActive: !!state.awakeningFx.frenzyActive,
+          frenzyTimer: Number(state.awakeningFx.frenzyTimer.toFixed(2)),
+          frenzyCooldown: Number(state.awakeningFx.frenzyCooldown.toFixed(2)),
+          frenzyFireAccum: Number(state.awakeningFx.frenzyFireAccum.toFixed(2)),
+          motherShotCount: state.awakeningFx.motherShotCount,
+          motherSplits: state.awakeningFx.motherSplits,
+          decoys: decoyPool.count,
+          overflowCount: state.awakeningFx.overflowCount,
+          echoTriggers: state.awakeningFx.echoTriggers
+        },
+        bannerText: state.director.bannerText || '',
+        bannerTimer: Number((state.director.bannerTimer || 0).toFixed(2)),
+        weaponFx: {
+          heat: Number(state.weaponFx.heat.toFixed(3)),
+          sidekickTargetDist: state.weaponFx.sidekickTargetDist,
+          dmgByWeapon: dmgByWeaponCopy,
+          halfmoonReturnHits: state.weaponFx.halfmoonReturnHits,
+          turretRootBonus: Number(state.weaponFx.turretRootBonus.toFixed(2)),
+          turretLastShotDmg: Number(state.weaponFx.turretLastShotDmg.toFixed(2)),
+          moneytreeHp: Math.round(state.weaponFx.moneytreeHp),
+          moneytreeFruits: state.weaponFx.moneytreeFruits,
+          satelliteRadius: Number(state.weaponFx.satelliteRadius.toFixed(1)),
+          duetStacks: state.weaponFx.duetStacks,
+          voltCharge: state.weaponFx.voltCharge,
+          onelineFocus: Number(state.weaponFx.onelineFocus.toFixed(3)),
+          markedTargetId: state.weaponFx.markedTargetId,
+          markedHp: Number(state.weaponFx.markedHp.toFixed(1)),
+          markedMaxHp: Number(state.weaponFx.markedMaxHp.toFixed(1)),
+          strongestMarked: !!(strongestLiving && strongestLiving.markTimer > 0),
+          bbqBurnDmg: Number((state.weaponFx.bbqBurnDmg || 0).toFixed(2)),
+          reaperExecutes: state.weaponFx.reaperExecutes || 0,
+          teslaEliteStrikes: state.weaponFx.teslaEliteStrikes || 0,
+          mortarShots: state.weaponFx.mortarShots || 0,
+          springLaunches: state.weaponFx.springLaunches || 0,
+          bombtowerBlasts: state.weaponFx.bombtowerBlasts || 0,
+          bombtowerBlastDmg: Number((state.weaponFx.bombtowerBlastDmg || 0).toFixed(2)),
+          minionsAlive: minionPool.count,
+          wallBlocks: state.weaponFx.wallBlocks || 0,
+          wallHpLost: Math.round(state.weaponFx.wallHpLost || 0),
+          wallHp: Math.round(state.weaponFx.wallHp || 0)
+        },
         stats: {
           damage: st.damage,
           fireRate: st.fireRate,
@@ -7352,9 +13204,15 @@
         })(),
         revivesUsed: state.revivesUsed,
         masteryLevel: getCharMasteryLevel(state.character),
-        legacyApplied: state.legacyApplied ? { id: state.legacyApplied.id, name: state.legacyApplied.name } : null,
+        legacyApplied: state.legacyApplied ? {
+          id: state.legacyApplied.id,
+          name: state.legacyApplied.name,
+          kind: state.legacyApplied.kind || 'buff',
+          affix: state.legacyApplied.affix || null
+        } : null,
         legacyDensityMul: state.legacyApplied ? 1.10 : 1.0,
         runObtained: state.runObtainedIds.slice(),
+        runObtainedWeapons: state.runObtainedWeapons.slice(),
         endGems: {
           base: state.endGemsBase,
           final: state.endGemsFinal,
@@ -7385,7 +13243,14 @@
           levelUps: state.fx.levelUps,
           sounds: AudioEngine.getSoundCounts(),
           spawnFx: state.fx.spawnFx,
-          buffFx: state.fx.buffFx
+          buffFx: state.fx.buffFx,
+          banners: state.fx.banners || 0,
+          lastBanner: state.fx.lastBanner ? {
+            text: state.fx.lastBanner.text,
+            sub: state.fx.lastBanner.sub,
+            color: state.fx.lastBanner.color,
+            time: state.fx.lastBanner.time
+          } : null
         },
         vfx: (function () {
           var b = getParticleBudget();
@@ -7488,6 +13353,7 @@
         updateVfxToggleUi();
         updateMasteryCardsUi();
         updateStartLegacyUi();
+        updateCodexEntryBadge();
         updateRunBadge();
         return true;
       },
@@ -7518,10 +13384,20 @@
             if (state.phase === 'ready') state.exemptionRunIndex = profile.completedRuns + 1;
           }
           if (patch.legacy !== undefined) {
-            if (patch.legacy && typeof patch.legacy === 'string' && BUFF_BY_ID[patch.legacy]) {
-              profile.legacy = { id: patch.legacy, name: BUFF_BY_ID[patch.legacy].name, kind: 'buff' };
-            } else if (patch.legacy && typeof patch.legacy === 'object' && BUFF_BY_ID[patch.legacy.id]) {
-              profile.legacy = { id: patch.legacy.id, name: BUFF_BY_ID[patch.legacy.id].name, kind: patch.legacy.kind || 'buff' };
+            if (patch.legacy && typeof patch.legacy === 'string') {
+              if (WEAPON_BY_ID[patch.legacy]) {
+                profile.legacy = { id: patch.legacy, name: WEAPON_BY_ID[patch.legacy].name, kind: 'weapon', affix: null };
+              } else if (BUFF_BY_ID[patch.legacy]) {
+                profile.legacy = { id: patch.legacy, name: BUFF_BY_ID[patch.legacy].name, kind: 'buff' };
+              }
+            } else if (patch.legacy && typeof patch.legacy === 'object') {
+              if ((patch.legacy.kind === 'weapon' || WEAPON_BY_ID[patch.legacy.id]) && WEAPON_BY_ID[patch.legacy.id]) {
+                var pw = WEAPON_BY_ID[patch.legacy.id];
+                var paf = (typeof patch.legacy.affix === 'string' && AFFIX_BY_ID[patch.legacy.affix]) ? patch.legacy.affix : null;
+                profile.legacy = { id: pw.id, name: pw.name, kind: 'weapon', affix: paf };
+              } else if (BUFF_BY_ID[patch.legacy.id]) {
+                profile.legacy = { id: patch.legacy.id, name: BUFF_BY_ID[patch.legacy.id].name, kind: patch.legacy.kind || 'buff' };
+              }
             } else if (patch.legacy === null) {
               profile.legacy = null;
             }
@@ -7558,14 +13434,20 @@
         var target = Math.max(0, Number(sec) || 0);
         var prev = state.time;
         state.time = target;
-        // Advance tree growth immediately when time jumps forward (§9 Assertion 14)
+        // Advance tree growth & turret rooting immediately when time jumps forward (§9 Assertion 14 & ROUND4 §1.6)
+        var maxRootBonus = 0;
         for (var i = 0; i < deployPool.count; i++) {
           var d = deployPool.items[i];
+          var age = Math.max(0, state.time - d.plantedAt);
           if (d.kind === 'tree') {
-            var age = Math.max(0, state.time - d.plantedAt);
             d.stage = Math.min(3, Math.floor(age / 10));
+          } else if (d.kind === 'turret') {
+            d.rootLayers = Math.min(5, Math.floor(age / 5));
+            var rb = d.rootLayers * 0.12;
+            if (rb > maxRootBonus) maxRootBonus = rb;
           }
         }
+        state.weaponFx.turretRootBonus = Number(maxRootBonus.toFixed(2));
         // Trigger debuts whose threshold was crossed cleanly
         for (var di = 0; di < DEBUT_ORDER.length; di++) {
           var dtype = DEBUT_ORDER[di];
@@ -7608,9 +13490,48 @@
         return found;
       },
       forceOption: function (id) {
-        var resolved = resolveBuffId(id);
+        var resolved = resolveOptionId(id);
         state.forcedOptionId = resolved;
         return resolved;
+      },
+      grantWeapon: function (weaponId, opts) {
+        var ok = grantWeaponInternal(weaponId, opts || {});
+        if (ok) {
+          recalcStats(0);
+          if (weaponId === 'w_nailturret') spawnTurretAtPlayer();
+          else if (weaponId === 'w_moneytree') spawnTreeAtPlayer();
+          else onStageCWeaponGained(weaponId, false);
+          checkFamilyAwakenings();
+          renderHudBuffs(weaponId);
+          updateHudDom();
+        }
+        return ok ? (state.weapons[weaponId] ? { stacks: state.weapons[weaponId].stacks, affix: state.weapons[weaponId].affix } : null) : null;
+      },
+      applyStatus: function (statusType, duration, dps) {
+        var cnt = 0;
+        for (var i = 0; i < enemyPool.count; i++) {
+          applyEnemyStatus(enemyPool.items[i], statusType, Number(duration) || 3, { dps: Number(dps) || 5 });
+          cnt++;
+        }
+        return cnt;
+      },
+      eligibleAffixes: function (weaponId) {
+        return getEligibleAffixesForWeapon(weaponId).map(function (a) { return a.id; });
+      },
+      weaponsTable: function () {
+        return WEAPONS.map(function (w) {
+          return {
+            id: w.id, name: w.name, family: w.family, signee: w.signee,
+            baseInterval: w.baseInterval, dmgCoef: w.dmgCoef, affixCoef: w.affixCoef,
+            implemented: !!w.implemented, legacyBuffId: w.legacyBuffId || null,
+            appliesFlags: w.appliesFlags
+          };
+        });
+      },
+      affixesTable: function () {
+        return AFFIXES.map(function (a) {
+          return { id: a.id, name: a.name, kind: a.kind, val: a.val, appliesTo: a.appliesTo };
+        });
       },
       hurt: function (n) {
         var dmg = Math.max(0, Number(n) || 0);
@@ -7655,6 +13576,80 @@
           }
         }
         return false;
+      },
+      clearEnemies: function () {
+        enemyPool.clear();
+        spawnWarnPool.clear();
+        return true;
+      },
+      setDirectorPaused: function (flag) {
+        state.director.paused = !!flag;
+        if (state.director.paused) spawnWarnPool.clear();
+        return state.director.paused;
+      },
+      spawnAt: function (type, x, y, opts) {
+        opts = opts || {};
+        var t = ENEMY_DEFS[type] ? type : 'chaser';
+        var e = spawnEnemyImmediate(t, clamp(Number(x) || 270, 12, W - 12), clamp(Number(y) || 480, 76, H - 12), {
+          forceCap: true,
+          baseType: opts.baseType,
+          isMini: opts.isMini
+        });
+        if (!e) return null;
+        if (typeof opts.maxHp === 'number' && opts.maxHp > 0) {
+          e.maxHp = opts.maxHp;
+          e.hp = opts.maxHp;
+        }
+        if (typeof opts.hp === 'number' && opts.hp > 0) {
+          e.hp = opts.hp;
+        }
+        if (typeof opts.speed === 'number' && opts.speed >= 0) {
+          e.speed = opts.speed;
+        }
+        if (typeof opts.shieldHp === 'number') {
+          e.shieldHp = Math.max(0, opts.shieldHp);
+        }
+        return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, isElite: e.isElite };
+      },
+      inspectEntities: function () {
+        var ens = [];
+        for (var i = 0; i < enemyPool.count; i++) {
+          var e = enemyPool.items[i];
+          ens.push({
+            id: e.id, type: e.type, isElite: !!e.isElite,
+            x: Number(e.x.toFixed(1)), y: Number(e.y.toFixed(1)),
+            hp: Number(e.hp.toFixed(1)), maxHp: e.maxHp,
+            unbalanceTimer: Number(e.unbalanceTimer.toFixed(3)),
+            shockTimer: Number(e.shockTimer.toFixed(3)),
+            airTimer: Number(e.airTimer.toFixed(3))
+          });
+        }
+        var deps = [];
+        for (var j = 0; j < deployPool.count; j++) {
+          var d = deployPool.items[j];
+          deps.push({
+            kind: d.kind,
+            x: Number(d.x.toFixed(1)), y: Number(d.y.toFixed(1)),
+            hp: Math.round(d.hp), maxHp: Math.round(d.maxHp)
+          });
+        }
+        var sprs = [];
+        for (var k = 0; k < springPool.count; k++) {
+          var sp = springPool.items[k];
+          sprs.push({ x: Number(sp.x.toFixed(1)), y: Number(sp.y.toFixed(1)), cooldown: Number(sp.cooldown.toFixed(2)) });
+        }
+        var mns = [];
+        for (var m = 0; m < minePool.count; m++) {
+          var mn = minePool.items[m];
+          mns.push({ x: Number(mn.x.toFixed(1)), y: Number(mn.y.toFixed(1)), triggerDelay: Number(mn.triggerDelay.toFixed(2)) });
+        }
+        return {
+          enemies: ens,
+          deployables: deps,
+          springs: sprs,
+          mines: mns,
+          minionsCount: minionPool.count
+        };
       }
     },
     perf: function () {
@@ -7679,6 +13674,7 @@
   updateVfxToggleUi();
   updateMasteryCardsUi();
   updateStartLegacyUi();
+  updateCodexEntryBadge();
   renderAllCharThumbs();
   window.requestAnimationFrame(mainLoop);
 })();

@@ -167,6 +167,443 @@
       background: #1d1610;
     }
 
+    #vfx-btn, #start-vfx-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      font-family: var(--font-display);
+      font-size: 12px;
+      color: #fff6e8;
+      background: #2b2219;
+      border: 2.5px solid var(--ink-border);
+      box-shadow: 0 3px 0 var(--ink-border), inset 0 1px 0 rgba(255, 240, 210, 0.18);
+      border-radius: 10px;
+      padding: 3px 7px;
+      white-space: nowrap;
+      transition: transform 0.04s ease, box-shadow 0.04s ease;
+    }
+
+    #vfx-btn:active, #start-vfx-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink-border);
+    }
+
+    #vfx-btn.vfx-reduced, #start-vfx-btn.vfx-reduced {
+      color: #ffd23c;
+      border-color: #6b5424;
+    }
+
+    #vfx-btn.vfx-off, #start-vfx-btn.vfx-off {
+      color: #9b8c7a;
+      background: #1d1610;
+    }
+
+    #start-vfx-btn {
+      padding: 8px 10px;
+      border-radius: 12px;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .hud-action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    #dodge-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      font-family: var(--font-display);
+      font-size: 12px;
+      color: #d8fff8;
+      background: #143632;
+      border: 2.5px solid #2ee6c8;
+      box-shadow: 0 3px 0 var(--ink-border), inset 0 1px 0 rgba(46, 230, 200, 0.3);
+      border-radius: 10px;
+      padding: 3px 9px;
+      white-space: nowrap;
+      transition: transform 0.04s ease, box-shadow 0.04s ease, background 0.08s ease;
+    }
+
+    #dodge-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink-border);
+    }
+
+    #dodge-btn.active {
+      background: #1fc4aa;
+      color: #091c18;
+      border-color: #b4fff2;
+      box-shadow: 0 3px 0 var(--ink-border), 0 0 12px rgba(46, 230, 200, 0.65);
+    }
+
+    #dodge-btn.need-ad {
+      background: #3a2612;
+      color: #ffd23c;
+      border-color: #ffd23c;
+    }
+
+    #dodge-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      background: #211c17;
+      color: #8f8478;
+      border-color: #4a3f34;
+    }
+
+    .start-utility-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .ad-cta-btn {
+      width: 100%;
+      padding: 8px 11px;
+      border: 2.5px solid #2ee6c8;
+      border-radius: 12px;
+      background: #15342f;
+      color: #d8fff8;
+      font-family: var(--font-display);
+      font-size: 14px;
+      cursor: pointer;
+      box-shadow: 0 4px 0 var(--ink-border), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.04s ease, box-shadow 0.04s ease, filter 0.06s ease;
+    }
+
+    .ad-cta-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink-border);
+    }
+
+    .ad-cta-btn.gold {
+      border-color: #ffd23c;
+      background: #382811;
+      color: #ffe885;
+    }
+
+    .ad-cta-btn.hidden {
+      display: none;
+    }
+
+    .ad-cta-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .secondary-btn {
+      width: 100%;
+      padding: 9px 14px;
+      border: 2.5px solid var(--ink-border);
+      border-radius: 12px;
+      background: #2d231a;
+      color: #e6d7c3;
+      font-family: var(--font-display);
+      font-size: 15px;
+      cursor: pointer;
+      box-shadow: 0 4px 0 var(--ink-border);
+      transition: transform 0.04s ease, box-shadow 0.04s ease;
+    }
+
+    .secondary-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink-border);
+    }
+
+    .end-gems-badge {
+      display: inline-block;
+      font-family: var(--font-display);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #ffd23c;
+      color: #160c05;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+
+    .end-gems-badge.hidden {
+      display: none;
+    }
+
+    .end-total-gems {
+      font-size: 12px;
+      color: #3cf0b0;
+      margin-bottom: 10px;
+      font-family: var(--font-num);
+      font-weight: 800;
+    }
+
+    .end-btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .start-legacy-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      width: 100%;
+      background: #1a130e;
+      border: 2px dashed #ffd23c;
+      border-radius: 10px;
+      padding: 4px 8px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      color: #ffe885;
+      font-family: var(--font-display);
+    }
+
+    .start-legacy-pill.hidden {
+      display: none;
+    }
+
+    /* End Screen Legacy Carry-over Section (§4) */
+    .legacy-section {
+      background: var(--surface-deep);
+      border: 2.5px solid #4d3927;
+      border-radius: 12px;
+      padding: 9px 10px;
+      margin: 6px 0 8px;
+      text-align: left;
+    }
+
+    .legacy-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .legacy-title {
+      font-family: var(--font-display);
+      font-size: 14px;
+      color: #ffd23c;
+    }
+
+    .legacy-status {
+      font-size: 11px;
+      color: #3cf0b0;
+      font-weight: 700;
+    }
+
+    #legacy-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-height: 108px;
+      overflow-y: auto;
+      margin-bottom: 6px;
+    }
+
+    .legacy-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: #241b13;
+      border: 2px solid var(--fam-color, #ffd23c);
+      color: #fff6e8;
+      font-family: var(--font-display);
+      font-size: 12px;
+      cursor: pointer;
+      box-shadow: 0 2px 0 var(--ink-border);
+      transition: transform 0.04s ease, background 0.06s ease;
+    }
+
+    .legacy-chip:active {
+      transform: translateY(2px);
+    }
+
+    .legacy-chip.chosen {
+      background: #3b2d18;
+      box-shadow: 0 0 0 2px #ffd23c, 0 2px 0 var(--ink-border);
+      color: #fff3c4;
+    }
+
+    .legacy-empty {
+      font-size: 11px;
+      color: #9e8f7e;
+      padding: 4px 0;
+    }
+
+    #legacy-skip-btn {
+      font-family: var(--font-display);
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1.5px solid #594636;
+      background: #1d1610;
+      color: #c9b9a3;
+      cursor: pointer;
+    }
+
+    #legacy-skip-btn.chosen {
+      border-color: #ffd23c;
+      color: #ffd23c;
+    }
+
+    /* Revive Overlay */
+    #revive-overlay {
+      z-index: 42;
+      background: rgba(14, 7, 6, 0.88);
+    }
+
+    #revive-overlay .title {
+      color: #ff6b4a;
+      font-size: 26px;
+    }
+
+    .revive-perks {
+      background: var(--surface-deep);
+      border: 2px solid #4d3927;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 10px 0 14px;
+      font-size: 13px;
+      color: #ffe8c8;
+      line-height: 1.55;
+      text-align: left;
+    }
+
+    /* Mock Rewarded Ad Fullscreen Modal */
+    #ad-overlay {
+      z-index: 65;
+      background: rgba(8, 6, 4, 0.96);
+      padding: 14px;
+    }
+
+    .ad-shell {
+      width: 100%;
+      max-width: 410px;
+      background: #1b140e;
+      border: 3px solid #ffd23c;
+      border-radius: 18px;
+      padding: 12px;
+      box-shadow: 0 8px 0 var(--ink-border), 0 0 28px rgba(255, 210, 60, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ad-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ad-tag {
+      font-family: var(--font-display);
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: #332515;
+      border: 2px solid #6b5030;
+      color: #ffd23c;
+    }
+
+    #ad-close-btn {
+      font-family: var(--font-display);
+      font-size: 13px;
+      padding: 5px 12px;
+      border-radius: 10px;
+      border: 2.5px solid var(--ink-border);
+      background: #3cf0b0;
+      color: #091d15;
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--ink-border);
+    }
+
+    #ad-close-btn:disabled {
+      background: #332b24;
+      color: #82766a;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    #ad-canvas {
+      width: 100%;
+      height: 220px;
+      border-radius: 12px;
+      border: 2.5px solid var(--ink-border);
+      background: #120d09;
+      image-rendering: pixelated;
+      display: block;
+    }
+
+    .ad-copy {
+      text-align: center;
+    }
+
+    .ad-brand {
+      font-family: var(--font-display);
+      font-size: 20px;
+      color: #fff3c4;
+      margin-bottom: 3px;
+    }
+
+    .ad-slogan {
+      font-size: 12px;
+      color: #c9b9a3;
+    }
+
+    .ad-progress-wrap {
+      position: relative;
+      height: 16px;
+      border-radius: 8px;
+      background: #0e0a07;
+      border: 2px solid var(--ink-border);
+      overflow: hidden;
+    }
+
+    #ad-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #ffd23c;
+      transition: width 0.08s linear;
+    }
+
+    .ad-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    #ad-countdown-text {
+      font-family: var(--font-num);
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffd23c;
+    }
+
+    #ad-abandon-btn {
+      background: transparent;
+      border: none;
+      color: #9e8f7e;
+      font-size: 11px;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    #ad-abandon-btn:hover {
+      color: #ff8066;
+    }
+
     .bar-wrap {
       position: relative;
       height: 16px;
@@ -370,12 +807,143 @@
     }
 
     .char-swatch {
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      border: 3px solid var(--ink-border);
-      box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35), 0 2px 0 var(--ink-border);
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 2.5px solid var(--char-color, #ffd23c);
+      background: #0e0a07;
+      box-shadow: 0 2px 0 var(--ink-border);
       flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .char-thumb-canvas {
+      width: 40px;
+      height: 40px;
+      image-rendering: pixelated;
+      display: block;
+    }
+
+    .char-mastery-pill {
+      font-family: var(--font-num);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #1c1510;
+      border: 1.5px solid #59432d;
+      color: #3cf0b0;
+      white-space: nowrap;
+    }
+
+    /* Character Detail Card Modal (CODEX-ORDER §1.5 / FULLDEMO-ORDER §3) */
+    #char-detail-overlay {
+      z-index: 46;
+      background: rgba(10, 7, 5, 0.90);
+    }
+
+    .detail-panel {
+      width: 100%;
+      max-width: 396px;
+      background: var(--surface);
+      border: 3px solid var(--detail-color, #ffd23c);
+      border-radius: 18px;
+      padding: 14px 15px;
+      box-shadow: 0 8px 0 var(--ink-border), 0 0 26px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+    }
+
+    .detail-hero-stage {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #120d09;
+      border: 2.5px solid var(--ink-border);
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    #char-detail-portrait {
+      width: 132px;
+      height: 148px;
+      border-radius: 10px;
+      background: #090706;
+      border: 2px solid var(--detail-color, #ffd23c);
+      image-rendering: pixelated;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .detail-hero-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .detail-hero-name {
+      font-family: var(--font-display);
+      font-size: 26px;
+      color: #ffffff;
+      line-height: 1.1;
+    }
+
+    .detail-hero-tag {
+      display: inline-block;
+      align-self: flex-start;
+      font-family: var(--font-display);
+      font-size: 12px;
+      padding: 2px 9px;
+      border-radius: 8px;
+      background: #2b2016;
+      border: 2px solid var(--detail-color, #ffd23c);
+      color: var(--detail-color, #ffd23c);
+    }
+
+    .detail-role-line {
+      font-size: 12px;
+      color: #e6d7c3;
+      line-height: 1.45;
+    }
+
+    .detail-spec-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .detail-spec-row {
+      background: var(--surface-deep);
+      border: 2px solid #30241a;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .detail-spec-label {
+      font-family: var(--font-display);
+      font-size: 12px;
+      margin-right: 6px;
+    }
+
+    .detail-spec-label.pos { color: #3cf0b0; }
+    .detail-spec-label.neg { color: #ff6b52; }
+    .detail-spec-label.wpn { color: #ffd23c; }
+    .detail-spec-label.mst { color: #6be0ff; }
+
+    .detail-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.5fr;
+      gap: 8px;
+      margin-top: 2px;
     }
 
     .char-info {
@@ -628,6 +1196,7 @@
         <div class="hud-pill" id="hud-timer">03:00</div>
         <div class="hud-group">
           <div class="hud-pill" id="hud-kills">清除 0</div>
+          <button id="vfx-btn" type="button" aria-label="切换特效强度">特效：全</button>
           <button id="mute-btn" type="button" aria-label="切换音乐静音">音乐：开</button>
         </div>
       </div>
@@ -639,7 +1208,10 @@
         <div class="bar-fill" id="xp-fill"></div>
         <div class="bar-label" id="xp-label">晶片 0 / 16</div>
       </div>
-      <div id="hud-buffs" aria-label="已获强化叠层"></div>
+      <div class="hud-action-row">
+        <div id="hud-buffs" aria-label="已获强化叠层"></div>
+        <button id="dodge-btn" type="button" aria-label="自动避障">避障 0s</button>
+      </div>
     </div>
 
     <!-- Start & Character Selection Overlay -->
@@ -651,40 +1223,84 @@
           点地即走 / 按住拖随 / 点角色急停（支持 WASD / 方向键）
         </div>
         <div class="run-badge" id="run-badge">第 1 局 · 新手热身档</div>
-        <div class="char-section-label">选择出战核心</div>
+        <div class="start-legacy-pill hidden" id="start-legacy-pill">传承槽：空</div>
+        <div class="start-utility-row">
+          <button id="start-ad-dodge-btn" class="ad-cta-btn" type="button">看广告攒避障 +10s（库存 0s / 30s）</button>
+          <button id="start-vfx-btn" type="button" aria-label="切换特效强度">特效：全</button>
+        </div>
+        <div class="char-section-label">选择出战核心（点选查看详情）</div>
         <div id="char-list">
           <button type="button" class="char-card selected" data-char="flame" style="--char-color:#ff5a3c;">
-            <span class="char-swatch" style="background:#ff5a3c;"></span>
+            <span class="char-swatch"><canvas class="char-thumb-canvas" data-thumb-char="flame" width="44" height="44"></canvas></span>
             <span class="char-info">
               <span class="char-head">
                 <span class="char-name">烈焰</span>
+                <span class="char-mastery-pill" data-mastery-char="flame">熟练 0/10</span>
                 <span class="char-tag">火力型</span>
               </span>
               <span class="char-traits">伤害 +20% · 射速 +10% · 移速 -5%</span>
             </span>
           </button>
-          <button type="button" class="char-card" data-char="gale" style="--char-color:#2ee6c8;">
-            <span class="char-swatch" style="background:#2ee6c8;"></span>
+          <button type="button" class="char-card" data-char="gale" style="--char-color:#ffe02e;">
+            <span class="char-swatch"><canvas class="char-thumb-canvas" data-thumb-char="gale" width="44" height="44"></canvas></span>
             <span class="char-info">
               <span class="char-head">
                 <span class="char-name">疾风</span>
+                <span class="char-mastery-pill" data-mastery-char="gale">熟练 0/10</span>
                 <span class="char-tag">速度型</span>
               </span>
               <span class="char-traits">移速 +18% · 拾取 +20% · 伤害 -10%</span>
             </span>
           </button>
-          <button type="button" class="char-card" data-char="maul" style="--char-color:#ffd23c;">
-            <span class="char-swatch" style="background:#ffd23c;"></span>
+          <button type="button" class="char-card" data-char="maul" style="--char-color:#27e6c5;">
+            <span class="char-swatch"><canvas class="char-thumb-canvas" data-thumb-char="maul" width="44" height="44"></canvas></span>
             <span class="char-info">
               <span class="char-head">
                 <span class="char-name">重锤</span>
+                <span class="char-mastery-pill" data-mastery-char="maul">熟练 0/10</span>
                 <span class="char-tag">体型型</span>
               </span>
               <span class="char-traits">初始巨人 ×1 · 生命上限 +30 · 移速 -8%</span>
             </span>
           </button>
         </div>
-        <button id="start-btn" class="primary-btn" type="button">开始挑战</button>
+        <button id="start-btn" class="primary-btn" type="button">直接开战</button>
+      </div>
+    </div>
+
+    <!-- Character Detail Card Overlay (CODEX-ORDER §1.5 / FULLDEMO-ORDER §3) -->
+    <div class="overlay hidden" id="char-detail-overlay" role="dialog" aria-modal="true" aria-label="角色详情卡">
+      <div class="detail-panel" id="char-detail-panel">
+        <div class="detail-hero-stage">
+          <canvas id="char-detail-portrait" width="132" height="148"></canvas>
+          <div class="detail-hero-meta">
+            <div class="detail-hero-name" id="detail-char-name">烈焰</div>
+            <div class="detail-hero-tag" id="detail-char-tag">火力型</div>
+            <div class="detail-role-line" id="detail-char-role">正面弹幕压制核心，靠高基础伤害滚起清屏雪球。</div>
+          </div>
+        </div>
+        <div class="detail-spec-list">
+          <div class="detail-spec-row">
+            <span class="detail-spec-label pos">正特性</span>
+            <span id="detail-char-pos">伤害 +20% · 射速 +10%</span>
+          </div>
+          <div class="detail-spec-row">
+            <span class="detail-spec-label neg">负特性</span>
+            <span id="detail-char-neg">移速 -5%</span>
+          </div>
+          <div class="detail-spec-row">
+            <span class="detail-spec-label wpn">初始配置</span>
+            <span id="detail-char-weapon">星能发射器（开局强化：伤害 +20% / 射速 +10%）</span>
+          </div>
+          <div class="detail-spec-row">
+            <span class="detail-spec-label mst">熟练度</span>
+            <span id="detail-char-mastery">已完成 0 局（上限 10 局）· 永久加成 +0% 伤害 / +0% 生命上限</span>
+          </div>
+        </div>
+        <div class="detail-actions">
+          <button id="char-back-btn" class="secondary-btn" type="button">返回换人</button>
+          <button id="char-confirm-btn" class="primary-btn" type="button" style="font-size:18px;padding:10px 14px;">就选 TA</button>
+        </div>
       </div>
     </div>
 
@@ -702,7 +1318,7 @@
       <div class="panel" id="end-panel">
         <div class="title" id="end-title">防线守稳</div>
         <div class="subtitle" id="end-subtitle">虚空潮已被彻底压制</div>
-        <div class="result-grid">
+        <div class="result-grid" style="grid-template-columns: repeat(2, 1fr); margin: 10px 0 8px;">
           <div class="result-item">
             <div class="result-label">存活时间</div>
             <div class="result-val" id="res-time">00:00</div>
@@ -715,8 +1331,63 @@
             <div class="result-label">等级</div>
             <div class="result-val" id="res-level">Lv. 1</div>
           </div>
+          <div class="result-item">
+            <div class="result-label">本局晶片 <span id="res-gems-badge" class="end-gems-badge hidden">已双倍</span></div>
+            <div class="result-val" id="res-gems" style="color:#3cf0b0;">0</div>
+          </div>
         </div>
-        <button id="restart-btn" class="primary-btn" type="button">再来一局</button>
+        <div class="end-total-gems" id="res-total-gems">档案总晶片：0</div>
+        <div class="legacy-section" id="legacy-section">
+          <div class="legacy-header">
+            <span class="legacy-title">传承一件 · 下局自动带入</span>
+            <button id="legacy-skip-btn" type="button">不传承</button>
+          </div>
+          <div class="legacy-status" id="legacy-status">当前传承槽：空</div>
+          <div id="legacy-options"></div>
+        </div>
+        <div class="end-btn-stack">
+          <button id="end-double-btn" class="ad-cta-btn gold" type="button">看广告 · 双倍晶片奖励</button>
+          <button id="restart-btn" class="primary-btn" type="button">再来一局</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Revive Prompt Overlay (Placement C) -->
+    <div class="overlay hidden" id="revive-overlay">
+      <div class="panel">
+        <div class="title">核心受损 · 紧急救援</div>
+        <div class="subtitle">本局还可免费看广告复活 1 次</div>
+        <div class="revive-perks">
+          • 立即回复 <b>50%</b> 生命上限<br />
+          • 清除周围 <b>120px</b> 内普通怪与弹幕<br />
+          • 获得 <b>3 秒</b> 无敌保护 + <b>3 秒免费自动避障</b>（不扣库存）
+        </div>
+        <div class="end-btn-stack">
+          <button id="revive-ad-btn" class="primary-btn" type="button">看广告复活（本局 1 次）</button>
+          <button id="revive-decline-btn" class="secondary-btn" type="button">放弃复活，直接结算</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mock Rewarded Ad Modal -->
+    <div class="overlay hidden" id="ad-overlay" role="dialog" aria-modal="true" aria-label="激励视频广告">
+      <div class="ad-shell">
+        <div class="ad-topbar">
+          <span class="ad-tag" id="ad-placement-tag">模拟激励视频 · 虚构赞助</span>
+          <button id="ad-close-btn" type="button" disabled>等待 5s</button>
+        </div>
+        <canvas id="ad-canvas" width="360" height="200"></canvas>
+        <div class="ad-copy">
+          <div class="ad-brand" id="ad-brand-title">星能泡泡汽水</div>
+          <div class="ad-slogan" id="ad-brand-slogan">零糖零虚空 · 一口满血复活感（虚构原创占位广告）</div>
+        </div>
+        <div class="ad-progress-wrap">
+          <div id="ad-progress-fill"></div>
+        </div>
+        <div class="ad-footer">
+          <span id="ad-countdown-text">观看倒计时：5.0s</span>
+          <button id="ad-abandon-btn" type="button">放弃奖励</button>
+        </div>
       </div>
     </div>
   </div>

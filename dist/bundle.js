@@ -15,6 +15,38 @@
   var MATCH_DURATION = 180;
   var MAX_ENEMIES = 150;
   var META_KEY = 'g03_meta_v1';
+  var CODEX_LEGACY_KEY = 'g03_codex_v1';
+  var PROFILE_KEY = 'g03_profile_v1';
+  var DODGE_BANK_ADD = 10;
+  var DODGE_BANK_MAX = 30;
+  var DODGE_RUN_CAP = 20;
+
+  // Ad Guardrails Final Spec (FULLDEMO-ORDER §1 & FINISH-ORDER B)
+  var AD_REVIVE_MIN_SURVIVE_SEC = 60;
+  var AD_DAILY_REVIVE_MAX = 5;
+  var AD_DAILY_CHARGE_MAX = 3;
+  var AD_DAILY_DOUBLE_MAX = 5;
+  var AD_CHARGE_COOLDOWN_SEC = 60;
+  var AD_GLOBAL_COOLDOWN_SEC = 90;
+  var AD_CHARGE_COOLDOWN_MS = AD_CHARGE_COOLDOWN_SEC * 1000;
+  var AD_GLOBAL_COOLDOWN_MS = AD_GLOBAL_COOLDOWN_SEC * 1000;
+  var AD_REVIVE_FREE_DODGE_SEC = 3.0;
+  var AD_NEWBIE_REVIVE_MIN_RUN = 4; // Runs 1-3 exempt (no revive offer)
+  var AD_NEWBIE_CHARGE_MIN_RUN = 4; // Runs 1-3 exempt (start charge entry hidden)
+  var AD_NEWBIE_DOUBLE_MIN_RUN = 2; // Run 1 exempt (double starts from Run 2)
+
+  // Visual Balance §2.6 Unified VFX Pipeline & 4-Color Semantic Floating Text
+  var ENEMY_HIT_FLASH_SEC = 0.030; // Strictly <= 2 rendered frames at 60fps (1*dt < 0.030 < 2*dt, FINISH2-ORDER #7)
+  var DMG_MERGE_WINDOW_SEC = 0.30;
+  var DMG_NUM_COLORS = {
+    normal: '#FFF6E8', // 1) Normal damage (warm white)
+    crit:   '#FF8A1F', // 2) Critical hit (flame orange-gold)
+    heal:   '#3CF0B0', // 3) Healing (mint green)
+    pickup: '#FFD23C'  // 4) Special pickup (gold)
+  };
+  var VFX_LEVEL_ORDER = ['full', 'reduced', 'off'];
+  var VFX_LEVEL_LABELS = { full: '特效：全', reduced: '特效：减', off: '特效：关' };
+  var EDGE_PULSE_MIN_INTERVAL_SEC = 0.36; // <= 2.78 Hz (strictly <= 3/s WCAG redline, zero full-screen flash)
 
   var BASE_PLAYER = {
     maxHp: 100,
@@ -53,6 +85,13 @@
     knockback: 60
   };
 
+  // Exact crop coordinates on assets-ref/heroes-lineup.webp (1920x1280) for Character Detail Card & Selection Thumbs
+  var HERO_PORTRAIT_CROPS = {
+    flame: { sx: 20,   sy: 460, sw: 660, sh: 750 },
+    gale:  { sx: 700,  sy: 110, sw: 445, sh: 1100 },
+    maul:  { sx: 1065, sy: 75,  sw: 840, sh: 1145 }
+  };
+
   var CHARACTERS = {
     flame: {
       id: 'flame',
@@ -60,6 +99,10 @@
       tag: '火力型',
       color: '#FF5A3C',
       coreColor: '#FFE0B2',
+      roleLine: '正面弹幕压制核心，凭高额基础伤害与射速滚起前期清屏雪球。',
+      posTrait: '伤害 +20% · 射速 +10%',
+      negTrait: '移速 -5%',
+      initWeaponDesc: '星能发射器（开局实装强化：单发 14.4 伤害 / 2.42 射速）',
       dmgMul: 1.20,
       fireRateMul: 1.10,
       speedMul: 0.95,
@@ -71,8 +114,12 @@
       id: 'gale',
       name: '疾风',
       tag: '速度型',
-      color: '#2EE6C8',
-      coreColor: '#D8FFF8',
+      color: '#FFE02E',
+      coreColor: '#FFF8B8',
+      roleLine: '高机动风筝吸晶大师，大拾取圈抢先升阶，穿插拉扯躲弹幕最稳。',
+      posTrait: '移速 +18% · 拾取半径 +20%',
+      negTrait: '基础伤害 -10%',
+      initWeaponDesc: '星能发射器（开局实装强化：277 移速 / 55.2 拾取范围）',
       dmgMul: 0.90,
       fireRateMul: 1.0,
       speedMul: 1.18,
@@ -84,8 +131,12 @@
       id: 'maul',
       name: '重锤',
       tag: '体型型',
-      color: '#FFD23C',
-      coreColor: '#FFF7CF',
+      color: '#27E6C5',
+      coreColor: '#C8FFF5',
+      roleLine: '近战巨人体格支柱，开局自带撞伤与高血量，轻松走巨人碾压路线。',
+      posTrait: '初始自带巨人 ×1（18 撞伤）· 生命上限 +30（130 HP）',
+      negTrait: '移速 -8%',
+      initWeaponDesc: '星能发射器 + 初始巨人 ×1（开局自带 1 阶撞击判定与体型光环）',
       dmgMul: 1.0,
       fireRateMul: 1.0,
       speedMul: 0.92,
@@ -360,6 +411,7 @@
       eliteWarn:     [0.90, 0, 660, 0.01, 0.10, 0.24, 2, 1.5, 0, 0, 220, 0.09, 0.14, 0, 0, 0, 0.05, 0.85, 0.05],
       bossWarn:      [0.95, 0, 110, 0.03, 0.30, 0.45, 2, 1.8, -1.5, 0, 0, 0, 0, 0.25, 0, 0.1, 0.08, 0.85, 0.08, 0, -450],
       chest:         [0.88, 0, 587, 0.01, 0.08, 0.30, 0, 1.0, 0, 0, 293, 0.06, 0.09, 0, 0, 0, 0.06, 0.85, 0.04],
+      codexUnlock:   [0.72, 0, 740, 0.01, 0.06, 0.20, 0, 1.0, 0, 0, 220, 0.05, 0, 0, 0, 0, 0.04, 0.80, 0.03],
 
       // 8 Family Buff Pick Signatures (distinct frequency bands!)
       buff_attack:     [0.85, 0, 240, 0.01, 0.09, 0.22, 2, 1.4, 3.5, 0, 120, 0.06, 0, 0.1, 0, 0, 0.03, 0.85, 0.04],
@@ -1085,7 +1137,8 @@
     return {
       x: 0, y: 0, vy: -45,
       text: '', crit: false, color: '#FFF6E8',
-      life: 0.55, maxLife: 0.55
+      life: 0.55, maxLife: 0.55,
+      targetId: -1, amount: 0, kind: 'normal', lastMergeTime: -10
     };
   });
 
@@ -1124,17 +1177,35 @@
   var elHudSize = document.getElementById('hud-size');
   var elHudTimer = document.getElementById('hud-timer');
   var elHudKills = document.getElementById('hud-kills');
+  var elVfxBtn = document.getElementById('vfx-btn');
   var elMuteBtn = document.getElementById('mute-btn');
+  var elStartVfxBtn = document.getElementById('start-vfx-btn');
   var elHpFill = document.getElementById('hp-fill');
   var elHpLabel = document.getElementById('hp-label');
   var elXpFill = document.getElementById('xp-fill');
   var elXpLabel = document.getElementById('xp-label');
   var elHudBuffs = document.getElementById('hud-buffs');
+  var elDodgeBtn = document.getElementById('dodge-btn');
 
   var elStartOverlay = document.getElementById('start-overlay');
   var elRunBadge = document.getElementById('run-badge');
+  var elStartLegacyPill = document.getElementById('start-legacy-pill');
+  var elStartAdDodgeBtn = document.getElementById('start-ad-dodge-btn');
   var elStartBtn = document.getElementById('start-btn');
   var elCharCards = document.querySelectorAll('.char-card');
+
+  var elCharDetailOverlay = document.getElementById('char-detail-overlay');
+  var elCharDetailPanel = document.getElementById('char-detail-panel');
+  var elCharDetailPortrait = document.getElementById('char-detail-portrait');
+  var elDetailCharName = document.getElementById('detail-char-name');
+  var elDetailCharTag = document.getElementById('detail-char-tag');
+  var elDetailCharRole = document.getElementById('detail-char-role');
+  var elDetailCharPos = document.getElementById('detail-char-pos');
+  var elDetailCharNeg = document.getElementById('detail-char-neg');
+  var elDetailCharWeapon = document.getElementById('detail-char-weapon');
+  var elDetailCharMastery = document.getElementById('detail-char-mastery');
+  var elCharBackBtn = document.getElementById('char-back-btn');
+  var elCharConfirmBtn = document.getElementById('char-confirm-btn');
 
   var elDraftOverlay = document.getElementById('draft-overlay');
   var elDraftTitle = document.getElementById('draft-title');
@@ -1148,7 +1219,28 @@
   var elResTime = document.getElementById('res-time');
   var elResKills = document.getElementById('res-kills');
   var elResLevel = document.getElementById('res-level');
+  var elResGems = document.getElementById('res-gems');
+  var elResGemsBadge = document.getElementById('res-gems-badge');
+  var elResTotalGems = document.getElementById('res-total-gems');
+  var elLegacyStatus = document.getElementById('legacy-status');
+  var elLegacyOptions = document.getElementById('legacy-options');
+  var elLegacySkipBtn = document.getElementById('legacy-skip-btn');
+  var elEndDoubleBtn = document.getElementById('end-double-btn');
   var elRestartBtn = document.getElementById('restart-btn');
+
+  var elReviveOverlay = document.getElementById('revive-overlay');
+  var elReviveAdBtn = document.getElementById('revive-ad-btn');
+  var elReviveDeclineBtn = document.getElementById('revive-decline-btn');
+
+  var elAdOverlay = document.getElementById('ad-overlay');
+  var elAdPlacementTag = document.getElementById('ad-placement-tag');
+  var elAdCloseBtn = document.getElementById('ad-close-btn');
+  var elAdCanvas = document.getElementById('ad-canvas');
+  var elAdBrandTitle = document.getElementById('ad-brand-title');
+  var elAdBrandSlogan = document.getElementById('ad-brand-slogan');
+  var elAdProgressFill = document.getElementById('ad-progress-fill');
+  var elAdCountdownText = document.getElementById('ad-countdown-text');
+  var elAdAbandonBtn = document.getElementById('ad-abandon-btn');
 
   var tweenGroup = new window.TWEEN.Group();
   var tweenClockMs = 0;
@@ -1161,27 +1253,734 @@
   var simRng = createMulberry32(initialSeed);
   var fxRng = createMulberry32(initialSeed ^ 0x9E3779B9);
 
-  function loadMetaRunCount() {
+  // =========================================================================
+  // 6B. PERSISTENT PROFILE LAYER (g03_profile_v1 — strictly separate from run state)
+  // =========================================================================
+  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss'];
+  var CHAR_IDS = ['flame', 'gale', 'maul'];
+  var adDebugTimeOffsetMs = 0;
+
+  function getAdNowMs() {
+    return Date.now() + adDebugTimeOffsetMs;
+  }
+
+  function getLocalDateKey(tsMs) {
+    var d = new Date(tsMs !== undefined ? tsMs : getAdNowMs());
+    var y = d.getFullYear();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function createEmptyAdGuard() {
+    return {
+      date: getLocalDateKey(),
+      reviveCount: 0,
+      chargeCount: 0,
+      doubleCount: 0,
+      lastAdTs: 0,
+      lastChargeTs: 0
+    };
+  }
+
+  function createEmptyProfile() {
+    var monsters = {};
+    for (var mi = 0; mi < MONSTER_IDS.length; mi++) {
+      monsters[MONSTER_IDS[mi]] = { seen: false, kills: 0 };
+    }
+    var buffsMap = {};
+    for (var bi2 = 0; bi2 < BUFFS.length; bi2++) {
+      buffsMap[BUFFS[bi2].id] = { got: false, picks: 0 };
+    }
+    var charsMap = {};
+    for (var ci2 = 0; ci2 < CHAR_IDS.length; ci2++) {
+      charsMap[CHAR_IDS[ci2]] = { used: false, wins: 0 };
+    }
+    return {
+      version: 1,
+      runs: 0,
+      completedRuns: 0,
+      totalGems: 0,
+      dodgeBank: 0,
+      vfxLevel: 'full',
+      legacy: null,
+      mastery: { flame: 0, gale: 0, maul: 0 },
+      adGuard: createEmptyAdGuard(),
+      codex: {
+        monsters: monsters,
+        buffs: buffsMap,
+        weapons: {},
+        characters: charsMap,
+        hasNew: false
+      }
+    };
+  }
+
+  function normalizeProfile(rawObj) {
+    var base = createEmptyProfile();
+    if (!rawObj || typeof rawObj !== 'object') return base;
+    if (typeof rawObj.runs === 'number' && rawObj.runs >= 0) base.runs = Math.floor(rawObj.runs);
+    if (typeof rawObj.totalGems === 'number' && rawObj.totalGems >= 0) base.totalGems = Math.floor(rawObj.totalGems);
+    if (typeof rawObj.dodgeBank === 'number' && rawObj.dodgeBank >= 0) {
+      base.dodgeBank = clamp(Number(rawObj.dodgeBank), 0, DODGE_BANK_MAX);
+    }
+    if (rawObj.vfxLevel === 'full' || rawObj.vfxLevel === 'reduced' || rawObj.vfxLevel === 'off') {
+      base.vfxLevel = rawObj.vfxLevel;
+    }
+    if (rawObj.legacy && typeof rawObj.legacy === 'object' && typeof rawObj.legacy.id === 'string' && BUFF_BY_ID[rawObj.legacy.id]) {
+      base.legacy = { id: rawObj.legacy.id, name: BUFF_BY_ID[rawObj.legacy.id].name, kind: rawObj.legacy.kind || 'buff' };
+    }
+    if (rawObj.mastery && typeof rawObj.mastery === 'object') {
+      for (var i = 0; i < CHAR_IDS.length; i++) {
+        var cid = CHAR_IDS[i];
+        var mv = Number(rawObj.mastery[cid]);
+        if (isFinite(mv) && mv >= 0) base.mastery[cid] = Math.floor(mv);
+      }
+    }
+    // Migrate completedRuns (FINISH2-ORDER #2):
+    // - Explicit completedRuns preserved directly.
+    // - Legacy g03_profile_v1 without completedRuns: derive from settlement evidence (mastery sum) bounded by runs.
+    // - Pure legacy g03_meta_v1 without mastery object: fall back to runs.
+    if (typeof rawObj.completedRuns === 'number' && isFinite(rawObj.completedRuns) && rawObj.completedRuns >= 0) {
+      base.completedRuns = Math.floor(rawObj.completedRuns);
+    } else if (rawObj.mastery && typeof rawObj.mastery === 'object') {
+      var masterySum = 0;
+      for (var mi2 = 0; mi2 < CHAR_IDS.length; mi2++) {
+        masterySum += (base.mastery[CHAR_IDS[mi2]] || 0);
+      }
+      base.completedRuns = base.runs > 0 ? Math.min(base.runs, masterySum) : masterySum;
+    } else {
+      base.completedRuns = base.runs;
+    }
+    if (rawObj.codex && typeof rawObj.codex === 'object') {
+      var rc = rawObj.codex;
+      if (rc.monsters && typeof rc.monsters === 'object') {
+        for (var m = 0; m < MONSTER_IDS.length; m++) {
+          var mid = MONSTER_IDS[m];
+          if (rc.monsters[mid]) {
+            base.codex.monsters[mid].seen = !!rc.monsters[mid].seen;
+            base.codex.monsters[mid].kills = Math.max(0, Math.floor(Number(rc.monsters[mid].kills) || 0));
+          }
+        }
+      }
+      if (rc.buffs && typeof rc.buffs === 'object') {
+        for (var b = 0; b < BUFFS.length; b++) {
+          var bid = BUFFS[b].id;
+          if (rc.buffs[bid]) {
+            base.codex.buffs[bid].got = !!rc.buffs[bid].got;
+            base.codex.buffs[bid].picks = Math.max(0, Math.floor(Number(rc.buffs[bid].picks) || 0));
+          }
+        }
+      }
+      if (rc.weapons && typeof rc.weapons === 'object') {
+        var wKeys = Object.keys(rc.weapons);
+        for (var w = 0; w < wKeys.length; w++) {
+          var wk = wKeys[w];
+          base.codex.weapons[wk] = {
+            got: !!rc.weapons[wk].got,
+            picks: Math.max(0, Math.floor(Number(rc.weapons[wk].picks) || 0))
+          };
+        }
+      }
+      if (rc.characters && typeof rc.characters === 'object') {
+        for (var c = 0; c < CHAR_IDS.length; c++) {
+          var chId = CHAR_IDS[c];
+          if (rc.characters[chId]) {
+            base.codex.characters[chId].used = !!rc.characters[chId].used;
+            base.codex.characters[chId].wins = Math.max(0, Math.floor(Number(rc.characters[chId].wins) || 0));
+          }
+        }
+      }
+      base.codex.hasNew = !!rc.hasNew;
+    }
+    if (rawObj.adGuard && typeof rawObj.adGuard === 'object') {
+      var ag = rawObj.adGuard;
+      var today = getLocalDateKey();
+      if (typeof ag.date === 'string' && ag.date === today) {
+        base.adGuard.date = ag.date;
+        base.adGuard.reviveCount = Math.max(0, Math.floor(Number(ag.reviveCount) || 0));
+        base.adGuard.chargeCount = Math.max(0, Math.floor(Number(ag.chargeCount) || 0));
+        base.adGuard.doubleCount = Math.max(0, Math.floor(Number(ag.doubleCount) || 0));
+      } else {
+        base.adGuard.date = today;
+      }
+      if (typeof ag.lastAdTs === 'number' && isFinite(ag.lastAdTs) && ag.lastAdTs >= 0) {
+        base.adGuard.lastAdTs = ag.lastAdTs;
+      }
+      if (typeof ag.lastChargeTs === 'number' && isFinite(ag.lastChargeTs) && ag.lastChargeTs >= 0) {
+        base.adGuard.lastChargeTs = ag.lastChargeTs;
+      }
+    }
+    return base;
+  }
+
+  function loadProfile() {
+    var prof = null;
     try {
-      var raw = window.localStorage.getItem(META_KEY);
+      var raw = window.localStorage.getItem(PROFILE_KEY);
       if (raw) {
-        var obj = JSON.parse(raw);
-        if (obj && typeof obj.runs === 'number' && obj.runs >= 0) return obj.runs;
+        prof = normalizeProfile(JSON.parse(raw));
+        return prof;
       }
     } catch (e) {}
-    return 0;
+
+    // Migrate from legacy g03_meta_v1 & g03_codex_v1 if present
+    prof = createEmptyProfile();
+    var migrated = false;
+    try {
+      var metaRaw = window.localStorage.getItem(META_KEY);
+      if (metaRaw) {
+        var metaObj = JSON.parse(metaRaw);
+        if (metaObj && typeof metaObj.runs === 'number' && metaObj.runs >= 0) {
+          prof.runs = Math.floor(metaObj.runs);
+          prof.completedRuns = prof.runs;
+          migrated = true;
+        }
+      }
+    } catch (e) {}
+    try {
+      var codexRaw = window.localStorage.getItem(CODEX_LEGACY_KEY);
+      if (codexRaw) {
+        var codexObj = JSON.parse(codexRaw);
+        if (codexObj && typeof codexObj === 'object') {
+          prof = normalizeProfile({ runs: prof.runs, completedRuns: prof.completedRuns, codex: codexObj });
+          migrated = true;
+        }
+      }
+    } catch (e) {}
+    if (migrated) saveProfile(prof);
+    return prof;
+  }
+
+  function saveProfile(prof) {
+    var target = prof || profile;
+    try {
+      window.localStorage.setItem(PROFILE_KEY, JSON.stringify(target));
+      window.localStorage.setItem(META_KEY, JSON.stringify({ runs: target.runs }));
+    } catch (e) {}
+  }
+
+  var profile = loadProfile();
+
+  function loadMetaRunCount() {
+    return profile.runs || 0;
   }
 
   function saveMetaRunCount(n) {
-    try {
-      window.localStorage.setItem(META_KEY, JSON.stringify({ runs: n }));
-    } catch (e) {}
+    profile.runs = Math.max(0, Math.floor(Number(n) || 0));
+    saveProfile(profile);
+  }
+
+  // =========================================================================
+  // 6C. REWARDED AD LAYER (Mock Video Ad — WeChat RewardedVideoAd interface)
+  // =========================================================================
+  var MOCK_ADS = [
+    {
+      brand: '星能泡泡汽水',
+      slogan: '零糖零虚空 · 畅饮一口满血回弹（原创虚构占位广告）',
+      bg: '#162028',
+      accent: '#3CF0B0',
+      accent2: '#FFD23C',
+      art: 'soda'
+    },
+    {
+      brand: '铁砧牌星际机油',
+      slogan: '极速润滑每一座自动炮台 · 齿轮永不卡顿（原创虚构占位广告）',
+      bg: '#241812',
+      accent: '#FF8C24',
+      accent2: '#FFE066',
+      art: 'oil'
+    },
+    {
+      brand: '极光便携护盾伞',
+      slogan: '一撑挡住洋红弹幕 · 虚空暴雨轻松逛街（原创虚构占位广告）',
+      bg: '#1D1429',
+      accent: '#3CC8FF',
+      accent2: '#FF7AB0',
+      art: 'shield'
+    }
+  ];
+
+  var adRuntime = {
+    open: false,
+    placementId: null,
+    durationSec: 5.0,
+    elapsedSec: 0,
+    completedReady: false,
+    resolver: null,
+    timerId: null,
+    lastTickMs: 0,
+    adIdx: 0
+  };
+
+  function drawMockAdFrame(adDef, prog, elapsed) {
+    if (!elAdCanvas) return;
+    var ac = elAdCanvas.getContext('2d');
+    if (!ac) return;
+    var aw = elAdCanvas.width;
+    var ah = elAdCanvas.height;
+    ac.imageSmoothingEnabled = false;
+    ac.fillStyle = adDef.bg;
+    ac.fillRect(0, 0, aw, ah);
+
+    // Chunky pixel-art starfield backdrop (4px blocks)
+    ac.fillStyle = 'rgba(255,255,255,0.16)';
+    for (var s = 0; s < 18; s++) {
+      var sx = ((s * 67 + Math.floor(elapsed * 26)) % (aw - 8));
+      var sy = (s * 43) % (ah - 16) + 8;
+      ac.fillRect(Math.floor(sx / 4) * 4, Math.floor(sy / 4) * 4, 4, 4);
+    }
+
+    // Ground platform strip
+    ac.fillStyle = '#0D0906';
+    ac.fillRect(0, ah - 32, aw, 32);
+    ac.fillStyle = adDef.accent;
+    ac.fillRect(0, ah - 32, aw, 4);
+
+    // Animated chunky pixel mascot/product icon in center (6px pixel blocks)
+    var bob = Math.round(Math.sin(elapsed * 5.2) * 2) * 4;
+    var cx = Math.floor(aw * 0.5);
+    var cy = Math.floor(ah * 0.48) + bob;
+    var P = 6;
+
+    function px(gx, gy, w, h, col) {
+      ac.fillStyle = col;
+      ac.fillRect(cx + gx * P, cy + gy * P, w * P, h * P);
+    }
+
+    if (adDef.art === 'soda') {
+      // Pixel soda can + rising bubbles
+      px(-5, -7, 10, 14, '#090604');
+      px(-4, -6, 8, 12, adDef.accent);
+      px(-3, -7, 6, 1, '#D8E6EE');
+      px(-4, -2, 8, 4, adDef.accent2);
+      px(-2, -1, 4, 2, '#090604');
+      px(-3, -5, 1, 8, '#C8FFF0');
+      var bOff = Math.floor(elapsed * 6) % 5;
+      px(-7, -4 - bOff, 2, 2, '#99FFE0');
+      px(6, -2 - ((bOff + 2) % 5), 2, 2, '#FFE880');
+      px(0, -10 - (bOff % 3), 2, 2, '#FFFFFF');
+    } else if (adDef.art === 'oil') {
+      // Pixel oil can + spinning pixel gear
+      px(-6, -4, 12, 10, '#090604');
+      px(-5, -3, 10, 8, adDef.accent);
+      px(-3, -6, 6, 2, '#C8D4DE');
+      px(5, -6, 3, 2, '#C8D4DE');
+      px(7, -8, 2, 2, adDef.accent2);
+      px(-3, -1, 6, 4, adDef.accent2);
+      px(-1, 0, 2, 2, '#090604');
+      // Drop
+      var dropY = (Math.floor(elapsed * 8) % 6);
+      px(8, -5 + dropY, 2, 2, '#FFE066');
+    } else {
+      // Pixel energy umbrella shield blocking magenta bolts
+      px(-9, -6, 18, 3, '#090604');
+      px(-8, -5, 16, 2, adDef.accent);
+      px(-6, -8, 12, 3, adDef.accent);
+      px(-3, -10, 6, 2, '#C8F4FF');
+      px(-1, -3, 2, 10, '#FFD23C');
+      px(-3, 6, 4, 2, '#FFD23C');
+      var boltX = -15 + ((Math.floor(elapsed * 14)) % 10);
+      px(boltX, -11, 2, 2, '#FF2EF5');
+      px(-boltX - 2, -9, 2, 2, '#FF2EF5');
+    }
+
+    // Label banner inside canvas
+    ac.fillStyle = 'rgba(10, 7, 5, 0.78)';
+    ac.fillRect(10, 10, 120, 24);
+    ac.strokeStyle = adDef.accent;
+    ac.lineWidth = 2;
+    ac.strokeRect(10, 10, 120, 24);
+    ac.fillStyle = '#FFF6E8';
+    ac.font = "800 12px 'Baloo 2','PingFang SC',sans-serif";
+    ac.fillText('虚构像素广告', 20, 26);
+  }
+
+  function finishRewardedAd(completed) {
+    if (!adRuntime.open) return;
+    if (adRuntime.timerId) {
+      clearInterval(adRuntime.timerId);
+      adRuntime.timerId = null;
+    }
+    var resolve = adRuntime.resolver;
+    adRuntime.open = false;
+    adRuntime.resolver = null;
+    adRuntime.placementId = null;
+    state.adPaused = false;
+    if (elAdOverlay) elAdOverlay.classList.add('hidden');
+    updateAdGuardUi();
+    if (resolve) resolve({ completed: !!completed });
+  }
+
+  function updateMockAdUi() {
+    if (!adRuntime.open) return;
+    var dur = Math.max(0.05, adRuntime.durationSec);
+    var rem = Math.max(0, dur - adRuntime.elapsedSec);
+    var pct = clamp((adRuntime.elapsedSec / dur) * 100, 0, 100);
+    if (elAdProgressFill) elAdProgressFill.style.width = pct.toFixed(1) + '%';
+
+    var adDef = MOCK_ADS[adRuntime.adIdx % MOCK_ADS.length];
+    drawMockAdFrame(adDef, pct / 100, adRuntime.elapsedSec);
+
+    if (rem <= 0.001) {
+      adRuntime.completedReady = true;
+      if (elAdCloseBtn) {
+        elAdCloseBtn.disabled = false;
+        elAdCloseBtn.textContent = '关闭领奖 ✕';
+      }
+      if (elAdCountdownText) elAdCountdownText.textContent = '奖励已就绪 · 点击右上角关闭领取';
+      if (elAdAbandonBtn) elAdAbandonBtn.style.visibility = 'hidden';
+    } else {
+      adRuntime.completedReady = false;
+      if (elAdCloseBtn) {
+        elAdCloseBtn.disabled = true;
+        elAdCloseBtn.textContent = '等待 ' + Math.ceil(rem) + 's';
+      }
+      if (elAdCountdownText) elAdCountdownText.textContent = '观看倒计时：' + rem.toFixed(1) + 's';
+      if (elAdAbandonBtn) elAdAbandonBtn.style.visibility = 'visible';
+    }
+  }
+
+  // Unified Rewarded Video Ad Interface (FULLDEMO-ORDER §1)
+  function showRewardedAd(placementId) {
+    if (adRuntime.open) {
+      return Promise.resolve({ completed: false });
+    }
+    return new Promise(function (resolve) {
+      adRuntime.open = true;
+      adRuntime.placementId = String(placementId || 'ad_generic');
+      adRuntime.elapsedSec = 0;
+      adRuntime.completedReady = false;
+      adRuntime.resolver = resolve;
+      adRuntime.lastTickMs = performance.now();
+      adRuntime.adIdx = (adRuntime.adIdx + 1) % MOCK_ADS.length;
+
+      // Record global ad open timestamp immediately at unified entry (FINISH2-ORDER #1):
+      // both completed and abandoned ads enforce the strict 90,000ms global cooldown.
+      var agOpen = ensureAdGuardToday();
+      agOpen.lastAdTs = getAdNowMs();
+      saveProfile(profile);
+      updateAdGuardUi();
+
+      // Freeze simulation & pointer input while ad modal is open
+      state.adPaused = true;
+      clearAllInputAndStop(false);
+
+      var adDef = MOCK_ADS[adRuntime.adIdx];
+      var tagMap = {
+        ad_dodge: '激励视频 · 自动避障 +' + DODGE_BANK_ADD + 's',
+        ad_double: '激励视频 · 结算双倍晶片',
+        ad_revive: '激励视频 · 原地复苏（附赠3s避障）'
+      };
+      if (elAdPlacementTag) elAdPlacementTag.textContent = tagMap[adRuntime.placementId] || '模拟激励视频 · 虚构赞助';
+      if (elAdBrandTitle) elAdBrandTitle.textContent = adDef.brand;
+      if (elAdBrandSlogan) elAdBrandSlogan.textContent = adDef.slogan;
+      if (elAdOverlay) elAdOverlay.classList.remove('hidden');
+
+      updateMockAdUi();
+      adRuntime.timerId = setInterval(function () {
+        if (!adRuntime.open) return;
+        var now = performance.now();
+        var dt = Math.min(0.2, Math.max(0.01, (now - adRuntime.lastTickMs) / 1000));
+        adRuntime.lastTickMs = now;
+        adRuntime.elapsedSec = Math.min(adRuntime.durationSec, adRuntime.elapsedSec + dt);
+        updateMockAdUi();
+      }, 50);
+    });
+  }
+
+  function ensureAdGuardToday() {
+    if (!profile.adGuard || typeof profile.adGuard !== 'object') {
+      profile.adGuard = createEmptyAdGuard();
+    }
+    var today = getLocalDateKey();
+    if (profile.adGuard.date !== today) {
+      profile.adGuard.date = today;
+      profile.adGuard.reviveCount = 0;
+      profile.adGuard.chargeCount = 0;
+      profile.adGuard.doubleCount = 0;
+      saveProfile(profile);
+    }
+    return profile.adGuard;
+  }
+
+  function getUpcomingRunNumber() {
+    return state.forcedRunIndex !== null ? state.forcedRunIndex : ((profile.runs || 0) + 1);
+  }
+
+  // Newbie ad exemptions derive strictly from completed (settled) runs (FINISH2-ORDER #2):
+  // Run 1/2/3 in progress corresponds to completedRuns === 0/1/2.
+  // Difficulty tier state.runIndex retains launch-count semantics unchanged.
+  function getExemptionUpcomingRun() {
+    return (profile.completedRuns || 0) + 1;
+  }
+
+  function getGlobalAdCooldownRemMs() {
+    var ag = ensureAdGuardToday();
+    if (!ag.lastAdTs || ag.lastAdTs <= 0) return 0;
+    var elapsedMs = getAdNowMs() - ag.lastAdTs;
+    return elapsedMs >= AD_GLOBAL_COOLDOWN_MS ? 0 : (AD_GLOBAL_COOLDOWN_MS - elapsedMs);
+  }
+
+  function getGlobalAdCooldownRem() {
+    return getGlobalAdCooldownRemMs() / 1000;
+  }
+
+  function getChargeCooldownRemMs() {
+    var ag = ensureAdGuardToday();
+    if (!ag.lastChargeTs || ag.lastChargeTs <= 0) return 0;
+    var elapsedMs = getAdNowMs() - ag.lastChargeTs;
+    return elapsedMs >= AD_CHARGE_COOLDOWN_MS ? 0 : (AD_CHARGE_COOLDOWN_MS - elapsedMs);
+  }
+
+  function getChargeCooldownRem() {
+    return getChargeCooldownRemMs() / 1000;
+  }
+
+  function canOfferRevive() {
+    var ag = ensureAdGuardToday();
+    if (state.exemptionRunIndex < AD_NEWBIE_REVIVE_MIN_RUN) return false;
+    if (state.time < AD_REVIVE_MIN_SURVIVE_SEC) return false;
+    if (state.revivesUsed >= 1) return false;
+    if (ag.reviveCount >= AD_DAILY_REVIVE_MAX) return false;
+    return true;
+  }
+
+  function recordAdCompleted(placementId) {
+    var ag = ensureAdGuardToday();
+    var now = getAdNowMs();
+    // Note: ag.lastAdTs is already written on ad open inside showRewardedAd().
+    if (!ag.lastAdTs || ag.lastAdTs <= 0) ag.lastAdTs = now;
+    if (placementId === 'ad_dodge') {
+      ag.chargeCount += 1;
+      ag.lastChargeTs = now;
+    } else if (placementId === 'ad_revive') {
+      ag.reviveCount += 1;
+    } else if (placementId === 'ad_double') {
+      ag.doubleCount += 1;
+    }
+    saveProfile(profile);
+    updateAdGuardUi();
+  }
+
+  function creditDodgeBank(addSec) {
+    var before = profile.dodgeBank;
+    profile.dodgeBank = clamp(Number((profile.dodgeBank + addSec).toFixed(2)), 0, DODGE_BANK_MAX);
+    saveProfile(profile);
+    updateDodgeUi();
+    return profile.dodgeBank - before;
+  }
+
+  function updateAdGuardUi() {
+    var ag = ensureAdGuardToday();
+    var gRemMs = getGlobalAdCooldownRemMs();
+    var cRemMs = getChargeCooldownRemMs();
+    var bank = Math.max(0, profile.dodgeBank);
+    var bankDisp = Math.ceil(bank);
+    var isFull = bank >= DODGE_BANK_MAX - 0.01;
+
+    // 1) Start screen charge entry (hidden for newbie completedRuns 0-2 -> upcoming 1-3; daily <=3; charge >=60s; global >=90s strict)
+    if (elStartAdDodgeBtn) {
+      var exUpRun = getExemptionUpcomingRun();
+      if (exUpRun < AD_NEWBIE_CHARGE_MIN_RUN) {
+        elStartAdDodgeBtn.classList.add('hidden');
+        elStartAdDodgeBtn.disabled = true;
+      } else {
+        elStartAdDodgeBtn.classList.remove('hidden');
+        var waitMs = Math.max(gRemMs, cRemMs);
+        if (ag.chargeCount >= AD_DAILY_CHARGE_MAX) {
+          elStartAdDodgeBtn.disabled = true;
+          elStartAdDodgeBtn.textContent = '今日充能已达上限（' + ag.chargeCount + '/' + AD_DAILY_CHARGE_MAX + ' · 库存 ' + bankDisp + 's/' + DODGE_BANK_MAX + 's）';
+        } else if (waitMs > 0) {
+          elStartAdDodgeBtn.disabled = true;
+          elStartAdDodgeBtn.textContent = '充能冷却中（还剩 ' + Math.ceil(waitMs / 1000) + 's · 库存 ' + bankDisp + 's/' + DODGE_BANK_MAX + 's）';
+        } else if (isFull) {
+          elStartAdDodgeBtn.disabled = false;
+          elStartAdDodgeBtn.textContent = '避障银行已满（' + DODGE_BANK_MAX + 's / ' + DODGE_BANK_MAX + 's）';
+        } else {
+          elStartAdDodgeBtn.disabled = false;
+          elStartAdDodgeBtn.textContent = '看广告攒避障 +' + DODGE_BANK_ADD + 's（库存 ' + bankDisp + 's / ' + DODGE_BANK_MAX + 's）';
+        }
+      }
+    }
+
+    // 2) In-game HUD dodge button (spend-only; bank 0 = greyed disabled, NEVER triggers ad)
+    if (elDodgeBtn) {
+      var capReached = state.dodge.usedThisRun >= DODGE_RUN_CAP - 0.001;
+      elDodgeBtn.classList.remove('active', 'need-ad');
+      if (state.dodge.freeBonusTimer > 0.001) {
+        elDodgeBtn.disabled = false;
+        elDodgeBtn.classList.add('active');
+        elDodgeBtn.textContent = '赠送避障 ' + Math.ceil(state.dodge.freeBonusTimer) + 's';
+      } else if (capReached) {
+        elDodgeBtn.disabled = true;
+        elDodgeBtn.textContent = '本局避障已达上限（' + DODGE_RUN_CAP + 's）';
+      } else if (bank <= 0.001) {
+        elDodgeBtn.disabled = true;
+        elDodgeBtn.textContent = '避障 0s · 回主页充能';
+      } else if (state.dodge.active) {
+        elDodgeBtn.disabled = false;
+        elDodgeBtn.classList.add('active');
+        elDodgeBtn.textContent = '避障中 ' + Math.ceil(bank) + 's';
+      } else {
+        elDodgeBtn.disabled = false;
+        elDodgeBtn.textContent = '避障 ' + Math.ceil(bank) + 's';
+      }
+    }
+
+    // 3) Revive modal button (subject to daily cap 5 & strict global 90,000ms cooldown)
+    if (elReviveAdBtn && state.phase === 'revive') {
+      if (ag.reviveCount >= AD_DAILY_REVIVE_MAX) {
+        elReviveAdBtn.disabled = true;
+        elReviveAdBtn.textContent = '今日复活已达上限（' + ag.reviveCount + '/' + AD_DAILY_REVIVE_MAX + '）';
+      } else if (gRemMs > 0) {
+        elReviveAdBtn.disabled = true;
+        elReviveAdBtn.textContent = '广告冷却中（还剩 ' + Math.ceil(gRemMs / 1000) + 's）';
+      } else {
+        elReviveAdBtn.disabled = false;
+        elReviveAdBtn.textContent = '看广告复活（本局 1 次 · 今日余 ' + (AD_DAILY_REVIVE_MAX - ag.reviveCount) + ' 次）';
+      }
+    }
+
+    // 4) Settlement double button (hidden on 1st completed run; per-run 1 + daily <=5 + strict global 90,000ms cooldown)
+    if (elEndDoubleBtn && (state.phase === 'dead' || state.phase === 'won')) {
+      if (state.exemptionRunIndex < AD_NEWBIE_DOUBLE_MIN_RUN) {
+        elEndDoubleBtn.classList.add('hidden');
+        elEndDoubleBtn.disabled = true;
+      } else {
+        elEndDoubleBtn.classList.remove('hidden');
+        if (state.doubleAdUsed) {
+          elEndDoubleBtn.disabled = true;
+          elEndDoubleBtn.textContent = '已领取双倍晶片 ✓';
+        } else if (ag.doubleCount >= AD_DAILY_DOUBLE_MAX) {
+          elEndDoubleBtn.disabled = true;
+          elEndDoubleBtn.textContent = '今日双倍已达上限（' + ag.doubleCount + '/' + AD_DAILY_DOUBLE_MAX + '）';
+        } else if (gRemMs > 0) {
+          elEndDoubleBtn.disabled = true;
+          elEndDoubleBtn.textContent = '广告冷却中（还剩 ' + Math.ceil(gRemMs / 1000) + 's）';
+        } else {
+          elEndDoubleBtn.disabled = false;
+          elEndDoubleBtn.textContent = '看广告 · 双倍晶片奖励 (+' + state.endGemsBase + ')';
+        }
+      }
+    }
+  }
+
+  function updateDodgeUi() {
+    updateAdGuardUi();
+  }
+
+  function triggerStartDodgeAd() {
+    if (adRuntime.open) return Promise.resolve({ completed: false });
+    var ag = ensureAdGuardToday();
+    if (getExemptionUpcomingRun() < AD_NEWBIE_CHARGE_MIN_RUN) {
+      updateAdGuardUi();
+      return Promise.resolve({ completed: false });
+    }
+    if (ag.chargeCount >= AD_DAILY_CHARGE_MAX || getGlobalAdCooldownRemMs() > 0 || getChargeCooldownRemMs() > 0) {
+      updateAdGuardUi();
+      return Promise.resolve({ completed: false });
+    }
+    return showRewardedAd('ad_dodge').then(function (res) {
+      if (res && res.completed) {
+        recordAdCompleted('ad_dodge');
+        creditDodgeBank(DODGE_BANK_ADD);
+      }
+      updateAdGuardUi();
+      return res;
+    });
+  }
+
+  function toggleInGameDodge() {
+    if (state.phase !== 'playing' || state.adPaused) return false;
+    if (state.dodge.usedThisRun >= DODGE_RUN_CAP - 0.001) {
+      state.dodge.active = false;
+      updateDodgeUi();
+      return false;
+    }
+    // Spend-only in-game: bank 0 disables button and NEVER pops an ad (FINISH-ORDER B.2)
+    if (profile.dodgeBank <= 0.001) {
+      state.dodge.active = false;
+      updateDodgeUi();
+      return false;
+    }
+    state.dodge.active = !state.dodge.active;
+    saveProfile(profile);
+    updateDodgeUi();
+    return state.dodge.active;
+  }
+
+  function computeAutoDodgeVector() {
+    var p = state.player;
+    var ax = 0;
+    var ay = 0;
+
+    // 1) Avoid close enemies (weighted stronger for bombers/chargers/very close mobs)
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      var dx = p.x - e.x;
+      var dy = p.y - e.y;
+      var dist = Math.hypot(dx, dy) || 0.001;
+      var safeR = (e.type === 'bomber' && e.fuseActive) ? 128 : (e.radius + p.radius + 78);
+      if (dist < safeR) {
+        var w = Math.pow((safeR - dist) / safeR, 1.45) * (e.type === 'bomber' && e.fuseActive ? 3.2 : 2.1);
+        ax += (dx / dist) * w;
+        ay += (dy / dist) * w;
+      }
+      // Sidestep imminent charger/boss dash line
+      if ((e.type === 'charger' || e.baseType === 'charger' || e.type === 'boss') && (e.aiState === 1 || e.aiState === 2)) {
+        var relX = p.x - e.x;
+        var relY = p.y - e.y;
+        var along = relX * e.dashDirX + relY * e.dashDirY;
+        if (along > -10 && along < 240) {
+          var perp = relX * (-e.dashDirY) + relY * e.dashDirX;
+          if (Math.abs(perp) < e.radius + p.radius + 42) {
+            var sign = perp >= 0 ? 1 : -1;
+            ax += (-e.dashDirY) * sign * 2.8;
+            ay += (e.dashDirX) * sign * 2.8;
+          }
+        }
+      }
+    }
+
+    // 2) Sidestep incoming enemy bullets (predict 0.45s ahead)
+    for (var j = 0; j < eBulletPool.count; j++) {
+      var b = eBulletPool.items[j];
+      var bSpd = Math.hypot(b.vx, b.vy) || 1;
+      var bnx = b.vx / bSpd;
+      var bny = b.vy / bSpd;
+      var rx = p.x - b.x;
+      var ry = p.y - b.y;
+      var proj = rx * bnx + ry * bny;
+      if (proj > -12 && proj < bSpd * 0.55) {
+        var lat = rx * (-bny) + ry * bnx;
+        var latAbs = Math.abs(lat);
+        var dangerLat = p.radius + b.radius + 36;
+        if (latAbs < dangerLat) {
+          var side = lat >= 0 ? 1 : -1;
+          var bw = ((dangerLat - latAbs) / dangerLat) * 3.0;
+          ax += (-bny) * side * bw;
+          ay += (bnx) * side * bw;
+        }
+      }
+    }
+
+    // 3) Soft wall repulsion so auto-dodge never traps player in a corner
+    if (p.x < 54) ax += (54 - p.x) / 30;
+    else if (p.x > W - 54) ax -= (p.x - (W - 54)) / 30;
+    if (p.y < 118) ay += (118 - p.y) / 30;
+    else if (p.y > H - 54) ay -= (p.y - (H - 54)) / 30;
+
+    return { x: ax, y: ay };
   }
 
   var state = {
-    phase: 'ready', // ready | playing | draft | dead | won
+    phase: 'ready', // ready | playing | draft | revive | dead | won
+    adPaused: false,
     runIndex: Math.max(1, loadMetaRunCount() + 1),
     forcedRunIndex: null,
+    exemptionRunIndex: Math.max(1, (profile.completedRuns || 0) + 1),
+    runSettled: false,
     character: 'flame',
     seed: initialSeed,
     time: 0,
@@ -1190,6 +1989,31 @@
     xp: 0,
     xpNext: 16,
     kills: 0,
+    runGemsCollected: 0,
+    endGemsBase: 0,
+    endGemsFinal: 0,
+    doubleAdUsed: false,
+    revivesUsed: 0,
+    runObtainedIds: [],
+    legacyApplied: null,
+    runCodex: {
+      seen: {},
+      kills: {},
+      buffsGot: {},
+      buffPicks: {}
+    },
+    codexBanner: {
+      queue: [],
+      text: '',
+      timer: 0,
+      dur: 0.95
+    },
+    dodge: {
+      active: false,
+      usedThisRun: 0,
+      freeBonusTimer: 0,
+      saveAccum: 0
+    },
     drafts: 0,
     pendingDrafts: 0,
     draftOptions: [],
@@ -1260,7 +2084,7 @@
       bannerScale: 1
     },
 
-    // Juice: trauma² screen shake + hitstop + edge pulse (§11.2)
+    // Juice: trauma² screen shake + hitstop + edge pulse (§11.2, §2.6 zero full-screen flash)
     juice: {
       trauma: 0,
       shakeX: 0,
@@ -1268,13 +2092,16 @@
       hitstop: 0,
       edgeAlpha: 0,
       edgeColor: '#FFD23C',
-      levelFlashAlpha: 0
+      lastEdgePulseTime: -10
     },
 
     // FX telemetry counters
     fx: {
       particles: 0,
       dmgNums: 0,
+      dmgNumMerges: 0,
+      dmgColorsSeen: {},
+      edgePulseCount: 0,
       shakes: 0,
       levelUps: 0,
       spawnFx: 0,
@@ -1344,8 +2171,10 @@
     var ch = CHARACTERS[state.character] || CHARACTERS.flame;
     var b = state.buffs;
     var giantStacks = b.giant || 0;
+    var masteryLv = getCharMasteryLevel(state.character);
+    var masteryMul = 1 + masteryLv * 0.01; // +1% dmg & +1% maxHp per run, hard cap +10% (§4)
 
-    var dmg = BASE_WEAPON.damage * ch.dmgMul;
+    var dmg = BASE_WEAPON.damage * ch.dmgMul * masteryMul;
     dmg *= Math.pow(1.25, b.power_core || 0);
     dmg *= Math.pow(1.15, b.big_bullet || 0);
     dmg *= Math.pow(0.90, b.overclock || 0);
@@ -1378,7 +2207,8 @@
     kb *= Math.pow(1.80, b.shockwave || 0);
     kb *= (1 + 0.35 * giantStacks);
 
-    var newMaxHp = BASE_PLAYER.maxHp + ch.hpBonus + (b.armor_plate || 0) * 25 + (b.regen_armor || 0) * 15;
+    var baseHpRaw = BASE_PLAYER.maxHp + ch.hpBonus + (b.armor_plate || 0) * 25 + (b.regen_armor || 0) * 15;
+    var newMaxHp = Math.round(baseHpRaw * masteryMul);
     var oldMaxHp = state.player.maxHp;
     state.player.maxHp = newMaxHp;
     if (healDelta && healDelta > 0) {
@@ -1411,15 +2241,147 @@
   }
 
   // =========================================================================
-  // 8. JUICE HELPERS (Trauma², Tween.js, Particles, Floating Damage Numbers)
+  // 8. UNIFIED VFX PIPELINE & JUICE HELPERS (§2.6 Visual Balance + §11.2)
   // =========================================================================
-  function addTrauma(amount) {
-    state.juice.trauma = Math.min(1.0, state.juice.trauma + amount);
-    state.fx.shakes++;
+  function getVfxLevel() {
+    var lv = profile.vfxLevel;
+    return (lv === 'reduced' || lv === 'off') ? lv : 'full';
   }
 
-  function spawnParticles(x, y, count, color, speedMin, speedMax, sizeMin, sizeMax) {
-    for (var i = 0; i < count; i++) {
+  function updateVfxToggleUi() {
+    var lv = getVfxLevel();
+    var label = VFX_LEVEL_LABELS[lv] || '特效：全';
+    var btns = [elVfxBtn, elStartVfxBtn];
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      if (!b) continue;
+      b.textContent = label;
+      b.classList.toggle('vfx-reduced', lv === 'reduced');
+      b.classList.toggle('vfx-off', lv === 'off');
+    }
+  }
+
+  function setVfxLevel(level) {
+    if (level !== 'full' && level !== 'reduced' && level !== 'off') return getVfxLevel();
+    profile.vfxLevel = level;
+    saveProfile(profile);
+    // Enforce immediate unified pipeline trim on existing pools
+    if (level !== 'full') {
+      trailPool.clear();
+    }
+    if (level === 'off') {
+      state.juice.edgeAlpha = 0;
+      state.juice.trauma = 0;
+      state.juice.shakeX = 0;
+      state.juice.shakeY = 0;
+      for (var ri = ringFxPool.count - 1; ri >= 0; ri--) {
+        if (ringFxPool.items[ri].kind !== 'slash') ringFxPool.freeAt(ri);
+      }
+    }
+    enforceParticleCap();
+    updateVfxToggleUi();
+    return level;
+  }
+
+  function cycleVfxLevel() {
+    var cur = getVfxLevel();
+    var idx = VFX_LEVEL_ORDER.indexOf(cur);
+    return setVfxLevel(VFX_LEVEL_ORDER[(idx + 1) % VFX_LEVEL_ORDER.length]);
+  }
+
+  // Enemy-count gradient particle budget + VFX intensity level multiplier (§2.6)
+  function getParticleBudget(enemyCountOverride) {
+    var ec = (typeof enemyCountOverride === 'number') ? enemyCountOverride : enemyPool.count;
+    var baseCap, baseKill;
+    if (ec < 60) {
+      baseCap = 300;
+      baseKill = 8;
+    } else if (ec <= 110) {
+      baseCap = 200;
+      baseKill = 5;
+    } else {
+      baseCap = 120;
+      baseKill = 3;
+    }
+    var lv = getVfxLevel();
+    if (lv === 'reduced') {
+      return {
+        maxActive: Math.floor(baseCap * 0.5),
+        killCount: Math.max(1, Math.ceil(baseKill * 0.5)),
+        trailsEnabled: false,
+        ringsEnabled: true,
+        edgePulseEnabled: true,
+        shakeMul: 0.5
+      };
+    }
+    if (lv === 'off') {
+      return {
+        maxActive: Math.max(12, Math.floor(baseCap * 0.1)),
+        killCount: 1,
+        trailsEnabled: false,
+        ringsEnabled: false,
+        edgePulseEnabled: false,
+        shakeMul: 0
+      };
+    }
+    return {
+      maxActive: baseCap,
+      killCount: baseKill,
+      trailsEnabled: true,
+      ringsEnabled: true,
+      edgePulseEnabled: true,
+      shakeMul: 1.0
+    };
+  }
+
+  function enforceParticleCap(budget) {
+    var b = budget || getParticleBudget();
+    while (particlePool.count > b.maxActive) {
+      particlePool.freeAt(particlePool.count - 1);
+    }
+    return b;
+  }
+
+  function triggerEdgePulse(color, alpha, durMs) {
+    var budget = getParticleBudget();
+    if (!budget.edgePulseEnabled) return false;
+    // Frequency gate <= 2.78 Hz (strictly <= 3/s WCAG redline; ZERO full-screen fill)
+    if (state.time - state.juice.lastEdgePulseTime < EDGE_PULSE_MIN_INTERVAL_SEC) return false;
+    state.juice.lastEdgePulseTime = state.time;
+    state.fx.edgePulseCount++;
+    state.juice.edgeColor = color;
+    state.juice.edgeAlpha = alpha * (getVfxLevel() === 'reduced' ? 0.5 : 1.0);
+    new window.TWEEN.Tween(state.juice, tweenGroup)
+      .to({ edgeAlpha: 0 }, durMs || 420)
+      .easing(window.TWEEN.Easing.Cubic.Out)
+      .start(tweenClockMs);
+    return true;
+  }
+
+  function addTrauma(amount) {
+    var budget = getParticleBudget();
+    state.fx.shakes++;
+    if (budget.shakeMul <= 0) return;
+    state.juice.trauma = Math.min(1.0, state.juice.trauma + amount * budget.shakeMul);
+  }
+
+  function spawnParticles(x, y, count, color, speedMin, speedMax, sizeMin, sizeMax, opts) {
+    var budget = enforceParticleCap();
+    var lv = getVfxLevel();
+    var effCount = count;
+    if (opts && opts.isKill) {
+      // All kill particle bursts (including Boss/Elite) are strictly capped by tier killCount (8/5/3 in full, scaled in reduced/off; FINISH2-ORDER #3)
+      effCount = Math.min(Math.max(0, Math.floor(count)), budget.killCount);
+    } else if (lv === 'reduced') {
+      effCount = Math.max(1, Math.round(count * 0.5));
+    } else if (lv === 'off') {
+      // Off mode: retain minimal hit-point feedback only (1-2 sparks)
+      if (opts && opts.decorative) return 0;
+      effCount = Math.min(2, Math.max(1, Math.round(count * 0.15)));
+    }
+    var spawned = 0;
+    for (var i = 0; i < effCount; i++) {
+      if (particlePool.count >= budget.maxActive) break;
       var p = particlePool.alloc();
       if (!p) break;
       var ang = fxRng() * Math.PI * 2;
@@ -1429,29 +2391,72 @@
       p.vx = Math.cos(ang) * spd;
       p.vy = Math.sin(ang) * spd;
       p.size = sizeMin + fxRng() * (sizeMax - sizeMin);
-      p.maxLife = 0.22 + fxRng() * 0.24;
+      p.maxLife = 0.22 + fxRng() * 0.24; // 0.22-0.46s <= 0.5s (§2.6)
       p.life = p.maxLife;
       p.color = color;
       p.shape = (fxRng() < 0.5) ? 0 : 1;
       state.fx.particles++;
+      spawned++;
     }
+    return spawned;
   }
 
-  function spawnDmgNum(x, y, amount, crit) {
+  // Floating text locked to 4 semantic colors (DMG_NUM_COLORS) + 0.3s same-target merge window (§2.6)
+  function spawnDmgNum(x, y, amount, crit, targetId, kind) {
+    var semKind = kind || (crit ? 'crit' : 'normal');
+    var color = DMG_NUM_COLORS[semKind] || DMG_NUM_COLORS.normal;
+    var tid = (typeof targetId === 'number') ? targetId : -1;
+
+    // Merge hits on same enemy target within DMG_MERGE_WINDOW_SEC (0.30s)
+    if (tid > 0 && (semKind === 'normal' || semKind === 'crit')) {
+      for (var i = dmgNumPool.count - 1; i >= 0; i--) {
+        var existing = dmgNumPool.items[i];
+        if (existing.targetId === tid && (state.time - existing.lastMergeTime) <= DMG_MERGE_WINDOW_SEC) {
+          existing.amount += amount;
+          existing.crit = existing.crit || !!crit;
+          existing.kind = existing.crit ? 'crit' : 'normal';
+          existing.color = existing.crit ? DMG_NUM_COLORS.crit : DMG_NUM_COLORS.normal;
+          existing.text = existing.crit ? (Math.round(existing.amount) + '!') : String(Math.round(existing.amount));
+          existing.x = x + (fxRng() - 0.5) * 8;
+          existing.y = y - 10;
+          existing.maxLife = existing.crit ? 0.65 : 0.45;
+          existing.life = existing.maxLife;
+          existing.lastMergeTime = state.time;
+          state.fx.dmgColorsSeen[existing.color] = (state.fx.dmgColorsSeen[existing.color] || 0) + 1;
+          state.fx.dmgNumMerges++;
+          return;
+        }
+      }
+    }
+
     var d = dmgNumPool.alloc();
     if (!d) return;
     d.x = x + (fxRng() - 0.5) * 14;
     d.y = y - 10;
-    d.vy = crit ? -72 : -48;
-    d.text = crit ? (Math.round(amount) + '!') : String(Math.round(amount));
-    d.crit = !!crit;
-    d.color = crit ? '#FF8A1F' : '#FFF6E8';
-    d.maxLife = crit ? 0.65 : 0.45;
+    d.vy = (semKind === 'crit') ? -72 : -48;
+    d.amount = amount;
+    d.targetId = tid;
+    d.kind = semKind;
+    d.lastMergeTime = state.time;
+    d.crit = (semKind === 'crit');
+    d.color = color;
+    if (semKind === 'heal') {
+      d.text = '+' + Math.round(amount);
+    } else if (semKind === 'pickup') {
+      d.text = typeof amount === 'string' ? amount : ('+' + Math.round(amount));
+    } else {
+      d.text = d.crit ? (Math.round(amount) + '!') : String(Math.round(amount));
+    }
+    d.maxLife = d.crit ? 0.65 : 0.45;
     d.life = d.maxLife;
+    state.fx.dmgColorsSeen[d.color] = (state.fx.dmgColorsSeen[d.color] || 0) + 1;
     state.fx.dmgNums++;
   }
 
   function spawnRingFx(x, y, maxR, color, dur, lineWidth, kind, angle, arcSpan) {
+    var budget = getParticleBudget();
+    // In 'off' mode, keep essential L0/L1 slash hitbox arc, skip decorative ground rings
+    if (!budget.ringsEnabled && kind !== 'slash') return;
     var rf = ringFxPool.alloc();
     if (!rf) return;
     rf.x = x;
@@ -1523,16 +2528,11 @@
         .start(tweenClockMs);
     }
 
-    // 3) Family-colored screen-edge pulse + expanding ground ripple (tween.js)
-    state.juice.edgeColor = fam.color;
-    state.juice.edgeAlpha = 0.78;
-    new window.TWEEN.Tween(state.juice, tweenGroup)
-      .to({ edgeAlpha: 0 }, 460)
-      .easing(window.TWEEN.Easing.Cubic.Out)
-      .start(tweenClockMs);
+    // 3) Family-colored screen-edge pulse + expanding ground ripple (unified VFX pipeline, zero full-screen flash)
+    triggerEdgePulse(fam.color, 0.72, 420);
 
     spawnRingFx(p.x, p.y, 125, fam.color, 0.42, 6, 'ring');
-    spawnParticles(p.x, p.y, 12, fam.color, 90, 220, 3, 6);
+    spawnParticles(p.x, p.y, 12, fam.color, 90, 220, 3, 6, { decorative: true });
 
     // 4) Flying buff icon into HUD stack bar + HUD badge bounce (tween.js)
     renderHudBuffs(buffDef.id);
@@ -1655,7 +2655,7 @@
 
     addTrauma(0.22);
     spawnRingFx(t.x, t.y, 48, '#E8A33D', 0.28, 4, 'ring');
-    spawnParticles(t.x, t.y, 8, '#E8A33D', 60, 150, 3, 5);
+    spawnParticles(t.x, t.y, 8, '#E8A33D', 60, 150, 3, 5, { decorative: true });
   }
 
   function spawnTreeAtPlayer() {
@@ -1685,7 +2685,7 @@
 
     addTrauma(0.16);
     spawnRingFx(tr.x, tr.y, 44, '#8BD450', 0.28, 3, 'ring');
-    spawnParticles(tr.x, tr.y, 8, '#3CF0B0', 50, 130, 3, 5);
+    spawnParticles(tr.x, tr.y, 8, '#3CF0B0', 50, 130, 3, 5, { decorative: true });
   }
 
   function updateDeployables(dt) {
@@ -1698,7 +2698,7 @@
         activeTurrets++;
         d.life -= dt;
         if (d.life <= 0) {
-          spawnParticles(d.x, d.y, 6, '#E8A33D', 40, 100, 2, 4);
+          spawnParticles(d.x, d.y, 6, '#E8A33D', 40, 100, 2, 4, { decorative: true });
           deployPool.freeAt(i);
           activeTurrets--;
           continue;
@@ -1750,7 +2750,7 @@
               3,
               'fruit'
             );
-            spawnParticles(d.x, d.y - 8, 6, '#3CF0B0', 40, 110, 2, 4);
+            spawnParticles(d.x, d.y - 8, 6, '#3CF0B0', 40, 110, 2, 4, { decorative: true });
           }
         }
       }
@@ -1896,7 +2896,7 @@
       e.color = bDef.color;
       e.stroke = '#FFD23C';
     } else if (type === 'boss') {
-      var bossHp = state.runIndex === 1 ? 900 : (state.runIndex === 2 ? 1150 : 1300);
+      var bossHp = state.runIndex === 1 ? 930 : (state.runIndex === 2 ? 820 : 1300);
       e.hp = bossHp;
       e.maxHp = bossHp;
       e.speed = def.speed;
@@ -1922,7 +2922,146 @@
       e.stroke = def.stroke;
     }
 
+    recordMonsterSeen(type);
+    // Immediately trim live particles whenever enemy density crosses into a tighter tier (FINISH2-ORDER #3)
+    enforceParticleCap();
     return e;
+  }
+
+  // =========================================================================
+  // 10B. CODEX TRACKING, SERIAL UNLOCK BANNER & PROFILE FLUSH (§4 / CODEX-ORDER)
+  // =========================================================================
+  var CHAPTER_1_MONSTERS = ['chaser', 'dog', 'charger', 'spitter', 'splitter'];
+  var CHAPTER_2_MONSTERS = ['priest', 'bomber', 'elite', 'boss'];
+
+  function enqueueCodexUnlock(label) {
+    if (!label) return;
+    var text = '图鉴解锁：' + label;
+    if (state.codexBanner.text === text) return;
+    if (state.codexBanner.queue.indexOf(text) >= 0) return;
+    state.codexBanner.queue.push(text);
+  }
+
+  function recordMonsterSeen(type) {
+    if (!ENEMY_DEFS[type]) return;
+    var persisted = profile.codex.monsters[type] && profile.codex.monsters[type].seen;
+    if (!persisted && !state.runCodex.seen[type]) {
+      state.runCodex.seen[type] = true;
+      enqueueCodexUnlock(ENEMY_DEFS[type].name);
+    }
+  }
+
+  function recordMonsterKill(type) {
+    if (!ENEMY_DEFS[type]) return;
+    state.runCodex.kills[type] = (state.runCodex.kills[type] || 0) + 1;
+  }
+
+  function recordBuffObtained(id, isFromRunPick) {
+    var def = BUFF_BY_ID[id];
+    if (!def) return;
+    if (state.runObtainedIds.indexOf(id) < 0) {
+      state.runObtainedIds.push(id);
+    }
+    var persisted = profile.codex.buffs[id] && profile.codex.buffs[id].got;
+    if (!persisted && !state.runCodex.buffsGot[id]) {
+      state.runCodex.buffsGot[id] = true;
+      if (isFromRunPick) enqueueCodexUnlock(def.name);
+    }
+    if (isFromRunPick) {
+      state.runCodex.buffPicks[id] = (state.runCodex.buffPicks[id] || 0) + 1;
+    }
+  }
+
+  function updateCodexBanner(dt) {
+    var cb = state.codexBanner;
+    if (cb.timer > 0) {
+      cb.timer = Math.max(0, cb.timer - dt);
+      if (cb.timer <= 0) cb.text = '';
+    }
+    if (cb.timer <= 0 && cb.queue.length > 0 && state.director.bannerTimer <= 0) {
+      cb.text = cb.queue.shift();
+      cb.timer = cb.dur;
+      AudioEngine.playSfx('codexUnlock', 1);
+    }
+  }
+
+  function flushRunCodexToProfile(outcome) {
+    var hasAnyNew = false;
+    for (var i = 0; i < MONSTER_IDS.length; i++) {
+      var mid = MONSTER_IDS[i];
+      var mObj = profile.codex.monsters[mid];
+      if (state.runCodex.seen[mid]) {
+        if (!mObj.seen) hasAnyNew = true;
+        mObj.seen = true;
+      }
+      if (state.runCodex.kills[mid]) {
+        mObj.kills += state.runCodex.kills[mid];
+        mObj.seen = true;
+      }
+    }
+    for (var j = 0; j < BUFFS.length; j++) {
+      var bid = BUFFS[j].id;
+      var bObj = profile.codex.buffs[bid];
+      if (state.runCodex.buffsGot[bid]) {
+        if (!bObj.got) hasAnyNew = true;
+        bObj.got = true;
+      }
+      if (state.runCodex.buffPicks[bid]) {
+        bObj.picks += state.runCodex.buffPicks[bid];
+        bObj.got = true;
+      }
+    }
+    if (profile.codex.characters[state.character]) {
+      profile.codex.characters[state.character].used = true;
+      if (outcome === 'won') {
+        profile.codex.characters[state.character].wins += 1;
+      }
+    }
+    if (hasAnyNew) profile.codex.hasNew = true;
+  }
+
+  function getCodexSummary() {
+    var monsters = {};
+    var monstersSeen = 0;
+    for (var i = 0; i < MONSTER_IDS.length; i++) {
+      var mid = MONSTER_IDS[i];
+      var pM = profile.codex.monsters[mid] || { seen: false, kills: 0 };
+      var seen = !!(pM.seen || state.runCodex.seen[mid]);
+      var kills = pM.kills + (state.runCodex.kills[mid] || 0);
+      monsters[mid] = { seen: seen, kills: kills };
+      if (seen) monstersSeen++;
+    }
+
+    var buffs = {};
+    var buffsGot = 0;
+    for (var j = 0; j < BUFFS.length; j++) {
+      var bid = BUFFS[j].id;
+      var pB = profile.codex.buffs[bid] || { got: false, picks: 0 };
+      var got = !!(pB.got || state.runCodex.buffsGot[bid]);
+      var picks = pB.picks + (state.runCodex.buffPicks[bid] || 0);
+      buffs[bid] = { got: got, picks: picks };
+      if (got) buffsGot++;
+    }
+
+    var ch1 = true;
+    for (var c1 = 0; c1 < CHAPTER_1_MONSTERS.length; c1++) {
+      if (!monsters[CHAPTER_1_MONSTERS[c1]].seen) { ch1 = false; break; }
+    }
+    var ch2 = true;
+    for (var c2 = 0; c2 < CHAPTER_2_MONSTERS.length; c2++) {
+      if (!monsters[CHAPTER_2_MONSTERS[c2]].seen) { ch2 = false; break; }
+    }
+
+    return {
+      monstersSeen: monstersSeen,
+      monstersTotal: MONSTER_IDS.length,
+      buffsGot: buffsGot,
+      buffsTotal: BUFFS.length,
+      chapters: { 1: ch1, 2: ch2 },
+      monsters: monsters,
+      buffs: buffs,
+      characters: JSON.parse(JSON.stringify(profile.codex.characters))
+    };
   }
 
   function getDensityBand(t) {
@@ -2056,12 +3195,22 @@
       }
     }
 
-    // Density-band pack spawning (§4)
+    // Density-band pack spawning (§4) + Run-specific enemy-only knobs + Legacy density compensation (×1.10)
     var band = getDensityBand(t);
     var totalPresent = enemyPool.count + spawnWarnPool.count;
-    // Slight run-1 tutorial softening only in late wave density
-    var targetMin = state.runIndex === 1 && t > 100 ? Math.round(band.min * 0.85) : band.min;
-    var targetMax = state.runIndex === 1 && t > 100 ? Math.round(band.max * 0.86) : band.max;
+    var targetMin = band.min;
+    var targetMax = band.max;
+    if (state.runIndex === 1 && t > 100) {
+      targetMin = Math.round(band.min * 0.89);
+      targetMax = Math.round(band.max * 0.89);
+    } else if (state.runIndex === 2 && t > 155) {
+      targetMin = Math.round(band.min * 0.86);
+      targetMax = Math.round(band.max * 0.86);
+    }
+    if (state.legacyApplied) {
+      targetMin = Math.round(targetMin * 1.10);
+      targetMax = Math.min(MAX_ENEMIES, Math.round(targetMax * 1.10));
+    }
 
     state.director.packTimer -= dt;
     var urgentCatchup = totalPresent < targetMin;
@@ -2085,13 +3234,14 @@
           queueEnemySpawn(unitType, sx, sy, ex, ey, false, false);
         }
       }
-      var intMul = state.runIndex === 1 && t > 100 ? 1.15 : 1.0;
+      var intMul = state.runIndex === 1 && t > 100 ? 1.11 : 1.0;
       state.director.packTimer = band.packInt * intMul * (urgentCatchup ? 0.55 : 1.0);
     }
 
     if (state.director.bannerTimer > 0) {
       state.director.bannerTimer = Math.max(0, state.director.bannerTimer - dt);
     }
+    updateCodexBanner(dt);
   }
 
   // =========================================================================
@@ -2264,7 +3414,7 @@
 
   function triggerBomberExplosion(bx, by, radius, damage) {
     spawnRingFx(bx, by, radius, '#FF5436', 0.36, 7, 'ring');
-    spawnParticles(bx, by, 18, '#FF7A36', 80, 260, 4, 8);
+    spawnParticles(bx, by, getParticleBudget().killCount, '#FF7A36', 80, 260, 4, 8, { isKill: true });
     addTrauma(0.55);
     AudioEngine.playSfx('explosion', 2);
 
@@ -2291,7 +3441,7 @@
   function damageEnemy(idx, amount, isCrit, kbX, kbY) {
     if (idx < 0 || idx >= enemyPool.count) return false;
     var e = enemyPool.items[idx];
-    e.flashTimer = 0.065; // ~60ms hit flash (§7.1)
+    e.flashTimer = ENEMY_HIT_FLASH_SEC; // Strictly <= 2 rendered frames at 60fps (§2.6 / FINISH2-ORDER #7)
 
     if (kbX || kbY) {
       e.vx += (kbX || 0) * e.kbRes;
@@ -2306,7 +3456,7 @@
     }
     e.hp -= rem;
 
-    spawnDmgNum(e.x, e.y - e.radius * 0.5, amount, isCrit);
+    spawnDmgNum(e.x, e.y - e.radius * 0.5, amount, isCrit, e.id);
 
     if (e.type === 'charger' || e.type === 'elite' || e.type === 'boss') {
       if (amount >= 14 || isCrit) addTrauma(0.11);
@@ -2321,21 +3471,28 @@
     var ex = e.x, ey = e.y, etype = e.type, ecolor = e.color, exp = e.xp, wasMini = e.isMini;
     enemyPool.freeAt(idx);
     state.kills++;
+    recordMonsterKill(etype);
     state.hudDirty = true;
 
-    // Death particles (6-10 pieces pooled, §7.1)
-    var pCnt = etype === 'boss' ? 32 : (etype === 'elite' ? 18 : 7);
-    spawnParticles(ex, ey, pCnt, ecolor, 70, etype === 'boss' ? 280 : 185, 3, etype === 'boss' ? 8 : 5.5);
+    // All kill particles (including Boss & Elite) strictly capped by enemy-count gradient killCount (8/5/3, §2.6 / FINISH2-ORDER #3).
+    // Boss & Elite ceremony uses non-particle rings / edge pulses governed by the VFX switch.
+    var killBudget = getParticleBudget();
+    spawnParticles(ex, ey, killBudget.killCount, ecolor, 70, etype === 'boss' ? 240 : 185, 3, etype === 'boss' ? 6.5 : 5.5, { isKill: true });
     AudioEngine.playSfx('kill', 2);
 
-    // Tank-grade death shake (§7.1)
+    // Tank-grade death shake + Boss/Elite non-particle ring/pulse ceremony (§7.1, §2.6)
     if (etype === 'charger') addTrauma(0.32);
     else if (etype === 'elite') {
       addTrauma(0.48);
       state.juice.hitstop = Math.max(state.juice.hitstop, 0.08);
+      spawnRingFx(ex, ey, 92, '#FFD23C', 0.36, 5, 'ring');
+      triggerEdgePulse('#FFD23C', 0.45, 360);
     } else if (etype === 'boss') {
       addTrauma(0.85);
       state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
+      spawnRingFx(ex, ey, 165, '#FF3D68', 0.48, 7, 'ring');
+      spawnRingFx(ex, ey, 108, '#FFD23C', 0.36, 5, 'ring');
+      triggerEdgePulse('#FF3D68', 0.60, 440);
       AudioEngine.playSfx('explosion', 2);
       // 20 XP crystal shower + immediate victory (§3)
       for (var bg = 0; bg < 20; bg++) {
@@ -2377,17 +3534,18 @@
           var snx = sd > 0.1 ? sdx / sd : 1;
           var sny = sd > 0.1 ? sdy / sd : 0;
           se.hp -= spDmg;
-          se.flashTimer = 0.06;
+          se.flashTimer = ENEMY_HIT_FLASH_SEC;
           se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
           se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
-          spawnDmgNum(se.x, se.y - se.radius * 0.5, spDmg, false);
+          spawnDmgNum(se.x, se.y - se.radius * 0.5, spDmg, false, se.id);
           if (se.hp <= 0) {
             // Avoid deep recursive stack: drop gem & free cleanly
             var sx2 = se.x, sy2 = se.y, sc2 = se.color, sxp = se.xp, st2 = se.type;
             if (st2 !== 'boss') {
               enemyPool.freeAt(si);
               state.kills++;
-              spawnParticles(sx2, sy2, 6, sc2, 60, 160, 2.5, 5);
+              recordMonsterKill(st2);
+              spawnParticles(sx2, sy2, killBudget.killCount, sc2, 60, 160, 2.5, 5, { isKill: true });
               if (st2 === 'elite') spawnGem(sx2, sy2, 5, 'chest');
               else spawnGem(sx2, sy2, sxp, 'xp');
             }
@@ -2416,8 +3574,66 @@
     state.hudDirty = true;
 
     if (state.player.hp <= 0) {
-      enterEndPhase('dead');
+      if (canOfferRevive()) {
+        openRevivePrompt();
+      } else {
+        enterEndPhase('dead');
+      }
     }
+  }
+
+  function openRevivePrompt() {
+    state.phase = 'revive';
+    state.dodge.active = false;
+    clearAllInputAndStop(false);
+    elDraftOverlay.classList.add('hidden');
+    if (elReviveOverlay) elReviveOverlay.classList.remove('hidden');
+    updateAdGuardUi();
+    updateHudDom();
+  }
+
+  function executeRevive() {
+    state.revivesUsed = 1;
+    var p = state.player;
+    p.hp = Math.max(1, Math.ceil(p.maxHp * 0.5));
+    p.invuln = 3.0; // 3s invulnerability
+    state.dodge.freeBonusTimer = AD_REVIVE_FREE_DODGE_SEC; // 3s free auto-dodge (does NOT consume bank!)
+
+    // Clear normal enemies within radius 120 (keep boss & elite)
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (e.type === 'boss' || e.type === 'elite') continue;
+      if (Math.hypot(e.x - p.x, e.y - p.y) <= 120 + e.radius) {
+        spawnParticles(e.x, e.y, getParticleBudget().killCount, e.color, 60, 180, 3, 5, { isKill: true });
+        enemyPool.freeAt(i);
+      }
+    }
+    // Clear enemy bullets within radius 150 for fair wake-up
+    for (var j = eBulletPool.count - 1; j >= 0; j--) {
+      var b = eBulletPool.items[j];
+      if (Math.hypot(b.x - p.x, b.y - p.y) <= 150) {
+        eBulletPool.freeAt(j);
+      }
+    }
+
+    if (elReviveOverlay) elReviveOverlay.classList.add('hidden');
+    state.phase = 'playing';
+    clearAllInputAndStop(false);
+    state.input.swallowUntilMs = performance.now() + TAP_CTRL.swallowMs;
+    spawnRingFx(p.x, p.y, 130, '#3CF0B0', 0.42, 6, 'ring');
+    addTrauma(0.30);
+    AudioEngine.playSfx('levelUp', 1);
+    showBanner('紧急复活成功', '生命回复 50% · 3 秒无敌 + 3 秒免费避障', '#3CF0B0', 1.3);
+    state.hudDirty = true;
+    updateHudDom();
+    updateAdGuardUi();
+  }
+
+  function declineRevive() {
+    if (state.phase !== 'revive') return false;
+    if (elReviveOverlay) elReviveOverlay.classList.add('hidden');
+    enterEndPhase('dead');
+    return true;
   }
 
   function grantXpInternal(amount) {
@@ -2430,11 +3646,8 @@
       state.pendingDrafts++;
       state.fx.levelUps++;
       state.juice.hitstop = Math.max(state.juice.hitstop, 0.12); // ~120ms level-up freeze feel (§7.1)
-      state.juice.levelFlashAlpha = 0.65;
-      new window.TWEEN.Tween(state.juice, tweenGroup)
-        .to({ levelFlashAlpha: 0 }, 380)
-        .easing(window.TWEEN.Easing.Cubic.Out)
-        .start(tweenClockMs);
+      // Zero full-screen flash (§2.6): use restrained border pulse gated <= 3 Hz
+      triggerEdgePulse('#3CF0B0', 0.55, 360);
       spawnRingFx(state.player.x, state.player.y, 140, '#3CF0B0', 0.36, 5, 'ring');
       AudioEngine.playSfx('levelUp', 1);
     }
@@ -2588,6 +3801,7 @@
     if (!buff) return false;
 
     state.buffs[id] = (state.buffs[id] || 0) + 1;
+    recordBuffObtained(id, true);
     state.drafts++;
     state.pendingDrafts = Math.max(0, state.pendingDrafts - 1);
 
@@ -2595,6 +3809,9 @@
     if (id === 'armor_plate') healDelta = 25;
     else if (id === 'regen_armor') healDelta = 15;
     recalcStats(healDelta);
+    if (healDelta > 0) {
+      spawnDmgNum(state.player.x, state.player.y - state.player.radius - 6, healDelta, false, -1, 'heal');
+    }
 
     elDraftOverlay.classList.add('hidden');
     state.draftOptions = [];
@@ -2698,6 +3915,47 @@
     var desiredVy = 0;
     var hasCommand = false;
 
+    // Auto-dodge consumption & bank/run-cap enforcement (Placement A + Revive 3s free bonus)
+    var dodgeActive = false;
+    if (state.dodge.freeBonusTimer > 0) {
+      var prevBonusCeil = Math.ceil(state.dodge.freeBonusTimer);
+      state.dodge.freeBonusTimer = Math.max(0, state.dodge.freeBonusTimer - dt);
+      dodgeActive = true;
+      if (Math.ceil(state.dodge.freeBonusTimer) !== prevBonusCeil || state.dodge.freeBonusTimer <= 0) {
+        updateDodgeUi();
+      }
+    } else if (state.dodge.active) {
+      if (state.dodge.usedThisRun >= DODGE_RUN_CAP - 0.0001 || profile.dodgeBank <= 0.0001) {
+        state.dodge.active = false;
+        saveProfile(profile);
+        updateDodgeUi();
+      } else {
+        var stepUse = Math.min(dt, profile.dodgeBank, DODGE_RUN_CAP - state.dodge.usedThisRun);
+        profile.dodgeBank = Math.max(0, profile.dodgeBank - stepUse);
+        state.dodge.usedThisRun = Math.min(DODGE_RUN_CAP, state.dodge.usedThisRun + stepUse);
+        state.dodge.saveAccum += stepUse;
+        dodgeActive = true;
+
+        if (state.dodge.usedThisRun >= DODGE_RUN_CAP - 0.0001) {
+          state.dodge.usedThisRun = DODGE_RUN_CAP;
+          state.dodge.active = false;
+          saveProfile(profile);
+          showBanner('本局避障已达上限（' + DODGE_RUN_CAP + 's）', '下局可继续使用库存余额', '#FFD23C', 1.2);
+          updateDodgeUi();
+        } else if (profile.dodgeBank <= 0.0001) {
+          profile.dodgeBank = 0;
+          state.dodge.active = false;
+          saveProfile(profile);
+          showBanner('避障余额已耗尽', '回主页看广告可充能 +' + DODGE_BANK_ADD + 's', '#FF8C24', 1.2);
+          updateDodgeUi();
+        } else if (state.dodge.saveAccum >= 0.8) {
+          state.dodge.saveAccum = 0;
+          saveProfile(profile);
+          updateDodgeUi();
+        }
+      }
+    }
+
     if (kx !== 0 || ky !== 0) {
       inp.targetActive = false;
       var kLen = Math.hypot(kx, ky) || 1;
@@ -2709,10 +3967,13 @@
       var dy = inp.targetY - p.y;
       var dist = Math.hypot(dx, dy);
       if (dist <= TAP_CTRL.arriveRadius) {
-        if (!inp.pointerDown) {
+        if (!inp.pointerDown && !dodgeActive) {
           // Arrive complete: clear target and stop cleanly
           clearTargetAndStopOnly(false);
           return;
+        }
+        if (!inp.pointerDown) {
+          inp.targetActive = false;
         }
         // Holding pointer within arrive radius: brake cleanly to 0 without dropping target
         desiredVx = 0;
@@ -2731,6 +3992,45 @@
         desiredVx = nx * desiredSpeed;
         desiredVy = ny * desiredSpeed;
         hasCommand = true;
+      }
+    }
+
+    // Auto-dodge steering correction (ONLY movement vector, zero combat/firepower boost!)
+    if (dodgeActive) {
+      var av = computeAutoDodgeVector();
+      var avMag = Math.hypot(av.x, av.y);
+      if (hasCommand) {
+        if (avMag > 0.08) {
+          var cmdSpeed = Math.hypot(desiredVx, desiredVy) || vmax;
+          var mixX = (desiredVx / (cmdSpeed || 1)) + av.x * 1.15;
+          var mixY = (desiredVy / (cmdSpeed || 1)) + av.y * 1.15;
+          var mixLen = Math.hypot(mixX, mixY) || 1;
+          desiredVx = (mixX / mixLen) * Math.max(cmdSpeed, vmax * 0.88);
+          desiredVy = (mixY / mixLen) * Math.max(cmdSpeed, vmax * 0.88);
+        }
+      } else {
+        // No manual target: safely roam / maintain distance from nearest threats
+        if (avMag > 0.05) {
+          var avNx = av.x / avMag;
+          var avNy = av.y / avMag;
+          // Add slight tangential drift so player circles smoothly instead of vibrating
+          var driftX = avNx + (-avNy) * 0.25;
+          var driftY = avNy + avNx * 0.25;
+          var dLen = Math.hypot(driftX, driftY) || 1;
+          desiredVx = (driftX / dLen) * vmax * clamp(0.65 + avMag * 0.25, 0.65, 1.0);
+          desiredVy = (driftY / dLen) * vmax * clamp(0.65 + avMag * 0.25, 0.65, 1.0);
+          hasCommand = true;
+        } else {
+          // Gentle patrol toward arena center when far from center
+          var toCx = W * 0.5 - p.x;
+          var toCy = H * 0.52 - p.y;
+          var cDist = Math.hypot(toCx, toCy);
+          if (cDist > 110) {
+            desiredVx = (toCx / cDist) * vmax * 0.45;
+            desiredVy = (toCy / cDist) * vmax * 0.45;
+            hasCommand = true;
+          }
+        }
       }
     }
 
@@ -2802,9 +4102,9 @@
       p.x = clamp(p.x + p.vx * dt, p.radius + 4, W - p.radius - 4);
       p.y = clamp(p.y + p.vy * dt, p.radius + 4, H - p.radius - 4);
 
-      // Speed trail when speed stacks >= 2 (§7.2)
+      // Speed trail when speed stacks >= 2 (§7.2, governed by unified VFX pipeline)
       var spdStacks = (state.buffs.light_frame || 0) + (state.buffs.mag_sprint || 0) + (state.buffs.gale_burst || 0);
-      if (spdStacks >= 2 || (state.character === 'gale' && spdStacks >= 1)) {
+      if (getParticleBudget().trailsEnabled && (spdStacks >= 2 || (state.character === 'gale' && spdStacks >= 1))) {
         p.trailTimer -= dt;
         if (p.trailTimer <= 0) {
           p.trailTimer = 0.045;
@@ -2829,7 +4129,7 @@
   }
 
   function stepSimulation(dt) {
-    if (state.phase !== 'playing') return;
+    if (state.phase !== 'playing' || state.adPaused) return;
 
     // Hitstop: brief time-dilation feel on big moments (§11.2)
     if (state.juice.hitstop > 0) {
@@ -2849,6 +4149,13 @@
 
     var p = state.player;
     var st = state.stats;
+
+    // 0) Decay enemy hit-flash timers BEFORE any damage source runs in this frame (FINISH2-ORDER #7)
+    // Ensures every damage path (bullets/slash/orbit/contact/splash) renders strictly <= 2 flash frames at 60fps.
+    for (var fi = 0; fi < enemyPool.count; fi++) {
+      var fe = enemyPool.items[fi];
+      if (fe.flashTimer > 0) fe.flashTimer = Math.max(0, fe.flashTimer - dt);
+    }
 
     // Player passive HP regen
     if (st.regen > 0 && p.hp < p.maxHp) {
@@ -2965,7 +4272,6 @@
 
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
-      if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
       if (e.giantHitCd > 0) e.giantHitCd = Math.max(0, e.giantHitCd - dt);
       if (e.orbitHitCd > 0) e.orbitHitCd = Math.max(0, e.orbitHitCd - dt);
       if (e.slashHitCd > 0) e.slashHitCd = Math.max(0, e.slashHitCd - dt);
@@ -3040,8 +4346,9 @@
             if (state.runIndex >= 2) {
               e.bossRingTimer -= dt;
               if (e.bossRingTimer <= 0) {
-                e.bossRingTimer = 5.0;
-                fireBossRing(e.x, e.y, 12, 235, 10);
+                var isR2 = state.runIndex === 2;
+                e.bossRingTimer = isR2 ? 6.4 : 5.0;
+                fireBossRing(e.x, e.y, isR2 ? 8 : 12, isR2 ? 195 : 235, isR2 ? 7 : 10);
               }
             }
           }
@@ -3342,13 +4649,16 @@
           var gx = g.x, gy = g.y;
           gemPool.freeAt(i);
 
-          spawnParticles(p.x, p.y, kind === 'chest' ? 14 : 3, kind === 'chest' ? '#FFD23C' : '#3CF0B0', 40, 120, 2, 4);
+          spawnParticles(p.x, p.y, kind === 'chest' ? 10 : 3, kind === 'chest' ? '#FFD23C' : '#3CF0B0', 40, 120, 2, 4, { decorative: true });
           if (kind === 'chest') {
+            spawnDmgNum(p.x, p.y - p.radius, '宝箱!', false, -1, 'pickup');
             AudioEngine.playSfx('chest', 1);
             addTrauma(0.26);
             state.pendingDrafts++;
             if (state.phase === 'playing') openDraftScreen(true);
           } else {
+            if (kind === 'fruit') spawnDmgNum(p.x, p.y - p.radius, '+' + val, false, -1, 'pickup');
+            state.runGemsCollected += val;
             AudioEngine.playSfx('pickup', 3, { rand: fxRng() });
             grantXpInternal(val);
           }
@@ -3366,9 +4676,13 @@
   }
 
   function updateJuiceOnly(dt) {
-    // Trauma² screen shake (§11.2)
+    // Trauma² screen shake (§11.2; strictly zeroed in 'off' mode, FINISH2-ORDER #4)
     var j = state.juice;
-    if (j.trauma > 0) {
+    if (getVfxLevel() === 'off') {
+      j.trauma = 0;
+      j.shakeX = 0;
+      j.shakeY = 0;
+    } else if (j.trauma > 0) {
       j.trauma = Math.max(0, j.trauma - dt * 2.2);
       var mag = j.trauma * j.trauma * 16;
       j.shakeX = (fxRng() * 2 - 1) * mag;
@@ -3391,6 +4705,9 @@
       pt.vx *= Math.pow(0.12, dt);
       pt.vy *= Math.pow(0.12, dt);
     }
+
+    // Enforce particle cap every frame in case density/settings changed (FINISH2-ORDER #3)
+    enforceParticleCap();
 
     // Damage numbers
     for (var d = dmgNumPool.count - 1; d >= 0; d--) {
@@ -3420,24 +4737,567 @@
   }
 
   // =========================================================================
-  // 14. RENDERING (Warm Near-Black Arena, High-Contrast Silhouettes, §7.3)
+  // 14. RENDERING — PRE-BAKED PIXEL-ART SPRITES (ART-ORDER, zero hot-loop baking)
   // =========================================================================
+  var PixelSprites = (function () {
+    var cache = {};
+
+    function makeCanvas(w, h) {
+      var cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      return cv;
+    }
+
+    function bakeMatrix(rows, palette, pxScale, makeFlash) {
+      var h = rows.length;
+      var w = rows[0].length;
+      var s = Math.max(1, Math.round(pxScale));
+      var cv = makeCanvas(w * s, h * s);
+      var cx = cv.getContext('2d');
+      cx.imageSmoothingEnabled = false;
+
+      var fcv = makeFlash ? makeCanvas(w * s, h * s) : null;
+      var fcx = fcv ? fcv.getContext('2d') : null;
+      if (fcx) fcx.imageSmoothingEnabled = false;
+
+      for (var y = 0; y < h; y++) {
+        var row = rows[y];
+        for (var x = 0; x < w; x++) {
+          var ch = row.charAt(x);
+          if (ch === '.' || ch === ' ') continue;
+          var col = palette[ch];
+          if (!col) continue;
+          cx.fillStyle = col;
+          cx.fillRect(x * s, y * s, s, s);
+          if (fcx) {
+            fcx.fillStyle = (ch === 'k') ? '#D8D8D8' : '#FFFFFF';
+            fcx.fillRect(x * s, y * s, s, s);
+          }
+        }
+      }
+      return {
+        canvas: cv,
+        flash: fcv,
+        w: w * s,
+        h: h * s,
+        cols: w,
+        rows: h
+      };
+    }
+
+    function bakeAll() {
+      // --- 3 HEROES (calibrated to assets-ref/heroes-lineup.webp) ---
+      // 1) Flame (烈焰): Stout orange-red armored gunner + goggles + shoulder rotary cannon + ammo belt
+      cache.hero_flame = bakeMatrix([
+        '....kkkkkk......',
+        '...kOOOOOOk.....',
+        '..kOOkGGkOOk....',
+        '..kOkkkkkkOOkkkk',
+        '.kOOSSkkSSOkRRRk',
+        '.kOOSSkkSSOkOORk',
+        '..kOkkkkkkOkkkkk',
+        '.kkOOROOYROOkk..',
+        'kOOROOYROOROOOk.',
+        'kOORYROOROOYOOk.',
+        'kORROOkkkkOOROk.',
+        '.kOOkdOOOOdkOOk.',
+        '.kOOkOOOOOOkOOk.',
+        '..kkOOk..kOOkk..',
+        '..kRRRk..kRRRk..',
+        '..kkkk....kkkk..'
+      ], {
+        k: '#090604', O: '#FF5A3C', R: '#B82B18', S: '#F5C496',
+        G: '#FFE08A', Y: '#FFD23C', d: '#6E2614'
+      }, 2, true);
+
+      // 2) Gale (疾风): Lean bright-yellow speedster + knit beanie + dark goggles + flowing yellow scarf
+      cache.hero_gale = bakeMatrix([
+        '....kkkkk.....',
+        '...kYYYYYk....',
+        '..kYYHHYYYk...',
+        '..kYkkkkkYk...',
+        '..kSkkWkkSk...',
+        '...kSSSSSk....',
+        '..kkYYYYYkkkk.',
+        '.kYYYYYYYYHHYk',
+        '..kYHHYkk..kYk',
+        '..kYYYYk....kk',
+        '..kYDDYk......',
+        '..kYkkYk......',
+        '..kYk.kYk.....',
+        '..kYk.kYk.....',
+        '..kYk.kYk.....',
+        '.kYYk.kYYk....',
+        '.kkkk.kkkk....'
+      ], {
+        k: '#090604', Y: '#FFE02E', H: '#FFF7A8', D: '#C7960E',
+        S: '#F2C094', W: '#FFFFFF'
+      }, 2, true);
+
+      // 3) Maul (重锤): Hulking cyan-teal armored juggernaut + massive pauldrons + gauntlets
+      cache.hero_maul = bakeMatrix([
+        '.....kkkkkk.......',
+        '....kCCCCCCk......',
+        '....kCkCCkCk......',
+        '.kkkkCTCCCCTkkkk..',
+        'kCCCkCCCCCCkCCCCk.',
+        'kCHCkCCCCCCkCHCCk.',
+        'kCTTCCCCCCCCCTTCCk',
+        'kCCkTCCCCCCTkCCCCk',
+        'kCCkTTCCCCCTkCCCCk',
+        'kCHkTTddddTTkCHCCk',
+        'kCTkddBTTBddkCTCCk',
+        '.kkkBBBBBBBBkkkkk.',
+        '...kBBBBBBBBk.....',
+        '...kBBBk.kBBBk....',
+        '..kCCCCk.kCCCCk...',
+        '..kTTCCk.kTTCCk...',
+        '..kkkkk...kkkkk...'
+      ], {
+        k: '#090604', C: '#27E6C5', H: '#9CFFF0', T: '#139E8A',
+        B: '#0E6466', d: '#0B3F42'
+      }, 2, true);
+
+      // --- 9 ENEMIES (calibrated to assets-ref/monsters-lineup.webp & boss-elite.webp) ---
+      // 1) Chaser (潮涌仔): Cluster of warm pale beige/cream blobs with tiny dot eyes
+      cache.enemy_chaser = bakeMatrix([
+        '....kkkkk.....',
+        '...kHBBBBk....',
+        '..kHBBBBBBk...',
+        '..kBBkBkBBk...',
+        '.kkBBBBBBBkk..',
+        'kHBBkBBBBHBBk.',
+        'kBBBkBBBkBBBk.',
+        'kBBkBBBBkBkBk.',
+        'kDDSBBBBBDDDk.',
+        '.kkkkDDDBkkkk.',
+        '....kkkkk.....'
+      ], {
+        k: '#140E0A', B: '#E6D6CC', H: '#FFF6EE', D: '#A8958B', S: '#C9B7AD'
+      }, 2, true);
+
+      // 2) Dog (疾行犬): Bright yellow lean running jackal with pointed ears & long tail
+      cache.enemy_dog = bakeMatrix([
+        '........k..k....',
+        '.......kYk.kYk..',
+        '.......kYYkYYk..',
+        '.kk....kYYYYYYk.',
+        'kYYkkkkkYYkYYYYk',
+        '.kkYYYYYYYYYYYYk',
+        '..kYYYYYYYYYkkk.',
+        '..kYYkDDkYYk....',
+        '.kYYk....kYYk...',
+        'kDDk......kDDk..',
+        'kkk........kkk..'
+      ], {
+        k: '#140E0A', Y: '#F2D22E', D: '#A68616'
+      }, 2, true);
+
+      // 3) Charger (冲锋角兽): Chunky bright orange horned bull/brute with curved cream horns
+      cache.enemy_charger = bakeMatrix([
+        '.kk..........kk.',
+        'kHHk........kHHk',
+        'kHHk.kkkkkk.kHHk',
+        '.kHOkOOOOOOkOHk.',
+        '..kkOOOOOOOOkk..',
+        '.kOOkOOkOOkOOOk.',
+        'kOOOkOOkkOOOkOOk',
+        'kOOHkOOOOOOkHOOk',
+        'kOOOOkkkkkkOOOOk',
+        'kOODkOOOOOOkDOOk',
+        '.kOOODDDDDDOOOk.',
+        '..kOOOOOOOOOOk..',
+        '..kOOk....kOOk..',
+        '.kDDDk....kDDDk.',
+        '.kkkk......kkkk.'
+      ], {
+        k: '#140E0A', O: '#F2761D', D: '#A6410B', H: '#F2E4B5'
+      }, 2, true);
+
+      // 4) Spitter (喷吐者): Tall slender purple creature with huge vertical gaping mouth
+      cache.enemy_spitter = bakeMatrix([
+        '....kkkkk...',
+        '...kPPPPPkk.',
+        '...kPkPkPPPk',
+        '...kPPkMMMPk',
+        '...kPPkMMMPk',
+        '...kPPkMMMPk',
+        '...kPPkMMMPk',
+        '....kPPkkk..',
+        '....kPPk....',
+        '..kkPPPPkk..',
+        '.kPPkPPkPPk.',
+        '.kPk.kPPkPk.',
+        '.kPk.kDDkPk.',
+        '.kk..kPkPk..',
+        '.....kPkPk..',
+        '.....kPkPk..',
+        '.....kk.kk..'
+      ], {
+        k: '#140E0A', P: '#9E5CD6', D: '#5E2A91', M: '#3D165E'
+      }, 2, true);
+
+      cache.enemy_spitter_charge = bakeMatrix([
+        '....kkkkk...',
+        '...kPPPPPkk.',
+        '...kPkPkPPPk',
+        '...kPPkMMMPk',
+        '...kPPkMGMPk',
+        '...kPPkMGMPk',
+        '...kPPkMMMPk',
+        '....kPPkkk..',
+        '....kPPk....',
+        '..kkPPPPkk..',
+        '.kPPkPPkPPk.',
+        '.kPk.kPPkPk.',
+        '.kPk.kDDkPk.',
+        '.kk..kPkPk..',
+        '.....kPkPk..',
+        '.....kPkPk..',
+        '.....kk.kk..'
+      ], {
+        k: '#140E0A', P: '#B87BFF', D: '#5E2A91', M: '#FF2EF5', G: '#FFE3FD'
+      }, 2, true);
+
+      // 5) Splitter (分裂史莱姆) + Mini: Translucent emerald-jade jelly splitting in two
+      cache.enemy_splitter = bakeMatrix([
+        '...kkkk..kkkk...',
+        '..kGHHGk.kGHHk..',
+        '.kGHHGGk.kGHHGk.',
+        '.kGHGGGkkkGHGGk.',
+        '.kGGGGGGkGGGGTk.',
+        '.kGGHGGGGGGBGGk.',
+        'kGGGGGGBGGGGGGTk',
+        'kGGHGGGGGGGHGGTk',
+        'kGGGGGGGGGGGGGTk',
+        'kGGGGGBGGGGGTTTk',
+        'kGGTTTTTTTTTTTTk',
+        '.kHHHHHHHHHHHHk.',
+        '..kkkkkkkkkkkk..'
+      ], {
+        k: '#0B2414', G: '#5CE072', H: '#C2FFBE', T: '#2A8244', B: '#8EF79E'
+      }, 2, true);
+
+      cache.enemy_splitter_mini = bakeMatrix([
+        '..kkkkkk..',
+        '.kGHHGGTk.',
+        'kGHGGGGGTk',
+        'kGGGGGGGTk',
+        'kGGTTTTTTk',
+        '.kHHHHHHk.',
+        '..kkkkkk..'
+      ], {
+        k: '#0B2414', G: '#6DF798', H: '#D8FFE4', T: '#2A8244'
+      }, 2, true);
+
+      // 6) Priest (祭司怪): Floating deep crimson hooded cloak + bright red halo overhead + orb
+      cache.enemy_priest = bakeMatrix([
+        '..kkkkkkkkkk..',
+        '.kHHHHHHHHHHk.',
+        '..kkkkkkkkkk..',
+        '.....kkkk.....',
+        '....kRRRRk....',
+        '...kRRkkRRk...',
+        '...kRkkkkRk...',
+        '..kRRkkkkRRk..',
+        '.kRRDRRRRDDRk.',
+        'kRRDRRRRRRDDRk',
+        'kRDRRRRRRRRDk.',
+        'kRDRRRRRRRRDk.',
+        '.kkRRRRRRRRkk.',
+        '...kDRRRRDk...',
+        '....kkkkkk....',
+        '.....kHHk.....',
+        '.....kRRk.....',
+        '......kk......'
+      ], {
+        k: '#120709', R: '#99141C', D: '#540A10', H: '#FF4D54'
+      }, 2, true);
+
+      // 7) Bomber (自爆滚球): Round red patched iron-plated bomb with sparking fuse
+      cache.enemy_bomber = bakeMatrix([
+        '..........kFk..',
+        '.........kFYFk.',
+        '........kFkFk..',
+        '.......kFk.....',
+        '.....kkMMkk....',
+        '...kkRRRRMMk...',
+        '..kHHRRMMMRRk..',
+        '.kHRRMMMMMRRSk.',
+        '.kRRRRMMMRRMMk.',
+        '.kRMMRRRRRMMMk.',
+        '.kRMMRRRRRMMMk.',
+        '.kRDRRRRRRMMDk.',
+        '..kDDMMMMDDDk..',
+        '...kkMMMMkkk...',
+        '.....kkkk......'
+      ], {
+        k: '#140E0A', R: '#D94641', H: '#FF847A', D: '#87221E',
+        M: '#8B94A3', S: '#4E5663', F: '#FFAA22', Y: '#FFF275'
+      }, 2, true);
+
+      cache.enemy_bomber_lit = bakeMatrix([
+        '.........kYYk..',
+        '........kYFFYk.',
+        '.........kYYk..',
+        '.......kYk.....',
+        '.....kkMMkk....',
+        '...kkHHHHMMk...',
+        '..kHHHHMMMRHk..',
+        '.kHHHMMMMMRHHk.',
+        '.kHHHHMMMRHMMk.',
+        '.kHMMHHHHHMMMk.',
+        '.kHMMHHHHHMMMk.',
+        '.kHRHHHHHHMMRk.',
+        '..kRRMMMMRRRk..',
+        '...kkMMMMkkk...',
+        '.....kkkk......'
+      ], {
+        k: '#140E0A', R: '#FF5436', H: '#FFF0B8', M: '#C8D0DC',
+        F: '#FF5436', Y: '#FFF899'
+      }, 2, true);
+
+      // 8) Elite (精英首领): Horned orange-gold armored minotaur from boss-elite.webp right
+      cache.enemy_elite = bakeMatrix([
+        '.kk..............kk.',
+        'kGGk............kGGk',
+        'kGGk............kGGk',
+        '.kGGk..kkkkkk..kGGk.',
+        '..kGGkkOOOOOOkkGGk..',
+        '..kkGGkOOkOOkOGGkk..',
+        '.kGGGGkOOGGOOkGGGGk.',
+        'kGHHGGkOOOOOOkGGHHGk',
+        'kGGGGGkOGGGGOkGGGGSk',
+        'kGGGGkOODDDDOOkGGGGk',
+        '.kOOkOOOOOOOOOOkOOk.',
+        'kOOOkOOGGGGGGOOkOOOk',
+        'kGGOkOOOGGGGOOOkOGGk',
+        'kOOOkOOODDDDOOOkOOOk',
+        '.kkk.kOOk..kOOk.kkk.',
+        '.....kOOk..kOOk.....',
+        '....kDDDk..kDDDk....',
+        '....kkkk....kkkk....'
+      ], {
+        k: '#120A05', O: '#E86E1A', D: '#963D09', G: '#FFD23C',
+        H: '#FFF8C4', S: '#B88412'
+      }, 2, true);
+
+      // 9) Boss (虚空巨像): Obsidian basalt golem with glowing lava veins from boss-elite.webp left
+      var bossGrid = [
+        '........kkkkkkkk........',
+        '......kkSSLLLLSSkk......',
+        '.....kSSSLSSSSLLSSk.....',
+        '.....kSSLSSLLSSSLSk.....',
+        '....kSSSEESSSSEESSSk....',
+        '....kSSSLSSSSSSLSSSk....',
+        '..kkkDDSSLLLLLLSSDDkkk..',
+        '.kSSSSDDSSSSSSSSDDSSSSk.',
+        'kSSSLSSDDSSSSSSDDSSLSSSk',
+        'kSSLLSSkSSSLSSSkSSLLSSSk',
+        'kSSDDSSkSSLLSSSkSSDDSSSk',
+        'kSSSSSSkSSSLSSSkSSSSSSSk',
+        'kSSSLSSkSSLLSSSkSSSLSSSk',
+        'kSSLLSSkSSDDSSSkSSLLSSSk',
+        'kDDSSDDkSSLSSSLkDDSSDDk.',
+        'kSSSLSSkSDLLLDDkSSSLSSk.',
+        'kSSLLSSkSSSSSSSkSSLLSSk.',
+        'kSSDDSSDDSSSSSDDSSDDSSk.',
+        '.kSSSLSSDDSSSDDSSLSSSk..',
+        '.kSSLLSSDDDDDDDSSLLSSk..',
+        '..kSSDDSSSSSSSSSDDSSk...',
+        '...kkDDSSk..kSSDDkk.....',
+        '.....kkkk....kkkk.......'
+      ];
+      cache.enemy_boss = bakeMatrix(bossGrid, {
+        k: '#090706', S: '#454340', D: '#2A2927', L: '#FF541C', E: '#FFEA55'
+      }, 4, true);
+
+      cache.enemy_boss_p2 = bakeMatrix(bossGrid, {
+        k: '#090706', S: '#3C363B', D: '#221E24', L: '#FF2EF5', E: '#FFE3FD'
+      }, 4, true);
+
+      // --- DEPLOYABLES & WEAPONS (calibrated to assets-ref/weapons-lineup.webp) ---
+      // Turret (spider-leg orange/steel deployable turret with gears & barrel)
+      cache.dep_turret = bakeMatrix([
+        '..........kkkk..',
+        '.........kMMHMk.',
+        '........kMMMk...',
+        '..k..kkkkMMk....',
+        '.kMkkOOOOOMk....',
+        '.kMkOOHHOOk.....',
+        'kMMkOOOOOOk.....',
+        '.kk.kMMMMk......',
+        '..kkkSSSSkkk....',
+        '.kOOOkOOOkOOk...',
+        '.kMMkMMMMkMMk...',
+        'kMMk.kMMk.kMMk..',
+        'kkk..kkkk..kkk..'
+      ], {
+        k: '#0E0906', O: '#E8A33D', H: '#FFE08A', M: '#9BA4B2', S: '#5B6270'
+      }, 2, false);
+
+      // Sapling Trees (4 growth stages: 0..3)
+      cache.dep_tree_0 = bakeMatrix([
+        '....kk..kk....',
+        '...kGGkkGGk...',
+        '....kGHHGk....',
+        '.....kTTk.....',
+        '.....kTTk.....',
+        '....kkkkkk....'
+      ], { k: '#0E1C0D', G: '#8BD450', H: '#D2FF99', T: '#6B4423' }, 2, false);
+
+      cache.dep_tree_1 = bakeMatrix([
+        '....kkkkkk....',
+        '..kkGGHHGGkk..',
+        '.kGGGGGGGGGGk.',
+        '.kDDGGGGGGDDk.',
+        '...kkTTTTkk...',
+        '.....kTTk.....',
+        '.....kTTk.....',
+        '....kkkkkk....'
+      ], { k: '#0E1C0D', G: '#8BD450', H: '#D2FF99', D: '#4E8F2E', T: '#6B4423' }, 2, false);
+
+      cache.dep_tree_2 = bakeMatrix([
+        '....kkkkkk....',
+        '..kkGHHHHGkk..',
+        '.kGGGGGGGGGGk.',
+        'kGGGGGGGGGGGGk',
+        'kDDGGGGGGGGDDk',
+        '.kkDDGGGGDDkk.',
+        '....kTTTTk....',
+        '....kTTTTk....',
+        '...kTTkkTTk...',
+        '...kkk..kkk...'
+      ], { k: '#0E1C0D', G: '#72DE64', H: '#D2FF99', D: '#388538', T: '#6B4423' }, 2, false);
+
+      cache.dep_tree_3 = bakeMatrix([
+        '....kkkkkk....',
+        '..kkCHHHHCkk..',
+        '.kCCYYCCYYCCk.',
+        'kCCCYYCCYYCCCk',
+        'kDCCCCCCCCCCDk',
+        'kDDCCCYYCCCDDk',
+        '.kkDDCCCCDDkk.',
+        '....kTTTTk....',
+        '....kTTTTk....',
+        '...kTTkkTTk...',
+        '...kkk..kkk...'
+      ], { k: '#091F18', C: '#3CF0B0', H: '#C4FFEA', D: '#1A8C66', Y: '#FFD23C', T: '#6B4423' }, 2, false);
+
+      // Orbit Star-Blade (silver-blue dagger from weapons-lineup.webp top-right)
+      cache.wpn_orbit_blade = bakeMatrix([
+        '....kkk....',
+        '...kWHWk...',
+        '...kSWSk...',
+        '...kSWSk...',
+        '...kSWSk...',
+        '...kSWSk...',
+        '.kkkBBBkkk.',
+        '.kBBBHBBBk.',
+        '...kkBkk...',
+        '....kBk....',
+        '....kkk....'
+      ], { k: '#111824', W: '#FFFFFF', H: '#D8ECFF', S: '#8AB0D6', B: '#4C6B8C' }, 2, false);
+
+      // Enemy Magenta Plasma Orb (9x9 @ 2px = 18x18, strict system magenta #FF2EF5, larger & brighter than player bolts, §2.6)
+      cache.proj_enemy = bakeMatrix([
+        '...kkk...',
+        '.kkMMMkk.',
+        '.kMHHHMk.',
+        'kMHWWWHMk',
+        'kMHWWWHMk',
+        'kMHWWWHMk',
+        '.kMHHHMk.',
+        '.kkMMMkk.',
+        '...kkk...'
+      ], { k: '#1A0218', M: '#FF2EF5', H: '#FFB5FC', W: '#FFFFFF' }, 2, false);
+
+      // Gems & Chests
+      cache.gem_xp = bakeMatrix([
+        '...k...',
+        '..kCk..',
+        '.kCHCk.',
+        'kCHWCCk',
+        '.kCDDk.',
+        '..kDk..',
+        '...k...'
+      ], { k: '#07241A', C: '#3CF0B0', H: '#B5FFE5', W: '#FFFFFF', D: '#1A9C70' }, 2, false);
+
+      cache.gem_fruit = bakeMatrix([
+        '....k....',
+        '...kGk...',
+        '..kCCHk..',
+        '.kCHWCCk.',
+        'kCHWCCCCk',
+        '.kCCDDDk.',
+        '..kDDDk..',
+        '...kkk...'
+      ], { k: '#07241A', C: '#6EFFC8', H: '#D8FFF0', W: '#FFFFFF', D: '#1FAA78', G: '#FFD23C' }, 2, false);
+
+      cache.gem_chest = bakeMatrix([
+        '.kkkkkkkkkk.',
+        'kGGHHHHHHGGk',
+        'kGGGGGGGGGGk',
+        'kkkkkkkkkkkk',
+        'kGGkkWWkkGGk',
+        'kGGkkYYkkGGk',
+        'kDDGGGGGGDDk',
+        '.kkkkkkkkkk.'
+      ], { k: '#140C05', G: '#FFD23C', H: '#FFF7C2', D: '#B87A14', W: '#FFFFFF', Y: '#FF8C24' }, 2, false);
+
+      // Pre-bake player projectile bolts by family color
+      var boltColors = ['#FFF2A8', '#FF8859', '#FFE066', '#6BE0FF', '#A4F066', '#F5A623'];
+      cache.bolts = {};
+      for (var bi = 0; bi < boltColors.length; bi++) {
+        var bc = boltColors[bi];
+        cache.bolts[bc] = bakeMatrix([
+          '..kkk..',
+          '.kCCCk.',
+          'kCCWCCk',
+          'kCWWWCk',
+          'kCCWCCk',
+          '.kCCCk.',
+          '..kkk..'
+        ], { k: '#140C08', C: bc, W: '#FFFFFF' }, 2, false);
+      }
+    }
+
+    function getBolt(color) {
+      if (!cache.bolts) bakeAll();
+      return cache.bolts[color] || cache.bolts['#FFF2A8'];
+    }
+
+    function get(key) {
+      if (!cache.hero_flame) bakeAll();
+      return cache[key] || null;
+    }
+
+    return {
+      init: bakeAll,
+      get: get,
+      getBolt: getBolt
+    };
+  })();
+
   function resizeCanvas() {
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx2d.imageSmoothingEnabled = false;
   }
 
   function render() {
     var c = ctx2d;
     c.save();
+    c.imageSmoothingEnabled = false;
 
     // 1) Near-black warm arena floor (#16110C, zero purple-blue gradient!)
     c.fillStyle = '#16110C';
     c.fillRect(0, 0, W, H);
 
-    // Subtle warm tactile grid floor
+    // Subtle warm pixel-grid arena floor + sparse tactile stone specks
     c.strokeStyle = 'rgba(255, 224, 180, 0.045)';
     c.lineWidth = 1;
     c.beginPath();
@@ -3448,19 +5308,29 @@
       c.moveTo(0, gy); c.lineTo(W, gy);
     }
     c.stroke();
+    c.fillStyle = 'rgba(255, 220, 175, 0.05)';
+    for (var tx = 30; tx < W; tx += 120) {
+      for (var ty = 90; ty < H; ty += 120) {
+        c.fillRect(tx, ty, 3, 3);
+        c.fillRect(tx + 54, ty + 48, 3, 3);
+      }
+    }
 
     // Apply trauma² camera shake
     c.translate(state.juice.shakeX, state.juice.shakeY);
 
-    // 2) Priest auras & Bomber blast telegraphs (ground layer)
+    // 2) Priest auras & Bomber blast telegraphs (ground layer, L0/L1 essential signals, outline-first §2.6)
+    var vfxLvRender = getVfxLevel();
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
       if (e.type === 'priest') {
         c.beginPath();
         c.arc(e.x, e.y, 120, 0, Math.PI * 2);
-        c.fillStyle = 'rgba(255, 59, 92, 0.09)';
-        c.fill();
-        c.strokeStyle = 'rgba(255, 59, 92, 0.55)';
+        if (vfxLvRender === 'full') {
+          c.fillStyle = 'rgba(255, 59, 92, 0.06)';
+          c.fill();
+        }
+        c.strokeStyle = 'rgba(255, 59, 92, 0.58)';
         c.lineWidth = 2;
         c.setLineDash([7, 5]);
         c.stroke();
@@ -3470,8 +5340,10 @@
         var frac = 1 - Math.max(0, e.fuseTimer / 0.80);
         c.beginPath();
         c.arc(e.x, e.y, 85, 0, Math.PI * 2);
-        c.fillStyle = 'rgba(255, 84, 54, ' + (0.12 + frac * 0.22).toFixed(2) + ')';
-        c.fill();
+        if (vfxLvRender !== 'off') {
+          c.fillStyle = 'rgba(255, 84, 54, ' + (0.08 + frac * 0.16).toFixed(2) + ')';
+          c.fill();
+        }
         c.strokeStyle = '#FF5436';
         c.lineWidth = 2.5;
         c.stroke();
@@ -3523,17 +5395,24 @@
       c.strokeStyle = rf.color;
       c.lineWidth = rf.lineWidth * (0.4 + 0.6 * a);
       if (rf.kind === 'slash') {
-        c.lineCap = 'round';
-        c.beginPath();
-        c.arc(rf.x, rf.y, rf.r, rf.angle - rf.arcSpan * 0.5, rf.angle + rf.arcSpan * 0.5);
-        c.stroke();
-        c.globalAlpha = a * 0.28;
-        c.fillStyle = rf.color;
-        c.beginPath();
-        c.moveTo(rf.x, rf.y);
-        c.arc(rf.x, rf.y, rf.r, rf.angle - rf.arcSpan * 0.5, rf.angle + rf.arcSpan * 0.5);
-        c.closePath();
-        c.fill();
+        // Chunky pixel-stepped crescent slash matching weapons-lineup.webp cyan-jade scimitar
+        var steps = 14;
+        var a0 = rf.angle - rf.arcSpan * 0.5;
+        var stepAng = rf.arcSpan / steps;
+        var blk = Math.max(4, Math.round(rf.lineWidth * 0.65));
+        for (var si = 0; si <= steps; si++) {
+          var sa = a0 + si * stepAng;
+          var taper = Math.sin((si / steps) * Math.PI);
+          var sz = Math.max(3, Math.round(blk * (0.45 + 0.75 * taper)));
+          var sx = Math.round(rf.x + Math.cos(sa) * rf.r);
+          var sy = Math.round(rf.y + Math.sin(sa) * rf.r);
+          c.fillStyle = '#165E4A';
+          c.fillRect(sx - sz, sy - sz, sz * 2, sz * 2);
+          c.fillStyle = '#3CF0B0';
+          c.fillRect(sx - Math.round(sz * 0.7), sy - Math.round(sz * 0.7), Math.round(sz * 1.4), Math.round(sz * 1.4));
+          c.fillStyle = '#D4FFF0';
+          c.fillRect(sx - Math.round(sz * 0.35), sy - Math.round(sz * 0.35), Math.max(2, Math.round(sz * 0.7)), Math.max(2, Math.round(sz * 0.7)));
+        }
       } else {
         c.beginPath();
         c.arc(rf.x, rf.y, rf.r, 0, Math.PI * 2);
@@ -3563,48 +5442,32 @@
     // 9) Player + Build-on-body (Giant rings, Dominant family aura, Orbit blades)
     renderPlayer(c);
 
-    // 10) Player Bullets (Warm yellow-white / family / amber turret — NEVER magenta!)
+    // 10) Player Bullets — Pre-baked pixel energy bolts (warm family colors — NEVER magenta!)
     for (var pb = 0; pb < pBulletPool.count; pb++) {
       var b = pBulletPool.items[pb];
-      c.fillStyle = b.color;
-      c.beginPath();
-      c.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = '#18100A';
-      c.lineWidth = 1.6;
-      c.stroke();
+      var bSp = PixelSprites.getBolt(b.color);
+      var bSz = Math.max(10, Math.round(b.radius * 2.4));
+      c.drawImage(bSp.canvas, Math.round(b.x - bSz * 0.5), Math.round(b.y - bSz * 0.5), bSz, bSz);
     }
 
-    // 11) Enemy Bullets — MAGENTA ONLY (§3, §7.3)
+    // 11) Enemy Bullets — Pre-baked pixel MAGENTA plasma orbs (visually larger & higher prominence than player bolts, §2.6)
+    var ebSp = PixelSprites.get('proj_enemy');
     for (var eb = 0; eb < eBulletPool.count; eb++) {
       var ebl = eBulletPool.items[eb];
-      c.fillStyle = '#FF2EF5';
-      c.beginPath();
-      c.arc(ebl.x, ebl.y, ebl.radius + 2, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#FFE3FD';
-      c.beginPath();
-      c.arc(ebl.x, ebl.y, ebl.radius * 0.55, 0, Math.PI * 2);
-      c.fill();
+      var eSz = Math.round(ebl.radius * 3.2); // 19px vs player base 12px (1.58x diameter, 2.5x area)
+      c.drawImage(ebSp.canvas, Math.round(ebl.x - eSz * 0.5), Math.round(ebl.y - eSz * 0.5), eSz, eSz);
     }
 
-    // 12) Particles
+    // 12) Chunky pixel-block particles (no smooth vector circles)
     for (var pt = 0; pt < particlePool.count; pt++) {
       var part = particlePool.items[pt];
       var pa = Math.max(0, part.life / part.maxLife);
-      c.save();
       c.globalAlpha = pa;
       c.fillStyle = part.color;
-      var sz = part.size * (0.4 + 0.6 * pa);
-      if (part.shape === 0) {
-        c.fillRect(part.x - sz * 0.5, part.y - sz * 0.5, sz, sz);
-      } else {
-        c.beginPath();
-        c.arc(part.x, part.y, sz * 0.55, 0, Math.PI * 2);
-        c.fill();
-      }
-      c.restore();
+      var sz = Math.max(2, Math.round(part.size * (0.45 + 0.65 * pa)));
+      c.fillRect(Math.round(part.x - sz * 0.5), Math.round(part.y - sz * 0.5), sz, sz);
     }
+    c.globalAlpha = 1;
 
     // 13) Floating Damage Numbers
     c.textAlign = 'center';
@@ -3628,7 +5491,7 @@
     // 14) Boss Top HP Bar (in-canvas, clean below HUD)
     renderBossBar(c);
 
-    // 15) Debut / Boss Banner (non-blocking)
+    // 15) Debut / Boss Banner (non-blocking) & Serial Codex Unlock Toast
     if (state.director.bannerTimer > 0 && state.director.bannerText) {
       c.save();
       var ba = Math.min(1, state.director.bannerTimer * 2.5);
@@ -3652,22 +5515,32 @@
         c.fillText(state.director.bannerSub, 0, 14);
       }
       c.restore();
+    } else if (state.codexBanner.timer > 0 && state.codexBanner.text) {
+      c.save();
+      var ca = Math.min(1, state.codexBanner.timer * 3.0);
+      c.globalAlpha = ca;
+      c.translate(W * 0.5, 134);
+      c.fillStyle = 'rgba(18, 28, 24, 0.92)';
+      c.strokeStyle = '#3CF0B0';
+      c.lineWidth = 2.5;
+      roundRect(c, -124, -15, 248, 30, 9);
+      c.fill();
+      c.stroke();
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.font = "14px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
+      c.fillStyle = '#B8FFE5';
+      c.fillText(state.codexBanner.text, 0, 0);
+      c.restore();
     }
 
-    // 16) Screen-edge Buff Pulse & Level-Up Flash (tween.js)
-    if (state.juice.edgeAlpha > 0.01) {
+    // 16) Screen-edge Buff/Level Pulse (thin border stroke ONLY; ZERO full-screen flash, gated <= 3 Hz, §2.6)
+    if (state.juice.edgeAlpha > 0.01 && getParticleBudget().edgePulseEnabled) {
       c.save();
       c.globalAlpha = state.juice.edgeAlpha;
       c.strokeStyle = state.juice.edgeColor;
-      c.lineWidth = 18;
+      c.lineWidth = 14;
       c.strokeRect(4, 4, W - 8, H - 8);
-      c.restore();
-    }
-    if (state.juice.levelFlashAlpha > 0.01) {
-      c.save();
-      c.globalAlpha = state.juice.levelFlashAlpha * 0.35;
-      c.fillStyle = '#3CF0B0';
-      c.fillRect(0, 0, W, H);
       c.restore();
     }
   }
@@ -3762,89 +5635,42 @@
   }
 
   function renderDeployables(c) {
+    var turretSp = PixelSprites.get('dep_turret');
     for (var i = 0; i < deployPool.count; i++) {
       var d = deployPool.items[i];
       c.save();
-      c.translate(d.x, d.y);
+      c.translate(Math.round(d.x), Math.round(d.y));
       c.scale(d.popScale, d.popScale);
       if (d.kind === 'turret') {
-        // Amber hexagonal/triangle turret
-        c.fillStyle = '#E8A33D';
-        c.strokeStyle = '#18100A';
-        c.lineWidth = 3;
-        c.beginPath();
-        c.moveTo(0, -14);
-        c.lineTo(13, 10);
-        c.lineTo(-13, 10);
-        c.closePath();
-        c.fill();
-        c.stroke();
-        c.fillStyle = '#FFF2C2';
-        c.beginPath();
-        c.arc(0, 2, 4.5, 0, Math.PI * 2);
-        c.fill();
+        // Pre-baked pixel spider-leg turret (from weapons-lineup.webp)
+        c.drawImage(turretSp.canvas, -Math.round(turretSp.w * 0.5), -Math.round(turretSp.h * 0.5));
         // Remaining lifetime arc
         var lf = Math.max(0, d.life / d.maxLife);
-        c.strokeStyle = 'rgba(232,163,61,0.7)';
+        c.strokeStyle = 'rgba(232,163,61,0.75)';
         c.lineWidth = 2.5;
         c.beginPath();
-        c.arc(0, 0, 18, -Math.PI * 0.5, -Math.PI * 0.5 + lf * Math.PI * 2);
+        c.arc(0, 0, 19, -Math.PI * 0.5, -Math.PI * 0.5 + lf * Math.PI * 2);
         c.stroke();
       } else {
-        // Sapling tree (3 growth stages)
-        var sz = 7 + d.stage * 4.5;
-        c.fillStyle = '#6B4423';
-        c.fillRect(-3, 2, 6, 9);
-        c.fillStyle = d.stage >= 3 ? '#3CF0B0' : '#8BD450';
-        c.strokeStyle = '#132411';
-        c.lineWidth = 2.5;
-        c.beginPath();
-        c.arc(0, -4, sz, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-        if (d.stage >= 3) {
-          c.fillStyle = '#FFD23C';
-          c.beginPath();
-          c.arc(-4, -6, 2.8, 0, Math.PI * 2);
-          c.arc(5, -2, 2.8, 0, Math.PI * 2);
-          c.fill();
-        }
+        // Pre-baked pixel sapling/tree stages 0..3
+        var tSp = PixelSprites.get('dep_tree_' + Math.min(3, Math.max(0, d.stage)));
+        c.drawImage(tSp.canvas, -Math.round(tSp.w * 0.5), -Math.round(tSp.h * 0.55));
       }
       c.restore();
     }
   }
 
   function renderGems(c) {
+    var spXp = PixelSprites.get('gem_xp');
+    var spFruit = PixelSprites.get('gem_fruit');
+    var spChest = PixelSprites.get('gem_chest');
     for (var i = 0; i < gemPool.count; i++) {
       var g = gemPool.items[i];
-      var pulse = 1 + Math.sin(g.phase) * 0.16;
-      c.save();
-      c.translate(g.x, g.y);
-      c.scale(pulse, pulse);
-      if (g.kind === 'chest') {
-        c.fillStyle = '#FFD23C';
-        c.strokeStyle = '#18100A';
-        c.lineWidth = 2.5;
-        roundRect(c, -10, -8, 20, 16, 4);
-        c.fill();
-        c.stroke();
-        c.fillStyle = '#FFF9DC';
-        c.fillRect(-3, -2, 6, 5);
-      } else {
-        var r = g.kind === 'fruit' ? 8.5 : 5.5;
-        c.fillStyle = g.kind === 'fruit' ? '#6EFFC8' : '#3CF0B0';
-        c.strokeStyle = '#0A291F';
-        c.lineWidth = 1.8;
-        c.beginPath();
-        c.moveTo(0, -r);
-        c.lineTo(r * 0.78, 0);
-        c.lineTo(0, r);
-        c.lineTo(-r * 0.78, 0);
-        c.closePath();
-        c.fill();
-        c.stroke();
-      }
-      c.restore();
+      var pulse = 1 + Math.sin(g.phase) * 0.14;
+      var sp = g.kind === 'chest' ? spChest : (g.kind === 'fruit' ? spFruit : spXp);
+      var dw = Math.round(sp.w * pulse);
+      var dh = Math.round(sp.h * pulse);
+      c.drawImage(sp.canvas, Math.round(g.x - dw * 0.5), Math.round(g.y - dh * 0.5), dw, dh);
     }
   }
 
@@ -3856,137 +5682,72 @@
       var beh = e.isElite ? e.baseType : e.type;
       var r = e.radius;
 
-      c.save();
-      c.translate(e.x, e.y);
+      // Pick pre-baked pixel sprite matching assets-ref/*.webp
+      var spKey = 'enemy_chaser';
+      if (e.type === 'boss') {
+        spKey = e.bossPhase === 2 ? 'enemy_boss_p2' : 'enemy_boss';
+      } else if (e.isElite) {
+        spKey = 'enemy_elite';
+      } else if (e.type === 'splitter' && e.isMini) {
+        spKey = 'enemy_splitter_mini';
+      } else if (e.type === 'spitter') {
+        spKey = e.aiState === 1 ? 'enemy_spitter_charge' : 'enemy_spitter';
+      } else if (e.type === 'bomber') {
+        var blink = e.fuseActive && (Math.sin((0.8 - e.fuseTimer) * (22 + (0.8 - e.fuseTimer) * 45)) > 0);
+        spKey = blink ? 'enemy_bomber_lit' : 'enemy_bomber';
+      } else {
+        spKey = 'enemy_' + e.type;
+      }
+
+      var sp = PixelSprites.get(spKey) || PixelSprites.get('enemy_chaser');
+      var img = hitFlash ? sp.flash : sp.canvas;
+
+      var sx = 1;
+      var sy = 1;
+      var bobY = 0;
 
       // Splitter imminent-death swell telegraph (§3)
       if (e.type === 'splitter' && !e.isMini && e.hp < e.maxHp * 0.38) {
         var sw = 1.15 + Math.sin(state.time * 24) * 0.12;
-        c.scale(sw, sw);
+        sx *= sw;
+        sy *= sw;
       }
       // Charger pawing crouch telegraph
       if (beh === 'charger' && e.aiState === 1) {
-        c.scale(1.18, 0.84);
+        sx *= 1.18;
+        sy *= 0.84;
+      }
+      // Priest levitation bob
+      if (beh === 'priest') {
+        bobY = Math.round(Math.sin(state.time * 6 + e.flankPhase) * 3);
       }
 
-      var fill = hitFlash ? '#FFFFFF' : e.color;
-      var stroke = e.isElite ? '#FFD23C' : e.stroke;
-      c.fillStyle = fill;
-      c.strokeStyle = stroke;
-      c.lineWidth = e.isElite ? 4 : (e.type === 'boss' ? 5 : 2.5);
+      // Target draw size anchored tightly to logical collision radius (silhouette fidelity)
+      var targetScale = (r * 2.25) / Math.max(sp.w, sp.h);
+      if (e.type === 'boss') targetScale = (r * 2.15) / sp.w;
+      else if (e.isElite) targetScale = (r * 2.35) / sp.w;
+      var dw = Math.max(12, Math.round(sp.w * targetScale * sx));
+      var dh = Math.max(12, Math.round(sp.h * targetScale * sy));
+      var flipX = (p.x < e.x) && (e.type === 'dog' || e.type === 'spitter');
 
-      if (e.type === 'boss') {
-        // Octagon colossus silhouette
-        c.beginPath();
-        for (var k = 0; k < 8; k++) {
-          var a = (k * Math.PI) / 4 + state.time * 0.4;
-          var br = (k % 2 === 0) ? r : r * 0.86;
-          if (k === 0) c.moveTo(Math.cos(a) * br, Math.sin(a) * br);
-          else c.lineTo(Math.cos(a) * br, Math.sin(a) * br);
-        }
-        c.closePath();
-        c.fill();
-        c.stroke();
-        // Glowing angry core
-        c.fillStyle = e.bossPhase === 2 ? '#FF2EF5' : '#FFD23C';
-        c.beginPath();
-        c.arc(0, 0, r * 0.34, 0, Math.PI * 2);
-        c.fill();
-      } else if (beh === 'dog') {
-        // Sleek pointed triangle/dart facing player
-        var da = Math.atan2(p.y - e.y, p.x - e.x);
-        c.rotate(da);
-        c.beginPath();
-        c.moveTo(r * 1.35, 0);
-        c.lineTo(-r, -r * 0.72);
-        c.lineTo(-r * 0.55, 0);
-        c.lineTo(-r, r * 0.72);
-        c.closePath();
-        c.fill();
-        c.stroke();
-      } else if (beh === 'charger') {
-        // Sturdy square body + twin horns
-        roundRect(c, -r * 0.88, -r * 0.82, r * 1.76, r * 1.64, 5);
-        c.fill();
-        c.stroke();
-        // Twin horns
-        c.fillStyle = hitFlash ? '#FFFFFF' : '#FFF1C9';
-        c.beginPath();
-        c.moveTo(-r * 0.55, -r * 0.78); c.lineTo(-r * 0.9, -r * 1.45); c.lineTo(-r * 0.15, -r * 0.8);
-        c.moveTo(r * 0.55, -r * 0.78);  c.lineTo(r * 0.9, -r * 1.45);  c.lineTo(r * 0.15, -r * 0.8);
-        c.fill();
-      } else if (beh === 'spitter') {
-        // Tall slender diamond-ovoid with glowing magenta mouth
-        c.beginPath();
-        c.ellipse(0, 0, r * 0.75, r * 1.2, 0, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-        c.fillStyle = e.aiState === 1 ? '#FF2EF5' : '#2C0A42';
-        c.beginPath();
-        c.arc(0, 2, e.aiState === 1 ? r * 0.48 : r * 0.35, 0, Math.PI * 2);
-        c.fill();
-      } else if (beh === 'splitter') {
-        // Translucent jelly blob
-        c.globalAlpha = hitFlash ? 1 : 0.84;
-        c.beginPath();
-        c.arc(0, 0, r, 0, Math.PI * 2);
-        c.fill();
-        c.globalAlpha = 1;
-        c.stroke();
-        c.fillStyle = '#D9FFE4';
-        c.beginPath();
-        c.arc(-r * 0.3, -r * 0.3, r * 0.22, 0, Math.PI * 2);
-        c.fill();
-      } else if (beh === 'priest') {
-        // Floating diamond with crimson outline + priority target marker (§3)
-        var bob = Math.sin(state.time * 6 + e.flankPhase) * 3;
-        c.translate(0, bob);
-        c.fillStyle = hitFlash ? '#FFFFFF' : '#2E1018';
-        c.strokeStyle = '#FF3B5C';
-        c.lineWidth = 3.2;
-        c.beginPath();
-        c.moveTo(0, -r * 1.25);
-        c.lineTo(r * 0.92, 0);
-        c.lineTo(0, r * 1.25);
-        c.lineTo(-r * 0.92, 0);
-        c.closePath();
-        c.fill();
-        c.stroke();
-        // Priority overhead marker (ONLY priest & boss!)
-        c.fillStyle = '#FF3B5C';
-        c.beginPath();
-        c.moveTo(0, -r - 12);
-        c.lineTo(-6, -r - 21);
-        c.lineTo(6, -r - 21);
-        c.closePath();
-        c.fill();
-      } else if (beh === 'bomber') {
-        // Bomb sphere with fuse spark; flash frequency accelerates with countdown
-        var blink = e.fuseActive && (Math.sin((0.8 - e.fuseTimer) * (22 + (0.8 - e.fuseTimer) * 45)) > 0);
-        c.fillStyle = (hitFlash || blink) ? '#FFFFFF' : '#3A1E1B';
-        c.strokeStyle = '#FF5436';
-        c.lineWidth = 3;
-        c.beginPath();
-        c.arc(0, 0, r, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-        // Sparking fuse
-        c.strokeStyle = '#FFD23C';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.moveTo(0, -r);
-        c.lineTo(5, -r - 6);
-        c.stroke();
-        c.fillStyle = '#FFEA55';
-        c.beginPath();
-        c.arc(5, -r - 6, 3.2, 0, Math.PI * 2);
-        c.fill();
+      var drawX = Math.round(e.x);
+      var drawY = Math.round(e.y + bobY);
+
+      if (flipX) {
+        c.save();
+        c.translate(drawX, drawY);
+        c.scale(-1, 1);
+        c.drawImage(img, -Math.round(dw * 0.5), -Math.round(dh * 0.5), dw, dh);
+        c.restore();
       } else {
-        // Chaser: soft light circle (圆=慢而多)
-        c.beginPath();
-        c.arc(0, 0, r, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
+        c.drawImage(img, drawX - Math.round(dw * 0.5), drawY - Math.round(dh * 0.5), dw, dh);
+      }
+
+      // Priest priority overhead marker (ONLY priest & boss!)
+      if (beh === 'priest' && !e.isElite) {
+        c.fillStyle = '#FF3B5C';
+        c.fillRect(drawX - 4, drawY - Math.round(dh * 0.5) - 10, 8, 3);
+        c.fillRect(drawX - 2, drawY - Math.round(dh * 0.5) - 7, 4, 3);
       }
 
       // Telegraph "!" above charging charger / boss (§3)
@@ -3996,8 +5757,8 @@
         c.fillStyle = '#FFD23C';
         c.strokeStyle = '#000';
         c.lineWidth = 3;
-        c.strokeText('!', 0, -r - 12);
-        c.fillText('!', 0, -r - 12);
+        c.strokeText('!', drawX, drawY - r - 12);
+        c.fillText('!', drawX, drawY - r - 12);
       }
 
       // Elite affix icon & shield ring (§3)
@@ -4006,32 +5767,58 @@
           c.strokeStyle = '#3CC8FF';
           c.lineWidth = 2.5;
           c.beginPath();
-          c.arc(0, 0, r + 5, 0, Math.PI * 2);
+          c.arc(drawX, drawY, r + 6, 0, Math.PI * 2);
           c.stroke();
         }
         c.font = "800 13px 'Baloo 2',sans-serif";
         c.textAlign = 'center';
         c.fillStyle = '#FFD23C';
-        c.fillText(e.affix === 'shield' ? '护盾' : '疾行', 0, -r - 10);
+        c.strokeStyle = '#090604';
+        c.lineWidth = 3;
+        c.strokeText(e.affix === 'shield' ? '护盾' : '疾行', drawX, drawY - r - 10);
+        c.fillText(e.affix === 'shield' ? '护盾' : '疾行', drawX, drawY - r - 10);
       }
-
-      c.restore();
     }
   }
 
   function renderPlayer(c) {
     var p = state.player;
-    var ch = CHARACTERS[state.character] || CHARACTERS.flame;
     var giantSteps = getSizeSteps();
     var domFam = getDominantFamily();
 
     c.save();
-    c.translate(p.x, p.y + p.animJumpY);
+    c.translate(Math.round(p.x), Math.round(p.y + p.animJumpY));
+
+    // Auto-dodge readable visual indicator (cyan halo + "避障中"/"赠送避障" tag)
+    if ((state.dodge.active || state.dodge.freeBonusTimer > 0) && state.phase === 'playing') {
+      var dPulse = 1 + Math.sin(state.time * 10) * 0.1;
+      c.save();
+      c.strokeStyle = '#2EE6C8';
+      c.lineWidth = 3;
+      c.setLineDash([6, 4]);
+      c.beginPath();
+      c.arc(0, 0, (p.radius + 14) * dPulse, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.font = "800 11px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      var dodgeTag = state.dodge.freeBonusTimer > 0 ? '赠送避障' : '避障中';
+      var tagHalfW = state.dodge.freeBonusTimer > 0 ? 26 : 20;
+      c.fillStyle = '#0A1F1B';
+      c.fillRect(-tagHalfW, p.radius + 13, tagHalfW * 2, 15);
+      c.strokeStyle = '#2EE6C8';
+      c.lineWidth = 1.5;
+      c.strokeRect(-tagHalfW, p.radius + 13, tagHalfW * 2, 15);
+      c.fillStyle = '#B8FFF2';
+      c.fillText(dodgeTag, 0, p.radius + 21);
+      c.restore();
+    }
 
     // Dominant family aura on body (§7.2)
     if (domFam && FAMILIES[domFam]) {
       c.save();
-      c.globalAlpha = 0.24;
+      c.globalAlpha = 0.22;
       c.fillStyle = FAMILIES[domFam].color;
       c.beginPath();
       c.arc(0, 0, p.radius + 11, 0, Math.PI * 2);
@@ -4052,54 +5839,38 @@
       c.globalAlpha = 1;
     }
 
-    // Orbit star-blades (§6, §7.2)
+    // Orbit star-blades — pre-baked silver-blue pixel dagger (from weapons-lineup.webp)
     if (state.stats.orbit > 0) {
+      var bladeSp = PixelSprites.get('wpn_orbit_blade');
       var orbR = p.radius + 44;
       for (var oi = 0; oi < state.stats.orbit; oi++) {
         var oa = p.orbitAngle + (oi * Math.PI * 2) / state.stats.orbit;
         var ox = Math.cos(oa) * orbR;
         var oy = Math.sin(oa) * orbR;
         c.save();
-        c.translate(ox, oy);
-        c.rotate(oa * 2);
-        c.fillStyle = '#C9A3FF';
-        c.strokeStyle = '#24123D';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.moveTo(0, -10); c.lineTo(4, -3); c.lineTo(10, 0);
-        c.lineTo(4, 3); c.lineTo(0, 10); c.lineTo(-4, 3);
-        c.lineTo(-10, 0); c.lineTo(-4, -3);
-        c.closePath();
-        c.fill();
-        c.stroke();
+        c.translate(Math.round(ox), Math.round(oy));
+        c.rotate(oa + Math.PI * 0.5);
+        c.drawImage(bladeSp.canvas, -Math.round(bladeSp.w * 0.5), -Math.round(bladeSp.h * 0.5));
         c.restore();
       }
     }
 
-    // Player body (with tweened squash/stretch pop)
-    c.scale(p.animScaleX, p.animScaleY);
+    // Ground contact shadow (crisp dark pixel ellipse)
+    c.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    c.fillRect(-Math.round(p.radius * 0.8), Math.round(p.radius * 0.68), Math.round(p.radius * 1.6), 4);
+
+    // Pre-baked pixel hero sprite (scales smoothly with Giant stacks + tween squash/stretch)
+    var heroSp = PixelSprites.get('hero_' + state.character) || PixelSprites.get('hero_flame');
     var blinking = p.invuln > 0 && Math.floor(p.invuln * 24) % 2 === 0;
-    c.fillStyle = p.animFlash > 0.25 ? p.animFlashColor : (blinking ? '#FFFFFF' : ch.color);
-    c.strokeStyle = '#0D0805';
-    c.lineWidth = 3.5;
-    c.beginPath();
-    c.arc(0, 0, p.radius, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
+    var useFlash = blinking || p.animFlash > 0.30;
+    var heroImg = useFlash ? heroSp.flash : heroSp.canvas;
+    var scaleMul = p.radius / BASE_PLAYER.radius;
+    var flipHero = p.faceX < -0.15 ? -1 : 1;
+    var hw = Math.round(heroSp.w * scaleMul * 1.05);
+    var hh = Math.round(heroSp.h * scaleMul * 1.05);
 
-    // Inner bright core + facing eyes
-    c.fillStyle = ch.coreColor;
-    c.beginPath();
-    c.arc(0, 0, p.radius * 0.45, 0, Math.PI * 2);
-    c.fill();
-
-    var eyeOffX = p.faceX * p.radius * 0.32;
-    var eyeOffY = p.faceY * p.radius * 0.32;
-    c.fillStyle = '#120C08';
-    c.beginPath();
-    c.arc(eyeOffX - 3.5, eyeOffY - 1, 2.3, 0, Math.PI * 2);
-    c.arc(eyeOffX + 3.5, eyeOffY - 1, 2.3, 0, Math.PI * 2);
-    c.fill();
+    c.scale(p.animScaleX * flipHero, p.animScaleY);
+    c.drawImage(heroImg, -Math.round(hw * 0.5), -Math.round(hh * 0.56), hw, hh);
 
     c.restore();
   }
@@ -4197,6 +5968,233 @@
     elRunBadge.textContent = '第 ' + r + ' 局 · ' + label;
   }
 
+  // Cropped portrait loader from assets-ref/heroes-lineup.webp (ART-ORDER §4 & FULLDEMO-ORDER §3)
+  var heroLineupImg = new Image();
+  var heroLineupLoaded = false;
+  var detailOpenCharId = null;
+
+  function drawCroppedHeroToCanvas(targetCanvas, charId) {
+    if (!targetCanvas) return;
+    var crop = HERO_PORTRAIT_CROPS[charId] || HERO_PORTRAIT_CROPS.flame;
+    var ch = CHARACTERS[charId] || CHARACTERS.flame;
+    var cw = targetCanvas.width;
+    var chH = targetCanvas.height;
+    var ctx = targetCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#0B0806';
+    ctx.fillRect(0, 0, cw, chH);
+
+    if (heroLineupLoaded && heroLineupImg.naturalWidth > 0) {
+      var pad = Math.max(2, Math.round(cw * 0.04));
+      var availW = cw - pad * 2;
+      var availH = chH - pad * 2;
+      var scale = Math.min(availW / crop.sw, availH / crop.sh);
+      var dw = Math.round(crop.sw * scale);
+      var dh = Math.round(crop.sh * scale);
+      var dx = Math.round((cw - dw) * 0.5);
+      var dy = Math.round((chH - dh) * 0.5);
+      ctx.drawImage(heroLineupImg, crop.sx, crop.sy, crop.sw, crop.sh, dx, dy, dw, dh);
+      // Cleanly mask corner overlaps between neighboring lineup heroes
+      if (charId === 'maul') {
+        ctx.fillStyle = '#0B0806';
+        ctx.fillRect(dx, dy + Math.round(dh * 0.14), Math.round(dw * 0.11), Math.round(dh * 0.24));
+      } else if (charId === 'gale') {
+        ctx.fillStyle = '#0B0806';
+        ctx.fillRect(dx + Math.round(dw * 0.80), dy + Math.round(dh * 0.32), Math.ceil(dw * 0.22), Math.ceil(dh * 0.68));
+      }
+    } else {
+      // Fallback to pre-baked pixel sprite until webp finishes loading
+      var sp = PixelSprites.get('hero_' + charId);
+      if (sp) {
+        var sc = Math.min((cw - 8) / sp.w, (chH - 8) / sp.h);
+        var sw2 = Math.round(sp.w * sc);
+        var sh2 = Math.round(sp.h * sc);
+        ctx.drawImage(sp.canvas, Math.round((cw - sw2) * 0.5), Math.round((chH - sh2) * 0.5), sw2, sh2);
+      } else {
+        ctx.fillStyle = ch.color;
+        ctx.fillRect(6, 6, cw - 12, chH - 12);
+      }
+    }
+  }
+
+  function renderAllCharThumbs() {
+    var thumbs = document.querySelectorAll('.char-thumb-canvas');
+    for (var i = 0; i < thumbs.length; i++) {
+      var cid = thumbs[i].dataset.thumbChar;
+      if (cid) drawCroppedHeroToCanvas(thumbs[i], cid);
+    }
+    if (detailOpenCharId && elCharDetailPortrait) {
+      drawCroppedHeroToCanvas(elCharDetailPortrait, detailOpenCharId);
+    }
+  }
+
+  heroLineupImg.onload = function () {
+    heroLineupLoaded = true;
+    renderAllCharThumbs();
+  };
+  heroLineupImg.src = './assets-ref/heroes-lineup.webp';
+
+  function getCharMasteryLevel(charId) {
+    var raw = (profile.mastery && profile.mastery[charId]) || 0;
+    return Math.min(10, Math.max(0, Math.floor(raw)));
+  }
+
+  function updateMasteryCardsUi() {
+    var pills = document.querySelectorAll('.char-mastery-pill');
+    for (var i = 0; i < pills.length; i++) {
+      var cid = pills[i].dataset.masteryChar;
+      if (!cid) continue;
+      var lv = getCharMasteryLevel(cid);
+      pills[i].textContent = lv > 0 ? ('熟练 ' + lv + '/10 (+' + lv + '%)') : '熟练 0/10';
+    }
+  }
+
+  function openCharDetailCard(charId) {
+    var ch = CHARACTERS[charId];
+    if (!ch) return false;
+    selectCharacterInternal(charId);
+    detailOpenCharId = charId;
+    var lv = getCharMasteryLevel(charId);
+    var totalRuns = (profile.mastery && profile.mastery[charId]) || 0;
+    if (elCharDetailPanel) elCharDetailPanel.style.setProperty('--detail-color', ch.color);
+    if (elDetailCharName) elDetailCharName.textContent = ch.name;
+    if (elDetailCharTag) elDetailCharTag.textContent = ch.tag;
+    if (elDetailCharRole) elDetailCharRole.textContent = ch.roleLine;
+    if (elDetailCharPos) elDetailCharPos.textContent = ch.posTrait;
+    if (elDetailCharNeg) elDetailCharNeg.textContent = ch.negTrait;
+    if (elDetailCharWeapon) elDetailCharWeapon.textContent = ch.initWeaponDesc;
+    if (elDetailCharMastery) {
+      elDetailCharMastery.textContent =
+        '已完成 ' + totalRuns + ' 局（生效 ' + lv + '/10 级）· 永久加成 +' + lv + '% 伤害 / +' + lv + '% 生命上限';
+    }
+    drawCroppedHeroToCanvas(elCharDetailPortrait, charId);
+    if (elCharDetailOverlay) elCharDetailOverlay.classList.remove('hidden');
+    return true;
+  }
+
+  function closeCharDetailCard() {
+    detailOpenCharId = null;
+    if (elCharDetailOverlay) elCharDetailOverlay.classList.add('hidden');
+  }
+
+  function updateStartLegacyUi() {
+    if (!elStartLegacyPill) return;
+    if (profile.legacy && BUFF_BY_ID[profile.legacy.id]) {
+      var bDef = BUFF_BY_ID[profile.legacy.id];
+      elStartLegacyPill.textContent = '传承槽已就绪：' + bDef.glyph + ' ' + bDef.name + '（开局自动带入 ×1 · 敌密 ×1.10）';
+      elStartLegacyPill.classList.remove('hidden');
+    } else {
+      elStartLegacyPill.classList.add('hidden');
+    }
+  }
+
+  function selectLegacySlot(buffId) {
+    if (buffId === null) {
+      if (elLegacySkipBtn) elLegacySkipBtn.classList.add('chosen');
+      var chips0 = elLegacyOptions ? elLegacyOptions.querySelectorAll('.legacy-chip') : [];
+      for (var c0 = 0; c0 < chips0.length; c0++) chips0[c0].classList.remove('chosen');
+      if (elLegacyStatus) {
+        elLegacyStatus.textContent = profile.legacy
+          ? ('本次不覆盖 · 保留原槽：' + profile.legacy.name)
+          : '本次不传承 · 传承槽为空';
+      }
+      return true;
+    }
+    var def = BUFF_BY_ID[buffId];
+    if (!def) return false;
+    profile.legacy = { id: def.id, name: def.name, kind: 'buff' };
+    saveProfile(profile);
+    updateStartLegacyUi();
+    if (elLegacySkipBtn) elLegacySkipBtn.classList.remove('chosen');
+    var chips = elLegacyOptions ? elLegacyOptions.querySelectorAll('.legacy-chip') : [];
+    for (var ci = 0; ci < chips.length; ci++) {
+      chips[ci].classList.toggle('chosen', chips[ci].dataset.legacyId === def.id);
+    }
+    if (elLegacyStatus) {
+      elLegacyStatus.textContent = '已存入传承槽：' + def.name + '（下局自动带入 ×1）';
+    }
+    return true;
+  }
+
+  function renderLegacySelector() {
+    if (!elLegacyOptions) return;
+    elLegacyOptions.innerHTML = '';
+    if (elLegacySkipBtn) elLegacySkipBtn.classList.remove('chosen');
+    if (elLegacyStatus) {
+      elLegacyStatus.textContent = profile.legacy
+        ? ('当前传承槽：' + profile.legacy.name + '（点击下方可替换）')
+        : '当前传承槽：空（点选一件带入下局）';
+    }
+    if (!state.runObtainedIds || state.runObtainedIds.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'legacy-empty';
+      empty.textContent = '本局尚未获得可传承强化（获得任意草案强化后可传承）';
+      elLegacyOptions.appendChild(empty);
+      return;
+    }
+    for (var i = 0; i < state.runObtainedIds.length; i++) {
+      (function (bid) {
+        var def = BUFF_BY_ID[bid];
+        if (!def) return;
+        var fam = FAMILIES[def.family] || FAMILIES.attack;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'legacy-chip';
+        btn.dataset.legacyId = def.id;
+        btn.style.setProperty('--fam-color', fam.color);
+        btn.textContent = def.glyph + ' ' + def.name;
+        btn.addEventListener('click', function () {
+          selectLegacySlot(def.id);
+        });
+        elLegacyOptions.appendChild(btn);
+      })(state.runObtainedIds[i]);
+    }
+  }
+
+  function clearRunStateOnly() {
+    enemyPool.clear();
+    spawnWarnPool.clear();
+    pBulletPool.clear();
+    eBulletPool.clear();
+    gemPool.clear();
+    particlePool.clear();
+    dmgNumPool.clear();
+    deployPool.clear();
+    ringFxPool.clear();
+    trailPool.clear();
+    tweenGroup.removeAll();
+    state.phase = 'ready';
+    state.runSettled = false;
+    state.exemptionRunIndex = (profile.completedRuns || 0) + 1;
+    state.time = 0;
+    state.level = 1;
+    state.xp = 0;
+    state.xpNext = xpForLevel(1);
+    state.kills = 0;
+    state.runGemsCollected = 0;
+    state.endGemsBase = 0;
+    state.endGemsFinal = 0;
+    state.doubleAdUsed = false;
+    state.revivesUsed = 0;
+    state.runObtainedIds = [];
+    state.legacyApplied = null;
+    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {} };
+    state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
+    state.dodge.active = false;
+    state.dodge.usedThisRun = 0;
+    state.dodge.freeBonusTimer = 0;
+    state.dodge.saveAccum = 0;
+    state.drafts = 0;
+    state.pendingDrafts = 0;
+    state.draftOptions = [];
+    state.lastPick = null;
+    state.buffs = {};
+    clearAllInputAndStop(false);
+    // Intentionally NEVER touches g03_profile_v1 / profile!
+    return true;
+  }
+
   function selectCharacterInternal(id) {
     if (!CHARACTERS[id]) return false;
     state.character = id;
@@ -4208,7 +6206,7 @@
   }
 
   function startRun() {
-    // Advance meta run count unless forced via debug.setRunIndex
+    // Advance meta run count unless forced via debug.setRunIndex (difficulty tier semantics unchanged)
     if (state.forcedRunIndex !== null) {
       state.runIndex = state.forcedRunIndex;
     } else {
@@ -4217,6 +6215,9 @@
       saveMetaRunCount(nextRun);
       state.runIndex = nextRun;
     }
+    // Snapshot newbie exemption ordinal from completed (settled) runs (FINISH2-ORDER #2)
+    state.exemptionRunIndex = (profile.completedRuns || 0) + 1;
+    state.runSettled = false;
 
     // Re-seed deterministic RNG
     simRng = createMulberry32(state.seed);
@@ -4243,6 +6244,20 @@
     state.xp = 0;
     state.xpNext = xpForLevel(1);
     state.kills = 0;
+    state.runGemsCollected = 0;
+    state.endGemsBase = 0;
+    state.endGemsFinal = 0;
+    state.doubleAdUsed = false;
+    state.revivesUsed = 0;
+    state.runObtainedIds = [];
+    state.legacyApplied = null;
+    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {} };
+    state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
+    state.dodge.active = false;
+    state.dodge.usedThisRun = 0;
+    state.dodge.freeBonusTimer = 0;
+    state.dodge.saveAccum = 0;
+    state.adPaused = false;
     state.drafts = 0;
     state.pendingDrafts = 0;
     state.draftOptions = [];
@@ -4252,6 +6267,15 @@
     var ch = CHARACTERS[state.character] || CHARACTERS.flame;
     if (ch.initGiant > 0) {
       state.buffs.giant = ch.initGiant;
+    }
+
+    // Apply Legacy Carry-Over item automatically at run start (§4)
+    var legacyDef = null;
+    if (profile.legacy && BUFF_BY_ID[profile.legacy.id]) {
+      legacyDef = BUFF_BY_ID[profile.legacy.id];
+      state.legacyApplied = { id: legacyDef.id, name: legacyDef.name };
+      state.buffs[legacyDef.id] = (state.buffs[legacyDef.id] || 0) + 1;
+      recordBuffObtained(legacyDef.id, false);
     }
 
     var p = state.player;
@@ -4280,9 +6304,9 @@
     p.animJumpY = 0;
     p.animFlash = 0;
 
-    state.player.maxHp = BASE_PLAYER.maxHp + ch.hpBonus;
-    state.player.hp = state.player.maxHp;
+    state.player.maxHp = 0;
     recalcStats(0);
+    state.player.hp = state.player.maxHp;
 
     state.deployStats.turretShots = 0;
     state.director.packTimer = 0.10;
@@ -4294,15 +6318,25 @@
     state.director.bannerSub = '';
     state.director.bannerTimer = 0;
 
+    if (legacyDef) {
+      if (legacyDef.id === 'turret_deploy') spawnTurretAtPlayer();
+      else if (legacyDef.id === 'sapling_plant') spawnTreeAtPlayer();
+      var legFam = FAMILIES[legacyDef.family] || FAMILIES.attack;
+      showBanner('传承带入：' + legacyDef.name, '敌方密度补偿 ×1.10 已生效', legFam.color, 1.4);
+    }
+
     state.juice.trauma = 0;
     state.juice.shakeX = 0;
     state.juice.shakeY = 0;
     state.juice.hitstop = 0;
     state.juice.edgeAlpha = 0;
-    state.juice.levelFlashAlpha = 0;
+    state.juice.lastEdgePulseTime = -10;
 
     state.fx.particles = 0;
     state.fx.dmgNums = 0;
+    state.fx.dmgNumMerges = 0;
+    state.fx.dmgColorsSeen = {};
+    state.fx.edgePulseCount = 0;
     state.fx.shakes = 0;
     state.fx.levelUps = 0;
     state.fx.spawnFx = 0;
@@ -4312,18 +6346,39 @@
     AudioEngine.startBgm();
 
     elStartOverlay.classList.add('hidden');
+    if (elCharDetailOverlay) elCharDetailOverlay.classList.add('hidden');
+    detailOpenCharId = null;
     elDraftOverlay.classList.add('hidden');
     elEndOverlay.classList.add('hidden');
+    if (elReviveOverlay) elReviveOverlay.classList.add('hidden');
 
     renderHudBuffs(null);
     updateHudDom();
+    updateDodgeUi();
   }
 
   function enterEndPhase(outcome) {
+    if (state.runSettled) return;
+    state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
+    state.dodge.active = false;
     clearAllInputAndStop(false);
     elDraftOverlay.classList.add('hidden');
+    if (elReviveOverlay) elReviveOverlay.classList.add('hidden');
     elEndOverlay.classList.remove('hidden');
+
+    // Compute run gem payout, increment completedRuns (+1 settled run, win or loss) & mastery (+1), flush codex & persist profile
+    state.endGemsBase = Math.max(10, Math.floor(state.runGemsCollected + state.kills * 0.5 + (outcome === 'won' ? 50 : 0)));
+    state.endGemsFinal = state.endGemsBase;
+    state.doubleAdUsed = false;
+    profile.completedRuns = (profile.completedRuns || 0) + 1;
+    profile.totalGems += state.endGemsBase;
+    profile.mastery[state.character] = (profile.mastery[state.character] || 0) + 1;
+    flushRunCodexToProfile(outcome);
+    saveProfile(profile);
+    updateMasteryCardsUi();
+    updateStartLegacyUi();
+    renderLegacySelector();
 
     elEndPanel.classList.toggle('end-win', outcome === 'won');
     elEndPanel.classList.toggle('end-dead', outcome === 'dead');
@@ -4335,7 +6390,11 @@
     elResTime.textContent = formatClock(state.time) + ' (' + Math.floor(state.time) + 's)';
     elResKills.textContent = String(state.kills);
     elResLevel.textContent = 'Lv. ' + state.level;
+    if (elResGems) elResGems.textContent = String(state.endGemsFinal);
+    if (elResGemsBadge) elResGemsBadge.classList.add('hidden');
+    if (elResTotalGems) elResTotalGems.textContent = '档案总晶片：' + profile.totalGems;
     updateHudDom();
+    updateAdGuardUi();
     updateRunBadge();
   }
 
@@ -4419,9 +6478,24 @@
   for (var ci = 0; ci < elCharCards.length; ci++) {
     (function (card) {
       card.addEventListener('click', function () {
-        selectCharacterInternal(card.dataset.char);
+        openCharDetailCard(card.dataset.char);
       });
     })(elCharCards[ci]);
+  }
+
+  if (elCharBackBtn) {
+    elCharBackBtn.addEventListener('click', function () {
+      closeCharDetailCard();
+    });
+  }
+
+  if (elCharConfirmBtn) {
+    elCharConfirmBtn.addEventListener('click', function () {
+      var targetChar = detailOpenCharId || state.character;
+      selectCharacterInternal(targetChar);
+      closeCharDetailCard();
+      startRun();
+    });
   }
 
   elStartBtn.addEventListener('click', function () {
@@ -4433,13 +6507,113 @@
     elStartOverlay.classList.remove('hidden');
     state.phase = 'ready';
     updateRunBadge();
+    updateDodgeUi();
+    updateMasteryCardsUi();
+    updateStartLegacyUi();
   });
+
+  if (elLegacySkipBtn) {
+    elLegacySkipBtn.addEventListener('click', function () {
+      selectLegacySlot(null);
+    });
+  }
+
+  if (elStartAdDodgeBtn) {
+    elStartAdDodgeBtn.addEventListener('click', function () {
+      triggerStartDodgeAd();
+    });
+  }
+
+  if (elDodgeBtn) {
+    elDodgeBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggleInGameDodge();
+    });
+  }
+
+  if (elAdCloseBtn) {
+    elAdCloseBtn.addEventListener('click', function () {
+      if (adRuntime.open && adRuntime.completedReady) {
+        finishRewardedAd(true);
+      }
+    });
+  }
+
+  if (elAdAbandonBtn) {
+    elAdAbandonBtn.addEventListener('click', function () {
+      if (adRuntime.open) {
+        finishRewardedAd(false);
+      }
+    });
+  }
+
+  if (elReviveAdBtn) {
+    elReviveAdBtn.addEventListener('click', function () {
+      if (state.phase !== 'revive') return;
+      var ag = ensureAdGuardToday();
+      if (ag.reviveCount >= AD_DAILY_REVIVE_MAX || getGlobalAdCooldownRemMs() > 0) {
+        updateAdGuardUi();
+        return;
+      }
+      showRewardedAd('ad_revive').then(function (res) {
+        if (res && res.completed) {
+          recordAdCompleted('ad_revive');
+          executeRevive();
+        } else {
+          declineRevive();
+        }
+      });
+    });
+  }
+
+  if (elReviveDeclineBtn) {
+    elReviveDeclineBtn.addEventListener('click', function () {
+      declineRevive();
+    });
+  }
+
+  if (elEndDoubleBtn) {
+    elEndDoubleBtn.addEventListener('click', function () {
+      if ((state.phase !== 'dead' && state.phase !== 'won') || state.doubleAdUsed) return;
+      var ag = ensureAdGuardToday();
+      if (state.exemptionRunIndex < AD_NEWBIE_DOUBLE_MIN_RUN || ag.doubleCount >= AD_DAILY_DOUBLE_MAX || getGlobalAdCooldownRemMs() > 0) {
+        updateAdGuardUi();
+        return;
+      }
+      showRewardedAd('ad_double').then(function (res) {
+        if (res && res.completed && !state.doubleAdUsed) {
+          state.doubleAdUsed = true;
+          recordAdCompleted('ad_double');
+          state.endGemsFinal = state.endGemsBase * 2;
+          profile.totalGems += state.endGemsBase;
+          saveProfile(profile);
+          if (elResGems) elResGems.textContent = String(state.endGemsFinal);
+          if (elResGemsBadge) elResGemsBadge.classList.remove('hidden');
+          if (elResTotalGems) elResTotalGems.textContent = '档案总晶片：' + profile.totalGems;
+          updateAdGuardUi();
+        }
+      });
+    });
+  }
 
   elMuteBtn.addEventListener('click', function () {
     var m = AudioEngine.setMuted(!AudioEngine.isMuted());
     elMuteBtn.textContent = m ? '音乐：关' : '音乐：开';
     elMuteBtn.classList.toggle('muted', m);
   });
+
+  if (elVfxBtn) {
+    elVfxBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      cycleVfxLevel();
+    });
+  }
+
+  if (elStartVfxBtn) {
+    elStartVfxBtn.addEventListener('click', function () {
+      cycleVfxLevel();
+    });
+  }
 
   // =========================================================================
   // 17. MAIN LOOP (Fixed 1/60 Accumulator + rAF, §1)
@@ -4487,6 +6661,7 @@
     if (state.hudDirty || hudAccum >= 90) {
       hudAccum = 0;
       updateHudDom();
+      if (state.phase !== 'playing') updateAdGuardUi();
     }
 
     window.requestAnimationFrame(mainLoop);
@@ -4600,15 +6775,85 @@
         },
         deployables: getDeployablesSummary(),
         audio: AudioEngine.getState(),
+        dodge: {
+          active: state.dodge.active,
+          effectiveActive: state.dodge.active || state.dodge.freeBonusTimer > 0,
+          freeBonusTimer: Number(state.dodge.freeBonusTimer.toFixed(2)),
+          bank: Number(profile.dodgeBank.toFixed(2)),
+          usedThisRun: Number(state.dodge.usedThisRun.toFixed(2)),
+          runCap: DODGE_RUN_CAP,
+          bankMax: DODGE_BANK_MAX
+        },
+        adGuard: (function () {
+          var ag = ensureAdGuardToday();
+          return {
+            date: ag.date,
+            reviveCount: ag.reviveCount,
+            chargeCount: ag.chargeCount,
+            doubleCount: ag.doubleCount,
+            lastAdTs: ag.lastAdTs,
+            lastChargeTs: ag.lastChargeTs,
+            globalCooldownRem: Number(getGlobalAdCooldownRem().toFixed(2)),
+            chargeCooldownRem: Number(getChargeCooldownRem().toFixed(2)),
+            upcomingRun: getUpcomingRunNumber(),
+            completedRuns: profile.completedRuns || 0,
+            upcomingExemptionRun: getExemptionUpcomingRun(),
+            runExemptionIndex: state.exemptionRunIndex
+          };
+        })(),
+        revivesUsed: state.revivesUsed,
+        masteryLevel: getCharMasteryLevel(state.character),
+        legacyApplied: state.legacyApplied ? { id: state.legacyApplied.id, name: state.legacyApplied.name } : null,
+        legacyDensityMul: state.legacyApplied ? 1.10 : 1.0,
+        runObtained: state.runObtainedIds.slice(),
+        endGems: {
+          base: state.endGemsBase,
+          final: state.endGemsFinal,
+          doubled: state.doubleAdUsed,
+          totalGems: profile.totalGems
+        },
+        adOpen: adRuntime.open,
         fx: {
           particles: state.fx.particles,
           dmgNums: state.fx.dmgNums,
+          dmgNumMerges: state.fx.dmgNumMerges,
+          dmgColorsSeen: Object.keys(state.fx.dmgColorsSeen),
+          edgePulseCount: state.fx.edgePulseCount,
+          activeParticles: particlePool.count,
+          activeDmgNums: dmgNumPool.count,
+          activeTrails: trailPool.count,
+          flashingEnemies: (function () {
+            var fc = 0;
+            for (var fi2 = 0; fi2 < enemyPool.count; fi2++) {
+              if (enemyPool.items[fi2].flashTimer > 0) fc++;
+            }
+            return fc;
+          })(),
           shakes: state.fx.shakes,
+          trauma: Number(state.juice.trauma.toFixed(4)),
+          shakeX: Number(state.juice.shakeX.toFixed(4)),
+          shakeY: Number(state.juice.shakeY.toFixed(4)),
           levelUps: state.fx.levelUps,
           sounds: AudioEngine.getSoundCounts(),
           spawnFx: state.fx.spawnFx,
           buffFx: state.fx.buffFx
         },
+        vfx: (function () {
+          var b = getParticleBudget();
+          return {
+            level: getVfxLevel(),
+            particleCap: b.maxActive,
+            killParticles: b.killCount,
+            trailsEnabled: b.trailsEnabled,
+            ringsEnabled: b.ringsEnabled,
+            edgePulseEnabled: b.edgePulseEnabled,
+            dmgMergeWindowSec: DMG_MERGE_WINDOW_SEC,
+            dmgSemanticColors: DMG_NUM_COLORS,
+            edgePulseMaxHz: Number((1 / EDGE_PULSE_MIN_INTERVAL_SEC).toFixed(2)),
+            playerBulletBaseDrawPx: Math.max(10, Math.round(BASE_WEAPON.projSize * 2.4)),
+            enemyBulletDrawPx: Math.round(6 * 3.2)
+          };
+        })(),
         lastPick: state.lastPick ? { id: state.lastPick.id, family: state.lastPick.family } : null
       };
     },
@@ -4631,7 +6876,104 @@
     pickDraft: function (i) {
       return applyDraftPick(i);
     },
+    showRewardedAd: function (placementId) {
+      return showRewardedAd(placementId);
+    },
+    toggleDodge: function () {
+      return toggleInGameDodge();
+    },
+    declineRevive: function () {
+      return declineRevive();
+    },
+    profile: function () {
+      return JSON.parse(JSON.stringify(profile));
+    },
+    codex: function () {
+      return getCodexSummary();
+    },
+    selectLegacy: function (buffId) {
+      return selectLegacySlot(buffId);
+    },
+    setVfxLevel: function (level) {
+      return setVfxLevel(level);
+    },
     debug: {
+      clearRunState: function () {
+        return clearRunStateOnly();
+      },
+      setAdDuration: function (sec) {
+        var d = Number(sec);
+        adRuntime.durationSec = (isFinite(d) && d >= 0.05) ? d : 5.0;
+        return adRuntime.durationSec;
+      },
+      resetProfile: function () {
+        adDebugTimeOffsetMs = 0;
+        state.forcedRunIndex = null;
+        state.runIndex = 1;
+        state.exemptionRunIndex = 1;
+        state.runSettled = false;
+        profile = createEmptyProfile();
+        try {
+          window.localStorage.removeItem(PROFILE_KEY);
+          window.localStorage.removeItem(META_KEY);
+          window.localStorage.removeItem(CODEX_LEGACY_KEY);
+        } catch (e) {}
+        updateAdGuardUi();
+        updateVfxToggleUi();
+        updateMasteryCardsUi();
+        updateStartLegacyUi();
+        updateRunBadge();
+        return true;
+      },
+      setAdGuard: function (patch) {
+        if (patch && typeof patch === 'object') {
+          if (typeof patch.nowOffsetMs === 'number' && isFinite(patch.nowOffsetMs)) {
+            adDebugTimeOffsetMs = patch.nowOffsetMs;
+          }
+          var ag = ensureAdGuardToday();
+          if (typeof patch.date === 'string') ag.date = patch.date;
+          if (typeof patch.reviveCount === 'number') ag.reviveCount = Math.max(0, Math.floor(patch.reviveCount));
+          if (typeof patch.chargeCount === 'number') ag.chargeCount = Math.max(0, Math.floor(patch.chargeCount));
+          if (typeof patch.doubleCount === 'number') ag.doubleCount = Math.max(0, Math.floor(patch.doubleCount));
+          if (typeof patch.lastAdTs === 'number') ag.lastAdTs = Math.max(0, patch.lastAdTs);
+          if (typeof patch.lastChargeTs === 'number') ag.lastChargeTs = Math.max(0, patch.lastChargeTs);
+          saveProfile(profile);
+          updateAdGuardUi();
+        }
+        return JSON.parse(JSON.stringify(ensureAdGuardToday()));
+      },
+      setProfile: function (patch) {
+        if (patch && typeof patch === 'object') {
+          if (typeof patch.dodgeBank === 'number') profile.dodgeBank = clamp(patch.dodgeBank, 0, DODGE_BANK_MAX);
+          if (typeof patch.totalGems === 'number') profile.totalGems = Math.max(0, Math.floor(patch.totalGems));
+          if (typeof patch.runs === 'number') profile.runs = Math.max(0, Math.floor(patch.runs));
+          if (typeof patch.completedRuns === 'number') {
+            profile.completedRuns = Math.max(0, Math.floor(patch.completedRuns));
+            if (state.phase === 'ready') state.exemptionRunIndex = profile.completedRuns + 1;
+          }
+          if (patch.legacy !== undefined) {
+            if (patch.legacy && typeof patch.legacy === 'string' && BUFF_BY_ID[patch.legacy]) {
+              profile.legacy = { id: patch.legacy, name: BUFF_BY_ID[patch.legacy].name, kind: 'buff' };
+            } else if (patch.legacy && typeof patch.legacy === 'object' && BUFF_BY_ID[patch.legacy.id]) {
+              profile.legacy = { id: patch.legacy.id, name: BUFF_BY_ID[patch.legacy.id].name, kind: patch.legacy.kind || 'buff' };
+            } else if (patch.legacy === null) {
+              profile.legacy = null;
+            }
+          }
+          if (patch.mastery && typeof patch.mastery === 'object') {
+            for (var mk in patch.mastery) {
+              if (profile.mastery[mk] !== undefined) {
+                profile.mastery[mk] = Math.max(0, Math.floor(Number(patch.mastery[mk]) || 0));
+              }
+            }
+          }
+          saveProfile(profile);
+          updateDodgeUi();
+          updateMasteryCardsUi();
+          updateStartLegacyUi();
+        }
+        return JSON.parse(JSON.stringify(profile));
+      },
       spawn: function (n, type) {
         var count = Math.max(0, Math.floor(Number(n) || 0));
         var t = ENEMY_DEFS[type] ? type : 'chaser';
@@ -4685,6 +7027,7 @@
         state.forcedRunIndex = r;
         state.runIndex = r;
         updateRunBadge();
+        updateAdGuardUi();
         return r;
       },
       setBossHp: function (n) {
@@ -4728,6 +7071,24 @@
         render();
         updateHudDom();
         return state.time;
+      },
+      testHitTarget: function (targetId, amount, isCrit) {
+        spawnDmgNum(270, 480, Number(amount) || 12, !!isCrit, Number(targetId) || 9999);
+        return { activeDmgNums: dmgNumPool.count, dmgNums: state.fx.dmgNums, merges: state.fx.dmgNumMerges };
+      },
+      testSpawnParticles: function (count) {
+        spawnParticles(270, 480, Math.max(1, Math.floor(Number(count) || 10)), '#FFD23C', 60, 140, 3, 5);
+        return { activeParticles: particlePool.count, cap: getParticleBudget().maxActive };
+      },
+      damageEnemyType: function (type, dmg) {
+        var amt = Math.max(1, Number(dmg) || 9999);
+        for (var i = enemyPool.count - 1; i >= 0; i--) {
+          if (enemyPool.items[i].type === type) {
+            damageEnemy(i, amt, false, 0, 0);
+            return true;
+          }
+        }
+        return false;
       }
     },
     perf: function () {
@@ -4742,9 +7103,15 @@
   // =========================================================================
   // 19. BOOTSTRAP
   // =========================================================================
+  PixelSprites.init();
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   updateRunBadge();
   updateHudDom();
+  updateDodgeUi();
+  updateVfxToggleUi();
+  updateMasteryCardsUi();
+  updateStartLegacyUi();
+  renderAllCharThumbs();
   window.requestAnimationFrame(mainLoop);
 })();

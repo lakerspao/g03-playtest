@@ -3265,6 +3265,7 @@
     if (state.awakenings.firerate) {
       if (afx.frenzyActive) {
         afx.frenzyTimer -= dt;
+        afx.frenzySinceLastShot += dt; // fix8 (coordinator): keep the shot-gap clock running in every state so gap semantics never depend on the cooldown branch
         if (afx.frenzyTimer <= 0) {
           afx.frenzyActive = false;
           afx.frenzyTimer = 0;

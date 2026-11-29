@@ -1969,7 +1969,14 @@
   var elResGems = document.getElementById('res-gems');
   var elResGemsBadge = document.getElementById('res-gems-badge');
   var elResTotalGems = document.getElementById('res-total-gems');
+  var elEndDiscoveriesSlot = document.getElementById('end-discoveries-slot');
   var elLegacyStatus = document.getElementById('legacy-status');
+
+  var elQualBanner = document.getElementById('qual-banner');
+  var elQualBannerIcon = document.getElementById('qual-banner-icon');
+  var elQualBannerLabel = document.getElementById('qual-banner-label');
+  var elQualBannerName = document.getElementById('qual-banner-name');
+  var codexLastFocus = null;
   var elLegacyOptions = document.getElementById('legacy-options');
   var elLegacySkipBtn = document.getElementById('legacy-skip-btn');
   var elEndDoubleBtn = document.getElementById('end-double-btn');
@@ -2815,6 +2822,7 @@
     revivesUsed: 0,
     runObtainedIds: [],
     runObtainedWeapons: [],
+    runDiscoveries: [],
     legacyApplied: null,
     runCodex: {
       seen: {},
@@ -3023,15 +3031,34 @@
       bannerColor: '#FFD23C',
       bannerColor2: null,
       bannerTimer: 0,
-      bannerScale: 1
+      bannerScale: 1,
+      bannerUseDom: false
     },
 
-    // Juice: trauma² screen shake + hitstop + edge pulse (§11.2, §2.6 zero full-screen flash)
+    qualBanner: {
+      active: false,
+      icon: '',
+      name: '',
+      label: '',
+      color: '#FFD23C',
+      timer: 0,
+      maxDur: 1.15,
+      expiresAtMs: 0,
+      count: 0,
+      lastEvent: null
+    },
+
+    // Juice: trauma² screen shake + hitstop/slow-mo + edge pulse (§11.2, §2.6 zero full-screen flash, ROUND52 §2)
     juice: {
       trauma: 0,
       shakeX: 0,
       shakeY: 0,
       hitstop: 0,
+      slowMoTimer: 0,
+      slowMoScale: 1,
+      slowMoStartMs: 0,
+      slowMoExpiresAtMs: 0,
+      lastFrameFeedMs: 0,
       edgeAlpha: 0,
       edgeColor: '#FFD23C',
       edgeColor2: null,
@@ -3050,7 +3077,19 @@
       spawnFx: 0,
       buffFx: 0,
       banners: 0,
-      lastBanner: null
+      lastBanner: null,
+      weaponFlyCount: 0,
+      lastWeaponFly: null,
+      weaponBurstCount: 0,
+      lastWeaponBurst: null,
+      weaponRepeatPickCount: 0,
+      weaponBounceCount: 0,
+      weaponBounceId: null,
+      weaponBounceUntilMs: 0,
+      lastWeaponBounce: null,
+      lastWeaponFloatText: '',
+      qualCelebrations: 0,
+      lastQualCelebration: null
     },
 
     // Input state (Tap-to-move core + WASD/Arrows)
@@ -3545,6 +3584,28 @@
     return healed;
   }
 
+  // Single source of truth for weapon mechanic one-liner (shared by Codex, Tier 1 Draft Card, Settlement Discoveries; ROUND52 §1/§4)
+  function getWeaponCodexIntro(wDef) {
+    if (!wDef) return '';
+    return wDef.shortMech || wDef.desc || '';
+  }
+
+  function isWeaponCollectedInCodex(weaponId) {
+    if (!weaponId) return false;
+    var inProfile = !!(profile && profile.codex && profile.codex.weapons && profile.codex.weapons[weaponId] && profile.codex.weapons[weaponId].got);
+    var inRun = !!(state.runCodex && state.runCodex.weaponsGot && state.runCodex.weaponsGot[weaponId]);
+    return inProfile || inRun;
+  }
+
+  function recordRunDiscovery(kind, id) {
+    if (!kind || !id) return false;
+    for (var i = 0; i < state.runDiscoveries.length; i++) {
+      if (state.runDiscoveries[i].kind === kind && state.runDiscoveries[i].id === id) return false;
+    }
+    state.runDiscoveries.push({ kind: kind, id: id });
+    return true;
+  }
+
   function triggerFamilyAwakening(famId) {
     var fam = FAMILIES[famId];
     var aw = AWAKENINGS[famId];
@@ -3558,22 +3619,23 @@
       profile.codex.awakenings[famId] = true;
       profile.codex.hasNew = true;
       saveProfile(profile);
-      enqueueCodexUnlock('觉醒·' + fam.name + '【' + aw.name + '】');
+      recordRunDiscovery('awakening', famId);
       if (typeof updateCodexEntryBadge === 'function') updateCodexEntryBadge();
     }
 
-    // 4-Piece Awakening Feedback (ROUND4 §4.1):
-    // 1) Banner (family color + awakening name)
-    showBanner('家族觉醒 · ' + fam.name + '【' + aw.name + '】', aw.shortEffect, fam.color, 1.8);
-    // 2) Family signature L1 SFX
-    AudioEngine.playSfx('awaken_' + famId, 1);
-    // 3) Single low-alpha full-screen family-color pulse via sanctioned VFX pipeline (zero fillRect, respects vfxLevel)
-    triggerEdgePulse(fam.color, 0.48, 520);
-    // Expanding ground ring & sparks (governed by VFX switch)
-    var p = state.player;
-    spawnRingFx(p.x, p.y, 165, fam.color, 0.48, 6, 'ring');
-    spawnParticles(p.x, p.y, 12, fam.color, 100, 230, 3, 6, { decorative: true });
-    // 4) Persistent HUD marker (and persistent character ring rendered in renderPlayer)
+    // Tier 2 Qualitative Celebration Framework (ROUND52 §2: non-modal top slide-in banner <=1.2s + 0.25s 0.3x slow-mo + shockwave ring + L1 SFX)
+    celebrateQualitative({
+      icon: fam.glyph || '★',
+      name: fam.name + '【' + aw.name + '】',
+      label: '觉醒',
+      color: fam.color,
+      dur: 1.15,
+      slowMoDur: 0.25,
+      slowMoScale: 0.3,
+      ringRadius: 175,
+      sfx: 'awaken_' + famId
+    });
+    // Persistent HUD marker (and persistent character ring rendered in renderPlayer)
     renderHudBuffs(null);
     state.hudDirty = true;
     return true;
@@ -4322,12 +4384,14 @@
   }
 
   function showBanner(text, sub, color, dur, color2) {
+    hideQualBanner();
     state.director.bannerText = text;
     state.director.bannerSub = sub || '';
     state.director.bannerColor = color || '#FFD23C';
     state.director.bannerColor2 = color2 || null;
     state.director.bannerTimer = dur || 1.0;
     state.director.bannerScale = 0.6;
+    state.director.bannerUseDom = false;
     state.fx.banners = (state.fx.banners || 0) + 1;
     state.fx.lastBanner = { text: text, sub: sub || '', color: color || '#FFD23C', color2: color2 || null, time: Number(state.time.toFixed(3)) };
     new window.TWEEN.Tween(state.director, tweenGroup)
@@ -4336,36 +4400,257 @@
       .start(tweenClockMs);
   }
 
-  function triggerWeaponEvent(weaponDef) {
+  function clearSlowMo() {
+    state.juice.slowMoStartMs = 0;
+    state.juice.slowMoExpiresAtMs = 0;
+    state.juice.slowMoTimer = 0;
+    state.juice.slowMoScale = 1;
+  }
+
+  function hideQualBanner() {
+    state.qualBanner.active = false;
+    state.qualBanner.timer = 0;
+    state.qualBanner.expiresAtMs = 0;
+    if (state.director.bannerUseDom) {
+      state.director.bannerTimer = 0;
+    }
+    if (elQualBanner) {
+      elQualBanner.classList.remove('is-showing', 'is-fading');
+      elQualBanner.classList.add('hidden');
+      elQualBanner.dataset.visible = 'false';
+    }
+  }
+
+  function updateQualBannerUi(nowMs) {
+    var qb = state.qualBanner;
+    if (!elQualBanner) return;
+    var now = typeof nowMs === 'number' ? nowMs : performance.now();
+    var remSec = (qb.active && qb.expiresAtMs > 0) ? Math.max(0, (qb.expiresAtMs - now) / 1000) : 0;
+    if (!qb.active || remSec <= 0) {
+      if (qb.active) {
+        hideQualBanner();
+      } else if (!elQualBanner.classList.contains('hidden')) {
+        elQualBanner.classList.remove('is-showing', 'is-fading');
+        elQualBanner.classList.add('hidden');
+        elQualBanner.dataset.visible = 'false';
+      }
+      return;
+    }
+    if (state.phase !== 'playing') {
+      if (!elQualBanner.classList.contains('hidden')) {
+        elQualBanner.classList.remove('is-showing', 'is-fading');
+        elQualBanner.classList.add('hidden');
+        elQualBanner.dataset.visible = 'false';
+      }
+      return;
+    }
+    var wasHidden = elQualBanner.classList.contains('hidden');
+    elQualBanner.classList.remove('hidden');
+    elQualBanner.dataset.visible = 'true';
+    if (wasHidden) {
+      elQualBanner.classList.remove('is-showing', 'is-fading');
+      void elQualBanner.offsetWidth;
+    }
+    elQualBanner.classList.toggle('is-fading', remSec <= 0.18);
+    elQualBanner.classList.toggle('is-showing', remSec > 0.18);
+  }
+
+  // Evaluate wall-clock presentation deadlines regardless of phase (playing / draft / adPaused / end).
+  function syncPresentationTimers(nowMs) {
+    var now = typeof nowMs === 'number' ? nowMs : performance.now();
+    if (state.juice.slowMoExpiresAtMs > 0) {
+      var slowRemMs = state.juice.slowMoExpiresAtMs - now;
+      if (slowRemMs <= 0) {
+        state.juice.slowMoTimer = 0;
+        // Bounds (slowMoStartMs/slowMoExpiresAtMs) are deliberately NOT cleared
+        // here: mainLoop prorates the straddling frame from them and clears the
+        // window itself after the feed computation (ROUND52 fix3+fix4;
+        // getEffectiveTimeScale is a pure readout and never clears). For frames
+        // after expiry the overlap formula yields 0, so stale bounds are inert;
+        // state() reporting is gated on slowMoTimer > 0.
+      } else {
+        state.juice.slowMoTimer = slowRemMs / 1000;
+      }
+    } else if (state.juice.slowMoTimer > 0 || state.juice.slowMoScale !== 1 || state.juice.slowMoStartMs > 0) {
+      clearSlowMo();
+    }
+
+    if (state.qualBanner.active) {
+      var qbRemMs = state.qualBanner.expiresAtMs - now;
+      if (qbRemMs <= 0) {
+        hideQualBanner();
+      } else {
+        state.qualBanner.timer = qbRemMs / 1000;
+        if (state.director.bannerUseDom) {
+          state.director.bannerTimer = state.qualBanner.timer;
+        }
+        updateQualBannerUi(now);
+      }
+    } else if (elQualBanner && !elQualBanner.classList.contains('hidden')) {
+      hideQualBanner();
+    }
+  }
+
+  // Reusable Tier 2 Qualitative-Change Celebration Framework (ROUND52 §2)
+  // Entry point: celebrateQualitative({ icon, name, label }) — reusable unchanged by future weapon evolution
+  // Strictly non-modal: top slide-in banner (<=1.2s) + 0.25s 0.3x slow-mo via existing juice time-dilation + shockwave ring
+  function celebrateQualitative(opts) {
+    opts = opts || {};
+    var nowMs = performance.now();
+    var icon = opts.icon || '★';
+    var name = String(opts.name || '');
+    var label = String(opts.label || '觉醒');
+    var color = opts.color || '#FFD23C';
+    var dur = clamp(typeof opts.dur === 'number' ? opts.dur : 1.15, 0.4, 1.2);
+    var slowMoDur = typeof opts.slowMoDur === 'number' ? Math.max(0, opts.slowMoDur) : 0.25;
+    var slowMoScale = typeof opts.slowMoScale === 'number' ? clamp(opts.slowMoScale, 0.1, 1.0) : 0.3;
+    var ringRadius = typeof opts.ringRadius === 'number' ? opts.ringRadius : 175;
+    var fullText = label + ' · ' + name;
+
+    // 1) Non-modal top slide-in banner (wall-clock auto-dismiss <= 1.2s)
+    state.qualBanner.active = true;
+    state.qualBanner.icon = icon;
+    state.qualBanner.name = name;
+    state.qualBanner.label = label;
+    state.qualBanner.color = color;
+    state.qualBanner.timer = dur;
+    state.qualBanner.maxDur = dur;
+    state.qualBanner.expiresAtMs = nowMs + dur * 1000;
+    state.qualBanner.count = (state.qualBanner.count || 0) + 1;
+    state.qualBanner.lastEvent = {
+      icon: icon,
+      name: name,
+      label: label,
+      color: color,
+      dur: dur,
+      slowMoDur: slowMoDur,
+      slowMoScale: slowMoScale,
+      time: Number(state.time.toFixed(3))
+    };
+
+    if (elQualBanner) {
+      elQualBanner.style.setProperty('--qual-color', color);
+      elQualBanner.style.setProperty('--qual-glow', color);
+      if (elQualBannerIcon) elQualBannerIcon.textContent = icon;
+      if (elQualBannerLabel) elQualBannerLabel.textContent = label;
+      if (elQualBannerName) elQualBannerName.textContent = name;
+      elQualBanner.dataset.label = label;
+      elQualBanner.dataset.name = name;
+      if (state.phase === 'playing') {
+        elQualBanner.dataset.visible = 'true';
+        elQualBanner.classList.remove('hidden', 'is-fading', 'is-showing');
+        void elQualBanner.offsetWidth;
+        elQualBanner.classList.add('is-showing');
+      } else {
+        elQualBanner.dataset.visible = 'false';
+        elQualBanner.classList.remove('is-showing', 'is-fading');
+        elQualBanner.classList.add('hidden');
+      }
+    }
+
+    // Keep unified director banner telemetry in sync while suppressing duplicate canvas center banner
+    state.director.bannerText = fullText;
+    state.director.bannerSub = '';
+    state.director.bannerColor = color;
+    state.director.bannerColor2 = null;
+    state.director.bannerTimer = dur;
+    state.director.bannerScale = 1.0;
+    state.director.bannerUseDom = true;
+    state.fx.banners = (state.fx.banners || 0) + 1;
+    state.fx.lastBanner = { text: fullText, sub: '', color: color, color2: null, time: Number(state.time.toFixed(3)) };
+
+    // 2) Slow-mo (0.25s at 0.3x wall-clock window [start, expiry]) via existing state.juice time-dilation pipeline
+    if (slowMoDur > 0 && slowMoScale < 1) {
+      var slowMoDeadline = nowMs + slowMoDur * 1000;
+      state.juice.slowMoStartMs = nowMs;
+      if (state.juice.slowMoExpiresAtMs > nowMs) {
+        state.juice.slowMoExpiresAtMs = Math.max(state.juice.slowMoExpiresAtMs, slowMoDeadline);
+        state.juice.slowMoScale = Math.min(state.juice.slowMoScale, slowMoScale);
+      } else {
+        state.juice.slowMoExpiresAtMs = slowMoDeadline;
+        state.juice.slowMoScale = slowMoScale;
+      }
+      state.juice.slowMoTimer = Math.max(0, (state.juice.slowMoExpiresAtMs - nowMs) / 1000);
+    }
+
+    // 3) Shockwave ring + sanctioned VFX sparks + gated thin edge pulse (ZERO full-screen flash)
+    var p = state.player;
+    spawnRingFx(p.x, p.y, ringRadius, color, 0.48, 6, 'ring');
+    spawnParticles(p.x, p.y, 12, color, 100, 230, 3, 6, { decorative: true });
+    triggerEdgePulse(color, 0.48, 520);
+
+    // 4) Optional L1 SFX impact
+    if (opts.sfx) {
+      AudioEngine.playSfx(opts.sfx, 1);
+    }
+
+    state.fx.qualCelebrations = (state.fx.qualCelebrations || 0) + 1;
+    state.fx.lastQualCelebration = state.qualBanner.lastEvent;
+    return state.qualBanner.lastEvent;
+  }
+
+  function triggerWeaponRepeatFeedback(weaponDef) {
+    var p = state.player;
+    var wObj = state.weapons[weaponDef.id];
+    var curStacks = wObj ? wObj.stacks : 1;
+    var floatTxt = weaponDef.name + ' +1';
+    state.fx.weaponRepeatPickCount = (state.fx.weaponRepeatPickCount || 0) + 1;
+    state.fx.weaponBounceCount = (state.fx.weaponBounceCount || 0) + 1;
+    state.fx.weaponBounceId = weaponDef.id;
+    state.fx.weaponBounceUntilMs = performance.now() + 360;
+    state.fx.lastWeaponBounce = { id: weaponDef.id, stacks: curStacks, time: Number(state.time.toFixed(3)) };
+    state.fx.lastWeaponFloatText = floatTxt;
+    // Tier 3: strictly NO banner/popup/flash — only weapon-bar icon bounce + single float text
+    spawnDmgNum(p.x, p.y - p.radius - 12, floatTxt, false, -1, 'pickup');
+    renderHudBuffs(weaponDef.id);
+  }
+
+  function triggerWeaponEvent(weaponDef, tierCtx) {
     var wFam = WEAPON_FAMILIES[weaponDef.family] || WEAPON_FAMILIES.gun;
     var audioFam = weaponDef.family === 'gun' ? 'projectile' : (weaponDef.family === 'melee' ? 'giant' : (weaponDef.family === 'build' ? 'build' : 'control'));
+    var isFirstCollect = !!(tierCtx && tierCtx.isFirstCollect);
+    var isRepeatPick = !!(tierCtx && tierCtx.isRepeatPick);
     state.fx.buffFx++;
     state.lastPick = { id: weaponDef.id, family: weaponDef.family };
 
-    AudioEngine.playSfx('buff_' + audioFam, 1);
-
     var p = state.player;
-    p.animFlash = 1.0;
-    p.animFlashColor = wFam.color;
-    new window.TWEEN.Tween(p, tweenGroup)
-      .to({ animFlash: 0 }, 340)
-      .easing(window.TWEEN.Easing.Cubic.Out)
-      .start(tweenClockMs);
+    if (isRepeatPick) {
+      // Tier 3: Repeat weapon pick (stacking) — quiet, zero banner/popup/flash, bounce + float text only
+      triggerWeaponRepeatFeedback(weaponDef);
+    } else {
+      AudioEngine.playSfx('buff_' + audioFam, 1);
 
-    p.animScaleX = 1.28;
-    p.animScaleY = 0.78;
-    p.animJumpY = -14;
-    new window.TWEEN.Tween(p, tweenGroup)
-      .to({ animScaleX: 1, animScaleY: 1, animJumpY: 0 }, 320)
-      .easing(window.TWEEN.Easing.Back.Out)
-      .start(tweenClockMs);
+      p.animFlash = 1.0;
+      p.animFlashColor = isFirstCollect ? '#FFE066' : wFam.color;
+      new window.TWEEN.Tween(p, tweenGroup)
+        .to({ animFlash: 0 }, 340)
+        .easing(window.TWEEN.Easing.Cubic.Out)
+        .start(tweenClockMs);
 
-    triggerEdgePulse(wFam.color, 0.72, 420);
-    spawnRingFx(p.x, p.y, 125, wFam.color, 0.42, 6, 'ring');
-    spawnParticles(p.x, p.y, 12, wFam.color, 90, 220, 3, 6, { decorative: true });
+      p.animScaleX = 1.28;
+      p.animScaleY = 0.78;
+      p.animJumpY = -14;
+      new window.TWEEN.Tween(p, tweenGroup)
+        .to({ animScaleX: 1, animScaleY: 1, animJumpY: 0 }, 320)
+        .easing(window.TWEEN.Easing.Back.Out)
+        .start(tweenClockMs);
 
-    renderHudBuffs(weaponDef.id);
-    launchFlyingBuffIcon(weaponDef, wFam.color);
+      if (isFirstCollect) {
+        // Tier 1: Lifetime-first weapon pick — one light burst via existing particle pipeline + fly-to-weapon-bar
+        var burstSpawned = spawnParticles(p.x, p.y, 14, '#FFE066', 95, 235, 3, 6, { decorative: true });
+        spawnRingFx(p.x, p.y, 130, wFam.color, 0.42, 5.5, 'ring');
+        triggerEdgePulse(wFam.color, 0.52, 380);
+        state.fx.weaponBurstCount = (state.fx.weaponBurstCount || 0) + 1;
+        state.fx.lastWeaponBurst = { id: weaponDef.id, particles: burstSpawned, time: Number(state.time.toFixed(3)) };
+      } else {
+        triggerEdgePulse(wFam.color, 0.62, 400);
+        spawnRingFx(p.x, p.y, 120, wFam.color, 0.40, 5, 'ring');
+        spawnParticles(p.x, p.y, 10, wFam.color, 85, 200, 3, 5, { decorative: true });
+      }
+
+      renderHudBuffs(weaponDef.id);
+      launchFlyingBuffIcon(weaponDef, wFam.color, { isFirstWeapon: isFirstCollect, isWeapon: true });
+    }
 
     // Live 1s weapon demonstration
     if (weaponDef.id === 'w_bee') {
@@ -4400,58 +4685,73 @@
   }
 
   // Buff Pick 4-Piece Event + 1-Second Live Demo (§7.2, all eased with tween.js)
-  function triggerBuffEvent(buffDef) {
+  function triggerBuffEvent(buffDef, tierCtx) {
     var isRare = buffDef.tier === 'rare' || buffDef.family === 'rare';
     var fam = getBuffDisplayMeta(buffDef);
+    var legWeaponId = LEGACY_BUFF_TO_WEAPON[buffDef.id] || null;
+    var legWeaponDef = legWeaponId ? WEAPON_BY_ID[legWeaponId] : null;
+    var isFirstWeapon = !!(legWeaponDef && tierCtx && tierCtx.isFirstCollect);
+    var isRepeatWeapon = !!(legWeaponDef && tierCtx && tierCtx.isRepeatPick);
     state.fx.buffFx++;
     state.lastPick = { id: buffDef.id, family: buffDef.family };
 
-    // 1) Family-specific L1 ZzFX audio signature (rare rules use dedicated golden L1 fanfare)
-    AudioEngine.playSfx(isRare ? 'buff_rare' : ('buff_' + buffDef.family), 1);
-
-    // 2) Character kinetic reaction via tween.js (jump / pop / flash tailored to type)
     var p = state.player;
-    p.animFlash = 1.0;
-    p.animFlashColor = fam.color;
-    new window.TWEEN.Tween(p, tweenGroup)
-      .to({ animFlash: 0 }, 340)
-      .easing(window.TWEEN.Easing.Cubic.Out)
-      .start(tweenClockMs);
-
-    if (buffDef.id === 'giant') {
-      p.animScaleX = 1.48;
-      p.animScaleY = 1.48;
-      new window.TWEEN.Tween(p, tweenGroup)
-        .to({ animScaleX: 1, animScaleY: 1 }, 420)
-        .easing(window.TWEEN.Easing.Elastic.Out)
-        .start(tweenClockMs);
-      addTrauma(0.28);
+    if (isRepeatWeapon) {
+      // Tier 3 for legacy-weaponized buffs (w_halfmoon / w_satellite / w_nailturret / w_moneytree)
+      triggerWeaponRepeatFeedback(legWeaponDef);
     } else {
-      p.animScaleX = 1.28;
-      p.animScaleY = 0.78;
-      p.animJumpY = -14;
+      // 1) Family-specific L1 ZzFX audio signature (rare rules use dedicated golden L1 fanfare)
+      AudioEngine.playSfx(isRare ? 'buff_rare' : ('buff_' + buffDef.family), 1);
+
+      // 2) Character kinetic reaction via tween.js (jump / pop / flash tailored to type)
+      p.animFlash = 1.0;
+      p.animFlashColor = isFirstWeapon ? '#FFE066' : fam.color;
       new window.TWEEN.Tween(p, tweenGroup)
-        .to({ animScaleX: 1, animScaleY: 1, animJumpY: 0 }, 320)
-        .easing(window.TWEEN.Easing.Back.Out)
+        .to({ animFlash: 0 }, 340)
+        .easing(window.TWEEN.Easing.Cubic.Out)
         .start(tweenClockMs);
-    }
 
-    // 3) Family-colored screen-edge pulse + expanding ground ripple (unified VFX pipeline, zero full-screen flash)
-    if (isRare) {
-      showBanner('稀有规则 · ' + buffDef.name, buffDef.shortRule || buffDef.desc, RARE_COLOR, 1.9, '#FF9E2C');
-      triggerEdgePulse(RARE_COLOR, 0.62, 520, '#FF9E2C');
-      spawnRingFx(p.x, p.y, 170, RARE_COLOR, 0.50, 6, 'ring');
-      spawnRingFx(p.x, p.y, 120, '#FF9E2C', 0.40, 4, 'ring');
-      spawnParticles(p.x, p.y, 12, RARE_COLOR, 100, 230, 3, 6, { decorative: true });
-    } else {
-      triggerEdgePulse(fam.color, 0.72, 420);
-      spawnRingFx(p.x, p.y, 125, fam.color, 0.42, 6, 'ring');
-      spawnParticles(p.x, p.y, 12, fam.color, 90, 220, 3, 6, { decorative: true });
-    }
+      if (buffDef.id === 'giant') {
+        p.animScaleX = 1.48;
+        p.animScaleY = 1.48;
+        new window.TWEEN.Tween(p, tweenGroup)
+          .to({ animScaleX: 1, animScaleY: 1 }, 420)
+          .easing(window.TWEEN.Easing.Elastic.Out)
+          .start(tweenClockMs);
+        addTrauma(0.28);
+      } else {
+        p.animScaleX = 1.28;
+        p.animScaleY = 0.78;
+        p.animJumpY = -14;
+        new window.TWEEN.Tween(p, tweenGroup)
+          .to({ animScaleX: 1, animScaleY: 1, animJumpY: 0 }, 320)
+          .easing(window.TWEEN.Easing.Back.Out)
+          .start(tweenClockMs);
+      }
 
-    // 4) Flying buff icon into HUD stack bar + HUD badge bounce (tween.js)
-    renderHudBuffs(buffDef.id);
-    launchFlyingBuffIcon(buffDef, fam.color);
+      // 3) Family-colored screen-edge pulse + expanding ground ripple (unified VFX pipeline, zero full-screen flash)
+      if (isRare) {
+        showBanner('稀有规则 · ' + buffDef.name, buffDef.shortRule || buffDef.desc, RARE_COLOR, 1.9, '#FF9E2C');
+        triggerEdgePulse(RARE_COLOR, 0.62, 520, '#FF9E2C');
+        spawnRingFx(p.x, p.y, 170, RARE_COLOR, 0.50, 6, 'ring');
+        spawnRingFx(p.x, p.y, 120, '#FF9E2C', 0.40, 4, 'ring');
+        spawnParticles(p.x, p.y, 12, RARE_COLOR, 100, 230, 3, 6, { decorative: true });
+      } else if (isFirstWeapon) {
+        var legBurst = spawnParticles(p.x, p.y, 14, '#FFE066', 95, 235, 3, 6, { decorative: true });
+        spawnRingFx(p.x, p.y, 130, fam.color, 0.42, 5.5, 'ring');
+        triggerEdgePulse(fam.color, 0.52, 380);
+        state.fx.weaponBurstCount = (state.fx.weaponBurstCount || 0) + 1;
+        state.fx.lastWeaponBurst = { id: legWeaponDef.id, particles: legBurst, time: Number(state.time.toFixed(3)) };
+      } else {
+        triggerEdgePulse(fam.color, 0.72, 420);
+        spawnRingFx(p.x, p.y, 125, fam.color, 0.42, 6, 'ring');
+        spawnParticles(p.x, p.y, 12, fam.color, 90, 220, 3, 6, { decorative: true });
+      }
+
+      // 4) Flying buff icon into HUD stack bar + HUD badge bounce (tween.js)
+      renderHudBuffs(buffDef.id);
+      launchFlyingBuffIcon(legWeaponDef || buffDef, fam.color, legWeaponDef ? { isFirstWeapon: isFirstWeapon, isWeapon: true } : null);
+    }
 
     // 5) Live demonstration within 1s (immediate showcase!)
     if (isRare) {
@@ -4479,21 +4779,31 @@
     }
   }
 
-  function launchFlyingBuffIcon(buffDef, color) {
+  function launchFlyingBuffIcon(buffDef, color, opts) {
+    opts = opts || {};
+    var isFirstW = !!opts.isFirstWeapon;
+    if (opts.isWeapon || isFirstW) {
+      state.fx.weaponFlyCount = (state.fx.weaponFlyCount || 0) + 1;
+      state.fx.lastWeaponFly = { id: buffDef.id, firstCollect: isFirstW, time: Number(state.time.toFixed(3)) };
+    }
     if (!stageWrap || !elHudBuffs) return;
     try {
       var wrapRect = stageWrap.getBoundingClientRect();
       if (wrapRect.width <= 0) return;
 
       var icon = document.createElement('div');
-      icon.className = 'fly-buff-icon';
+      icon.className = 'fly-buff-icon' + (isFirstW ? ' is-first-weapon' : '');
+      icon.dataset.flyId = buffDef.id;
+      if (opts.isWeapon || isFirstW) icon.dataset.weaponFly = 'true';
+      if (isFirstW) icon.dataset.firstWeaponFly = 'true';
       icon.style.setProperty('--fam-color', color);
       icon.textContent = buffDef.glyph || '✦';
       stageWrap.appendChild(icon);
 
       var startX = wrapRect.width * 0.5;
       var startY = wrapRect.height * 0.48;
-      var targetEl = elHudBuffs.querySelector('[data-buff-id="' + buffDef.id + '"]');
+      var targetEl = elHudBuffs.querySelector('[data-weapon-id="' + buffDef.id + '"]') ||
+        elHudBuffs.querySelector('[data-buff-id="' + buffDef.id + '"]');
       var endX = wrapRect.width * 0.25;
       var endY = 92;
       if (targetEl) {
@@ -4502,13 +4812,13 @@
         endY = (tr.top - wrapRect.top) + tr.height * 0.5;
       }
 
-      var anim = { x: startX, y: startY, scale: 1.25, opacity: 1 };
+      var anim = { x: startX, y: startY, scale: isFirstW ? 1.38 : 1.25, opacity: 1 };
       icon.style.left = startX + 'px';
       icon.style.top = startY + 'px';
-      icon.style.transform = 'translate(-50%, -50%) scale(1.25)';
+      icon.style.transform = 'translate(-50%, -50%) scale(' + anim.scale.toFixed(2) + ')';
 
       new window.TWEEN.Tween(anim, tweenGroup)
-        .to({ x: endX, y: endY, scale: 0.45, opacity: 0.85 }, 380)
+        .to({ x: endX, y: endY, scale: 0.45, opacity: 0.85 }, isFirstW ? 420 : 380)
         .easing(window.TWEEN.Easing.Quadratic.InOut)
         .onUpdate(function () {
           icon.style.left = anim.x.toFixed(1) + 'px';
@@ -5897,7 +6207,7 @@
     var persisted = profile.codex.weapons[weaponId] && profile.codex.weapons[weaponId].got;
     if (!persisted && !state.runCodex.weaponsGot[weaponId]) {
       state.runCodex.weaponsGot[weaponId] = true;
-      if (isFromRunPick && !wDef.legacyBuffId) enqueueCodexUnlock(wDef.name);
+      recordRunDiscovery('weapon', weaponId);
     }
     if (isFromRunPick) {
       state.runCodex.weaponPicks[weaponId] = (state.runCodex.weaponPicks[weaponId] || 0) + 1;
@@ -6315,7 +6625,7 @@
       state.director.packTimer = band.packInt * intMul * (urgentCatchup ? 0.55 : 1.0);
     }
 
-    if (state.director.bannerTimer > 0) {
+    if (state.director.bannerTimer > 0 && !state.director.bannerUseDom) {
       state.director.bannerTimer = Math.max(0, state.director.bannerTimer - dt);
     }
     updateCodexBanner(dt);
@@ -9008,16 +9318,22 @@
           }
         }
 
+        var isFirstWeaponCard = isWeaponCard && !isWeaponCollectedInCodex(wDef.id);
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'draft-card' +
           (isWeaponCard ? ' draft-card-weapon' : '') +
+          (isFirstWeaponCard ? ' draft-card-first-collect' : '') +
           (isRareCard ? ' draft-card-rare' : '') +
           (isRecycled ? ' draft-card-recycled' : '') +
           ' draft-card-arming draft-card-entering';
         btn.dataset.index = String(idx);
         btn.dataset.buffId = pick.id;
-        if (isWeaponCard) btn.dataset.weaponId = wDef.id;
+        if (isWeaponCard) {
+          btn.dataset.weaponId = wDef.id;
+          btn.dataset.firstCollect = isFirstWeaponCard ? 'true' : 'false';
+          btn.dataset.collected = isFirstWeaponCard ? 'false' : 'true';
+        }
         if (isRareCard) btn.dataset.rareBuff = 'true';
         if (isRecycled) {
           btn.dataset.recycled = 'true';
@@ -9041,7 +9357,13 @@
             : '词缀：获得时随机';
           var wDelta = curStacks > 0
             ? ('叠层 ' + curStacks + ' → ' + (curStacks + 1) + ' (伤害 +30%' + (wDef.family === 'build' ? ' · 建筑血 +25%' : '') + ')')
-            : ('新武器 · ' + wDef.shortMech);
+            : (isFirstWeaponCard ? '新武器 · 点选点亮图鉴' : ('已收藏武器 · ' + wDef.signee));
+          var tierBadgeHtml = isFirstWeaponCard
+            ? '<span class="card-first-badge" data-first-badge="true">首次收集</span>'
+            : '<span class="card-collected-note" data-collected-note="true">已收集</span>';
+          var firstIntroHtml = isFirstWeaponCard
+            ? ('<div class="card-first-intro" data-first-intro="true">' + getWeaponCodexIntro(wDef) + '</div>')
+            : '';
           bodyHtml =
             '<div class="card-top">' +
               '<div class="card-name-wrap">' +
@@ -9049,12 +9371,14 @@
                 '<span class="card-name">' + cardName + '</span>' +
               '</div>' +
               '<div class="card-badges">' +
+                tierBadgeHtml +
                 '<span class="card-weapon-badge">武器</span>' +
                 '<span class="card-family-tag">' + fam.name + '</span>' +
                 famProgHtml +
                 '<span class="card-stack">层数 ' + curStacks + '/' + maxStacks + '</span>' +
               '</div>' +
             '</div>' +
+            firstIntroHtml +
             '<div class="card-delta">' + wDelta + '</div>' +
             '<div class="card-affix-line">' + affixLine + '</div>' +
             '<div class="card-desc">' + wDef.desc + '</div>' +
@@ -9176,6 +9500,7 @@
 
     elDraftOverlay.classList.remove('hidden');
     syncActionClusterVisibility();
+    updateQualBannerUi();
     window.requestAnimationFrame(function () {
       if (draftGuard.active && draftGuard.openedAtMs === openedNow) {
         draftGuard.animRafReady = true;
@@ -9261,11 +9586,11 @@
     clearAllInputAndStop(false);
     state.input.swallowUntilMs = performance.now() + TAP_CTRL.swallowMs;
 
-    // Trigger 4-piece event + 1s live demo (§7.2) when a card was picked
+    // Trigger 4-piece event + 1s live demo (§7.2) or Tier 1/3 presentation (ROUND52) when a card was picked
     if (weaponDef) {
-      triggerWeaponEvent(weaponDef);
+      triggerWeaponEvent(weaponDef, opts.weaponTierCtx || null);
     } else if (buff) {
-      triggerBuffEvent(buff);
+      triggerBuffEvent(buff, opts.weaponTierCtx || null);
     }
     // Check family awakenings (total family stacks >= 3 -> once per family per run, ROUND4 §4.1)
     checkFamilyAwakenings();
@@ -9294,6 +9619,10 @@
     var buff = BUFF_BY_ID[id] || null;
     if (!weaponDef && !buff) return false;
 
+    var resolvedWDef = weaponDef || (LEGACY_BUFF_TO_WEAPON[id] ? WEAPON_BY_ID[LEGACY_BUFF_TO_WEAPON[id]] : null);
+    var prevWeaponStacks = resolvedWDef ? ((state.weapons[resolvedWDef.id] && state.weapons[resolvedWDef.id].stacks) || 0) : 0;
+    var wasFirstWeapon = resolvedWDef ? !isWeaponCollectedInCodex(resolvedWDef.id) : false;
+
     var prevStacks = buff ? (state.buffs[id] || 0) : 0;
     if (weaponDef) {
       grantWeaponInternal(weaponDef.id, { isFromRunPick: true, ignoreDistinctCap: false });
@@ -9312,7 +9641,13 @@
       pickedId: id,
       weaponDef: weaponDef,
       buff: buff,
-      healDelta: healDelta
+      healDelta: healDelta,
+      weaponTierCtx: resolvedWDef ? {
+        weaponId: resolvedWDef.id,
+        isFirstCollect: wasFirstWeapon,
+        isRepeatPick: prevWeaponStacks > 0,
+        newStacks: (state.weapons[resolvedWDef.id] && state.weapons[resolvedWDef.id].stacks) || (prevWeaponStacks + 1)
+      } : null
     });
     return true;
   }
@@ -9685,6 +10020,21 @@
         }
       }
     }
+  }
+
+  function getEffectiveTimeScale() {
+    // PURE readout (ROUND52 fix4, Codex re-review #2): this getter must not clear
+    // the slow-mo window bounds as a side effect — state() calls it between
+    // frames, and erasing the bounds there would rob mainLoop of the final
+    // straddle frame's prorated overlap. Expired-window cleanup lives in
+    // mainLoop, after the feed computation.
+    var base = state.timeScale;
+    if (state.juice.slowMoExpiresAtMs > 0 && performance.now() < state.juice.slowMoExpiresAtMs) {
+      if (state.phase === 'playing' && !state.adPaused) {
+        return base * state.juice.slowMoScale;
+      }
+    }
+    return base;
   }
 
   function stepSimulation(dt) {
@@ -12365,7 +12715,7 @@
     renderBossBar(c);
 
     // 15) Debut / Boss Banner (non-blocking) & Serial Codex Unlock Toast
-    if (state.director.bannerTimer > 0 && state.director.bannerText) {
+    if (state.director.bannerTimer > 0 && state.director.bannerText && !state.director.bannerUseDom) {
       c.save();
       var ba = Math.min(1, state.director.bannerTimer * 2.5);
       c.globalAlpha = ba;
@@ -12395,7 +12745,7 @@
         c.fillText(state.director.bannerSub, 0, 14);
       }
       c.restore();
-    } else if (state.codexBanner.timer > 0 && state.codexBanner.text) {
+    } else if (!state.qualBanner.active && state.codexBanner.timer > 0 && state.codexBanner.text) {
       c.save();
       var ca = Math.min(1, state.codexBanner.timer * 3.0);
       c.globalAlpha = ca;
@@ -13229,8 +13579,9 @@
       elHudBuffs.appendChild(rareRow);
     }
 
-    // 1) Owned weapons with affix mini-tag (ROUND4 §1.4 HUD weapon visibility)
+    // 1) Owned weapons with affix mini-tag & stack border tiers (ROUND4 §1.4, ROUND52 §3)
     var wKeys = Object.keys(state.weapons);
+    var nowBounceMs = performance.now();
     for (var wi = 0; wi < wKeys.length; wi++) {
       var wid = wKeys[wi];
       var wObj = state.weapons[wid];
@@ -13239,9 +13590,18 @@
       if (!wDef) continue;
       var wFam = WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun;
       var afName = (wObj.affix && AFFIX_BY_ID[wObj.affix]) ? AFFIX_BY_ID[wObj.affix].name : '';
+      var stackTier = wObj.stacks >= 3 ? 'gold' : (wObj.stacks >= 2 ? 'silver' : 'normal');
+      var isEvolved = !!wObj.evolved; // Framework hook for future weapon evolution (unrendered: always false)
+      var isBouncing = (state.fx.weaponBounceId === wid && nowBounceMs < state.fx.weaponBounceUntilMs);
       var wDiv = document.createElement('div');
-      wDiv.className = 'hud-buff-item hud-weapon-item';
+      wDiv.className = 'hud-buff-item hud-weapon-item weapon-tier-' + stackTier +
+        (isEvolved ? ' weapon-tier-evolved' : '') +
+        (isBouncing ? ' is-weapon-bounce' : '');
       wDiv.dataset.weaponId = wid;
+      wDiv.dataset.stackTier = stackTier;
+      wDiv.dataset.stacks = String(wObj.stacks);
+      wDiv.dataset.evolved = isEvolved ? 'true' : 'false';
+      if (isBouncing) wDiv.dataset.weaponBounce = 'true';
       if (wDef.legacyBuffId) wDiv.dataset.buffId = wDef.legacyBuffId;
       else wDiv.dataset.buffId = wid;
       wDiv.style.setProperty('--fam-color', wFam.color);
@@ -13299,6 +13659,15 @@
     elXpLabel.textContent = '晶片 ' + Math.floor(state.xp) + ' / ' + state.xpNext;
 
     updateDashUi();
+    updateQualBannerUi();
+    if (state.fx.weaponBounceId && performance.now() >= state.fx.weaponBounceUntilMs) {
+      state.fx.weaponBounceId = null;
+      var bouncingEls = elHudBuffs ? elHudBuffs.querySelectorAll('.is-weapon-bounce') : [];
+      for (var bi4 = 0; bi4 < bouncingEls.length; bi4++) {
+        bouncingEls[bi4].classList.remove('is-weapon-bounce');
+        delete bouncingEls[bi4].dataset.weaponBounce;
+      }
+    }
     state.hudDirty = false;
   }
 
@@ -13529,7 +13898,7 @@
         var wName = wEntry.got ? wDef.name : '???';
         var wTags = '<span class="codex-tag">' + wFam.name + '</span>' +
           (wEntry.got ? ('<span class="codex-tag">' + wDef.signee + '</span>') : '');
-        var wDesc = wEntry.got ? wDef.shortMech : '未获得 · 局内草案或初始配置解锁';
+        var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) : '未获得 · 局内草案或初始配置解锁';
         var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) : '已获次数：0';
         html +=
           '<div class="codex-card' + (wEntry.got ? '' : ' is-silhouette') + '" data-codex-weapon="' + wDef.id + '" data-got="' + (wEntry.got ? 'true' : 'false') + '" style="--fam-color:' + wFam.color + ';">' +
@@ -13731,6 +14100,116 @@
     return true;
   }
 
+  // Deep-link from Settlement Discoveries directly to the matching Codex entry (ROUND52 §4)
+  function openCodexAtEntry(kind, id) {
+    if (state.phase === 'playing' || state.phase === 'draft') return false;
+    if (!kind || !id) return false;
+    var tabId = kind === 'weapon' ? 'weapons' : (kind === 'awakening' ? 'buffs' : 'monsters');
+    openCodexPanel(tabId);
+    if (!elCodexBody) return false;
+    var prevFocused = elCodexBody.querySelectorAll('.is-codex-focused');
+    for (var fi = 0; fi < prevFocused.length; fi++) {
+      prevFocused[fi].classList.remove('is-codex-focused');
+      delete prevFocused[fi].dataset.codexFocused;
+    }
+    var selector = kind === 'weapon'
+      ? ('[data-codex-weapon="' + id + '"]')
+      : (kind === 'awakening' ? ('[data-codex-awakening="' + id + '"]') : ('[data-codex-monster="' + id + '"]'));
+    var targetEl = elCodexBody.querySelector(selector);
+    if (targetEl) {
+      targetEl.classList.add('is-codex-focused');
+      targetEl.dataset.codexFocused = 'true';
+      try {
+        targetEl.scrollIntoView({ block: 'center', behavior: 'instant' });
+      } catch (e) {
+        elCodexBody.scrollTop = Math.max(0, targetEl.offsetTop - 60);
+      }
+      codexLastFocus = { kind: kind, id: id, tab: tabId, found: true };
+      return true;
+    }
+    codexLastFocus = { kind: kind, id: id, tab: tabId, found: false };
+    return false;
+  }
+
+  // Settlement Discoveries Section (ROUND52 §4: lifetime-first weapons & awakenings; omitted completely when empty)
+  function renderSettlementDiscoveries() {
+    if (!elEndDiscoveriesSlot) return;
+    var list = state.runDiscoveries || [];
+    if (list.length === 0) {
+      elEndDiscoveriesSlot.innerHTML = '';
+      elEndDiscoveriesSlot.classList.add('hidden');
+      return;
+    }
+    var itemsHtml = '';
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (item.kind === 'weapon') {
+        var wDef = WEAPON_BY_ID[item.id];
+        if (!wDef) continue;
+        var wFam = WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun;
+        var spKey = WEAPON_SPRITE_KEY[wDef.id] || '';
+        var iconHtml = spKey
+          ? ('<canvas width="26" height="26" data-discovery-sprite="' + spKey + '"></canvas>')
+          : (wDef.glyph || '✦');
+        itemsHtml +=
+          '<button type="button" class="discovery-item" data-discovery-kind="weapon" data-discovery-id="' + wDef.id + '" style="--disc-color:' + wFam.color + ';">' +
+            '<span class="discovery-icon">' + iconHtml + '</span>' +
+            '<span class="discovery-info">' +
+              '<span class="discovery-head">' +
+                '<span class="discovery-tag">新武器</span>' +
+                '<span class="discovery-name">' + wDef.name + '</span>' +
+              '</span>' +
+              '<span class="discovery-desc">' + getWeaponCodexIntro(wDef) + '</span>' +
+            '</span>' +
+            '<span class="discovery-arrow" aria-hidden="true">›</span>' +
+          '</button>';
+      } else if (item.kind === 'awakening') {
+        var fam = FAMILIES[item.id];
+        var aw = AWAKENINGS[item.id];
+        if (!fam || !aw) continue;
+        itemsHtml +=
+          '<button type="button" class="discovery-item" data-discovery-kind="awakening" data-discovery-id="' + item.id + '" style="--disc-color:' + fam.color + ';">' +
+            '<span class="discovery-icon">★</span>' +
+            '<span class="discovery-info">' +
+              '<span class="discovery-head">' +
+                '<span class="discovery-tag">首次觉醒</span>' +
+                '<span class="discovery-name">' + fam.name + '【' + aw.name + '】</span>' +
+              '</span>' +
+              '<span class="discovery-desc">' + aw.shortEffect + '</span>' +
+            '</span>' +
+            '<span class="discovery-arrow" aria-hidden="true">›</span>' +
+          '</button>';
+      }
+    }
+    if (!itemsHtml) {
+      elEndDiscoveriesSlot.innerHTML = '';
+      elEndDiscoveriesSlot.classList.add('hidden');
+      return;
+    }
+    elEndDiscoveriesSlot.innerHTML =
+      '<div class="discoveries-section" id="end-discoveries-section" data-discoveries-count="' + list.length + '">' +
+        '<div class="discoveries-header">' +
+          '<span class="discoveries-title">✦ 本局新发现（' + list.length + '）</span>' +
+          '<span class="discoveries-hint">点选直达图鉴详情</span>' +
+        '</div>' +
+        '<div class="discoveries-list">' + itemsHtml + '</div>' +
+      '</div>';
+    elEndDiscoveriesSlot.classList.remove('hidden');
+
+    var dCanvases = elEndDiscoveriesSlot.querySelectorAll('canvas[data-discovery-sprite]');
+    for (var dci = 0; dci < dCanvases.length; dci++) {
+      drawSpriteToCodexCanvas(dCanvases[dci], dCanvases[dci].dataset.discoverySprite);
+    }
+    var dBtns = elEndDiscoveriesSlot.querySelectorAll('.discovery-item');
+    for (var dbi = 0; dbi < dBtns.length; dbi++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          openCodexAtEntry(btn.dataset.discoveryKind, btn.dataset.discoveryId);
+        });
+      })(dBtns[dbi]);
+    }
+  }
+
   function updateStartLegacyUi() {
     if (!elStartLegacyPill) return;
     if (profile.legacy && profile.legacy.kind === 'weapon' && WEAPON_BY_ID[profile.legacy.id]) {
@@ -13899,6 +14378,7 @@
     state.revivesUsed = 0;
     state.runObtainedIds = [];
     state.runObtainedWeapons = [];
+    state.runDiscoveries = [];
     state.legacyApplied = null;
     state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {}, resonances: {} };
     state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
@@ -14053,6 +14533,7 @@
     state.revivesUsed = 0;
     state.runObtainedIds = [];
     state.runObtainedWeapons = [];
+    state.runDiscoveries = [];
     state.legacyApplied = null;
     state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {}, resonances: {} };
     state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
@@ -14252,11 +14733,16 @@
     state.director.bannerSub = '';
     state.director.bannerColor2 = null;
     state.director.bannerTimer = 0;
+    state.director.bannerUseDom = false;
+    hideQualBanner();
+    state.qualBanner.count = 0;
+    state.qualBanner.lastEvent = null;
 
     state.juice.trauma = 0;
     state.juice.shakeX = 0;
     state.juice.shakeY = 0;
     state.juice.hitstop = 0;
+    clearSlowMo();
     state.juice.edgeAlpha = 0;
     state.juice.edgeColor2 = null;
     state.juice.lastEdgePulseTime = -10;
@@ -14272,6 +14758,18 @@
     state.fx.buffFx = 0;
     state.fx.banners = 0;
     state.fx.lastBanner = null;
+    state.fx.weaponFlyCount = 0;
+    state.fx.lastWeaponFly = null;
+    state.fx.weaponBurstCount = 0;
+    state.fx.lastWeaponBurst = null;
+    state.fx.weaponRepeatPickCount = 0;
+    state.fx.weaponBounceCount = 0;
+    state.fx.weaponBounceId = null;
+    state.fx.weaponBounceUntilMs = 0;
+    state.fx.lastWeaponBounce = null;
+    state.fx.lastWeaponFloatText = '';
+    state.fx.qualCelebrations = 0;
+    state.fx.lastQualCelebration = null;
 
     if (legacyWeaponDef) {
       if (legacyWeaponDef.id === 'w_nailturret') spawnTurretAtPlayer();
@@ -14321,6 +14819,14 @@
     state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
     state.dodge.active = false;
+    clearSlowMo();
+    hideQualBanner();
+    if (stageWrap) {
+      var strayFlies = stageWrap.querySelectorAll('.fly-buff-icon');
+      for (var sfi = 0; sfi < strayFlies.length; sfi++) {
+        if (strayFlies[sfi].parentNode) strayFlies[sfi].parentNode.removeChild(strayFlies[sfi]);
+      }
+    }
     clampOutOfRunDodgeBank();
     clearAllInputAndStop(false);
     elDraftOverlay.classList.add('hidden');
@@ -14339,6 +14845,7 @@
     updateCodexEntryBadge();
     updateMasteryCardsUi();
     updateStartLegacyUi();
+    renderSettlementDiscoveries();
     renderLegacySelector();
 
     elEndPanel.classList.toggle('end-win', outcome === 'won');
@@ -14710,8 +15217,32 @@
     state.perf.fps = Number((1000 / Math.max(1, state.perf.smoothDt)).toFixed(1));
 
     var clampedSec = Math.min(rawFrameMs / 1000, FIXED_DT * 4);
-    var scale = state.timeScale;
-    accumulator += clampedSec * scale;
+    // Slow-mo prorating (ROUND52 fix3, Codex re-review): the accumulator feed is
+    // computed from the slow-mo window bounds BEFORE the presentation sync can
+    // clear them, prorated by the overlap between this frame's clamped interval
+    // [nowMs - clampedMs, nowMs] and the window [slowMoStartMs, slowMoExpiresAtMs].
+    // A frame straddling the deadline therefore advances sim time by
+    // (delta - overlap) * 1 + overlap * slowMoScale instead of a whole-frame
+    // sampled scale. stepSimulation(FIXED_DT) stays 100% untouched.
+    var clampedMs = clampedSec * 1000;
+    var feedMs = clampedMs;
+    if (state.phase === 'playing' && !state.adPaused && state.juice.slowMoStartMs > 0 && state.juice.slowMoExpiresAtMs > state.juice.slowMoStartMs) {
+      var overlapMs = Math.max(0, Math.min(nowMs, state.juice.slowMoExpiresAtMs) - Math.max(nowMs - clampedMs, state.juice.slowMoStartMs));
+      if (overlapMs > 0) {
+        feedMs = (clampedMs - overlapMs) + overlapMs * state.juice.slowMoScale;
+      }
+    }
+    state.juice.lastFrameFeedMs = feedMs;
+    // Presentation clock: slow-mo & qualitative banner expire on wall-clock deadlines regardless of phase
+    // so drafts/ad-pauses never freeze them and stepSimulation(FIXED_DT) stays 100% untouched (ROUND52 §2).
+    syncPresentationTimers(performance.now());
+    // Expired-window cleanup (ROUND52 fix4): only here, after this frame's
+    // prorated feed has been computed from the bounds, may they be cleared.
+    if (state.juice.slowMoExpiresAtMs > 0 && nowMs >= state.juice.slowMoExpiresAtMs) {
+      clearSlowMo();
+    }
+    var scale = getEffectiveTimeScale();
+    accumulator += (feedMs / 1000) * state.timeScale;
 
     // Max 4 steps per frame at 1x speed (§1); allow higher steps when debug timeScale > 1
     var maxSteps = scale > 1 ? Math.min(96, Math.ceil(4 * scale)) : 4;
@@ -14862,6 +15393,7 @@
         rareBuffsCopy[rbid3] = (state.buffs[rbid3] || 0) > 0;
       }
       var familyStacksCopy = computeFamilyStacks();
+      syncPresentationTimers(performance.now());
       return {
         phase: state.phase,
         runIndex: state.runIndex,
@@ -14943,6 +15475,25 @@
         },
         bannerText: state.director.bannerText || '',
         bannerTimer: Number((state.director.bannerTimer || 0).toFixed(2)),
+        qualCelebration: {
+          active: !!state.qualBanner.active,
+          icon: state.qualBanner.icon || '',
+          name: state.qualBanner.name || '',
+          label: state.qualBanner.label || '',
+          timer: Number((state.qualBanner.timer || 0).toFixed(3)),
+          maxDur: Number((state.qualBanner.maxDur || 0).toFixed(3)),
+          count: state.qualBanner.count || 0,
+          lastEvent: state.qualBanner.lastEvent ? JSON.parse(JSON.stringify(state.qualBanner.lastEvent)) : null
+        },
+        slowMo: {
+          active: state.juice.slowMoExpiresAtMs > 0 && state.juice.slowMoTimer > 0,
+          timer: Number((state.juice.slowMoTimer || 0).toFixed(3)),
+          scale: (state.juice.slowMoExpiresAtMs > 0 && state.juice.slowMoTimer > 0) ? Number(state.juice.slowMoScale.toFixed(3)) : 1,
+          effectiveTimeScale: Number(getEffectiveTimeScale().toFixed(3)),
+          lastFeedMs: Number((state.juice.lastFrameFeedMs || 0).toFixed(3)),
+          startMs: state.juice.slowMoStartMs || 0,
+          expiresMs: state.juice.slowMoExpiresAtMs || 0
+        },
         weaponFx: {
           heat: Number(state.weaponFx.heat.toFixed(3)),
           sidekickTargetDist: state.weaponFx.sidekickTargetDist,
@@ -15046,6 +15597,7 @@
         legacyDensityMul: state.legacyApplied ? 1.10 : 1.0,
         runObtained: state.runObtainedIds.slice(),
         runObtainedWeapons: state.runObtainedWeapons.slice(),
+        runDiscoveries: state.runDiscoveries.map(function (d) { return { kind: d.kind, id: d.id }; }),
         endGems: {
           base: state.endGemsBase,
           final: state.endGemsFinal,
@@ -15083,7 +15635,23 @@
             sub: state.fx.lastBanner.sub,
             color: state.fx.lastBanner.color,
             time: state.fx.lastBanner.time
-          } : null
+          } : null,
+          weaponFlyCount: state.fx.weaponFlyCount || 0,
+          lastWeaponFly: state.fx.lastWeaponFly ? JSON.parse(JSON.stringify(state.fx.lastWeaponFly)) : null,
+          weaponBurstCount: state.fx.weaponBurstCount || 0,
+          lastWeaponBurst: state.fx.lastWeaponBurst ? JSON.parse(JSON.stringify(state.fx.lastWeaponBurst)) : null,
+          weaponRepeatPickCount: state.fx.weaponRepeatPickCount || 0,
+          weaponBounceCount: state.fx.weaponBounceCount || 0,
+          lastWeaponBounce: state.fx.lastWeaponBounce ? JSON.parse(JSON.stringify(state.fx.lastWeaponBounce)) : null,
+          lastWeaponFloatText: state.fx.lastWeaponFloatText || '',
+          activeFloatTexts: (function () {
+            var arr = [];
+            for (var dni = 0; dni < dmgNumPool.count; dni++) {
+              arr.push(dmgNumPool.items[dni].text);
+            }
+            return arr;
+          })(),
+          qualCelebrations: state.fx.qualCelebrations || 0
         },
         vfx: (function () {
           var b = getParticleBudget();
@@ -15160,6 +15728,15 @@
     },
     codex: function () {
       return getCodexSummary();
+    },
+    codexFocus: function () {
+      return codexLastFocus ? JSON.parse(JSON.stringify(codexLastFocus)) : null;
+    },
+    openCodexAtEntry: function (kind, id) {
+      return openCodexAtEntry(kind, id);
+    },
+    celebrateQualitative: function (opts) {
+      return celebrateQualitative(opts);
     },
     selectLegacy: function (buffId) {
       return selectLegacySlot(buffId);
@@ -15541,6 +16118,7 @@
           tweenGroup.update(tweenClockMs);
           stepSimulation(FIXED_DT);
         }
+        syncPresentationTimers(performance.now());
         render();
         updateHudDom();
         return state.time;

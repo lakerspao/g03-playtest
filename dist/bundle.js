@@ -1,5 +1,5 @@
 /*
- * G03 星能幸存者 — 原型 v5.1 + 点触移动切片 (SLICE-ORDER)
+ * 三分钟兽潮 V1.0（内部代号 G03）
  * Classic script (non-module), Canvas 2D, 540x960 logical arena.
  * Vendors: vendor/zzfx.js (ZzFX + ZzFXM, MIT), vendor/tween.js (TWEEN, MIT), vendor/spring.js (pmndrs/maath damp, MIT).
  */

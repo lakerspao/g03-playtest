@@ -1,5 +1,5 @@
 /*
- * 三分钟兽潮 V1.0（内部代号 G03）
+ * G03 《三分钟兽潮》 — 原型 v5.1 + 点触移动切片 (SLICE-ORDER)
  * Classic script (non-module), Canvas 2D, 540x960 logical arena.
  * Vendors: vendor/zzfx.js (ZzFX + ZzFXM, MIT), vendor/tween.js (TWEEN, MIT), vendor/spring.js (pmndrs/maath damp, MIT).
  */
@@ -131,7 +131,7 @@
       posTrait: '伤害 +20% · 射速 +10%',
       negTrait: '移速 -5%',
       initWeaponId: 'w_bee',
-      initWeaponDesc: '星能发射器 + 初始武器【蜂刺轮炮】×1（连射预热 · 词缀每局随机）',
+      initWeaponDesc: '脉冲发射器 + 初始武器【蜂刺轮炮】×1（连射预热 · 词缀每局随机）',
       dmgMul: 1.20,
       fireRateMul: 1.10,
       speedMul: 0.95,
@@ -149,7 +149,7 @@
       posTrait: '移速 +18% · 拾取半径 +20%',
       negTrait: '基础伤害 -10%',
       initWeaponId: 'w_satellite',
-      initWeaponDesc: '星能发射器 + 初始武器【卫星小刀】×1（移速外扩 · 词缀每局随机）',
+      initWeaponDesc: '脉冲发射器 + 初始武器【卫星小刀】×1（移速外扩 · 词缀每局随机）',
       dmgMul: 0.90,
       fireRateMul: 1.0,
       speedMul: 1.18,
@@ -167,7 +167,7 @@
       posTrait: '初始自带巨人 ×1（18 撞伤）· 生命上限 +30（130 HP）',
       negTrait: '移速 -8%',
       initWeaponId: 'w_halfmoon',
-      initWeaponDesc: '星能发射器 + 初始武器【半月斩】×1（回斩 ×1.6 伤 · 词缀每局随机）+ 巨人 ×1',
+      initWeaponDesc: '脉冲发射器 + 初始武器【半月斩】×1（回斩 ×1.6 伤 · 词缀每局随机）+ 巨人 ×1',
       dmgMul: 1.0,
       fireRateMul: 1.0,
       speedMul: 0.92,
@@ -916,10 +916,17 @@
     priest:   { type: 'priest',   name: '祭司怪',   debut: 110, minRun: 3, hp: 38, speed: 60,  dmg: 6,  radius: 14, xp: 3, kbRes: 0.85, color: '#FF3B5C', stroke: '#470614' },
     bomber:   { type: 'bomber',   name: '自爆滚球', debut: 132, minRun: 3, hp: 14, speed: 118, dmg: 9,  radius: 12, xp: 1, kbRes: 1.0,  color: '#FF5436', stroke: '#3B0F08' },
     elite:    { type: 'elite',    name: '精英首领', debut: 150, minRun: 3, hp: 153, speed: 84, dmg: 13, radius: 24, xp: 5, kbRes: 0.3,  color: '#FFD23C', stroke: '#FFF6D0' },
-    boss:     { type: 'boss',     name: '虚空巨像', debut: 160, minRun: 1, hp: 1150, speed: 40, dmg: 22, radius: 52, xp: 20, kbRes: 0.05, color: '#FF3D68', stroke: '#FFE26A' }
+    boss:     { type: 'boss',     name: '虚空巨像', debut: 160, minRun: 1, hp: 1150, speed: 40, dmg: 22, radius: 52, xp: 20, kbRes: 0.05, color: '#FF3D68', stroke: '#FFE26A' },
+    // ROUND 5.5: six behavior-distinct additions (see REPORT-ROUND5 §5.5 signature table)
+    shieldbearer: { type: 'shieldbearer', name: '壳甲卫',   debut: 55,  minRun: 1, hp: 46, speed: 46,  dmg: 9,  radius: 15, xp: 2, kbRes: 0.6,  color: '#8FB4D9', stroke: '#16283D' },
+    orbiter:      { type: 'orbiter',      name: '环轨蜂',   debut: 78,  minRun: 1, hp: 12, speed: 118, dmg: 6,  radius: 10, xp: 1, kbRes: 1.0,  color: '#D9D9DE', stroke: '#3A3A44' },
+    blinker:      { type: 'blinker',      name: '闪烁猎手', debut: 100, minRun: 2, hp: 24, speed: 96,  dmg: 10, radius: 12, xp: 2, kbRes: 0.9,  color: '#B9B0FF', stroke: '#241D5C' },
+    broodmother:  { type: 'broodmother',  name: '滋生母体', debut: 118, minRun: 2, hp: 55, speed: 34,  dmg: 6,  radius: 18, xp: 3, kbRes: 0.7,  color: '#A9C46B', stroke: '#2E4210' },
+    burrower:     { type: 'burrower',     name: '潜地兽',   debut: 140, minRun: 3, hp: 28, speed: 84,  dmg: 11, radius: 13, xp: 2, kbRes: 0.85, color: '#C08A4E', stroke: '#38200C' },
+    anchor:       { type: 'anchor',       name: '重力锚',   debut: 150, minRun: 3, hp: 95, speed: 27,  dmg: 12, radius: 20, xp: 4, kbRes: 0.25, color: '#8E8875', stroke: '#23201A' }
   };
 
-  var DEBUT_ORDER = ['dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss'];
+  var DEBUT_ORDER = ['dog', 'charger', 'shieldbearer', 'spitter', 'orbiter', 'splitter', 'blinker', 'priest', 'broodmother', 'bomber', 'burrower', 'anchor', 'elite', 'boss'];
 
   // Density bands (§4, Round 2 tuned cadence within §4 bands)
   var DENSITY_BANDS = [
@@ -2017,7 +2024,7 @@
   // =========================================================================
   // 6B. PERSISTENT PROFILE LAYER (g03_profile_v1 — strictly separate from run state)
   // =========================================================================
-  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss'];
+  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss', 'shieldbearer', 'orbiter', 'blinker', 'broodmother', 'burrower', 'anchor'];
   var CHAR_IDS = ['flame', 'gale', 'maul'];
   var adDebugTimeOffsetMs = 0;
 
@@ -2302,7 +2309,7 @@
   // =========================================================================
   var MOCK_ADS = [
     {
-      brand: '星能泡泡汽水',
+      brand: '清凉泡泡汽水',
       slogan: '零糖零虚空 · 畅饮一口满血回弹（原创虚构占位广告）',
       bg: '#162028',
       accent: '#3CF0B0',
@@ -6152,6 +6159,13 @@
     e.flankPhase = simRng() * Math.PI * 2;
     e.flankDir = simRng() < 0.5 ? -1 : 1;
     e.speedMul = 0.85 + simRng() * 0.30; // ±15% speed variance (§4)
+    // ROUND 5.5 per-type AI fields (constants only — no simRng, Golden-neutral)
+    e.faceX = 1;
+    e.faceY = 0;
+    e.burrowed = false;
+    e.broodTimer = 2.5;
+    e.orbitR = 135;
+    e.shieldBlocks = 0;
 
     if (e.isMini) {
       e.hp = Math.round(4 * hpMul);
@@ -6164,7 +6178,7 @@
       e.color = '#6DF798';
       e.stroke = '#0D4722';
     } else if (type === 'elite') {
-      var baseChoices = ['charger', 'spitter', 'chaser'];
+      var baseChoices = ['charger', 'spitter', 'chaser', 'shieldbearer', 'orbiter']; // ROUND 5.5: +2 elite bases
       var bt = opts.baseType || baseChoices[Math.floor(simRng() * baseChoices.length)];
       var bDef = ENEMY_DEFS[bt];
       e.baseType = bt;
@@ -6546,7 +6560,7 @@
     }
 
     // Standard debut beat: 3–5 units from ONE side + 1s banner (§3)
-    var count = (type === 'dog') ? 5 : (type === 'priest' ? 3 : 4);
+    var count = (type === 'dog' || type === 'orbiter') ? 5 : (type === 'priest' || type === 'blinker') ? 3 : (type === 'broodmother' || type === 'anchor') ? 2 : 4;
     var debutSide = (type === 'dog') ? (simRng() < 0.5 ? 1 : 3) : null;
     var anchor = pickEdgePoint(245, debutSide);
     for (var i = 0; i < count; i++) {
@@ -6569,6 +6583,12 @@
     if (type === 'splitter') return r === 1 ? 4 : (r === 2 ? 5 : 6);
     if (type === 'priest') return r >= 3 ? 2 : 0;
     if (type === 'bomber') return r >= 3 ? 3 : 0;
+    if (type === 'shieldbearer') return r === 1 ? 2 : 3;
+    if (type === 'orbiter') return r === 1 ? 6 : (r === 2 ? 7 : 8);
+    if (type === 'blinker') return r >= 2 ? (r === 2 ? 2 : 3) : 0;
+    if (type === 'broodmother') return r >= 2 ? (r === 2 ? 1 : 2) : 0;
+    if (type === 'burrower') return r >= 3 ? 3 : 0;
+    if (type === 'anchor') return r >= 3 ? 2 : 0;
     return 150;
   }
 
@@ -6605,12 +6625,33 @@
     if (state.director.debutDone.splitter && t >= (mixReady.splitter || 108) && countActiveType('splitter') < getSpecialistCap('splitter')) {
       candidates.push({ type: 'splitter', w: 10 });
     }
+    // ROUND 5.5 mix-ins (weights are enemy-side calibration knobs)
+    if (state.director.debutDone.shieldbearer && t >= (mixReady.shieldbearer || 75) && countActiveType('shieldbearer') < getSpecialistCap('shieldbearer')) {
+      candidates.push({ type: 'shieldbearer', w: 8 });
+    }
+    if (state.director.debutDone.orbiter && t >= (mixReady.orbiter || 98) && countActiveType('orbiter') < getSpecialistCap('orbiter')) {
+      candidates.push({ type: 'orbiter', w: 10 });
+    }
+    if (state.runIndex >= 2) {
+      if (state.director.debutDone.blinker && t >= (mixReady.blinker || 120) && countActiveType('blinker') < getSpecialistCap('blinker')) {
+        candidates.push({ type: 'blinker', w: 7 });
+      }
+      if (state.director.debutDone.broodmother && t >= (mixReady.broodmother || 138) && countActiveType('broodmother') < getSpecialistCap('broodmother')) {
+        candidates.push({ type: 'broodmother', w: 5 });
+      }
+    }
     if (state.runIndex >= 3) {
       if (state.director.debutDone.priest && t >= (mixReady.priest || 130) && countActiveType('priest') < getSpecialistCap('priest')) {
         candidates.push({ type: 'priest', w: 6 });
       }
       if (state.director.debutDone.bomber && t >= (mixReady.bomber || 152) && countActiveType('bomber') < getSpecialistCap('bomber')) {
         candidates.push({ type: 'bomber', w: 9 });
+      }
+      if (state.director.debutDone.burrower && t >= (mixReady.burrower || 160) && countActiveType('burrower') < getSpecialistCap('burrower')) {
+        candidates.push({ type: 'burrower', w: 7 });
+      }
+      if (state.director.debutDone.anchor && t >= (mixReady.anchor || 170) && countActiveType('anchor') < getSpecialistCap('anchor')) {
+        candidates.push({ type: 'anchor', w: 5 });
       }
     }
 
@@ -8300,6 +8341,31 @@
     var chainDepth = (meta && typeof meta.chainDepth === 'number') ? meta.chainDepth : 0;
     var wasUnbalanced = e.unbalanceTimer > 0;
 
+    // ROUND 5.5: burrower underground phase is fully untargetable (no damage,
+    // no flash, no status) — every damage path funnels through here.
+    if (e.burrowed) return false;
+
+    // ROUND 5.5: shieldbearer frontal block. The bearer always faces the player;
+    // a hit whose travel direction runs against that facing (dot < -0.45) lands
+    // on the shield: chip damage only, no knockback, no control echo. Hits with
+    // no travel vector (DoT ticks) are judged by the player->enemy direction.
+    var shieldBlocked = false;
+    if (e.type === 'shieldbearer' || (e.isElite && e.baseType === 'shieldbearer')) {
+      var tvx, tvy;
+      if ((kbX || kbY) && Math.hypot(kbX || 0, kbY || 0) > 0.1) {
+        var kbN = Math.hypot(kbX || 0, kbY || 0);
+        tvx = (kbX || 0) / kbN;
+        tvy = (kbY || 0) / kbN;
+      } else {
+        var pdx0 = e.x - state.player.x;
+        var pdy0 = e.y - state.player.y;
+        var pd0 = Math.hypot(pdx0, pdy0) || 1;
+        tvx = pdx0 / pd0;
+        tvy = pdy0 / pd0;
+      }
+      shieldBlocked = (tvx * e.faceX + tvy * e.faceY) < -0.45;
+    }
+
     // Unified status, affix synergy & awakening damage resolution (ROUND4 §1.2, §1.4 & §4.1)
     var finalAmt = amount;
     if (e.markTimer > 0) {
@@ -8323,7 +8389,8 @@
     e.flashTimer = ENEMY_HIT_FLASH_SEC; // Strictly <= 2 rendered frames at 60fps (§2.6 / FINISH2-ORDER #7)
 
     var kbMag = (kbX || kbY) ? Math.hypot(kbX || 0, kbY || 0) : 0;
-    if (kbX || kbY) {
+    if (shieldBlocked) kbMag = 0; // shield eats the shove: no knockback, no echo
+    if (!shieldBlocked && (kbX || kbY)) {
       e.vx += (kbX || 0) * e.kbRes;
       e.vy += (kbY || 0) * e.kbRes;
     }
@@ -8336,6 +8403,13 @@
       !(meta && meta.isStatusTick) &&
       simRng() < 0.25
     );
+
+    if (shieldBlocked) {
+      finalAmt = Math.min(finalAmt, 1);
+      e.shieldBlocks++;
+      spawnParticles(e.x + e.faceX * e.radius, e.y + e.faceY * e.radius, 3, '#DCEBF7', 40, 110, 2, 3, { decorative: true });
+      AudioEngine.playSfx('wallHit', 3, { rand: fxRng() });
+    }
 
     var rem = finalAmt;
     if (e.shieldHp > 0) {
@@ -9343,7 +9417,7 @@
     draftGuard.ringCircles = [];
 
     var draftPickLabel = picks.length >= 4 ? '四选一' : '三选一';
-    elDraftTitle.textContent = isChest ? ('宝箱奖励 · 额外' + draftPickLabel) : ('星能升级 Lv.' + state.level + ' · ' + draftPickLabel);
+    elDraftTitle.textContent = isChest ? ('宝箱奖励 · 额外' + draftPickLabel) : ('兽能升级 Lv.' + state.level + ' · ' + draftPickLabel);
     elDraftSub.textContent = state.drafts < 2 ? '前期核心强化（点选立即实演）' : '全流派强化与稀有规则已解锁（点选立即实演）';
     elDraftCards.innerHTML = '';
     elDraftCards.classList.toggle('is-quad', picks.length >= 4);
@@ -10202,7 +10276,7 @@
     // 2) Spawn director
     updateDirector(dt);
 
-    // 3) Auto-fire base weapon (星能发射器)
+    // 3) Auto-fire base weapon (脉冲发射器)
     p.fireCd -= dt;
     if (p.fireCd <= 0 && enemyPool.count > 0) {
       if (firePlayerVolley(false)) {
@@ -10636,6 +10710,153 @@
           moveX = (nx - ny * flankB) * spd;
           moveY = (ny + nx * flankB) * spd;
         }
+      } else if (behavior === 'shieldbearer') {
+        // Shieldbearer (ROUND 5.5): slow frontal advance, always faces the player
+        // (facing feeds the frontal-block test in damageEnemy).
+        e.faceX = nx;
+        e.faceY = ny;
+        var flankS = Math.sin(state.time * 1.2 + e.flankPhase) * 0.10 * e.flankDir;
+        moveX = (nx - ny * flankS) * spd;
+        moveY = (ny + nx * flankS) * spd;
+      } else if (behavior === 'orbiter') {
+        // Orbiter (ROUND 5.5): cuts into a ~135px orbit around the player, the
+        // radius tightens 14px/s, then a radial sting dive, then it re-opens.
+        if (e.aiState === 2) {
+          // Sting dive
+          moveX = nx * spd * 2.4;
+          moveY = ny * spd * 2.4;
+          e.aiTimer -= dt;
+          if (e.aiTimer <= 0) { e.aiState = 0; e.orbitR = 135; }
+        } else if (dist > e.orbitR + 26) {
+          e.aiState = 0;
+          var flankO = Math.sin(state.time * 2.0 + e.flankPhase) * 0.18 * e.flankDir;
+          moveX = (nx - ny * flankO) * spd;
+          moveY = (ny + nx * flankO) * spd;
+        } else {
+          e.aiState = 1;
+          e.orbitR = Math.max(58, e.orbitR - 14 * dt);
+          var radCorr = clamp((dist - e.orbitR) * 3.2, -spd * 0.72, spd * 0.72);
+          moveX = (ny * spd * 0.92 * e.flankDir) + nx * radCorr;
+          moveY = (-nx * spd * 0.92 * e.flankDir) + ny * radCorr;
+          if (e.orbitR <= 58.5 && dist < 78) {
+            e.aiState = 2;
+            e.aiTimer = 0.34;
+            AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+          }
+        }
+      } else if (behavior === 'blinker') {
+        // Blinker (ROUND 5.5): chase -> 0.45s flicker telegraph -> teleport to
+        // 85px BEHIND the player -> 0.35s recovery -> chase (4.5s cooldown).
+        if (e.aiState === 1) {
+          moveX = 0;
+          moveY = 0;
+          e.aiTimer -= dt;
+          if (e.aiTimer <= 0) {
+            spawnParticles(e.x, e.y, 6, '#B9B0FF', 30, 90, 2, 3, { decorative: true });
+            e.x = clamp(p.x + nx * 85, 18, W - 18);
+            e.y = clamp(p.y + ny * 85, 84, H - 18);
+            spawnParticles(e.x, e.y, 6, '#B9B0FF', 30, 90, 2, 3, { decorative: true });
+            AudioEngine.playSfx('dash', 3, { rand: fxRng() });
+            e.aiState = 2;
+            e.aiTimer = 0.35;
+          }
+        } else if (e.aiState === 2) {
+          moveX = 0;
+          moveY = 0;
+          e.aiTimer -= dt;
+          if (e.aiTimer <= 0) { e.aiState = 0; e.aiCooldown = 4.5; }
+        } else {
+          e.aiCooldown -= dt;
+          var flankK = Math.sin(state.time * 1.6 + e.flankPhase) * 0.20 * e.flankDir;
+          moveX = (nx - ny * flankK) * spd;
+          moveY = (ny + nx * flankK) * spd;
+          if (dist < 320 && dist > 42 && e.aiCooldown <= 0) {
+            e.aiState = 1;
+            e.aiTimer = 0.45;
+            AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
+          }
+        }
+      } else if (behavior === 'broodmother') {
+        // Broodmother (ROUND 5.5): keeps ~300px like a priest, and every 5s
+        // births 2 chasers at her sides — kill her first or drown in the brood.
+        if (dist < 240) {
+          moveX = -nx * spd * 1.1;
+          moveY = -ny * spd * 1.1;
+        } else if (dist > 340) {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        } else {
+          moveX = -ny * spd * 0.5 * e.flankDir;
+          moveY = nx * spd * 0.5 * e.flankDir;
+        }
+        e.broodTimer -= dt;
+        if (e.broodTimer <= 0) {
+          e.broodTimer = 5.0;
+          if (enemyPool.count + spawnWarnPool.count < MAX_ENEMIES - 4) {
+            queueEnemySpawn('chaser', e.x - 22, e.y + 6, e.x - 22, e.y + 6, false, false);
+            queueEnemySpawn('chaser', e.x + 22, e.y + 6, e.x + 22, e.y + 6, false, false);
+            spawnParticles(e.x, e.y + 8, 5, '#A9C46B', 25, 70, 2, 3, { decorative: true });
+            AudioEngine.playSfx('pickup', 3, { rand: fxRng() });
+          }
+        }
+      } else if (behavior === 'burrower') {
+        // Burrower (ROUND 5.5): surface chase -> dig-in -> underground approach
+        // (untargetable, dirt mound tracks the player) -> eruption telegraph ->
+        // burst-out AoE. Cycle driven by aiCooldown (surface) / aiTimer (phases).
+        if (e.aiState === 1) {
+          moveX = 0;
+          moveY = 0;
+          e.aiTimer -= dt;
+          if (e.aiTimer <= 0) {
+            e.aiState = 2;
+            e.burrowed = true;
+            e.aiTimer = 1.15;
+            spawnParticles(e.x, e.y, 7, '#C08A4E', 30, 90, 2, 3.5, { decorative: true });
+            AudioEngine.playSfx('pickup', 3, { rand: fxRng() });
+          }
+        } else if (e.aiState === 2) {
+          moveX = nx * 150;
+          moveY = ny * 150;
+          e.aiTimer -= dt;
+          if (e.aiTimer <= 0) {
+            e.aiState = 3;
+            e.burrowed = false;
+            e.aiTimer = 0.45;
+          }
+        } else if (e.aiState === 3) {
+          moveX = 0;
+          moveY = 0;
+          e.aiTimer -= dt;
+          if (e.aiTimer <= 0) {
+            spawnParticles(e.x, e.y, 10, '#C08A4E', 45, 130, 2, 4, { decorative: true });
+            AudioEngine.playSfx('explosion', 2, { rand: fxRng() });
+            addTrauma(0.10);
+            if (dist < 62) hurtPlayer(Math.round(e.dmg * auraMul));
+            e.aiState = 0;
+            e.aiCooldown = 2.4;
+          }
+        } else {
+          e.aiCooldown -= dt;
+          var flankU = Math.sin(state.time * 1.5 + e.flankPhase) * 0.22 * e.flankDir;
+          moveX = (nx - ny * flankU) * spd;
+          moveY = (ny + nx * flankU) * spd;
+          if (e.aiCooldown <= 0 && dist < 300) {
+            e.aiState = 1;
+            e.aiTimer = 0.40;
+          }
+        }
+      } else if (behavior === 'anchor') {
+        // Anchor (ROUND 5.5): glacial advance + gravity well — inside 200px the
+        // player is dragged toward the anchor (stronger up close). The drag is a
+        // positional drift the movement spring fights, never a control lockout;
+        // dashing overrides it.
+        moveX = nx * spd;
+        moveY = ny * spd;
+        if (dist < 200 && !state.dash.dashing) {
+          var pull = 16 + (1 - dist / 200) * 58;
+          p.x = clamp(p.x - nx * pull * dt, p.radius + 4, W - p.radius - 4);
+          p.y = clamp(p.y - ny * pull * dt, p.radius + 4, H - p.radius - 4);
+        }
       } else {
         // Chaser / Splitter: flanking pursuit so swarm surrounds player (§4)
         var flankAmt = dist > 65 ? Math.sin(state.time * 1.4 + e.flankPhase) * 0.30 * e.flankDir : 0;
@@ -10695,7 +10916,7 @@
       }
 
       // Keep priest / spitter inside arena once entered
-      if (e.type === 'priest' || e.type === 'spitter') {
+      if (e.type === 'priest' || e.type === 'spitter' || e.type === 'broodmother') {
         if (e.x > 14 && e.x < W - 14 && e.y > 76 && e.y < H - 14) {
           e.x = clamp(e.x, 14, W - 14);
           e.y = clamp(e.y, 76, H - 14);
@@ -10770,7 +10991,7 @@
       }
 
       // Enemy contact damage against player (0.4s invuln window, §3)
-      if (!isUnbalanced && pDist < hitDist - 1.5) {
+      if (!isUnbalanced && !e.burrowed && pDist < hitDist - 1.5) {
         var cDmg = (behavior === 'charger' && e.aiState === 2) ? (ENEMY_DEFS.charger.dashDmg || 16) : e.dmg;
         hurtPlayer(Math.round(cDmg * auraMul));
       }
@@ -11734,6 +11955,136 @@
         k: '#090706', S: '#3C363B', D: '#221E24', L: '#FF2EF5', E: '#FFE3FD'
       }, 4, true);
 
+      // --- ROUND 5.5 NEW ENEMIES (original matrices, family-color discipline) ---
+      // 10) Shieldbearer (壳甲卫): squat steel-blue tortoise-knight; the pale
+      // shield face fills the front so the block direction reads at a glance.
+      cache.enemy_shieldbearer = bakeMatrix([
+        '.....kkkkkkkk.....',
+        '....kSSSSSSSSk....',
+        '...kSLLLLLLLLSk...',
+        '..kSLLLLLLLLLLSk..',
+        '..kSLLkLLLLkLLSk..',
+        '..kSLLLLLLLLLLSk..',
+        '..kSLLLDDDDLLLSk..',
+        '..kSLLLLLLLLLLSk..',
+        '...kSLLLLLLLSk....',
+        '....kkSSSSkk......',
+        '...kSSk..kSSk.....',
+        '..kDDDk..kDDDk....',
+        '..kkkk....kkkk....'
+      ], {
+        k: '#10131A', S: '#5B82A8', L: '#DCEBF7', D: '#33506E'
+      }, 2, true);
+
+      // 11) Orbiter (环轨蜂): palm-sized silver rotor-wasp, single red eye.
+      cache.enemy_orbiter = bakeMatrix([
+        '.kk..........kk.',
+        'kWWk........kWWk',
+        '.kWWkkkkkkkWWk..',
+        '..kWkSSSSSSk....',
+        '...kSSRRSSSk....',
+        '...kSSSSSSSk....',
+        '....kSDDDSk.....',
+        '.....kSSSk......',
+        '....kSk.kSk.....',
+        '....kk...kk.....'
+      ], {
+        k: '#14161C', W: '#BFEFFF', S: '#C9C9D1', D: '#7A7A85', R: '#FF4040'
+      }, 2, true);
+
+      // 12) Blinker (闪烁猎手): pale hooded wraith, violet seams, magenta eyes.
+      cache.enemy_blinker = bakeMatrix([
+        '.....kkkkkk.....',
+        '....kWWWWWWk....',
+        '...kWWWWWWWWk...',
+        '...kWEMMWEMMWk..',
+        '...kWWWWWWWWk...',
+        '....kWWVVWWk....',
+        '...kWWWWWWWWk...',
+        '..kVkWWWWWWkVk..',
+        '..kVk.WWWWVkVk..',
+        '..kk..kWWk..kk..',
+        '......kWWk......',
+        '......kVVk......',
+        '.....kk..kk.....'
+      ], {
+        k: '#12101F', W: '#D9D4F5', V: '#8A7FFF', E: '#2A2160', M: '#FF2EF5'
+      }, 2, true);
+
+      // 13) Broodmother (滋生母体): bloated olive egg-sac, pale eggs showing.
+      cache.enemy_broodmother = bakeMatrix([
+        '......kkkkkk......',
+        '....kkGGGGGGkk....',
+        '...kGGkGGGGkGGk...',
+        '..kGGGGGGGGGGGGk..',
+        '..kGEEkGGGGkEEGk..',
+        '.kGGGGGGGGGGGGGGk.',
+        '.kGEEGGkDDkGGEEGk.',
+        '.kGGGGGGGGGGGGGGk.',
+        '..kGEEkGGGGkEEGk..',
+        '..kGGGGkDDkGGGGk..',
+        '...kkGGGGGGkk.....',
+        '....kDk....kDk....',
+        '...kDDk....kDDk...',
+        '...kkk......kkk...'
+      ], {
+        k: '#131A08', G: '#9DB45C', D: '#5F7434', E: '#EAF2C0'
+      }, 2, true);
+
+      // 14) Burrower (潜地兽): stocky brown mole, cream claws, pink drill nose.
+      cache.enemy_burrower = bakeMatrix([
+        '.....kkkkkkk......',
+        '....kBBBBBBBk.....',
+        '...kBBkBBBkBBk....',
+        '...kBBBBBBBBBk....',
+        '....kBBNNNBBk.....',
+        '.kk.kBBNNNBBk.kk..',
+        'kCCkBBBBBBBBBkCCk.',
+        'kCCkBBDDDDDDBBkCCk',
+        '.kk.BBBBBBBBB.kk..',
+        '....kBBk.kBBk.....',
+        '...kDDDk.kDDDk....',
+        '...kkkk...kkkk....'
+      ], {
+        k: '#170D04', B: '#B07A45', D: '#6B4423', C: '#F2E4B5', N: '#E88CA0'
+      }, 2, true);
+
+      // Burrower underground: churned dirt mound with pebbles (only trace shown).
+      cache.enemy_burrower_dirt = bakeMatrix([
+        '................',
+        '................',
+        '.....kkkkkk.....',
+        '...kkDDDDDDkk...',
+        '..kDDBBDDDDBBDk.',
+        '.kDDDDDBBDDDDDk.',
+        '.kBDDDDDDDDBBDk.',
+        '..kkDDDDDDDkk...',
+        '....kkkkkkkk....'
+      ], {
+        k: '#170D04', B: '#B07A45', D: '#6B4423'
+      }, 2, true);
+
+      // 15) Anchor (重力锚): squat iron golem, amber gravity core in the chest.
+      cache.enemy_anchor = bakeMatrix([
+        '......kkkkkk......',
+        '.....kIIIIIIk.....',
+        '.....kIkIIkIk.....',
+        '....kkIIIIIIkk....',
+        '..kkIIkIIIIkIIkk..',
+        '.kIIIkICCCkIIIk...',
+        '.kIIIkICCCkIIIk...',
+        '.kDIIkICCCkIIDk...',
+        '..kIIIkIIkIIIk....',
+        '..kDIIkIIkIIDk....',
+        '...kkIIIIIIkk.....',
+        '....kIIk.kIIk.....',
+        '...kDDDk.kDDDk....',
+        '..kDDDDk.kDDDDk...',
+        '..kkkkk...kkkkk...'
+      ], {
+        k: '#0D0B08', I: '#8E8875', D: '#55503F', C: '#FFB03A'
+      }, 2, true);
+
       // --- DEPLOYABLES & WEAPONS (calibrated to assets-ref/weapons-lineup.webp) ---
       // Turret (spider-leg orange/steel deployable turret with gears & barrel)
       cache.dep_turret = bakeMatrix([
@@ -12279,6 +12630,33 @@
         c.setLineDash([7, 5]);
         c.stroke();
         c.setLineDash([]);
+      }
+      if (e.type === 'anchor') {
+        // Gravity well footprint (ROUND 5.5): slate ring, radius = pull range
+        c.beginPath();
+        c.arc(e.x, e.y, 200, 0, Math.PI * 2);
+        if (vfxLvRender === 'full') {
+          c.fillStyle = 'rgba(142, 136, 117, 0.05)';
+          c.fill();
+        }
+        c.strokeStyle = 'rgba(190, 182, 158, 0.45)';
+        c.lineWidth = 2;
+        c.setLineDash([4, 9]);
+        c.stroke();
+        c.setLineDash([]);
+      }
+      if (e.type === 'burrower' && e.aiState === 3) {
+        // Eruption telegraph (ROUND 5.5): 0.45s warning ring before burst-out
+        var bfrac = 1 - Math.max(0, e.aiTimer / 0.45);
+        c.beginPath();
+        c.arc(e.x, e.y, 62, 0, Math.PI * 2);
+        if (vfxLvRender !== 'off') {
+          c.fillStyle = 'rgba(255, 140, 40, ' + (0.10 + bfrac * 0.16).toFixed(2) + ')';
+          c.fill();
+        }
+        c.strokeStyle = 'rgba(255, 170, 60, 0.85)';
+        c.lineWidth = 2;
+        c.stroke();
       }
       if (e.type === 'bomber' && e.fuseActive) {
         var frac = 1 - Math.max(0, e.fuseTimer / 0.80);
@@ -13160,6 +13538,8 @@
       } else if (e.type === 'bomber') {
         var blink = e.fuseActive && (Math.sin((0.8 - e.fuseTimer) * (22 + (0.8 - e.fuseTimer) * 45)) > 0);
         spKey = blink ? 'enemy_bomber_lit' : 'enemy_bomber';
+      } else if (e.type === 'burrower' && e.burrowed) {
+        spKey = 'enemy_burrower_dirt'; // underground: only the dirt mound shows
       } else {
         spKey = 'enemy_' + e.type;
       }
@@ -13185,6 +13565,17 @@
       // Priest levitation bob
       if (beh === 'priest') {
         bobY = Math.round(Math.sin(state.time * 6 + e.flankPhase) * 3);
+      }
+      // Blinker teleport telegraph flicker (ROUND 5.5)
+      if (beh === 'blinker' && e.aiState === 1) {
+        var blkFl = 1 + Math.sin(state.time * 42) * 0.10;
+        sx *= blkFl;
+        sy *= blkFl;
+      }
+      // Broodmother birth swell (ROUND 5.5)
+      if (beh === 'broodmother' && e.broodTimer < 0.45) {
+        sx *= 1.07;
+        sy *= 1.07;
       }
       // Spring pad airborne launch lift + ground shadow (ROUND4 §3 w_spring)
       if (e.airTimer > 0) {
@@ -15420,7 +15811,8 @@
   function getEnemiesByType() {
     var counts = {
       chaser: 0, dog: 0, charger: 0, spitter: 0,
-      splitter: 0, priest: 0, bomber: 0, elite: 0, boss: 0
+      splitter: 0, priest: 0, bomber: 0, elite: 0, boss: 0,
+      shieldbearer: 0, orbiter: 0, blinker: 0, broodmother: 0, burrower: 0, anchor: 0
     };
     for (var i = 0; i < enemyPool.count; i++) {
       var t = enemyPool.items[i].type;
@@ -15879,6 +16271,27 @@
     debug: {
       clearRunState: function () {
         return clearRunStateOnly();
+      },
+      spawnEnemy: function (type, x, y) {
+        // ROUND 5.5 test hook: immediate spawn (bypasses the spawn-warning queue)
+        return !!spawnEnemyImmediate(type, x, y, { forceCap: true });
+      },
+      hitEnemy: function (idx, amount, dirX, dirY) {
+        // ROUND 5.5 test hook: one hit through the real damageEnemy plumbing;
+        // (dirX, dirY) is the hit's travel direction, scaled to knockback 120.
+        return damageEnemy(idx, amount, false, (dirX || 0) * 120, (dirY || 0) * 120);
+      },
+      enemySnapshot: function () {
+        var out = [];
+        for (var i = 0; i < enemyPool.count; i++) {
+          var e = enemyPool.items[i];
+          out.push({
+            idx: i, type: e.type, baseType: e.baseType, x: Math.round(e.x), y: Math.round(e.y),
+            hp: e.hp, maxHp: e.maxHp, aiState: e.aiState, burrowed: !!e.burrowed,
+            shieldBlocks: e.shieldBlocks || 0, faceX: Number((e.faceX || 0).toFixed(2)), faceY: Number((e.faceY || 0).toFixed(2))
+          });
+        }
+        return out;
       },
       setOnboardingSeen: function (v) {
         // ROUND54 test hook: simulate a brand-new account (false) or a returning one (true)

@@ -918,10 +918,10 @@
     elite:    { type: 'elite',    name: '精英首领', debut: 150, minRun: 3, hp: 153, speed: 84, dmg: 13, radius: 24, xp: 5, kbRes: 0.3,  color: '#FFD23C', stroke: '#FFF6D0' },
     boss:     { type: 'boss',     name: '虚空巨像', debut: 160, minRun: 1, hp: 1150, speed: 40, dmg: 22, radius: 52, xp: 20, kbRes: 0.05, color: '#FF3D68', stroke: '#FFE26A' },
     // ROUND 5.5: six behavior-distinct additions (see REPORT-ROUND5 §5.5 signature table)
-    shieldbearer: { type: 'shieldbearer', name: '壳甲卫',   debut: 55,  minRun: 1, hp: 46, speed: 46,  dmg: 9,  radius: 15, xp: 2, kbRes: 0.6,  color: '#8FB4D9', stroke: '#16283D' },
+    shieldbearer: { type: 'shieldbearer', name: '壳甲卫',   debut: 60,  minRun: 1, hp: 46, speed: 46,  dmg: 9,  radius: 15, xp: 2, kbRes: 0.6,  color: '#8FB4D9', stroke: '#16283D' }, // ROUND 5.6: debut 55 -> 60, act-2 batch head (three-act structure)
     orbiter:      { type: 'orbiter',      name: '环轨蜂',   debut: 78,  minRun: 1, hp: 12, speed: 118, dmg: 6,  radius: 10, xp: 1, kbRes: 1.0,  color: '#D9D9DE', stroke: '#3A3A44' },
     blinker:      { type: 'blinker',      name: '闪烁猎手', debut: 100, minRun: 2, hp: 24, speed: 96,  dmg: 10, radius: 12, xp: 2, kbRes: 0.9,  color: '#B9B0FF', stroke: '#241D5C' },
-    broodmother:  { type: 'broodmother',  name: '滋生母体', debut: 118, minRun: 2, hp: 55, speed: 34,  dmg: 6,  radius: 18, xp: 3, kbRes: 0.7,  color: '#A9C46B', stroke: '#2E4210' },
+    broodmother:  { type: 'broodmother',  name: '滋生母体', debut: 120, minRun: 2, hp: 55, speed: 34,  dmg: 6,  radius: 18, xp: 3, kbRes: 0.7,  color: '#A9C46B', stroke: '#2E4210' }, // ROUND 5.6: debut 118 -> 120, act-3 batch head
     burrower:     { type: 'burrower',     name: '潜地兽',   debut: 140, minRun: 3, hp: 28, speed: 84,  dmg: 11, radius: 13, xp: 2, kbRes: 0.85, color: '#C08A4E', stroke: '#38200C' },
     anchor:       { type: 'anchor',       name: '重力锚',   debut: 150, minRun: 3, hp: 95, speed: 27,  dmg: 12, radius: 20, xp: 4, kbRes: 0.25, color: '#8E8875', stroke: '#23201A' }
   };
@@ -930,7 +930,10 @@
 
   // Density bands (§4, Round 2 tuned cadence within §4 bands)
   var DENSITY_BANDS = [
-    { tEnd: 20,  min: 8,   max: 12,  packInt: 1.45 },
+    // ROUND 5.6 (enemy-only knob): the 5.3 juice audit found the opening
+    // 0-15s the sparsest stretch of the run (~1/9 of peak kill rate), so the
+    // first band gets a small density lift (min 8 -> 10, packInt 1.45 -> 1.30).
+    { tEnd: 20,  min: 10,  max: 12,  packInt: 1.30 },
     { tEnd: 40,  min: 14,  max: 18,  packInt: 0.95 },
     { tEnd: 100, min: 28,  max: 52,  packInt: 1.02 },
     { tEnd: 155, min: 60,  max: 95,  packInt: 0.90 },
@@ -1903,6 +1906,9 @@
   var elHpLabel = document.getElementById('hp-label');
   var elXpFill = document.getElementById('xp-fill');
   var elXpLabel = document.getElementById('xp-label');
+  var elBossBarWrap = document.getElementById('boss-bar-wrap');
+  var elBossFill = document.getElementById('boss-fill');
+  var elBossLabel = document.getElementById('boss-label');
   var elHudBuffs = document.getElementById('hud-buffs');
   var elDodgeBtn = document.getElementById('dodge-btn');
   var elActionCluster = document.getElementById('action-cluster');
@@ -3037,6 +3043,10 @@
       debutMixReadyAt: {},
       eliteSpawned: false,
       bossSpawned: false,
+      actShown: 0,        // ROUND 5.6: highest act banner already fired (1..3)
+      eliteEventDone: false, // ROUND 5.6: 1:30 elite event materialized
+      eliteEventQueued: false, // ROUND 5.6: event elite warning queued, awaiting materialization
+      bossWarned: false,  // ROUND 5.6: boss -3s pre-warning fired
       encirclementDone: false,
       encirclementCount: 0,
       encirclementTime: -1,
@@ -3060,6 +3070,31 @@
       expiresAtMs: 0,
       count: 0,
       lastEvent: null
+    },
+
+    // ROUND 5.6: three-act structure — current act + arena palette lerp state.
+    // Palette targets are background-only (floor fill / grid tint / faint color
+    // wash); entities are never recolored, so family colors stay readable.
+    acts: {
+      current: 1,
+      // current lerped values: floor [r,g,b], grid [r,g,b], wash [r,g,b,alpha]
+      floor: [22, 17, 12],
+      grid: [255, 224, 180],
+      wash: [0, 0, 0, 0],
+      // palette transition state: snapshot + progress over ACT_LERP_SEC
+      lerpFrom: null,
+      lerpT: 1,
+      paletteAct: 1
+    },
+
+    // ROUND 5.6: boss event-ification telemetry (warning / entrance slam /
+    // signature summon count / named HP bar visibility).
+    bossEvent: {
+      warnedAt: -1,
+      entranceAt: -1,
+      entranceSlam: false,
+      summons: 0,
+      barVisible: false
     },
 
     // Juice: trauma² screen shake + hitstop/slow-mo + edge pulse (§11.2, §2.6 zero full-screen flash, ROUND52 §2)
@@ -6068,7 +6103,7 @@
     return { x: bestX, y: bestY, edgeX: bestEdgeX, edgeY: bestEdgeY, side: 0 };
   }
 
-  function queueEnemySpawn(type, x, y, edgeX, edgeY, isElite, isBoss) {
+  function queueEnemySpawn(type, x, y, edgeX, edgeY, isElite, isBoss, eventElite) {
     if (enemyPool.count + spawnWarnPool.count >= MAX_ENEMIES && !isBoss && !isElite) return false;
     var sw = spawnWarnPool.alloc();
     if (!sw) return false;
@@ -6082,6 +6117,7 @@
     sw.timer = sw.duration;
     sw.isElite = !!isElite;
     sw.isBoss = !!isBoss;
+    sw.eventElite = !!eventElite; // ROUND 5.6: 1:30 elite-event marker
     sw.color = isBoss ? '#FF3D68' : (isElite ? '#FFD23C' : def.color);
     state.fx.spawnFx++;
     return true;
@@ -6111,6 +6147,17 @@
       // 5.5 cal5: cap 1.05 -> 1.20 — cal4 landed no-dash at 85% but the dash
       // group still sat at 90%; one more ramp step is the remaining lever
       // that taxes the dash bot's throughput without feeding it density.
+      // 5.6 cal-A: cap 1.20 -> 1.45 — the 1:30 elite event's extra draft
+      // (existing elite chest path) plus the denser first band lifted the
+      // dash group to 95% and the legacy group to 100% (no-dash held 80%);
+      // the ramp is the established Run 2 lever (5.1 cal2 showed damage/
+      // speed overshoot the dash group on this run).
+      // 5.6 cal-E: cap REVERTED 1.45 -> 1.20. Across cal-A/B/D the raised
+      // ramp read no-dash Run 2 at 95/90/95 vs 80% at 1.20 (three builds,
+      // consistent direction — the sponge feeds this bot's AoE throughput),
+      // while its apparent wins on legacy/dash were single-build reshuffles.
+      // The 5.6 compensation for Run 2 lives in the speed step (cal-B) and
+      // the event-elite gate (cal-D) instead.
       hpMul *= 1 + Math.min(1.20, (state.time - 90) / 90 * 1.20);
     }
     if (state.runIndex === 3 && state.time > 90 && type !== 'elite' && type !== 'boss') {
@@ -6118,7 +6165,9 @@
       // build — the strict debut clamp removed its late burst pressure.
       // A spawn-side HP ramp (+35% cap @180s, same mechanism as Run 2's)
       // taxes the late game without feeding the XP economy.
-      hpMul *= 1 + Math.min(0.35, (state.time - 90) / 90 * 0.35);
+      // 5.6 cal-A: cap 0.35 -> 0.60 — same lift as Run 2 (elite-event draft
+      // + first-band XP) floated both Run 3 groups to 90%.
+      hpMul *= 1 + Math.min(0.60, (state.time - 90) / 90 * 0.60);
     }
     // Round 5.1 calibration (coordinator, enemy-only knob): the dash round's two
     // pool buffs count toward family stacks, so bots incidentally reach family
@@ -6147,6 +6196,7 @@
     e.vy = 0;
     e.isMini = !!opts.isMini;
     e.isElite = (type === 'elite');
+    e.eventElite = false; // ROUND 5.6: reset on every spawn (pool reuse); elite branch re-sets it
     e.affix = '';
     e.shieldHp = 0;
     e.buffedByPriest = false;
@@ -6210,11 +6260,24 @@
       e.baseType = bt;
       e.affix = simRng() < 0.5 ? 'shield' : 'haste';
       e.hp = Math.round(bDef.hp * 6 * 0.75); // §3: ×6 × 0.75, no hpMul
+      e.eventElite = !!opts.eventElite; // unconditional: pool objects are reused
+      if (e.eventElite) {
+        // ROUND 5.6: 1:30 event elite is an enhanced elite — larger silhouette
+        // (radius x1.85 vs x1.6 of base def) and extra HP on later runs
+        // (Run 1 stays at the standard elite strength: tutorial-run courtesy).
+        // 5.6 cal-D: Run 2 event-elite HP 1.2 -> 1.7. The event's extra draft
+        // is the 5.6 lift itself; on Run 2 the two non-dash groups sat one
+        // seed over band under cal-B while dash Run 2 had margin (75%) — a
+        // tankier Run 2 event gate taxes exactly the facetank groups that
+        // farm the draft fastest, at the moment the lift is handed out.
+        var evMul = state.runIndex === 1 ? 1.0 : (state.runIndex === 2 ? 1.7 : 1.3);
+        e.hp = Math.round(e.hp * evMul);
+      }
       e.maxHp = e.hp;
       e.shieldHp = e.affix === 'shield' ? Math.round(e.maxHp * 0.35) : 0;
       e.speed = bDef.speed * (e.affix === 'haste' ? 1.28 : 1.0);
       e.dmg = Math.round(bDef.dmg * 1.25);
-      e.radius = Math.round(bDef.radius * 1.6);
+      e.radius = Math.round(bDef.radius * (opts.eventElite ? 1.85 : 1.6));
       e.xp = 6;
       e.kbRes = 0.25;
       e.color = bDef.color;
@@ -6225,6 +6288,11 @@
       // historically land in the Boss phase (death medians 158–168s), so a
       // longer Boss fight is the pressure that reaches the marginal seeds —
       // it feeds no XP and dash cannot shorten it.
+      // 5.6 cal-C (REVERTED in cal-D): Run 2 boss 820 -> 950 backfired —
+      // no-dash Run 2 went 90% -> 95% (the marginal seed's cal-B death was
+      // at the 162s entrance, before boss HP could matter; the longer fight
+      // only reshuffled trajectories). Boss HP is back to 820; cal-D moves
+      // the pressure to the 1:30 event elite instead (see elite branch).
       var bossHp = state.runIndex === 1 ? 1150 : (state.runIndex === 2 ? 820 : 1300);
       e.hp = bossHp;
       e.maxHp = bossHp;
@@ -6239,6 +6307,15 @@
       e.bossChargeTimer = 4.0;
       e.color = def.color;
       e.stroke = def.stroke;
+      // ROUND 5.6: entrance slam — ground-impact ring + dust burst + a short
+      // shake inside the existing trauma budget (the debut beat already used
+      // 0.55 at warning time; slam adds 0.45, trauma^2 falloff keeps it tame).
+      state.bossEvent.entranceAt = state.time;
+      state.bossEvent.entranceSlam = true;
+      spawnRingFx(e.x, e.y, 200, '#FF3D68', 0.5, 6, 'ring');
+      spawnRingFx(e.x, e.y, 120, '#FFE26A', 0.38, 4, 'ring');
+      spawnParticles(e.x, e.y, 16, '#C9A06B', 90, 260, 3, 6, { decorative: true });
+      addTrauma(0.45);
     } else {
       e.hp = Math.round(def.hp * hpMul);
       e.maxHp = e.hp;
@@ -6264,6 +6341,11 @@
     // density knob and boss tables).
     if (state.runIndex >= 3 && type !== 'boss' && state.time > 120) {
       e.dmg = Math.round(e.dmg * 1.4);
+      // 5.6 cal-B: speed x1.12 joins the damage step — cal-A's HP ramp
+      // landed no-dash Run 3 (80%) but the dash group stayed at 90%; speed
+      // taxes the kiting/dashing bot's contact rate. No-dash sits mid-band
+      // (target range 60-75%), so a shared step is affordable.
+      e.speed = Math.round(e.speed * 1.12);
     }
     // Round 5.1 calibration (cont.): Run 1 contact damage x1.45 + speed x1.12
     // after 130s — HP sponge alone does not create deaths (round 5 lesson), and
@@ -6282,8 +6364,15 @@
       // it kills the Boss early and dashes the rings. The no-dash group has
       // band headroom (floor 80%), so one more shared late-contact step is
       // affordable if it costs both groups a seed or two.
-      e.dmg = Math.round(e.dmg * 1.70);
-      e.speed = Math.round(e.speed * 1.24);
+      // 5.6 cal-A: dmg 1.70 -> 1.85, speed 1.24 -> 1.30 — the 5.6 lift
+      // (elite-event draft + first-band XP) put BOTH Run 1 groups at 20/20;
+      // a cal8-sized step on the same late-contact knob is the counter.
+      // 5.6 cal-B: speed 1.30 -> 1.38 — cal-A landed the no-dash group (95%)
+      // but the dash group still ran 20/20 (it dashes through the contact
+      // damage); speed is the lever that converts to contacts between
+      // dashes (cal5 lesson). No-dash has floor headroom (80%).
+      e.dmg = Math.round(e.dmg * 1.85);
+      e.speed = Math.round(e.speed * 1.38);
     }
     if (state.runIndex === 2 && type !== 'boss') {
       if (state.time > 160) e.dmg = Math.round(e.dmg * 1.4);
@@ -6293,7 +6382,11 @@
       // (Round 5.1: damage/speed were pushed higher in cal2 and overshot the
       // dash-enabled group below band — dash bots dive into packs — so they sit
       // at round-5 levels and the HP ramp above does the extra work.)
-      if (state.time > 120) e.speed = Math.round(e.speed * 1.10);
+      // 5.6 cal-B: speed 1.10 -> 1.16 — under cal-A (ramp 1.45) the three
+      // Run 2 groups read 95/95/90, ALL over band; the 5.1 overshoot risk is
+      // inverted now (every group has ceiling pressure, floors are 15-25
+      // points away), so a moderate speed step is the shared lever.
+      if (state.time > 120) e.speed = Math.round(e.speed * 1.16);
     }
 
     recordMonsterSeen(type);
@@ -6741,9 +6834,132 @@
     state.director.encirclementCount = spawned;
   }
 
+  // =========================================================================
+  // ROUND 5.6: THREE-ACT STRUCTURE + BOSS EVENT-IFICATION
+  // Acts: 0-60s / 60-120s / 120-180s. Act heads fire the Tier-2 qualitative
+  // celebration banner (non-modal, <=1.2s, slowMoDur 0 so simulation timing
+  // is untouched). The arena palette (floor / grid / faint wash) lerps over
+  // ~1.6s per act — background layer only, entities are never recolored.
+  // =========================================================================
+  var ACT_DEFS = [
+    { at: 0,   label: '第一幕', name: '兽潮初起', icon: 'Ⅰ', color: '#FFD23C' },
+    { at: 60,  label: '第二幕', name: '暗潮涌动', icon: 'Ⅱ', color: '#6BE0FF' },
+    { at: 120, label: '第三幕', name: '决战',     icon: 'Ⅲ', color: '#FF5A3C' }
+  ];
+  // Palette targets: floor colors are pre-blended with each act's tint wash
+  // (act2: cool slate wash 0.12 over #0D1417; act3: ember wash 0.12 over
+  // #1A0D0A). There is deliberately NO separate full-screen wash rect — the
+  // zero-full-screen-flash red line (§2.6, smoke 19c) forbids runtime
+  // full-screen semi-transparent fills, so the tint is baked into the floor.
+  var ACT_PALETTES = [
+    { floor: [22, 17, 12], grid: [255, 224, 180], wash: [0, 0, 0, 0] },
+    { floor: [16, 29, 34], grid: [170, 220, 235], wash: [0, 0, 0, 0] },
+    { floor: [42, 17, 13], grid: [255, 190, 160], wash: [0, 0, 0, 0] }
+  ];
+
+  function actIndexForTime(t) {
+    return t >= 120 ? 3 : (t >= 60 ? 2 : 1);
+  }
+
+  function fireActBanner(actIdx) {
+    var def = ACT_DEFS[actIdx - 1];
+    if (!def) return;
+    state.acts.current = actIdx;
+    celebrateQualitative({
+      icon: def.icon,
+      name: def.name,
+      label: def.label,
+      color: def.color,
+      dur: 1.2,
+      slowMoDur: 0,
+      ringRadius: 150
+    });
+  }
+
+  // Advance the arena palette toward the current act's target (~1.6s sweep).
+  // True proportional interpolation over 1.6s from a snapshot taken at the
+  // act change (a fixed-step rate limiter would finish small deltas in
+  // ~0.25s — the transition must read as a gradual sweep, smoke W16b).
+  function updateActPalette(dt) {
+    var a = state.acts;
+    var target = ACT_PALETTES[a.current - 1] || ACT_PALETTES[0];
+    if (a.paletteAct !== a.current) {
+      a.lerpFrom = { floor: a.floor.slice(), grid: a.grid.slice(), wash: a.wash.slice() };
+      a.lerpT = 0;
+      a.paletteAct = a.current;
+    }
+    if (a.lerpT < 1 && a.lerpFrom) {
+      a.lerpT = Math.min(1, a.lerpT + dt / 1.6);
+      var k = a.lerpT;
+      for (var i = 0; i < 3; i++) {
+        a.floor[i] = a.lerpFrom.floor[i] + (target.floor[i] - a.lerpFrom.floor[i]) * k;
+        a.grid[i] = a.lerpFrom.grid[i] + (target.grid[i] - a.lerpFrom.grid[i]) * k;
+        a.wash[i] = a.lerpFrom.wash[i] + (target.wash[i] - a.lerpFrom.wash[i]) * k;
+      }
+      a.wash[3] = a.lerpFrom.wash[3] + (target.wash[3] - a.lerpFrom.wash[3]) * k;
+      if (a.lerpT >= 1) a.lerpFrom = null;
+    }
+  }
+
+  function rgbString(arr) {
+    return 'rgb(' + Math.round(arr[0]) + ',' + Math.round(arr[1]) + ',' + Math.round(arr[2]) + ')';
+  }
+
+  // ROUND 5.6: 1:30 elite event — one enhanced elite (bigger silhouette, gold
+  // nameplate, tougher on later runs), reward stays on the standard elite
+  // chest-drop path. Independent of the 150s debut elite (Run 3+).
+  function triggerEliteEvent() {
+    if (state.director.eliteEventDone || state.director.eliteEventQueued) return;
+    var ptE = pickEdgePoint(260);
+    if (!queueEnemySpawn('elite', ptE.x, ptE.y, ptE.edgeX, ptE.edgeY, true, false, true)) {
+      return; // spawn-warning pool full this frame — updateDirector retries next frame
+    }
+    // Codex 5.6 finding: the event counts as DONE only when the elite
+    // actually materializes (see the spawn-warning expiry loop) — if the
+    // enemy pool is exhausted at expiry, the queued flag clears and the
+    // event re-triggers instead of being silently consumed.
+    state.director.eliteEventQueued = true;
+    AudioEngine.playSfx('eliteWarn', 1);
+    addTrauma(0.35);
+    showBanner('精英事件 · 强化精英现身', '击败必掉金色宝箱（额外三选一）', '#FF9A3C', 1.3);
+  }
+
   function updateDirector(dt) {
     if (state.director.paused) return;
     var t = state.time;
+
+    // ROUND 5.6: act transitions (act 1 banner shortly after combat starts;
+    // onboarding freezes the sim at t=0, so it fires right after dismissal)
+    var actNow = actIndexForTime(t);
+    if (state.director.actShown < actNow && (actNow > 1 || t >= 0.5)) {
+      state.director.actShown = actNow;
+      fireActBanner(actNow);
+    }
+    if (state.acts.current !== actNow) state.acts.current = actNow;
+
+    // ROUND 5.6: 1:30 elite event — only inside its window [90, 150): if the
+    // clock arrives past 150 (debug time jump), the beat is skipped rather
+    // than colliding with the boss warning/entrance set-piece.
+    if (!state.director.eliteEventDone && t >= 90) {
+      if (t < 150) {
+        triggerEliteEvent();
+      } else if (!state.director.eliteEventQueued) {
+        state.director.eliteEventDone = true;
+      }
+    }
+
+    // ROUND 5.6: boss pre-warning (banner + the bossWarn signature sound).
+    // The boss body materializes 0.5s after its debut queue (the standard
+    // spawn-warning pipeline), so the warning fires at debut-2.5 and the
+    // entrance slam lands exactly 3.0s after the banner, as announced
+    // (Codex 5.6 finding: at debut-3 the slam trailed the countdown by 0.5s).
+    if (!state.director.bossWarned && !state.director.bossSpawned &&
+        state.runIndex >= ENEMY_DEFS.boss.minRun && t >= ENEMY_DEFS.boss.debut - 2.5) {
+      state.director.bossWarned = true;
+      state.bossEvent.warnedAt = t;
+      AudioEngine.playSfx('bossWarn', 1);
+      showBanner('警告 · 虚空巨像即将降临', '3 秒后入场 · 留意脚下冲击环', '#FF3D68', 1.4);
+    }
 
     // Teaching encirclement at t≈35s on Run 1 only (§4)
     if (state.runIndex === 1 && !state.director.encirclementDone && t >= 35.0 && t <= 42.0) {
@@ -6764,7 +6980,14 @@
       var sw = spawnWarnPool.items[w];
       sw.timer -= dt;
       if (sw.timer <= 0) {
-        spawnEnemyImmediate(sw.type, sw.x, sw.y, { forceCap: sw.isBoss || sw.isElite });
+        var spawnedEv = spawnEnemyImmediate(sw.type, sw.x, sw.y, { forceCap: sw.isBoss || sw.isElite, eventElite: sw.eventElite });
+        if (sw.eventElite) {
+          // ROUND 5.6 (Codex fix): the elite event completes only on actual
+          // materialization; on pool exhaustion the queued flag clears so
+          // updateDirector re-triggers the event instead of losing it.
+          if (spawnedEv) state.director.eliteEventDone = true;
+          else state.director.eliteEventQueued = false;
+        }
         spawnWarnPool.freeAt(w);
       }
     }
@@ -10337,6 +10560,9 @@
     // 2) Spawn director
     updateDirector(dt);
 
+    // 2b) ROUND 5.6: arena palette lerp toward the current act
+    updateActPalette(dt);
+
     // 3) Auto-fire base weapon (脉冲发射器)
     p.fireCd -= dt;
     if (p.fireCd <= 0 && enemyPool.count > 0) {
@@ -10652,12 +10878,18 @@
             e.bossSummonTimer -= dt;
             if (e.bossSummonTimer <= 0) {
               e.bossSummonTimer = 4.0;
+              // ROUND 5.6: signature-mechanic telemetry (periodic summon) —
+              // counted only when at least one summon actually queued
+              // (Codex 5.6 finding: the counter previously incremented even
+              // if every queue attempt failed on a full warning pool).
+              var anySummon = false;
               for (var s = 0; s < 3; s++) {
                 var sa = simRng() * Math.PI * 2;
                 var sx = clamp(e.x + Math.cos(sa) * (e.radius + 26), 16, W - 16);
                 var sy = clamp(e.y + Math.sin(sa) * (e.radius + 26), 80, H - 16);
-                queueEnemySpawn('chaser', sx, sy, sx, sy, false, false);
+                if (queueEnemySpawn('chaser', sx, sy, sx, sy, false, false)) anySummon = true;
               }
+              if (anySummon) state.bossEvent.summons++;
             }
           } else {
             // Phase 2: Charge + Ring barrage (no ring barrage on Run 1!)
@@ -12678,12 +12910,15 @@
     c.save();
     c.imageSmoothingEnabled = false;
 
-    // 1) Near-black warm arena floor (#16110C, zero purple-blue gradient!)
-    c.fillStyle = '#16110C';
+    // 1) Arena floor — ROUND 5.6: base color / grid tint / speck tint all lerp
+    // per act (act 1 = the original near-black warm #16110C; background only,
+    // entities are never recolored so family colors stay readable).
+    var pal = state.acts;
+    c.fillStyle = rgbString(pal.floor);
     c.fillRect(0, 0, W, H);
 
-    // Subtle warm pixel-grid arena floor + sparse tactile stone specks
-    c.strokeStyle = 'rgba(255, 224, 180, 0.045)';
+    // Subtle pixel-grid arena floor + sparse tactile stone specks
+    c.strokeStyle = 'rgba(' + Math.round(pal.grid[0]) + ',' + Math.round(pal.grid[1]) + ',' + Math.round(pal.grid[2]) + ', 0.045)';
     c.lineWidth = 1;
     c.beginPath();
     for (var gx = 60; gx < W; gx += 60) {
@@ -12693,13 +12928,16 @@
       c.moveTo(0, gy); c.lineTo(W, gy);
     }
     c.stroke();
-    c.fillStyle = 'rgba(255, 220, 175, 0.05)';
+    c.fillStyle = 'rgba(' + Math.round(pal.grid[0]) + ',' + Math.round(pal.grid[1]) + ',' + Math.round(pal.grid[2]) + ', 0.05)';
     for (var tx = 30; tx < W; tx += 120) {
       for (var ty = 90; ty < H; ty += 120) {
         c.fillRect(tx, ty, 3, 3);
         c.fillRect(tx + 54, ty + 48, 3, 3);
       }
     }
+    // (No act wash rect: the act tint is pre-blended into the floor color
+    // above — a runtime full-screen semi-transparent fill would break the
+    // zero-full-screen-flash red line audited by smoke 19c.)
 
     // Apply trauma² camera shake
     c.translate(state.juice.shakeX, state.juice.shakeY);
@@ -13732,6 +13970,24 @@
         c.fillText(e.affix === 'shield' ? '护盾' : '疾行', drawX, drawY - r - 10);
       }
 
+      // ROUND 5.6: event-elite nameplate + pulsing gold ring (1:30 elite event)
+      if (e.isElite && e.eventElite) {
+        c.strokeStyle = 'rgba(255, 154, 60, ' + (0.65 + Math.sin(state.time * 5) * 0.25).toFixed(2) + ')';
+        c.lineWidth = 2.5;
+        c.setLineDash([6, 4]);
+        c.beginPath();
+        c.arc(drawX, drawY, r + 10, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.font = "800 13px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
+        c.textAlign = 'center';
+        c.fillStyle = '#FF9A3C';
+        c.strokeStyle = '#090604';
+        c.lineWidth = 3;
+        c.strokeText('强化精英', drawX, drawY - r - 26);
+        c.fillText('强化精英', drawX, drawY - r - 26);
+      }
+
       // Status layer rendering cues (ROUND4 §1.2: burn orange sparks, shock blue arc, mark crosshair, unbalance stars)
       if (e.burnTimer > 0) {
         var bOsc = Math.sin(state.time * 16 + e.id);
@@ -14239,6 +14495,25 @@
     var xpPct = Math.max(0, Math.min(100, (state.xp / state.xpNext) * 100));
     elXpFill.style.width = xpPct.toFixed(1) + '%';
     elXpLabel.textContent = '晶片 ' + Math.floor(state.xp) + ' / ' + state.xpNext;
+
+    // ROUND 5.6: boss named HP bar — visible only while a boss is alive
+    if (elBossBarWrap && elBossFill && elBossLabel) {
+      var bossEnt = null;
+      for (var bei = 0; bei < enemyPool.count; bei++) {
+        if (enemyPool.items[bei].type === 'boss') { bossEnt = enemyPool.items[bei]; break; }
+      }
+      if (bossEnt) {
+        var bPct = Math.max(0, Math.min(100, (bossEnt.hp / Math.max(1, bossEnt.maxHp)) * 100));
+        elBossBarWrap.classList.remove('hidden');
+        elBossBarWrap.classList.toggle('phase2', bossEnt.bossPhase === 2);
+        elBossFill.style.width = bPct.toFixed(1) + '%';
+        elBossLabel.textContent = '虚空巨像 · ' + (bossEnt.bossPhase === 2 ? '二阶段' : '一阶段');
+        state.bossEvent.barVisible = true;
+      } else {
+        elBossBarWrap.classList.add('hidden');
+        state.bossEvent.barVisible = false;
+      }
+    }
 
     updateDashUi();
     updateQualBannerUi();
@@ -15311,6 +15586,22 @@
     state.director.debutMixReadyAt = {};
     state.director.eliteSpawned = false;
     state.director.bossSpawned = false;
+    state.director.actShown = 0;
+    state.director.eliteEventDone = false;
+    state.director.eliteEventQueued = false;
+    state.director.bossWarned = false;
+    state.acts.current = 1;
+    state.acts.floor = [22, 17, 12];
+    state.acts.grid = [255, 224, 180];
+    state.acts.wash = [0, 0, 0, 0];
+    state.acts.lerpFrom = null;
+    state.acts.lerpT = 1;
+    state.acts.paletteAct = 1;
+    state.bossEvent.warnedAt = -1;
+    state.bossEvent.entranceAt = -1;
+    state.bossEvent.entranceSlam = false;
+    state.bossEvent.summons = 0;
+    state.bossEvent.barVisible = false;
     state.director.bannerText = '';
     state.director.bannerSub = '';
     state.director.bannerColor2 = null;
@@ -16084,6 +16375,39 @@
         },
         bannerText: state.director.bannerText || '',
         bannerTimer: Number((state.director.bannerTimer || 0).toFixed(2)),
+        acts: {
+          current: state.acts.current,
+          shown: state.director.actShown,
+          floor: rgbString(state.acts.floor),
+          grid: rgbString(state.acts.grid),
+          washAlpha: Number(state.acts.wash[3].toFixed(3))
+        },
+        boss: (function () {
+          var be = null;
+          for (var bi9 = 0; bi9 < enemyPool.count; bi9++) {
+            if (enemyPool.items[bi9].type === 'boss') { be = enemyPool.items[bi9]; break; }
+          }
+          return {
+            warned: state.director.bossWarned,
+            warnedAt: state.bossEvent.warnedAt,
+            spawned: state.director.bossSpawned,
+            alive: !!be,
+            hp: be ? Math.round(be.hp) : 0,
+            maxHp: be ? Math.round(be.maxHp) : 0,
+            phase: be ? be.bossPhase : 0,
+            entranceAt: state.bossEvent.entranceAt,
+            entranceSlam: state.bossEvent.entranceSlam,
+            summons: state.bossEvent.summons,
+            barVisible: state.bossEvent.barVisible
+          };
+        })(),
+        eliteEvent: (function () {
+          var aliveEv = false;
+          for (var ei9 = 0; ei9 < enemyPool.count; ei9++) {
+            if (enemyPool.items[ei9].eventElite) { aliveEv = true; break; }
+          }
+          return { done: state.director.eliteEventDone, alive: aliveEv };
+        })(),
         qualCelebration: {
           active: !!state.qualBanner.active,
           icon: state.qualBanner.icon || '',
@@ -16378,6 +16702,7 @@
           out.push({
             idx: i, type: e.type, baseType: e.baseType, x: Math.round(e.x), y: Math.round(e.y),
             hp: e.hp, maxHp: e.maxHp, aiState: e.aiState, burrowed: !!e.burrowed,
+            isElite: !!e.isElite, eventElite: !!e.eventElite, radius: e.radius,
             shieldBlocks: e.shieldBlocks || 0, faceX: Number((e.faceX || 0).toFixed(2)), faceY: Number((e.faceY || 0).toFixed(2))
           });
         }

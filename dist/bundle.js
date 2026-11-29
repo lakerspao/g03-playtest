@@ -64,6 +64,18 @@
     invulnDur: 0.40
   };
 
+  // Player Active Dash parameters (ROUND51-ORDER §1 & §2)
+  var DASH_CONFIG = {
+    duration: 0.22,          // Constant-velocity dash window (s)
+    distance: 130,           // Target displacement (~130px)
+    baseCooldown: 2.0,       // Base cooldown (s), starts after dash ends
+    galeMulPerStack: 0.75,   // dash_gale: -25%/stack multiplicative (2 stacks = 0.5625)
+    surgeDur: 1.5,           // dash_surge: post-dash fire-rate boost duration (s)
+    surgeBonusPerStack: 0.15,// dash_surge: +15% fire rate per stack
+    openingHintDur: 4.2,     // First-run opening dash subtitle duration (s)
+    ringCircumference: 2 * Math.PI * 20.5
+  };
+
   // Tap-to-move tuning parameters (SLICE-ORDER / CONTROL-ORDER v2 §1)
   var TAP_CTRL = {
     vmaxBase: 400,         // Base max speed (px/s), scaled proportionally by (stats.moveSpeed / BASE_PLAYER.moveSpeed)
@@ -595,7 +607,7 @@
     w_sidekick: 'wpn_sidekick'
   };
 
-  // 21 Buffs / 8 Families / 2 Tiers (intuitive | complex)
+  // 23 Buffs / 8 Families / 2 Tiers (intuitive | complex)
   var BUFFS = [
     // Attack (#FF5A3C)
     {
@@ -660,6 +672,15 @@
         return '射速 ' + st.fireRate.toFixed(2) + ' → ' + (st.fireRate * 1.45).toFixed(2) + ' · 伤害 -10%';
       }
     },
+    {
+      id: 'dash_surge', name: '破风余势', family: 'firerate', tier: 'complex', max: 3, glyph: '✶',
+      desc: '主动冲刺结束后 1.5s 内攻速暴涨（每层 +15%），穿阵瞬间倾泻火力',
+      deltaText: function (s) {
+        var p0 = s * 15;
+        var p1 = (s + 1) * 15;
+        return '冲刺后 1.5s 攻速 +' + p0 + '% → +' + p1 + '%';
+      }
+    },
     // Projectile (#3CC8FF)
     {
       id: 'splitter', name: '分流器', family: 'projectile', tier: 'intuitive', max: 4, glyph: '❖',
@@ -715,6 +736,15 @@
       desc: '边跑边大范围吸晶片，加快全期升级节奏',
       deltaText: function (s, st) {
         return '移速 ' + Math.round(st.moveSpeed) + ' → ' + Math.round(st.moveSpeed * 1.08) + ' · 拾取 +25%';
+      }
+    },
+    {
+      id: 'dash_gale', name: '回旋气流', family: 'speed', tier: 'intuitive', max: 2, glyph: '↺',
+      desc: '主动冲刺冷却每层 −25%（乘算），高频穿插撕开合围',
+      deltaText: function (s) {
+        var c0 = DASH_CONFIG.baseCooldown * Math.pow(DASH_CONFIG.galeMulPerStack, s);
+        var c1 = DASH_CONFIG.baseCooldown * Math.pow(DASH_CONFIG.galeMulPerStack, s + 1);
+        return '冲刺冷却 ' + c0.toFixed(2) + 's → ' + c1.toFixed(2) + 's (−25%)';
       }
     },
     // Vital / Pickup (#FF7AB0)
@@ -948,6 +978,7 @@
       bossWarn:      [0.95, 0, 110, 0.03, 0.30, 0.45, 2, 1.8, -1.5, 0, 0, 0, 0, 0.25, 0, 0.1, 0.08, 0.85, 0.08, 0, -450],
       chest:         [0.88, 0, 587, 0.01, 0.08, 0.30, 0, 1.0, 0, 0, 293, 0.06, 0.09, 0, 0, 0, 0.06, 0.85, 0.04],
       codexUnlock:   [0.72, 0, 740, 0.01, 0.06, 0.20, 0, 1.0, 0, 0, 220, 0.05, 0, 0, 0, 0, 0.04, 0.80, 0.03],
+      dash:          [0.65, 0, 520, 0.005, 0.04, 0.14, 0, 0.7, 14.0, 0, 0, 0, 0, 0.22, 0, 0, 0.01, 0.70, 0.02],
 
       // 8 Family Buff Pick Signatures (distinct frequency bands!)
       buff_attack:     [0.85, 0, 240, 0.01, 0.09, 0.22, 2, 1.4, 3.5, 0, 120, 0.06, 0, 0.1, 0, 0, 0.03, 0.85, 0.04],
@@ -1866,6 +1897,12 @@
   var elXpLabel = document.getElementById('xp-label');
   var elHudBuffs = document.getElementById('hud-buffs');
   var elDodgeBtn = document.getElementById('dodge-btn');
+  var elActionCluster = document.getElementById('action-cluster');
+  var elDashBtn = document.getElementById('dash-btn');
+  var elDashCdSweep = document.getElementById('dash-cd-sweep');
+  var elDashLabel = document.getElementById('dash-label');
+  var elDashOpeningHint = document.getElementById('dash-opening-hint');
+  var elStartDashSideBtn = document.getElementById('start-dash-side-btn');
 
   var elStartOverlay = document.getElementById('start-overlay');
   var elRunBadge = document.getElementById('run-badge');
@@ -2030,6 +2067,7 @@
       totalGems: 0,
       dodgeBank: 0,
       vfxLevel: 'full',
+      dashSide: 'right',
       lastChar: null,
       legacy: null,
       mastery: { flame: 0, gale: 0, maul: 0 },
@@ -2057,6 +2095,9 @@
     }
     if (rawObj.vfxLevel === 'full' || rawObj.vfxLevel === 'reduced' || rawObj.vfxLevel === 'off') {
       base.vfxLevel = rawObj.vfxLevel;
+    }
+    if (rawObj.dashSide === 'left' || rawObj.dashSide === 'right') {
+      base.dashSide = rawObj.dashSide;
     }
     if (typeof rawObj.lastChar === 'string' && CHARACTERS[rawObj.lastChar]) {
       base.lastChar = rawObj.lastChar;
@@ -2381,6 +2422,7 @@
     state.adPaused = false;
     if (elAdOverlay) elAdOverlay.classList.add('hidden');
     updateAdGuardUi();
+    syncActionClusterVisibility();
     if (resolve) resolve({ completed: !!completed });
   }
 
@@ -2448,6 +2490,7 @@
       if (elAdBrandTitle) elAdBrandTitle.textContent = adDef.brand;
       if (elAdBrandSlogan) elAdBrandSlogan.textContent = adDef.slogan;
       if (elAdOverlay) elAdOverlay.classList.remove('hidden');
+      syncActionClusterVisibility();
 
       updateMockAdUi();
       adRuntime.timerId = setInterval(function () {
@@ -2796,6 +2839,21 @@
       freeBonusTimer: 0,
       saveAccum: 0
     },
+    dash: {
+      dashing: false,
+      timer: 0,
+      cooldownLeft: 0,
+      cooldownMax: DASH_CONFIG.baseCooldown,
+      dirX: 0,
+      dirY: -1,
+      surgeTimer: 0,
+      surgeActive: false,
+      countThisRun: 0,
+      openingHintTimer: 0,
+      openingHintShown: false,
+      pressedUntilMs: 0,
+      readyPulseUntilMs: 0
+    },
     drafts: 0,
     pendingDrafts: 0,
     draftOptions: [],
@@ -2957,6 +3015,9 @@
       debutMixReadyAt: {},
       eliteSpawned: false,
       bossSpawned: false,
+      encirclementDone: false,
+      encirclementCount: 0,
+      encirclementTime: -1,
       bannerText: '',
       bannerSub: '',
       bannerColor: '#FFD23C',
@@ -3005,6 +3066,9 @@
       targetActive: false,
       targetX: 0,
       targetY: 0,
+      lastTapDirX: 0,
+      lastTapDirY: -1,
+      hasLastTapDir: false,
       markerPulse: 0,
       markerPop: 0,
       stopFlashX: 0,
@@ -3123,6 +3187,11 @@
       if (state.resonanceFx.overdriveStacks >= 5) {
         dmg *= 1.15;
       }
+    }
+
+    // Dash buff dash_surge (破风余势): +15% fireRate per stack for 1.5s after dash ends (ROUND51 §2)
+    if (state.dash && state.dash.surgeActive && (b.dash_surge || 0) > 0) {
+      fr *= (1 + (b.dash_surge || 0) * DASH_CONFIG.surgeBonusPerStack);
     }
 
     // Resonance res_bloodfury (血怒): HP < 40% -> +3% dmg per attack total stack; HP >= 40% inactive (ROUND5 §1.1)
@@ -3280,6 +3349,9 @@
     }
     if (state.resonances.res_overdrive && state.resonanceFx.overdriveStacks > 0 && (!wDefForRes || wDefForRes.family !== 'build')) {
       fireRateMul *= getOverdriveFireRateMul();
+    }
+    if (state.dash && state.dash.surgeActive && (state.buffs.dash_surge || 0) > 0 && (!wDefForRes || wDefForRes.family !== 'build')) {
+      fireRateMul *= (1 + (state.buffs.dash_surge || 0) * DASH_CONFIG.surgeBonusPerStack);
     }
     return {
       affixId: afId,
@@ -3875,6 +3947,179 @@
     var cur = getVfxLevel();
     var idx = VFX_LEVEL_ORDER.indexOf(cur);
     return setVfxLevel(VFX_LEVEL_ORDER[(idx + 1) % VFX_LEVEL_ORDER.length]);
+  }
+
+  // =========================================================================
+  // 8B. PLAYER ACTIVE DASH & THUMB-ARC ACTION CLUSTER (ROUND51-ORDER §1-§3)
+  // =========================================================================
+  function getDashCooldownDuration() {
+    var stacks = (state.buffs && state.buffs.dash_gale) || 0;
+    return DASH_CONFIG.baseCooldown * Math.pow(DASH_CONFIG.galeMulPerStack, stacks);
+  }
+
+  function getDashSide() {
+    return profile.dashSide === 'left' ? 'left' : 'right';
+  }
+
+  function updateDashSideUi() {
+    var side = getDashSide();
+    if (elActionCluster) {
+      elActionCluster.classList.toggle('side-left', side === 'left');
+      elActionCluster.dataset.side = side;
+    }
+    if (elStartDashSideBtn) {
+      elStartDashSideBtn.textContent = side === 'left' ? '冲刺位：左' : '冲刺位：右';
+      elStartDashSideBtn.classList.toggle('is-left', side === 'left');
+      elStartDashSideBtn.dataset.dashSide = side;
+    }
+    if (elDashOpeningHint) {
+      elDashOpeningHint.textContent = side === 'left'
+        ? '点左下角冲刺可无敌穿过怪群'
+        : '点右下角冲刺可无敌穿过怪群';
+    }
+  }
+
+  function setDashSide(side) {
+    var norm = side === 'left' ? 'left' : 'right';
+    profile.dashSide = norm;
+    saveProfile(profile);
+    updateDashSideUi();
+    return norm;
+  }
+
+  function toggleDashSide() {
+    return setDashSide(getDashSide() === 'right' ? 'left' : 'right');
+  }
+
+  function isActionClusterVisible() {
+    if (state.phase !== 'playing' || adRuntime.open) return false;
+    if (elCodexOverlay && !elCodexOverlay.classList.contains('hidden')) return false;
+    if (elCharDetailOverlay && !elCharDetailOverlay.classList.contains('hidden')) return false;
+    if (elDraftOverlay && !elDraftOverlay.classList.contains('hidden')) return false;
+    if (elEndOverlay && !elEndOverlay.classList.contains('hidden')) return false;
+    if (elReviveOverlay && !elReviveOverlay.classList.contains('hidden')) return false;
+    if (elStartOverlay && !elStartOverlay.classList.contains('hidden')) return false;
+    return true;
+  }
+
+  function syncActionClusterVisibility() {
+    var vis = isActionClusterVisible();
+    if (elActionCluster) {
+      elActionCluster.classList.toggle('hidden', !vis);
+      elActionCluster.dataset.visible = vis ? 'true' : 'false';
+    }
+    if (elDashOpeningHint) {
+      var showHint = vis && state.dash.openingHintTimer > 0.01;
+      elDashOpeningHint.classList.toggle('hidden', !showHint);
+      elDashOpeningHint.dataset.visible = showHint ? 'true' : 'false';
+    }
+  }
+
+  function updateDashUi() {
+    syncActionClusterVisibility();
+    updateDashSideUi();
+    var isTeaching = (profile.completedRuns || 0) < 3;
+    if (elDashLabel) {
+      elDashLabel.classList.toggle('hidden', !isTeaching);
+    }
+    if (!elDashBtn) return;
+
+    var nowMs = performance.now();
+    var d = state.dash;
+    var cdMax = Math.max(0.05, d.cooldownMax || getDashCooldownDuration());
+    var onCd = !d.dashing && d.cooldownLeft > 0.0005;
+    var readyPulse = !d.dashing && !onCd && nowMs < d.readyPulseUntilMs;
+    var pressed = nowMs < d.pressedUntilMs;
+    var cdProg = d.dashing ? 0 : (onCd ? clamp(1 - d.cooldownLeft / cdMax, 0, 1) : 1);
+
+    elDashBtn.classList.toggle('is-teaching', isTeaching);
+    elDashBtn.classList.toggle('is-dashing', !!d.dashing);
+    elDashBtn.classList.toggle('is-cooldown', onCd);
+    elDashBtn.classList.toggle('is-ready-pulse', readyPulse);
+    elDashBtn.classList.toggle('is-pressed', pressed);
+    elDashBtn.dataset.dashState = d.dashing ? 'dashing' : (onCd ? 'cooldown' : (readyPulse ? 'ready-pulse' : 'idle'));
+    elDashBtn.dataset.cdProgress = cdProg.toFixed(4);
+    elDashBtn.dataset.cooldownLeft = d.cooldownLeft.toFixed(3);
+    elDashBtn.dataset.cooldownMax = getDashCooldownDuration().toFixed(3);
+
+    if (elDashCdSweep) {
+      var offset = DASH_CONFIG.ringCircumference * (1 - cdProg);
+      elDashCdSweep.setAttribute('stroke-dashoffset', offset.toFixed(2));
+    }
+  }
+
+  function isPointInActionCluster(clientX, clientY) {
+    if (!isActionClusterVisible()) return false;
+    if (elActionCluster && isPointInsideRect(clientX, clientY, elActionCluster.getBoundingClientRect())) return true;
+    if (elDashBtn && isPointInsideRect(clientX, clientY, elDashBtn.getBoundingClientRect())) return true;
+    if (elDodgeBtn && isPointInsideRect(clientX, clientY, elDodgeBtn.getBoundingClientRect())) return true;
+    return false;
+  }
+
+  function onDashGaleAcquired() {
+    var newMax = getDashCooldownDuration();
+    if (state.dash.cooldownLeft > 0) {
+      state.dash.cooldownLeft = Math.min(newMax, state.dash.cooldownLeft * DASH_CONFIG.galeMulPerStack);
+      state.dash.cooldownMax = newMax;
+    } else {
+      state.dash.cooldownMax = newMax;
+    }
+    updateDashUi();
+  }
+
+  function triggerDash() {
+    if (state.phase !== 'playing' || state.adPaused) return false;
+    var d = state.dash;
+    if (d.dashing || d.cooldownLeft > 0.0005) return false;
+
+    var p = state.player;
+    var inp = state.input;
+    // Direction priority (§1): current movement velocity -> character facing -> last tap target dir -> up
+    var dirX = 0;
+    var dirY = -1;
+    var vLen = Math.hypot(p.vx, p.vy);
+    if (vLen > 8) {
+      dirX = p.vx / vLen;
+      dirY = p.vy / vLen;
+    } else {
+      var fLen = Math.hypot(p.faceX, p.faceY);
+      if (fLen > 0.1) {
+        dirX = p.faceX / fLen;
+        dirY = p.faceY / fLen;
+      } else if (inp.hasLastTapDir) {
+        dirX = inp.lastTapDirX;
+        dirY = inp.lastTapDirY;
+      }
+    }
+
+    d.dashing = true;
+    d.timer = DASH_CONFIG.duration;
+    d.dirX = dirX;
+    d.dirY = dirY;
+    d.countThisRun++;
+    d.pressedUntilMs = performance.now() + 130;
+    d.readyPulseUntilMs = 0;
+
+    p.faceAngle = Math.atan2(dirY, dirX);
+    p.faceX = dirX;
+    p.faceY = dirY;
+    if (p.__damp) p.__damp.velocity_faceAngle = 0;
+
+    // Invulnerability window: reuse player.invuln with max() so existing hit/revive invuln is NEVER shortened (§1)
+    p.invuln = Math.max(p.invuln, DASH_CONFIG.duration);
+
+    // Subtle kinetic stretch & wind ring via unified VFX pipeline (zero simRng, zero fullscreen flash)
+    p.animScaleX = 1.18;
+    p.animScaleY = 0.86;
+    new window.TWEEN.Tween(p, tweenGroup)
+      .to({ animScaleX: 1, animScaleY: 1 }, 200)
+      .easing(window.TWEEN.Easing.Cubic.Out)
+      .start(tweenClockMs);
+    spawnRingFx(p.x, p.y, p.radius + 26, '#2EE6C8', 0.22, 3, 'ring');
+    AudioEngine.playSfx('dash', 2);
+
+    updateDashUi();
+    return true;
   }
 
   // Enemy-count gradient particle budget + VFX intensity level multiplier (§2.6)
@@ -5440,8 +5685,20 @@
     // non-elite/non-boss enemies; a +30%@120s ramp first try moved only the
     // weakest seed's death earlier, so the ramp was widened). Run 1 / Run 3+ untouched.
     if (state.runIndex === 2 && state.time > 90 && type !== 'elite' && type !== 'boss') {
+      hpMul *= 1 + Math.min(0.85, (state.time - 90) / 90 * 0.85);
+    }
+    // Round 5.1 calibration (coordinator, enemy-only knob): the dash round's two
+    // pool buffs count toward family stacks, so bots incidentally reach family
+    // awakenings/resonances more often and every tier lifted (even the no-dash
+    // control group hit 100% on Run 1). Compensation is HP-sponge based (slows
+    // kill throughput and gem income without feeding XP): Run 1 gets a late ramp
+    // (+0% @90s to +45% @180s) and Run 3 gets +0% @120s to +30% @180s, both
+    // non-elite/non-boss. Run 1's early tutorial game (0-90s) is untouched.
+    if (state.runIndex === 1 && state.time > 90 && type !== 'elite' && type !== 'boss') {
       hpMul *= 1 + Math.min(0.45, (state.time - 90) / 90 * 0.45);
     }
+    // (Round 5.1 cal4: a Run 3 HP ramp here coincided with a no-dash spike to
+    // 95% and was reverted; Run 3 pressure stays on the contact-damage knob.)
 
     e.id = nextEnemyUid++;
     e.type = type;
@@ -5542,11 +5799,33 @@
     // alone cut bot kills but produced no extra deaths (bots die to contact, not to
     // sponge), so Run 2 also scales spawned-enemy contact damage late-game
     // (x1.25 after 120s, x1.4 after 160s; boss excluded, its tuning is separate).
+    // Round 5.1 calibration (coordinator, enemy-only knob): Run 3 dash-enabled
+    // bots reached 90% (dash gap is widest under dense packs), so Run 3 non-boss
+    // contact damage scales x1.25 after 120s to tax imperfect escapes. (Density
+    // hikes were tried first and backfired — extra kills fed bot XP and raised
+    // clear rates — so density stays at the round-5 values and damage carries.)
+    // Uses state.runIndex >= 3 intentionally (Run 3+ tier scope, matching the
+    // density knob and boss tables).
+    if (state.runIndex >= 3 && type !== 'boss' && state.time > 120) {
+      e.dmg = Math.round(e.dmg * 1.4);
+    }
+    // Round 5.1 calibration (cont.): Run 1 contact damage x1.45 + speed x1.12
+    // after 130s — HP sponge alone does not create deaths (round 5 lesson), and
+    // Run 1's no-dash control group must stay <=95% without touching the
+    // tutorial early game. (cal4 sat exactly at the edge: the dash seed set
+    // produced one death, the no-dash set none; this nudge is the final step.)
+    if (state.runIndex === 1 && type !== 'boss' && state.time > 130) {
+      e.dmg = Math.round(e.dmg * 1.45);
+      e.speed = Math.round(e.speed * 1.12);
+    }
     if (state.runIndex === 2 && type !== 'boss') {
       if (state.time > 160) e.dmg = Math.round(e.dmg * 1.4);
       else if (state.time > 120) e.dmg = Math.round(e.dmg * 1.25);
       // Speed joins the same late-game window: kiting bots otherwise convert the
       // HP/damage pressure into zero extra contacts (0.4s invuln caps intake rate).
+      // (Round 5.1: damage/speed were pushed higher in cal2 and overshot the
+      // dash-enabled group below band — dash bots dive into packs — so they sit
+      // at round-5 levels and the HP ramp above does the extra work.)
       if (state.time > 120) e.speed = Math.round(e.speed * 1.10);
     }
 
@@ -5902,10 +6181,15 @@
       candidates.push({ type: 'dog', w: state.runIndex === 1 ? 14 : 18 });
     }
     if (state.director.debutDone.charger && t >= (mixReady.charger || 62) && countActiveType('charger') < getSpecialistCap('charger')) {
-      candidates.push({ type: 'charger', w: state.runIndex === 1 ? 6 : 10 });
+      // Round 5.1 calibration (enemy-only knob): Run 1 bots took zero deaths in
+      // 40 runs — chasers alone never catch a kiting bot. From 120s, Run 1's
+      // charger/spitter mix weights rise to the standard tiers' values (6 -> 12
+      // declared, capped by specialist caps) so late Run 1 has gap-closers and
+      // ranged pressure; the tutorial's first 120s mix is untouched.
+      candidates.push({ type: 'charger', w: state.runIndex === 1 ? (t > 120 ? 12 : 6) : 10 });
     }
     if (state.director.debutDone.spitter && t >= (mixReady.spitter || 85) && countActiveType('spitter') < getSpecialistCap('spitter')) {
-      candidates.push({ type: 'spitter', w: state.runIndex === 1 ? 6 : 10 });
+      candidates.push({ type: 'spitter', w: state.runIndex === 1 ? (t > 120 ? 12 : 6) : 10 });
     }
     if (state.director.debutDone.splitter && t >= (mixReady.splitter || 108) && countActiveType('splitter') < getSpecialistCap('splitter')) {
       candidates.push({ type: 'splitter', w: 10 });
@@ -5929,9 +6213,40 @@
     return 'chaser';
   }
 
+  // Teaching encirclement event (ROUND51-ORDER §4): runIndex=1 only, t≈35s once,
+  // ring of 10 normal chasers at r≈170px with walkable escape gaps + standard spawn telegraphs.
+  function triggerTeachingEncirclement() {
+    if (state.director.encirclementDone) return;
+    state.director.encirclementDone = true;
+    state.director.encirclementTime = state.time;
+    var p = state.player;
+    var ringR = 170;
+    // Clamp the ring center so the entire ring fits the arena, preserving angular spacing & escape gaps near edges/corners
+    var cx = clamp(p.x, ringR + 18, W - ringR - 18);
+    var cy = clamp(p.y, ringR + 82, H - ringR - 18);
+    var baseAng = simRng() * Math.PI * 2;
+    var spawned = 0;
+    for (var slot = 0; slot < 12; slot++) {
+      // Leave two opposite walkable escape gaps (slots 5 and 11) in addition to 64px inter-chaser spacing
+      if (slot === 5 || slot === 11) continue;
+      var ang = baseAng + (slot * Math.PI * 2) / 12;
+      var sx = clamp(cx + Math.cos(ang) * ringR, 18, W - 18);
+      var sy = clamp(cy + Math.sin(ang) * ringR, 82, H - 18);
+      if (queueEnemySpawn('chaser', sx, sy, sx, sy, false, false)) {
+        spawned++;
+      }
+    }
+    state.director.encirclementCount = spawned;
+  }
+
   function updateDirector(dt) {
     if (state.director.paused) return;
     var t = state.time;
+
+    // Teaching encirclement at t≈35s on Run 1 only (§4)
+    if (state.runIndex === 1 && !state.director.encirclementDone && t >= 35.0 && t <= 42.0) {
+      triggerTeachingEncirclement();
+    }
 
     // Trigger debut beats on schedule
     for (var i = 0; i < DEBUT_ORDER.length; i++) {
@@ -8860,6 +9175,7 @@
     }
 
     elDraftOverlay.classList.remove('hidden');
+    syncActionClusterVisibility();
     window.requestAnimationFrame(function () {
       if (draftGuard.active && draftGuard.openedAtMs === openedNow) {
         draftGuard.animRafReady = true;
@@ -8927,6 +9243,8 @@
     }
     if (pickedId === 'rb_bank') {
       updateDodgeUi();
+    } else if (pickedId === 'dash_gale') {
+      onDashGaleAcquired();
     }
 
     // Rare rule rb_mirror (镜像草案): grant +1 stack to a random owned non-max buff after draft completion
@@ -9050,12 +9368,18 @@
     state.input.targetActive = true;
     state.input.targetX = tx;
     state.input.targetY = ty;
+    var tdx = tx - p.x;
+    var tdy = ty - p.y;
+    var tLen = Math.hypot(tdx, tdy);
+    if (tLen > 1) {
+      state.input.lastTapDirX = tdx / tLen;
+      state.input.lastTapDirY = tdy / tLen;
+      state.input.hasLastTapDir = true;
+    }
     if (snapFacing) {
       state.input.markerPop = 1.0;
-      var dx = tx - p.x;
-      var dy = ty - p.y;
-      if (dx * dx + dy * dy > 1) {
-        var ang = Math.atan2(dy, dx);
+      if (tLen > 1) {
+        var ang = Math.atan2(tdy, tdx);
         p.faceAngle = ang;
         p.faceX = Math.cos(ang);
         p.faceY = Math.sin(ang);
@@ -9071,6 +9395,70 @@
     inp.markerPulse += dt * 5.4;
     if (inp.markerPop > 0) inp.markerPop = Math.max(0, inp.markerPop - dt * 5.0);
     if (inp.stopFlashTimer > 0) inp.stopFlashTimer = Math.max(0, inp.stopFlashTimer - dt);
+
+    // Active Dash override (ROUND51-ORDER §1): constant-velocity burst, invuln preserved,
+    // arena clamped, target preserved so normal tap/drag resumes seamlessly upon finish.
+    if (state.dash.dashing) {
+      var d = state.dash;
+      var stepDt = Math.min(dt, d.timer);
+      var dashSpeed = DASH_CONFIG.distance / DASH_CONFIG.duration;
+      // Ensure invuln lasts through the final sub-frame without shortening longer existing invuln
+      p.invuln = Math.max(p.invuln, d.timer);
+      p.vx = d.dirX * dashSpeed;
+      p.vy = d.dirY * dashSpeed;
+      if (p.__damp) {
+        p.__damp.velocity_vx = 0;
+        p.__damp.velocity_vy = 0;
+      }
+      p.x = clamp(p.x + p.vx * stepDt, p.radius + 4, W - p.radius - 4);
+      p.y = clamp(p.y + p.vy * stepDt, p.radius + 4, H - p.radius - 4);
+
+      if (getParticleBudget().trailsEnabled) {
+        p.trailTimer -= dt;
+        if (p.trailTimer <= 0) {
+          p.trailTimer = 0.032;
+          var dtr = trailPool.alloc();
+          if (dtr) {
+            dtr.x = p.x; dtr.y = p.y; dtr.r = p.radius * 0.92;
+            dtr.maxLife = 0.18; dtr.life = 0.18;
+            dtr.color = '#2EE6C8';
+          }
+        }
+      }
+
+      d.timer -= dt;
+      if (d.timer <= 0) {
+        d.dashing = false;
+        d.timer = 0;
+        var nextCd = getDashCooldownDuration();
+        d.cooldownMax = nextCd;
+        d.cooldownLeft = nextCd;
+
+        var kNow = inp.keys;
+        var hasKeyNow = !!(kNow.KeyA || kNow.ArrowLeft || kNow.KeyD || kNow.ArrowRight || kNow.KeyW || kNow.ArrowUp || kNow.KeyS || kNow.ArrowDown);
+        if (!hasKeyNow && !inp.targetActive) {
+          p.vx = 0;
+          p.vy = 0;
+        } else {
+          var vCap = getEffectiveVmax();
+          p.vx = d.dirX * vCap;
+          p.vy = d.dirY * vCap;
+        }
+
+        // dash_surge (破风余势): +15% fireRate/stack for 1.5s after dash ends
+        var surgeStacks = state.buffs.dash_surge || 0;
+        if (surgeStacks > 0) {
+          d.surgeTimer = DASH_CONFIG.surgeDur;
+          d.surgeActive = true;
+          recalcStats(0);
+          spawnDmgNum(p.x, p.y - p.radius - 16, '破风 +' + Math.round(surgeStacks * 15) + '%攻速', false, -1, 'pickup');
+          spawnRingFx(p.x, p.y, p.radius + 32, '#FFD23C', 0.28, 3, 'ring');
+          renderHudBuffs('dash_surge');
+        }
+        updateDashUi();
+      }
+      return;
+    }
 
     // Keyboard WASD / Arrow keys (retained for desktop play/debug)
     var k = inp.keys;
@@ -9333,6 +9721,29 @@
       healPlayer(st.regen * dt);
     }
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+
+    // Dash cooldown, surge buff timer & first-run opening hint (paused automatically outside playing)
+    if (!state.dash.dashing && state.dash.cooldownLeft > 0) {
+      state.dash.cooldownLeft = Math.max(0, state.dash.cooldownLeft - dt);
+      if (state.dash.cooldownLeft <= 0) {
+        state.dash.readyPulseUntilMs = performance.now() + 380;
+        updateDashUi();
+      }
+    }
+    if (state.dash.surgeTimer > 0) {
+      state.dash.surgeTimer = Math.max(0, state.dash.surgeTimer - dt);
+      if (state.dash.surgeTimer <= 0 && state.dash.surgeActive) {
+        state.dash.surgeActive = false;
+        recalcStats(0);
+        renderHudBuffs(null);
+      }
+    }
+    if (state.dash.openingHintTimer > 0) {
+      state.dash.openingHintTimer = Math.max(0, state.dash.openingHintTimer - dt);
+      if (state.dash.openingHintTimer <= 0) {
+        updateDashUi();
+      }
+    }
 
     // 1) Player movement (Tap-to-move Arrive + spring steering + WASD)
     updatePlayerMovement(dt);
@@ -12442,6 +12853,29 @@
     c.save();
     c.translate(Math.round(p.x), Math.round(p.y + p.animJumpY));
 
+    // Active Dash slipstream ring & dash_surge golden aura (ROUND51 §1-§2)
+    if (state.dash.dashing && state.phase === 'playing') {
+      c.save();
+      c.strokeStyle = '#2EE6C8';
+      c.lineWidth = 2.5;
+      c.globalAlpha = 0.85;
+      c.beginPath();
+      c.arc(0, 0, p.radius + 7, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    } else if (state.dash.surgeActive && getVfxLevel() !== 'off' && state.phase === 'playing') {
+      c.save();
+      c.strokeStyle = '#FFD23C';
+      c.lineWidth = 2;
+      c.globalAlpha = 0.58 + Math.sin(state.time * 16) * 0.18;
+      c.setLineDash([5, 4]);
+      c.beginPath();
+      c.arc(0, 0, p.radius + 11, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+
     // Auto-dodge readable visual indicator (cyan halo + "避障中"/"赠送避障" tag)
     if ((state.dodge.active || state.dodge.freeBonusTimer > 0) && state.phase === 'playing') {
       var dPulse = 1 + Math.sin(state.time * 10) * 0.1;
@@ -12831,12 +13265,14 @@
       var fam = FAMILIES[def.family];
       if (!fam) continue;
       var div = document.createElement('div');
-      div.className = 'hud-buff-item';
+      var isSurgeActive = (id === 'dash_surge' && state.dash && state.dash.surgeActive);
+      div.className = 'hud-buff-item' + (isSurgeActive ? ' is-dash-surge-active' : '');
       div.dataset.buffId = id;
+      if (isSurgeActive) div.dataset.surgeActive = 'true';
       div.style.setProperty('--fam-color', fam.color);
       div.innerHTML =
         '<span class="buff-glyph">' + def.glyph + '</span>' +
-        '<span class="buff-name">' + def.name + '</span>' +
+        '<span class="buff-name">' + def.name + (isSurgeActive ? '↑' : '') + '</span>' +
         '<span class="buff-stack">×' + stacks + '</span>';
       elHudBuffs.appendChild(div);
     }
@@ -12862,6 +13298,7 @@
     elXpFill.style.width = xpPct.toFixed(1) + '%';
     elXpLabel.textContent = '晶片 ' + Math.floor(state.xp) + ' / ' + state.xpNext;
 
+    updateDashUi();
     state.hudDirty = false;
   }
 
@@ -13283,12 +13720,14 @@
     }
     renderCodexPanel(tabId || codexActiveTab || 'monsters');
     elCodexOverlay.classList.remove('hidden');
+    syncActionClusterVisibility();
     return true;
   }
 
   function closeCodexPanel() {
     if (!elCodexOverlay) return false;
     elCodexOverlay.classList.add('hidden');
+    syncActionClusterVisibility();
     return true;
   }
 
@@ -13467,6 +13906,21 @@
     state.dodge.usedThisRun = 0;
     state.dodge.freeBonusTimer = 0;
     state.dodge.saveAccum = 0;
+    state.dash.dashing = false;
+    state.dash.timer = 0;
+    state.dash.cooldownLeft = 0;
+    state.dash.cooldownMax = DASH_CONFIG.baseCooldown;
+    state.dash.surgeTimer = 0;
+    state.dash.surgeActive = false;
+    state.dash.countThisRun = 0;
+    state.dash.openingHintTimer = 0;
+    state.dash.openingHintShown = false;
+    state.dash.pressedUntilMs = 0;
+    state.dash.readyPulseUntilMs = 0;
+    state.director.encirclementDone = false;
+    state.director.encirclementCount = 0;
+    state.director.encirclementTime = -1;
+    state.input.hasLastTapDir = false;
     clampOutOfRunDodgeBank();
     state.drafts = 0;
     state.pendingDrafts = 0;
@@ -13606,6 +14060,21 @@
     state.dodge.usedThisRun = 0;
     state.dodge.freeBonusTimer = 0;
     state.dodge.saveAccum = 0;
+    state.dash.dashing = false;
+    state.dash.timer = 0;
+    state.dash.cooldownLeft = 0;
+    state.dash.cooldownMax = DASH_CONFIG.baseCooldown;
+    state.dash.surgeTimer = 0;
+    state.dash.surgeActive = false;
+    state.dash.countThisRun = 0;
+    state.dash.openingHintTimer = 0;
+    state.dash.openingHintShown = false;
+    state.dash.pressedUntilMs = 0;
+    state.dash.readyPulseUntilMs = 0;
+    state.director.encirclementDone = false;
+    state.director.encirclementCount = 0;
+    state.director.encirclementTime = -1;
+    state.input.hasLastTapDir = false;
     clampOutOfRunDodgeBank();
     state.adPaused = false;
     state.drafts = 0;
@@ -13835,9 +14304,16 @@
     elEndOverlay.classList.add('hidden');
     if (elReviveOverlay) elReviveOverlay.classList.add('hidden');
 
+    // First-run opening dash hint (ROUND51 §3.7: runIndex=1 only, once)
+    if (state.runIndex === 1) {
+      state.dash.openingHintTimer = DASH_CONFIG.openingHintDur;
+      state.dash.openingHintShown = true;
+    }
+
     renderHudBuffs(null);
     updateHudDom();
     updateDodgeUi();
+    updateDashUi();
   }
 
   function enterEndPhase(outcome) {
@@ -13897,6 +14373,8 @@
   canvas.addEventListener('pointerdown', function (e) {
     if (state.phase !== 'playing') return;
     if (performance.now() < state.input.swallowUntilMs) return;
+    // Action cluster (dash + auto-dodge) is a strict dead zone for tap-to-move (ROUND51 §3.1)
+    if (isPointInActionCluster(e.clientX, e.clientY)) return;
     // First pointer only: ignore additional simultaneous touches
     if (state.input.pointerId !== null && e.pointerId !== state.input.pointerId) return;
 
@@ -14047,6 +14525,7 @@
     updateMasteryCardsUi();
     updateStartLegacyUi();
     updateCodexEntryBadge();
+    updateDashUi();
   });
 
   if (elStartCodexBtn) {
@@ -14091,9 +14570,42 @@
   }
 
   if (elDodgeBtn) {
+    elDodgeBtn.addEventListener('pointerdown', function (e) {
+      e.stopPropagation();
+    });
+    elDodgeBtn.addEventListener('touchstart', function (e) {
+      e.stopPropagation();
+    }, { passive: true });
     elDodgeBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       toggleInGameDodge();
+    });
+  }
+
+  if (elDashBtn) {
+    var lastDashPointerDownMs = -1e9;
+    var stopDashProp = function (e) { e.stopPropagation(); };
+    elDashBtn.addEventListener('pointerdown', function (e) {
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+      lastDashPointerDownMs = performance.now();
+      triggerDash();
+    });
+    elDashBtn.addEventListener('pointermove', stopDashProp);
+    elDashBtn.addEventListener('pointerup', stopDashProp);
+    elDashBtn.addEventListener('mousedown', stopDashProp);
+    elDashBtn.addEventListener('touchstart', stopDashProp, { passive: true });
+    elDashBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (performance.now() - lastDashPointerDownMs > 400) {
+        triggerDash();
+      }
+    });
+  }
+
+  if (elStartDashSideBtn) {
+    elStartDashSideBtn.addEventListener('click', function () {
+      toggleDashSide();
     });
   }
 
@@ -14232,6 +14744,13 @@
       hudAccum = 0;
       updateHudDom();
       if (state.phase !== 'playing') updateAdGuardUi();
+    } else if (state.phase === 'playing' && (
+      state.dash.dashing ||
+      state.dash.cooldownLeft > 0 ||
+      nowMs < state.dash.readyPulseUntilMs ||
+      nowMs < state.dash.pressedUntilMs
+    )) {
+      updateDashUi();
     }
 
     window.requestAnimationFrame(mainLoop);
@@ -14482,6 +15001,23 @@
           runCap: getInRunDodgeRunCap(),
           bankMax: getInRunDodgeBankMax()
         },
+        dash: {
+          ready: !state.dash.dashing && state.dash.cooldownLeft <= 0.0005 && state.phase === 'playing' && !state.adPaused,
+          cooldownLeft: Number(state.dash.cooldownLeft.toFixed(3)),
+          cooldownMax: Number(getDashCooldownDuration().toFixed(3)),
+          dashing: !!state.dash.dashing,
+          dashTimer: Number(state.dash.timer.toFixed(3)),
+          surgeActive: !!state.dash.surgeActive,
+          surgeTimer: Number(state.dash.surgeTimer.toFixed(3)),
+          countThisRun: state.dash.countThisRun || 0,
+          side: getDashSide(),
+          openingHintActive: state.dash.openingHintTimer > 0.01
+        },
+        encirclement: {
+          triggered: !!state.director.encirclementDone,
+          count: state.director.encirclementCount || 0,
+          time: Number((state.director.encirclementTime >= 0 ? state.director.encirclementTime : -1).toFixed(2))
+        },
         adGuard: (function () {
           var ag = ensureAdGuardToday();
           return {
@@ -14610,6 +15146,12 @@
     toggleDodge: function () {
       return toggleInGameDodge();
     },
+    dash: function () {
+      return triggerDash();
+    },
+    setDashSide: function (side) {
+      return setDashSide(side);
+    },
     declineRevive: function () {
       return declineRevive();
     },
@@ -14648,6 +15190,8 @@
         } catch (e) {}
         updateAdGuardUi();
         updateVfxToggleUi();
+        updateDashSideUi();
+        updateDashUi();
         updateMasteryCardsUi();
         updateStartLegacyUi();
         updateCodexEntryBadge();
@@ -14709,6 +15253,9 @@
               profile.lastChar = patch.lastChar;
             }
           }
+          if (patch.dashSide === 'left' || patch.dashSide === 'right') {
+            profile.dashSide = patch.dashSide;
+          }
           if (patch.mastery && typeof patch.mastery === 'object') {
             for (var mk in patch.mastery) {
               if (profile.mastery[mk] !== undefined) {
@@ -14722,6 +15269,8 @@
             selectCharacterInternal(syncedProfileChar);
           }
           updateDodgeUi();
+          updateDashSideUi();
+          updateDashUi();
           updateMasteryCardsUi();
           updateStartLegacyUi();
         }
@@ -14774,6 +15323,9 @@
               state.director.debutMixReadyAt[dtype] = def.debut + 20;
             }
           }
+        }
+        if (target > 42.0) {
+          state.director.encirclementDone = true;
         }
         AudioEngine.syncFromTimeJump(state.time, enemyPool.count, state.player.hp / state.player.maxHp);
         state.hudDirty = true;
@@ -14841,6 +15393,7 @@
         checkFamilyAwakenings();
         checkFamilyResonances();
         if (bid === 'rb_bank') updateDodgeUi();
+        else if (bid === 'dash_gale') onDashGaleAcquired();
         renderHudBuffs(bid);
         updateHudDom();
         return state.buffs[bid] || 0;
@@ -15106,6 +15659,8 @@
   updateHudDom();
   updateDodgeUi();
   updateVfxToggleUi();
+  updateDashSideUi();
+  updateDashUi();
   updateMasteryCardsUi();
   updateStartLegacyUi();
   updateCodexEntryBadge();

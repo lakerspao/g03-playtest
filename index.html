@@ -167,7 +167,7 @@
       background: #1d1610;
     }
 
-    #vfx-btn, #start-vfx-btn {
+    #vfx-btn, #start-vfx-btn, #start-dash-side-btn {
       pointer-events: auto;
       cursor: pointer;
       font-family: var(--font-display);
@@ -182,7 +182,7 @@
       transition: transform 0.04s ease, box-shadow 0.04s ease;
     }
 
-    #vfx-btn:active, #start-vfx-btn:active {
+    #vfx-btn:active, #start-vfx-btn:active, #start-dash-side-btn:active {
       transform: translateY(2px);
       box-shadow: 0 1px 0 var(--ink-border);
     }
@@ -197,11 +197,16 @@
       background: #1d1610;
     }
 
-    #start-vfx-btn {
-      padding: 8px 10px;
+    #start-vfx-btn, #start-dash-side-btn {
+      padding: 8px 9px;
       border-radius: 12px;
-      font-size: 13px;
+      font-size: 12px;
       flex-shrink: 0;
+    }
+
+    #start-dash-side-btn.is-left {
+      color: #9ff7e8;
+      border-color: #266b60;
     }
 
     #start-codex-btn {
@@ -251,45 +256,239 @@
       gap: 6px;
     }
 
+    /* Bottom Thumb-Arc Action Cluster (ROUND51 §3: Dash above + Auto-Dodge below, mirrored together) */
+    #action-cluster {
+      position: absolute;
+      right: 16px;
+      bottom: 22px;
+      z-index: 14;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    #action-cluster.side-left {
+      left: 16px;
+      right: auto;
+      align-items: flex-start;
+    }
+
+    #action-cluster.hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    #dash-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      pointer-events: none;
+    }
+
+    #dash-btn {
+      pointer-events: auto;
+      position: relative;
+      width: 60px;
+      height: 60px;
+      padding: 0;
+      margin: 0;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.50;
+      transform: scale(1);
+      transition: transform 0.08s ease-out, opacity 0.14s ease;
+      touch-action: none;
+      outline: none;
+    }
+
+    #dash-btn .dash-visual {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: transparent;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    #dash-btn .dash-ring-svg {
+      position: absolute;
+      inset: 0;
+      width: 46px;
+      height: 46px;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+
+    #dash-btn .dash-ring-track {
+      fill: none;
+      stroke: rgba(184, 255, 242, 0.28);
+      stroke-width: 2;
+    }
+
+    #dash-btn .dash-cd-sweep {
+      fill: none;
+      stroke: #2ee6c8;
+      stroke-width: 2.5;
+      stroke-linecap: butt;
+      transition: stroke 0.1s ease;
+    }
+
+    #dash-btn .dash-icon-svg {
+      width: 22px;
+      height: 22px;
+      image-rendering: pixelated;
+      filter: drop-shadow(0 1px 0 rgba(9, 6, 4, 0.92));
+      transition: transform 0.1s ease;
+    }
+
+    #action-cluster.side-left #dash-btn .dash-icon-svg {
+      transform: scaleX(-1);
+    }
+
+    #dash-btn.is-cooldown {
+      opacity: 0.48;
+      cursor: default;
+    }
+
+    #dash-btn.is-cooldown .dash-cd-sweep {
+      stroke: #7debd8;
+    }
+
+    #dash-btn.is-cooldown .dash-icon-svg {
+      opacity: 0.65;
+    }
+
+    #dash-btn.is-dashing {
+      opacity: 0.92;
+    }
+
+    #dash-btn.is-dashing .dash-cd-sweep {
+      stroke: #ffffff;
+    }
+
+    #dash-btn.is-pressed {
+      transform: scale(1.1);
+    }
+
+    @keyframes dashReadyPulse {
+      0%   { opacity: 1; transform: scale(1); }
+      45%  { opacity: 1; transform: scale(1.08); }
+      100% { opacity: 0.50; transform: scale(1); }
+    }
+
+    #dash-btn.is-ready-pulse {
+      opacity: 1;
+      animation: dashReadyPulse 380ms ease-out 1;
+    }
+
+    #dash-btn.is-ready-pulse .dash-cd-sweep {
+      stroke: #b8fff2;
+    }
+
+    @keyframes dashTeachBreath {
+      0%, 100% {
+        opacity: 0.46;
+        filter: drop-shadow(0 0 0 rgba(46, 230, 200, 0));
+      }
+      50% {
+        opacity: 0.55;
+        filter: drop-shadow(0 0 6px rgba(46, 230, 200, 0.34));
+      }
+    }
+
+    #dash-btn.is-teaching:not(.is-cooldown):not(.is-dashing):not(.is-ready-pulse):not(.is-pressed) {
+      animation: dashTeachBreath 2.8s ease-in-out infinite;
+    }
+
+    .dash-label {
+      font-family: var(--font-display);
+      font-size: 11px;
+      line-height: 1;
+      color: rgba(216, 255, 248, 0.72);
+      text-shadow: 0 1px 0 #090604, 1px 0 0 #090604, -1px 0 0 #090604, 0 -1px 0 #090604;
+      letter-spacing: 1px;
+      pointer-events: none;
+    }
+
+    .dash-label.hidden {
+      display: none;
+    }
+
+    #dash-opening-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 118px;
+      transform: translateX(-50%);
+      z-index: 13;
+      pointer-events: none;
+      background: rgba(18, 22, 20, 0.86);
+      border: 2px solid rgba(46, 230, 200, 0.65);
+      border-radius: 10px;
+      padding: 5px 12px;
+      font-family: var(--font-display);
+      font-size: 13px;
+      color: #d8fff8;
+      white-space: nowrap;
+      box-shadow: 0 3px 0 rgba(9, 6, 4, 0.85);
+      transition: opacity 0.35s ease;
+    }
+
+    #dash-opening-hint.hidden {
+      display: none;
+    }
+
     #dodge-btn {
       pointer-events: auto;
       cursor: pointer;
       font-family: var(--font-display);
-      font-size: 12px;
+      font-size: 10px;
       color: #d8fff8;
-      background: #143632;
-      border: 2.5px solid #2ee6c8;
-      box-shadow: 0 3px 0 var(--ink-border), inset 0 1px 0 rgba(46, 230, 200, 0.3);
-      border-radius: 10px;
-      padding: 3px 9px;
+      background: rgba(20, 54, 50, 0.78);
+      border: 1.5px solid rgba(46, 230, 200, 0.72);
+      box-shadow: 0 2px 0 rgba(9, 6, 4, 0.85);
+      border-radius: 999px;
+      padding: 3px 8px;
       white-space: nowrap;
-      transition: transform 0.04s ease, box-shadow 0.04s ease, background 0.08s ease;
+      opacity: 0.62;
+      transition: transform 0.04s ease, box-shadow 0.04s ease, background 0.08s ease, opacity 0.12s ease;
     }
 
     #dodge-btn:active:not(:disabled) {
-      transform: translateY(2px);
+      transform: translateY(1px);
       box-shadow: 0 1px 0 var(--ink-border);
     }
 
     #dodge-btn.active {
+      opacity: 0.95;
       background: #1fc4aa;
       color: #091c18;
       border-color: #b4fff2;
-      box-shadow: 0 3px 0 var(--ink-border), 0 0 12px rgba(46, 230, 200, 0.65);
+      box-shadow: 0 2px 0 var(--ink-border), 0 0 10px rgba(46, 230, 200, 0.55);
     }
 
     #dodge-btn.need-ad {
-      background: #3a2612;
+      background: rgba(58, 38, 18, 0.85);
       color: #ffd23c;
       border-color: #ffd23c;
     }
 
     #dodge-btn:disabled {
-      opacity: 0.55;
+      opacity: 0.42;
       cursor: not-allowed;
-      background: #211c17;
-      color: #8f8478;
-      border-color: #4a3f34;
+      background: rgba(33, 28, 23, 0.62);
+      color: #9a8f83;
+      border-color: rgba(74, 63, 52, 0.75);
     }
 
     .start-utility-row {
@@ -731,6 +930,13 @@
 
     .hud-buff-item .buff-stack {
       color: #fff3c4;
+    }
+
+    .hud-buff-item.is-dash-surge-active {
+      background: rgba(58, 43, 14, 0.96);
+      border-color: #ffd23c;
+      box-shadow: 0 2px 0 var(--ink-border), 0 0 10px rgba(255, 210, 60, 0.72);
+      color: #fff8d6;
     }
 
     .hud-buff-item.hud-weapon-item {
@@ -1906,9 +2112,41 @@
       </div>
       <div class="hud-action-row">
         <div id="hud-buffs" aria-label="已获强化叠层"></div>
-        <button id="dodge-btn" type="button" aria-label="自动避障">避障 0s</button>
       </div>
     </div>
+
+    <!-- Bottom Thumb-Arc Action Cluster (Dash + Auto-Dodge, ROUND51 §3) -->
+    <div id="action-cluster" class="hidden" data-side="right" aria-label="战斗操作区">
+      <div id="dash-wrap">
+        <button id="dash-btn" type="button" aria-label="冲刺" data-dash-state="idle" data-cd-progress="1">
+          <span class="dash-visual">
+            <svg class="dash-ring-svg" viewBox="0 0 46 46" aria-hidden="true">
+              <circle class="dash-ring-track" cx="23" cy="23" r="20.5"></circle>
+              <circle class="dash-cd-sweep" id="dash-cd-sweep" cx="23" cy="23" r="20.5" stroke-dasharray="128.81" stroke-dashoffset="0"></circle>
+            </svg>
+            <svg class="dash-icon-svg" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="2" y="5" width="3" height="1" fill="#8fffe9" opacity="0.85"></rect>
+              <rect x="1" y="8" width="4" height="1" fill="#2ee6c8" opacity="0.9"></rect>
+              <rect x="2" y="11" width="3" height="1" fill="#8fffe9" opacity="0.85"></rect>
+              <rect x="6" y="4" width="2" height="2" fill="#d8fff8"></rect>
+              <rect x="8" y="6" width="2" height="2" fill="#d8fff8"></rect>
+              <rect x="8" y="8" width="2" height="2" fill="#d8fff8"></rect>
+              <rect x="6" y="10" width="2" height="2" fill="#d8fff8"></rect>
+              <rect x="10" y="3" width="2" height="2" fill="#ffffff"></rect>
+              <rect x="12" y="5" width="2" height="2" fill="#ffffff"></rect>
+              <rect x="13" y="7" width="2" height="2" fill="#ffffff"></rect>
+              <rect x="12" y="9" width="2" height="2" fill="#ffffff"></rect>
+              <rect x="10" y="11" width="2" height="2" fill="#ffffff"></rect>
+            </svg>
+          </span>
+        </button>
+        <span id="dash-label" class="dash-label">冲刺</span>
+      </div>
+      <button id="dodge-btn" type="button" aria-label="自动避障">避障 0s</button>
+    </div>
+
+    <!-- First-Run Opening Dash Hint (ROUND51 §3.7: run 1 only, once, non-blocking) -->
+    <div id="dash-opening-hint" class="hidden" role="status" aria-live="polite">点右下角冲刺可无敌穿过怪群</div>
 
     <!-- Start & Character Selection Overlay -->
     <div class="overlay" id="start-overlay">
@@ -1924,6 +2162,7 @@
           <button id="start-ad-dodge-btn" class="ad-cta-btn" type="button">看广告攒避障 +10s（库存 0s / 30s）</button>
           <button id="start-codex-btn" type="button" aria-label="打开图鉴">图鉴<span class="codex-red-dot hidden" id="codex-red-dot"></span></button>
           <button id="start-vfx-btn" type="button" aria-label="切换特效强度">特效：全</button>
+          <button id="start-dash-side-btn" type="button" aria-label="切换冲刺按钮左右位置">冲刺位：右</button>
         </div>
         <div class="char-section-label">选择出战核心（点选查看详情）</div>
         <div id="char-list">
@@ -2007,7 +2246,7 @@
         <div class="codex-header">
           <div class="codex-title-wrap">
             <div class="codex-title">星能图鉴</div>
-            <div class="codex-progress-line" id="codex-progress-line">怪 0/9 · 武器 0/23 · Buff 0/21 · 词缀 0/16 · 觉醒 0/8 · 共鸣 0/9 · 稀有 0/7</div>
+            <div class="codex-progress-line" id="codex-progress-line">怪 0/9 · 武器 0/23 · Buff 0/23 · 词缀 0/16 · 觉醒 0/8 · 共鸣 0/9 · 稀有 0/7</div>
           </div>
           <button id="codex-close-btn" type="button" aria-label="关闭图鉴">关闭</button>
         </div>

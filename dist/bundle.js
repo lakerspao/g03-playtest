@@ -17,6 +17,7 @@
   var META_KEY = 'g03_meta_v1';
   var CODEX_LEGACY_KEY = 'g03_codex_v1';
   var PROFILE_KEY = 'g03_profile_v1';
+  var ONBOARDING_KEY = 'g03_onboarding_v1_seen'; // ROUND54: account-level first-entry onboarding flag
   var DODGE_BANK_ADD = 10;
   var DODGE_BANK_MAX = 30;
   var DODGE_RUN_CAP = 20;
@@ -1903,6 +1904,11 @@
   var elDashLabel = document.getElementById('dash-label');
   var elDashOpeningHint = document.getElementById('dash-opening-hint');
   var elStartDashSideBtn = document.getElementById('start-dash-side-btn');
+  var elOnboardingOverlay = document.getElementById('onboarding-overlay');
+  var elOnboardingOkBtn = document.getElementById('onboarding-ok-btn');
+  var elOnboardingBadgeDash = document.getElementById('onboarding-badge-dash');
+  var elOnboardingBadgeDodge = document.getElementById('onboarding-badge-dodge');
+  var elStartOnboardingBtn = document.getElementById('start-onboarding-btn');
 
   var elStartOverlay = document.getElementById('start-overlay');
   var elRunBadge = document.getElementById('run-badge');
@@ -2862,6 +2868,7 @@
       pressedUntilMs: 0,
       readyPulseUntilMs: 0
     },
+    onboarding: { open: false, mode: null }, // ROUND54: first-entry guide layer (holds sim while open)
     drafts: 0,
     pendingDrafts: 0,
     draftOptions: [],
@@ -4053,8 +4060,102 @@
     return setDashSide(getDashSide() === 'right' ? 'left' : 'right');
   }
 
+  // =========================================================================
+  // 8C. FIRST-ENTRY ONBOARDING (ROUND54: dash + auto-dodge guide, account-first battle entry only)
+  // Shown once per account (localStorage g03_onboarding_v1_seen) at the moment the
+  // first battle starts; stepSimulation is held while it is open (t stays 0, no
+  // spawns), so it never interrupts combat. Manual re-open lives on the start
+  // screen (「操作说明」 link). The real action-cluster buttons are spotlighted in
+  // place (same geometry as combat); numbered badges are JS-anchored to the real
+  // buttons' rects so the annotation cannot drift from the actual controls.
+  // =========================================================================
+  var onboardingSeenMem = false; // in-memory fallback if storage writes throw (quota)
+
+  function hasSeenOnboarding() {
+    if (onboardingSeenMem) return true;
+    try {
+      return window.localStorage.getItem(ONBOARDING_KEY) === '1';
+    } catch (e) {
+      return true; // storage unavailable: never trap the player behind the guide
+    }
+  }
+
+  function markOnboardingSeen() {
+    onboardingSeenMem = true;
+    try {
+      window.localStorage.setItem(ONBOARDING_KEY, '1');
+    } catch (e) {}
+  }
+
+  function positionOnboardingBadges() {
+    if (!elOnboardingOverlay || elOnboardingOverlay.classList.contains('hidden')) return;
+    if (!stageWrap || !elDashBtn || !elDodgeBtn) return;
+    if (elActionCluster && elActionCluster.classList.contains('hidden')) return; // no badges for hidden controls
+    var wrapRect = stageWrap.getBoundingClientRect();
+    var pairs = [
+      [elOnboardingBadgeDash, elDashBtn],
+      [elOnboardingBadgeDodge, elDodgeBtn]
+    ];
+    for (var i = 0; i < pairs.length; i++) {
+      var badge = pairs[i][0];
+      var btn = pairs[i][1];
+      if (!badge || !btn) continue;
+      var r = btn.getBoundingClientRect();
+      // Badge sits on the button's top-left corner (mirrors to top-right when the
+      // cluster is on the left, so it never covers the button face).
+      var bx = (r.left - wrapRect.left) - 9;
+      if (getDashSide() === 'left') bx = (r.right - wrapRect.left) - 11;
+      badge.style.left = bx.toFixed(1) + 'px';
+      badge.style.top = ((r.top - wrapRect.top) - 9).toFixed(1) + 'px';
+      badge.style.display = 'block';
+    }
+  }
+
+  function openOnboarding(mode) {
+    if (adRuntime.open) return; // never over an ad: its controls are suppressed (ROUND54 fix2)
+    // Phase guards (ROUND54 fix1): 'first' may only open at a fresh run start
+    // (t === 0, nothing spawned); 'manual' only on the start screen. No path —
+    // real, synthetic, or debug — may open the guide over live combat.
+    if (mode === 'first') {
+      if (state.phase !== 'playing' || state.time > 0 || enemyPool.count > 0) return;
+    } else if (state.phase !== 'ready') {
+      return;
+    }
+    state.onboarding.open = true;
+    state.onboarding.mode = mode;
+    if (mode === 'first') markOnboardingSeen(); // seen at open: closing can never re-trigger it
+    if (elOnboardingOverlay) {
+      elOnboardingOverlay.dataset.side = getDashSide();
+      elOnboardingOverlay.dataset.mode = mode;
+      elOnboardingOverlay.classList.remove('hidden');
+    }
+    if (elOnboardingOkBtn) {
+      elOnboardingOkBtn.textContent = mode === 'first' ? '知道了，开战！' : '知道了';
+    }
+    if (elActionCluster) elActionCluster.classList.add('onboarding-spotlight');
+    syncActionClusterVisibility();
+    positionOnboardingBadges();
+  }
+
+  function closeOnboarding() {
+    if (!state.onboarding.open) return;
+    state.onboarding.open = false;
+    state.onboarding.mode = null;
+    if (elOnboardingOverlay) elOnboardingOverlay.classList.add('hidden');
+    if (elActionCluster) elActionCluster.classList.remove('onboarding-spotlight');
+    if (elOnboardingBadgeDash) elOnboardingBadgeDash.style.display = 'none';
+    if (elOnboardingBadgeDodge) elOnboardingBadgeDodge.style.display = 'none';
+    syncActionClusterVisibility();
+  }
+
+  function maybeOpenOnboarding() {
+    if (!hasSeenOnboarding()) openOnboarding('first');
+  }
+
   function isActionClusterVisible() {
-    if (state.phase !== 'playing' || adRuntime.open) return false;
+    if (adRuntime.open) return false; // ad suppression outranks every other rule (ROUND54 fix1)
+    if (state.onboarding && state.onboarding.open) return true; // ROUND54: cluster anchors the guide layer
+    if (state.phase !== 'playing') return false;
     if (elCodexOverlay && !elCodexOverlay.classList.contains('hidden')) return false;
     if (elCharDetailOverlay && !elCharDetailOverlay.classList.contains('hidden')) return false;
     if (elDraftOverlay && !elDraftOverlay.classList.contains('hidden')) return false;
@@ -10038,7 +10139,7 @@
   }
 
   function stepSimulation(dt) {
-    if (state.phase !== 'playing' || state.adPaused) return;
+    if (state.phase !== 'playing' || state.adPaused || (state.onboarding && state.onboarding.open)) return;
 
     // Hitstop: brief time-dilation feel on big moments (§11.2)
     if (state.juice.hitstop > 0) {
@@ -14812,6 +14913,12 @@
     updateHudDom();
     updateDodgeUi();
     updateDashUi();
+
+    // ROUND54 fix1: a manually opened guide must never leak into a fresh run
+    // (e.g. start triggered by keyboard while the guide is up) and freeze it.
+    if (state.onboarding && state.onboarding.open) closeOnboarding();
+    // ROUND54: account-first battle entry -> onboarding guide holds the sim at t=0
+    maybeOpenOnboarding();
   }
 
   function enterEndPhase(outcome) {
@@ -15006,6 +15113,26 @@
   elStartBtn.addEventListener('click', function () {
     startRun();
   });
+
+  // ROUND54: manual re-open of the onboarding guide from the start screen
+  if (elStartOnboardingBtn) {
+    elStartOnboardingBtn.addEventListener('click', function () {
+      openOnboarding('manual');
+    });
+  }
+
+  if (elOnboardingOkBtn) {
+    elOnboardingOkBtn.addEventListener('click', function () {
+      closeOnboarding();
+    });
+  }
+
+  if (elOnboardingOverlay) {
+    // Tap on the dimmed blank area closes; taps on the panel itself do not
+    elOnboardingOverlay.addEventListener('click', function (e) {
+      if (e.target === elOnboardingOverlay) closeOnboarding();
+    });
+  }
 
   if (elRestartSameCharBtn) {
     elRestartSameCharBtn.addEventListener('click', function () {
@@ -15564,6 +15691,11 @@
           side: getDashSide(),
           openingHintActive: state.dash.openingHintTimer > 0.01
         },
+        onboarding: {
+          open: !!(state.onboarding && state.onboarding.open),
+          mode: state.onboarding ? state.onboarding.mode : null,
+          seen: hasSeenOnboarding()
+        },
         encirclement: {
           triggered: !!state.director.encirclementDone,
           count: state.director.encirclementCount || 0,
@@ -15748,6 +15880,24 @@
       clearRunState: function () {
         return clearRunStateOnly();
       },
+      setOnboardingSeen: function (v) {
+        // ROUND54 test hook: simulate a brand-new account (false) or a returning one (true)
+        if (v) {
+          markOnboardingSeen();
+        } else {
+          onboardingSeenMem = false;
+          try { window.localStorage.removeItem(ONBOARDING_KEY); } catch (e) {}
+        }
+        return hasSeenOnboarding();
+      },
+      openOnboarding: function (mode) {
+        openOnboarding(mode === 'manual' ? 'manual' : 'first');
+        return state.onboarding.open;
+      },
+      closeOnboarding: function () {
+        closeOnboarding();
+        return state.onboarding.open;
+      },
       setAdDuration: function (sec) {
         var d = Number(sec);
         adRuntime.durationSec = (isFinite(d) && d >= 0.05) ? d : 5.0;
@@ -15765,6 +15915,11 @@
           window.localStorage.removeItem(META_KEY);
           window.localStorage.removeItem(CODEX_LEGACY_KEY);
         } catch (e) {}
+        // ROUND54: harness resets represent a returning player — the first-entry
+        // guide must not freeze scripted flows; W14 simulates a new account via
+        // debug.setOnboardingSeen(false).
+        markOnboardingSeen();
+        if (state.onboarding && state.onboarding.open) closeOnboarding();
         updateAdGuardUi();
         updateVfxToggleUi();
         updateDashSideUi();
@@ -16233,6 +16388,10 @@
   selectCharacterInternal((profile.lastChar && CHARACTERS[profile.lastChar]) ? profile.lastChar : CHAR_IDS[0]);
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  // ROUND54 fix1: keep the guide's numbered badges glued to the real buttons
+  window.addEventListener('resize', function () {
+    if (state.onboarding && state.onboarding.open) positionOnboardingBadges();
+  });
   updateRunBadge();
   updateHudDom();
   updateDodgeUi();

@@ -448,6 +448,177 @@
       display: none;
     }
 
+    /* First-Entry Onboarding Overlay (ROUND54: account-first battle entry only, game held at t=0) */
+    #onboarding-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 44;
+      background: rgba(5, 9, 9, 0.62);
+    }
+
+    #onboarding-overlay.hidden {
+      display: none;
+    }
+
+    .onboarding-panel {
+      position: absolute;
+      right: 16px;
+      bottom: 158px;
+      width: 302px;
+      max-width: calc(100% - 32px);
+      background: rgba(16, 24, 22, 0.97);
+      border: 2px solid rgba(46, 230, 200, 0.75);
+      border-radius: 14px;
+      box-shadow: 0 4px 0 rgba(9, 6, 4, 0.9), 0 10px 28px rgba(0, 0, 0, 0.55);
+      padding: 14px 14px 12px;
+      color: #eafffa;
+      font-family: var(--font-body, sans-serif);
+    }
+
+    #onboarding-overlay[data-side="left"] .onboarding-panel {
+      left: 16px;
+      right: auto;
+    }
+
+    .onboarding-title {
+      font-family: var(--font-display);
+      font-size: 17px;
+      color: #d8fff8;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+      text-shadow: 0 2px 0 #090604;
+    }
+
+    .onboarding-row {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      margin-bottom: 10px;
+    }
+
+    .onboarding-num {
+      flex: 0 0 auto;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #2ee6c8;
+      color: #06231d;
+      font-family: var(--font-display);
+      font-size: 13px;
+      line-height: 20px;
+      text-align: center;
+      margin-top: 1px;
+      box-shadow: 0 2px 0 rgba(9, 6, 4, 0.85);
+    }
+
+    .onboarding-num.gold {
+      background: #ffd23c;
+      color: #2a1c02;
+    }
+
+    .onboarding-text {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #eafffa;
+    }
+
+    .onboarding-text b {
+      color: #8fffe9;
+    }
+
+    .onboarding-row .onboarding-text b.gold {
+      color: #ffd23c;
+    }
+
+    #onboarding-ok-btn {
+      width: 100%;
+      margin-top: 2px;
+      padding: 10px 12px;
+      font-family: var(--font-display);
+      font-size: 16px;
+      letter-spacing: 1px;
+      color: #06231d;
+      background: #2ee6c8;
+      border: none;
+      border-radius: 10px;
+      box-shadow: 0 3px 0 rgba(9, 6, 4, 0.9);
+      cursor: pointer;
+    }
+
+    #onboarding-ok-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(9, 6, 4, 0.9);
+    }
+
+    .onboarding-tip {
+      margin-top: 8px;
+      font-size: 11px;
+      color: rgba(216, 255, 248, 0.55);
+      text-align: center;
+    }
+
+    .onboarding-badge {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #2ee6c8;
+      color: #06231d;
+      font-family: var(--font-display);
+      font-size: 13px;
+      line-height: 20px;
+      text-align: center;
+      box-shadow: 0 2px 0 rgba(9, 6, 4, 0.9), 0 0 0 2px rgba(216, 255, 248, 0.85);
+      pointer-events: none;
+      z-index: 46;
+      display: none;
+    }
+
+    .onboarding-badge.gold {
+      background: #ffd23c;
+      color: #2a1c02;
+    }
+
+    /* Real buttons spotlighted above the dim layer; visible but not tappable while onboarding is open */
+    #action-cluster.onboarding-spotlight {
+      z-index: 45;
+    }
+
+    #action-cluster.onboarding-spotlight #dash-btn,
+    #action-cluster.onboarding-spotlight #dodge-btn {
+      pointer-events: none;
+    }
+
+    @keyframes onboardingRingPulse {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(46, 230, 200, 0.95), 0 0 4px rgba(46, 230, 200, 0.35); }
+      50% { box-shadow: 0 0 0 3px rgba(46, 230, 200, 1), 0 0 14px rgba(46, 230, 200, 0.75); }
+    }
+
+    #action-cluster.onboarding-spotlight #dash-btn {
+      opacity: 1;
+      animation: onboardingRingPulse 2.4s ease-in-out infinite;
+      border-radius: 50%;
+    }
+
+    #action-cluster.onboarding-spotlight #dodge-btn {
+      opacity: 1;
+      animation: onboardingRingPulse 2.4s ease-in-out infinite;
+    }
+
+    .onboarding-link-btn {
+      display: block;
+      margin: 10px auto 0;
+      padding: 4px 10px;
+      background: transparent;
+      border: none;
+      font-family: var(--font-body, sans-serif);
+      font-size: 12px;
+      color: rgba(216, 255, 248, 0.62);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
     #dodge-btn {
       pointer-events: auto;
       cursor: pointer;
@@ -2474,6 +2645,25 @@
     <!-- First-Run Opening Dash Hint (ROUND51 §3.7: run 1 only, once, non-blocking) -->
     <div id="dash-opening-hint" class="hidden" role="status" aria-live="polite">点右下角冲刺可无敌穿过怪群</div>
 
+    <!-- First-Entry Onboarding (ROUND54: account-first battle entry, once; game held until closed) -->
+    <div id="onboarding-overlay" class="hidden" data-side="right" data-mode="" role="dialog" aria-label="操作说明">
+      <div class="onboarding-panel">
+        <div class="onboarding-title">开战前，先认识两个帮手</div>
+        <div class="onboarding-row">
+          <span class="onboarding-num">1</span>
+          <div class="onboarding-text"><b>冲刺</b>：点下面发光的冲刺钮，往前冲一小段，<b>冲的时候不会受伤</b>。等约 2 秒就能再冲一次。</div>
+        </div>
+        <div class="onboarding-row">
+          <span class="onboarding-num gold">2</span>
+          <div class="onboarding-text"><b class="gold">避障</b>：在主页看广告攒秒数（一次 +10 秒、最多攒 30 秒）。点避障钮开启，<b class="gold">自动帮你躲开怪</b>，按秒扣。</div>
+        </div>
+        <button id="onboarding-ok-btn" type="button">知道了，开战！</button>
+        <div class="onboarding-tip">点任意空白处也能关闭 · 之后可在主页「操作说明」重看</div>
+      </div>
+      <span class="onboarding-badge" id="onboarding-badge-dash">1</span>
+      <span class="onboarding-badge gold" id="onboarding-badge-dodge">2</span>
+    </div>
+
     <!-- Tier 2: Qualitative Celebration Top Slide-in Banner (ROUND52 §2: strictly non-modal, pointer-events:none) -->
     <div id="qual-banner" class="hidden" role="status" aria-live="polite" data-visible="false">
       <span class="qual-banner-icon" id="qual-banner-icon">★</span>
@@ -2536,6 +2726,7 @@
           </button>
         </div>
         <button id="start-btn" class="primary-btn" type="button">直接开战</button>
+        <button id="start-onboarding-btn" class="onboarding-link-btn" type="button">操作说明（冲刺 / 避障）</button>
       </div>
     </div>
 

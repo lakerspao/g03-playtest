@@ -77,6 +77,21 @@
     ringCircumference: 2 * Math.PI * 20.5
   };
 
+  // Dash slow-mo teaching lesson (ROUND 5.6b): the run-1 teaching encirclement
+  // becomes an interactive breakdown — time dilates to 0.25x while the ring
+  // closes, the dash button pulses with an anchored prompt, and only an actual
+  // dash through the ring line marks the lesson learned (profile.teach.*).
+  // Presentation-only: the dilation rides the EXISTING juice slow-mo window
+  // (refreshed from the lesson state machine, same prorated feed path as the
+  // celebration slow-mo), stepSimulation(FIXED_DT) is never touched, so the
+  // fixed-step Golden replay and the balance harness (both stepFrames-driven)
+  // are structurally unaffected.
+  var TEACH_DASH_SLOWMO_SCALE = 0.25; // ~0.25x while the lesson prompt is live
+  var TEACH_DASH_MAX_ATTEMPTS = 3;    // Re-arms on the next runs' 0:35, then never nags again
+  var TEACH_DASH_TIMEOUT_SEC = 5;     // Sim-seconds before an unresolved lesson quietly ends
+  var TEACH_DASH_CROSS_WINDOW_SEC = 2.0; // Dash may precede the ring-line crossing by this much
+  var DODGE_FLOAT_MIN_INTERVAL_SEC = 0.5; // 「闪避！」 floater rate limit (sim time)
+
   // Tap-to-move tuning parameters (SLICE-ORDER / CONTROL-ORDER v2 §1)
   var TAP_CTRL = {
     vmaxBase: 400,         // Base max speed (px/s), scaled proportionally by (stats.moveSpeed / BASE_PLAYER.moveSpeed)
@@ -1883,6 +1898,12 @@
     return { x: 0, y: 0, r: 12, life: 0.22, maxLife: 0.22, color: '#2EE6C8' };
   });
 
+  // ROUND 5.6b: dash gold afterimages — RENDER-ONLY snapshots of the hero
+  // sprite left behind while dashing. Deliberately a plain array outside the
+  // sim entity pools: nothing in the simulation (targeting, collisions, RNG)
+  // ever reads it, so it cannot perturb deterministic replays.
+  var dashGhosts = [];
+
   // Speed awakening (残影) decoy shadow pool — hard-capped at 2 per ROUND4 §0.4 & §4.1
   var decoyPool = createPool(2, function () {
     return { x: 0, y: 0, life: 1.0, maxLife: 1.0, radius: 14, faceX: 1, character: 'flame' };
@@ -1916,6 +1937,7 @@
   var elDashCdSweep = document.getElementById('dash-cd-sweep');
   var elDashLabel = document.getElementById('dash-label');
   var elDashOpeningHint = document.getElementById('dash-opening-hint');
+  var elTeachDashHint = document.getElementById('teach-dash-hint');
   var elStartDashSideBtn = document.getElementById('start-dash-side-btn');
   var elOnboardingOverlay = document.getElementById('onboarding-overlay');
   var elOnboardingOkBtn = document.getElementById('onboarding-ok-btn');
@@ -2090,6 +2112,7 @@
       version: 1,
       runs: 0,
       completedRuns: 0,
+      teach: { dashShown: 0, dashLearned: false, dashRuns: 0 }, // ROUND 5.6b: shared teaching namespace (5.6c curriculum extends this); dashRuns = natural runs started while unlearned (arming budget)
       totalGems: 0,
       dodgeBank: 0,
       vfxLevel: 'full',
@@ -2144,6 +2167,15 @@
         if (isFinite(mv) && mv >= 0) base.mastery[cid] = Math.floor(mv);
       }
     }
+    if (rawObj.teach && typeof rawObj.teach === 'object') {
+      if (typeof rawObj.teach.dashShown === 'number' && isFinite(rawObj.teach.dashShown) && rawObj.teach.dashShown >= 0) {
+        base.teach.dashShown = Math.min(99, Math.floor(rawObj.teach.dashShown));
+      }
+      if (typeof rawObj.teach.dashLearned === 'boolean') base.teach.dashLearned = rawObj.teach.dashLearned;
+      if (typeof rawObj.teach.dashRuns === 'number' && isFinite(rawObj.teach.dashRuns) && rawObj.teach.dashRuns >= 0) {
+        base.teach.dashRuns = Math.min(99, Math.floor(rawObj.teach.dashRuns));
+      }
+    }
     // Migrate completedRuns (FINISH2-ORDER #2):
     // - Explicit completedRuns preserved directly.
     // - Legacy g03_profile_v1 without completedRuns: derive from settlement evidence (mastery sum) bounded by runs.
@@ -2158,6 +2190,13 @@
       base.completedRuns = base.runs > 0 ? Math.min(base.runs, masterySum) : masterySum;
     } else {
       base.completedRuns = base.runs;
+    }
+    // ROUND 5.6b (Codex #2): legacy saves predate the teach namespace — seed
+    // the arming budget from settled runs so veterans past their first three
+    // runs are never nagged, while a save with 1-2 settled runs keeps its
+    // remaining opportunities.
+    if (!(rawObj.teach && typeof rawObj.teach === 'object')) {
+      base.teach.dashRuns = Math.min(TEACH_DASH_MAX_ATTEMPTS, base.completedRuns || 0);
     }
     if (rawObj.codex && typeof rawObj.codex === 'object') {
       var rc = rawObj.codex;
@@ -2879,7 +2918,24 @@
       openingHintTimer: 0,
       openingHintShown: false,
       pressedUntilMs: 0,
-      readyPulseUntilMs: 0
+      readyPulseUntilMs: 0,
+      lastDodgeFloatT: -10, // ROUND 5.6b: sim time of the last 「闪避！」 floater (rate limit)
+      dodgeFloatCount: 0,   // ROUND 5.6b: floaters emitted this run (smoke readout)
+      ghostsSpawned: 0      // ROUND 5.6b: gold afterimages emitted this run (smoke readout)
+    },
+    // ROUND 5.6b: dash slow-mo teaching lesson state (per-run; profile flags in profile.teach)
+    teachDash: {
+      armed: false,        // Computed at startRun: natural run + unlearned + attempts left
+      phase: 'idle',       // idle | prompt | done
+      slowmo: false,       // True while the 0.25x feed dilation is engaged
+      cx: 0, cy: 0, ringR: 0, // Teaching ring geometry (copied from the encirclement)
+      startedAt: 0,        // Sim time the lesson began
+      dashUsed: false,     // Player dashed at least once during the lesson
+      dashEndAt: -1,       // Sim time the lesson dash ended (-1 while still dashing)
+      wasInside: false,    // Latched once the player is inside the ring line
+      prevDist: 0,         // Player distance last step (crossing-step detection)
+      invulnFloatShown: false, // 「无敌！」 floater emitted (this lesson)
+      resolved: ''         // '' | 'dash' | 'walk' | 'timeout' | 'ended'
     },
     onboarding: { open: false, mode: null }, // ROUND54: first-entry guide layer (holds sim while open)
     drafts: 0,
@@ -2941,6 +2997,7 @@
       orbitRadius: 40,
       stompDist: 0,
       trailTimer: 0,
+      ghostTimer: 0, // ROUND 5.6b: dash gold-afterimage emitter timer
       turretRespawnTimer: 0,
       treeRespawnTimer: 0,
       // Stage C weapon state (reaper, sidekick, mines, springs, building respawn timers)
@@ -3050,6 +3107,9 @@
       encirclementDone: false,
       encirclementCount: 0,
       encirclementTime: -1,
+      encirclementCx: 0, // ROUND 5.6b: teaching ring geometry for the dash lesson
+      encirclementCy: 0,
+      encirclementR: 0,
       bannerText: '',
       bannerSub: '',
       bannerColor: '#FFD23C',
@@ -4220,8 +4280,22 @@
     }
   }
 
+  // ROUND 5.6b: teaching prompt anchored to the dash button — visible only
+  // while the slow-mo lesson is live; the button itself pulses in gold.
+  function syncTeachDashUi() {
+    var show = state.teachDash.phase === 'prompt';
+    if (elTeachDashHint) {
+      elTeachDashHint.classList.toggle('hidden', !show);
+      elTeachDashHint.dataset.visible = show ? 'true' : 'false';
+    }
+    if (elDashBtn) {
+      elDashBtn.classList.toggle('is-teach-pulse', show);
+    }
+  }
+
   function updateDashUi() {
     syncActionClusterVisibility();
+    syncTeachDashUi();
     updateDashSideUi();
     var isTeaching = (profile.completedRuns || 0) < 3;
     if (elDashLabel) {
@@ -4322,6 +4396,12 @@
       .start(tweenClockMs);
     spawnRingFx(p.x, p.y, p.radius + 26, '#2EE6C8', 0.22, 3, 'ring');
     AudioEngine.playSfx('dash', 2);
+
+    // ROUND 5.6b: a dash during the teaching lesson arms the pass-through check
+    if (state.teachDash.phase === 'prompt') {
+      state.teachDash.dashUsed = true;
+      state.teachDash.dashEndAt = -1;
+    }
 
     updateDashUi();
     return true;
@@ -6832,6 +6912,133 @@
       }
     }
     state.director.encirclementCount = spawned;
+    state.director.encirclementCx = cx;
+    state.director.encirclementCy = cy;
+    state.director.encirclementR = ringR;
+    // ROUND 5.6b: on armed runs the same ring hosts the slow-mo dash lesson.
+    if (state.teachDash.armed && state.teachDash.phase === 'idle') {
+      if (!beginTeachDashLesson(cx, cy, ringR)) {
+        // Begin gate declined (player outside the line): refund this run's
+        // arming slot so a decline costs no attempt at all (Codex re-check).
+        if (profile.teach && (profile.teach.dashRuns || 0) > 0) {
+          profile.teach.dashRuns -= 1;
+          saveProfile(profile);
+        }
+        state.teachDash.armed = false;
+      }
+    }
+  }
+
+  // ROUND 5.6b: keep the shared juice slow-mo window alive at the teaching
+  // scale while the lesson is live (refreshed per sim step; the window's own
+  // prorated feed + expiry machinery does the rest, exactly like the
+  // celebration slow-mo — one mechanism, one reported scale).
+  function refreshTeachSlowMoWindow() {
+    var nowMs = performance.now();
+    var j = state.juice;
+    var deadline = nowMs + 300;
+    if (j.slowMoExpiresAtMs > nowMs) {
+      j.slowMoExpiresAtMs = Math.max(j.slowMoExpiresAtMs, deadline);
+      j.slowMoScale = Math.min(j.slowMoScale, TEACH_DASH_SLOWMO_SCALE);
+    } else {
+      j.slowMoStartMs = nowMs;
+      j.slowMoExpiresAtMs = deadline;
+      j.slowMoScale = TEACH_DASH_SLOWMO_SCALE;
+    }
+    j.slowMoTimer = Math.max(0, (j.slowMoExpiresAtMs - nowMs) / 1000);
+  }
+
+  // ROUND 5.6b: begin the dash slow-mo lesson. The presentation counter
+  // (profile.teach.dashShown) increments at presentation time; the learned
+  // flag is set only by an actual dash through the ring line (updateTeachDash).
+  function beginTeachDashLesson(cx, cy, ringR) {
+    var td = state.teachDash;
+    var p = state.player;
+    var startDist = Math.hypot(p.x - cx, p.y - cy);
+    // Begin gate (Codex 5.6b #4): present only with the player strictly
+    // inside the ring line — a corner-clamped center can otherwise start the
+    // player outside ringR+24 with no walk-out resolution available.
+    // Declining costs no attempt: dashShown is untouched and the ring plays
+    // as the classic teaching encirclement.
+    if (startDist >= ringR) return false;
+    td.phase = 'prompt';
+    td.slowmo = true;
+    td.cx = cx;
+    td.cy = cy;
+    td.ringR = ringR;
+    td.startedAt = state.time;
+    td.dashUsed = false;
+    td.dashEndAt = -1;
+    td.invulnFloatShown = false;
+    td.resolved = '';
+    td.wasInside = true;
+    td.prevDist = startDist;
+    if (!profile.teach) profile.teach = { dashShown: 0, dashLearned: false, dashRuns: 0 };
+    profile.teach.dashShown = Math.min(99, (profile.teach.dashShown || 0) + 1);
+    saveProfile(profile);
+    refreshTeachSlowMoWindow();
+    syncTeachDashUi();
+    return true;
+  }
+
+  function resolveTeachDashLesson(kind) {
+    var td = state.teachDash;
+    if (td.phase !== 'prompt') return;
+    td.phase = 'done';
+    td.slowmo = false;
+    td.resolved = kind;
+    if (kind === 'dash') {
+      if (!profile.teach) profile.teach = { dashShown: 0, dashLearned: false, dashRuns: 0 };
+      profile.teach.dashLearned = true;
+      saveProfile(profile);
+      var p = state.player;
+      td.invulnFloatShown = true;
+      spawnDmgNum(p.x, p.y - p.radius - 20, '无敌！', false, -1, 'pickup');
+      spawnRingFx(p.x, p.y, p.radius + 34, '#FFD23C', 0.3, 3, 'ring');
+      celebrateQualitative({
+        icon: '➤',
+        name: '无敌穿梭',
+        label: '冲刺教学',
+        color: '#FFD23C',
+        dur: 1.0,
+        slowMoDur: 0,
+        ringRadius: 120
+      });
+    }
+    syncTeachDashUi();
+  }
+
+  // ROUND 5.6b: lesson progression — runs inside stepSimulation after the
+  // director (post-movement positions). Pure reads + presentation writes:
+  // no simRng, no spawns, no damage-path changes.
+  function updateTeachDash(dt) {
+    var td = state.teachDash;
+    if (td.phase !== 'prompt') return;
+    refreshTeachSlowMoWindow();
+    var p = state.player;
+    var dist = Math.hypot(p.x - td.cx, p.y - td.cy);
+    if (dist < td.ringR) td.wasInside = true;
+    if (td.dashUsed && !state.dash.dashing && td.dashEndAt < 0) {
+      td.dashEndAt = state.time;
+    }
+    var dashWindowOpen = td.dashUsed &&
+      (state.dash.dashing || (td.dashEndAt > 0 && state.time - td.dashEndAt <= TEACH_DASH_CROSS_WINDOW_SEC));
+    // Success requires the crossing STEP itself to happen inside the dash
+    // window (Codex 5.6b #3): walking across the line first and dashing
+    // afterwards in the open band must not mark the lesson learned.
+    var crossedThisStep = td.prevDist < td.ringR && dist >= td.ringR;
+    if (crossedThisStep && dashWindowOpen) {
+      resolveTeachDashLesson('dash');
+      return;
+    }
+    if (td.wasInside && dist >= td.ringR + 24) {
+      resolveTeachDashLesson('walk');
+      return;
+    }
+    td.prevDist = dist;
+    if (state.time - td.startedAt > TEACH_DASH_TIMEOUT_SEC) {
+      resolveTeachDashLesson('timeout');
+    }
   }
 
   // =========================================================================
@@ -6961,8 +7168,9 @@
       showBanner('警告 · 虚空巨像即将降临', '3 秒后入场 · 留意脚下冲击环', '#FF3D68', 1.4);
     }
 
-    // Teaching encirclement at t≈35s on Run 1 only (§4)
-    if (state.runIndex === 1 && !state.director.encirclementDone && t >= 35.0 && t <= 42.0) {
+    // Teaching encirclement at t≈35s on Run 1 (§4); ROUND 5.6b: also on
+    // later runs while the dash lesson is armed (same ring, lesson hosts).
+    if ((state.runIndex === 1 || state.teachDash.armed) && !state.director.encirclementDone && t >= 35.0 && t <= 42.0) {
       triggerTeachingEncirclement();
     }
 
@@ -8924,9 +9132,26 @@
     return true;
   }
 
+  // ROUND 5.6b: when a hit is negated by the dash i-frames, say so — the
+  // invulnerability used to be invisible, which is exactly what the user
+  // reported ("冲撞无敌帧不明显"). Rate-limited to one floater per 0.5 sim-s.
+  // Presentation only (fxRng-fed dmg-num pool); the damage path is unchanged.
+  function spawnDodgeFloater() {
+    var d = state.dash;
+    if (state.time - d.lastDodgeFloatT < DODGE_FLOAT_MIN_INTERVAL_SEC) return;
+    d.lastDodgeFloatT = state.time;
+    d.dodgeFloatCount++;
+    var p = state.player;
+    spawnDmgNum(p.x, p.y - p.radius - 16, '闪避！', false, -1, 'pickup');
+  }
+
   function hurtPlayer(amount) {
     if (state.phase !== 'playing') return;
-    if (state.player.invuln > 0) return;
+    if (state.player.invuln > 0) {
+      // ROUND 5.6b: hits swallowed by the active dash get visible feedback
+      if (state.dash.dashing) spawnDodgeFloater();
+      return;
+    }
     var hadShield = state.player.shield > 0;
     var wasBloodfury = isBloodfuryActive();
     var remDmg = amount;
@@ -8969,6 +9194,9 @@
 
   // Rare rule rb_second (第二心脏): revive once per run at 50% HP + 2s invuln, strictly independent of ad revive (ROUND5 §2.1)
   function triggerSecondHeartRevive() {
+    // ROUND 5.6b (Codex re-check #5): second-heart revive is still a death —
+    // end an active lesson like the other two revive/death paths do.
+    if (state.teachDash.phase === 'prompt') resolveTeachDashLesson('ended');
     state.rareFx.secondHeartUsed = true;
     var p = state.player;
     p.hp = Math.max(1, Math.ceil(p.maxHp * 0.50));
@@ -8987,6 +9215,10 @@
   }
 
   function openRevivePrompt() {
+    // ROUND 5.6b (Codex #5): the teaching moment ends with the player's
+    // death — a revived run resumes without the lesson (no stale dash window
+    // or slow-mo carried into the altered encounter).
+    if (state.teachDash.phase === 'prompt') resolveTeachDashLesson('ended');
     state.phase = 'revive';
     state.dodge.active = false;
     clearAllInputAndStop(false);
@@ -10220,6 +10452,24 @@
         }
       }
 
+      // ROUND 5.6b: gold afterimage ghosts — the dash must be VISIBLE as a
+      // state, not just a displacement. Snapshots of the hero sprite in solid
+      // gold, render-only (see dashGhosts declaration).
+      p.ghostTimer -= dt;
+      if (p.ghostTimer <= 0) {
+        p.ghostTimer = 0.03;
+        if (dashGhosts.length < 10 && getVfxLevel() !== 'off') {
+          dashGhosts.push({
+            x: p.x, y: p.y,
+            charId: state.character,
+            flip: p.faceX < -0.15 ? -1 : 1,
+            scaleMul: p.radius / BASE_PLAYER.radius,
+            life: 0.26, maxLife: 0.26
+          });
+          state.dash.ghostsSpawned++;
+        }
+      }
+
       d.timer -= dt;
       if (d.timer <= 0) {
         d.dashing = false;
@@ -10559,6 +10809,9 @@
 
     // 2) Spawn director
     updateDirector(dt);
+
+    // 2a) ROUND 5.6b: dash teaching lesson progression (post-movement reads)
+    updateTeachDash(dt);
 
     // 2b) ROUND 5.6: arena palette lerp toward the current act
     updateActPalette(dt);
@@ -11894,6 +12147,12 @@
       tl.life -= dt;
       if (tl.life <= 0) trailPool.freeAt(tr);
     }
+
+    // ROUND 5.6b: dash gold afterimages decay (render-only)
+    for (var gh = dashGhosts.length - 1; gh >= 0; gh--) {
+      dashGhosts[gh].life -= dt;
+      if (dashGhosts[gh].life <= 0) dashGhosts.splice(gh, 1);
+    }
   }
 
   // =========================================================================
@@ -13148,6 +13407,23 @@
       }
     }
 
+    // 8c) ROUND 5.6b: dash gold afterimages (under the live player)
+    if (dashGhosts.length > 0) {
+      for (var ghi = 0; ghi < dashGhosts.length; ghi++) {
+        var gst = dashGhosts[ghi];
+        var gsp = getGoldHeroSprite(gst.charId);
+        if (!gsp) continue;
+        var gw = Math.round(gsp.w * gst.scaleMul * 1.05);
+        var gh2 = Math.round(gsp.h * gst.scaleMul * 1.05);
+        c.save();
+        c.globalAlpha = 0.5 * (gst.life / gst.maxLife);
+        c.translate(Math.round(gst.x), Math.round(gst.y));
+        c.scale(gst.flip, 1);
+        c.drawImage(gsp.canvas, -Math.round(gw * 0.5), -Math.round(gh2 * 0.56), gw, gh2);
+        c.restore();
+      }
+    }
+
     // 9) Player + Build-on-body (Giant rings, Dominant family aura, Orbit blades)
     renderPlayer(c);
 
@@ -14033,6 +14309,27 @@
     }
   }
 
+  // ROUND 5.6b: solid-gold silhouette of a hero sprite, baked lazily once per
+  // character (source-in fill over the sprite's alpha) for dash afterimages.
+  var goldSpriteCache = {};
+  function getGoldHeroSprite(charId) {
+    if (goldSpriteCache[charId]) return goldSpriteCache[charId];
+    var sp = PixelSprites.get('hero_' + charId) || PixelSprites.get('hero_flame');
+    if (!sp || !sp.canvas) return null;
+    var cv = document.createElement('canvas');
+    cv.width = sp.canvas.width;
+    cv.height = sp.canvas.height;
+    var cx2 = cv.getContext('2d');
+    cx2.imageSmoothingEnabled = false;
+    cx2.drawImage(sp.canvas, 0, 0);
+    cx2.globalCompositeOperation = 'source-in';
+    cx2.fillStyle = '#FFD23C';
+    cx2.fillRect(0, 0, cv.width, cv.height);
+    var out = { canvas: cv, w: sp.w, h: sp.h };
+    goldSpriteCache[charId] = out;
+    return out;
+  }
+
   function renderPlayer(c) {
     var p = state.player;
     var giantSteps = getSizeSteps();
@@ -14041,14 +14338,16 @@
     c.save();
     c.translate(Math.round(p.x), Math.round(p.y + p.animJumpY));
 
-    // Active Dash slipstream ring & dash_surge golden aura (ROUND51 §1-§2)
+    // Active Dash gold outline & dash_surge golden aura (ROUND51 §1-§2;
+    // ROUND 5.6b: the dashing ring is now a GOLD outline — invulnerability
+    // must read as a distinct state, paired with the gold afterimage trail)
     if (state.dash.dashing && state.phase === 'playing') {
       c.save();
-      c.strokeStyle = '#2EE6C8';
-      c.lineWidth = 2.5;
-      c.globalAlpha = 0.85;
+      c.strokeStyle = '#FFD23C';
+      c.lineWidth = 3;
+      c.globalAlpha = 0.95;
       c.beginPath();
-      c.arc(0, 0, p.radius + 7, 0, Math.PI * 2);
+      c.arc(0, 0, p.radius + 4, 0, Math.PI * 2);
       c.stroke();
       c.restore();
     } else if (state.dash.surgeActive && getVfxLevel() !== 'off' && state.phase === 'playing') {
@@ -15351,6 +15650,44 @@
     state.exemptionRunIndex = (profile.completedRuns || 0) + 1;
     state.runSettled = false;
 
+    // ROUND 5.6b: reset the dash teaching lesson and decide whether it arms
+    // for this run. Arming is restricted to NATURAL runs (forcedRunIndex null):
+    // the balance harness, Golden replay and smoke scenarios all force their
+    // run index, so their simulations see zero new spawns or state changes.
+    // A natural run arms when the account has not learned yet, has attempts
+    // left, and this is the next untaught run (or a fresh account whose first
+    // run ended before the 0:35 beat without settling).
+    var tdReset = state.teachDash;
+    tdReset.phase = 'idle';
+    tdReset.slowmo = false;
+    tdReset.cx = 0; tdReset.cy = 0; tdReset.ringR = 0;
+    tdReset.startedAt = 0;
+    tdReset.dashUsed = false;
+    tdReset.dashEndAt = -1;
+    tdReset.wasInside = false;
+    tdReset.prevDist = 0;
+    tdReset.invulnFloatShown = false;
+    tdReset.resolved = '';
+    state.dash.lastDodgeFloatT = -10;
+    state.dash.dodgeFloatCount = 0;
+    state.dash.ghostsSpawned = 0;
+    dashGhosts.length = 0;
+    // ROUND 5.6b arming (Codex #2 rework): the budget is a dedicated counter —
+    // the account's first TEACH_DASH_MAX_ATTEMPTS natural runs started while
+    // unlearned arm the lesson, regardless of early deaths or quits (a run
+    // that ends before 0:35 consumes an opportunity, never strands one).
+    // Harness runs are all forced (forcedRunIndex !== null) and never count.
+    if (!profile.teach) profile.teach = { dashShown: 0, dashLearned: false, dashRuns: 0 };
+    tdReset.armed = false;
+    if (state.forcedRunIndex === null && !profile.teach.dashLearned &&
+        (profile.teach.dashShown || 0) < TEACH_DASH_MAX_ATTEMPTS &&
+        (profile.teach.dashRuns || 0) < TEACH_DASH_MAX_ATTEMPTS) {
+      profile.teach.dashRuns = (profile.teach.dashRuns || 0) + 1;
+      saveProfile(profile);
+      tdReset.armed = true;
+    }
+    syncTeachDashUi();
+
     // Re-seed deterministic RNG
     simRng = createMulberry32(state.seed);
     fxRng = createMulberry32(state.seed ^ 0x9E3779B9);
@@ -15555,6 +15892,7 @@
     p.orbitRadius = 40;
     p.stompDist = 0;
     p.trailTimer = 0;
+    p.ghostTimer = 0;
     p.turretRespawnTimer = 0;
     p.treeRespawnTimer = 0;
     p.reaperFireCd = 0.35;
@@ -15698,6 +16036,7 @@
     state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
     state.dodge.active = false;
+    if (state.teachDash.phase === 'prompt') resolveTeachDashLesson('ended'); // ROUND 5.6b (Codex #5)
     clearSlowMo();
     hideQualBanner();
     if (stageWrap) {
@@ -16495,7 +16834,25 @@
           surgeTimer: Number(state.dash.surgeTimer.toFixed(3)),
           countThisRun: state.dash.countThisRun || 0,
           side: getDashSide(),
-          openingHintActive: state.dash.openingHintTimer > 0.01
+          openingHintActive: state.dash.openingHintTimer > 0.01,
+          dodgeFloatCount: state.dash.dodgeFloatCount || 0,
+          ghostsSpawned: state.dash.ghostsSpawned || 0,
+          ghostsAlive: dashGhosts.length
+        },
+        // ROUND 5.6b: dash slow-mo teaching lesson readout
+        teachDash: {
+          armed: !!state.teachDash.armed,
+          phase: state.teachDash.phase,
+          slowmo: !!state.teachDash.slowmo,
+          cx: Math.round(state.teachDash.cx),
+          cy: Math.round(state.teachDash.cy),
+          ringR: state.teachDash.ringR,
+          dashUsed: !!state.teachDash.dashUsed,
+          resolved: state.teachDash.resolved,
+          invulnFloatShown: !!state.teachDash.invulnFloatShown,
+          shown: profile.teach ? (profile.teach.dashShown || 0) : 0,
+          learned: profile.teach ? !!profile.teach.dashLearned : false,
+          hintVisible: !!(elTeachDashHint && elTeachDashHint.dataset.visible === 'true')
         },
         onboarding: {
           open: !!(state.onboarding && state.onboarding.open),
@@ -16815,6 +17172,18 @@
           }
           if (patch.dashSide === 'left' || patch.dashSide === 'right') {
             profile.dashSide = patch.dashSide;
+          }
+          if (patch.teach && typeof patch.teach === 'object') {
+            if (!profile.teach) profile.teach = { dashShown: 0, dashLearned: false, dashRuns: 0 };
+            if (typeof patch.teach.dashShown === 'number') {
+              profile.teach.dashShown = clamp(Math.floor(patch.teach.dashShown), 0, 99);
+            }
+            if (typeof patch.teach.dashLearned === 'boolean') {
+              profile.teach.dashLearned = patch.teach.dashLearned;
+            }
+            if (typeof patch.teach.dashRuns === 'number') {
+              profile.teach.dashRuns = clamp(Math.floor(patch.teach.dashRuns), 0, 99);
+            }
           }
           if (patch.mastery && typeof patch.mastery === 'object') {
             for (var mk in patch.mastery) {

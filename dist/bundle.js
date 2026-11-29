@@ -6099,24 +6099,44 @@
     var hpMul = 1 + (Math.min(state.time, MATCH_DURATION) / MATCH_DURATION) * 0.6;
     // Round 5 calibration (coordinator, enemy-only knob): Run 2 density alone fed
     // bot XP and could not pull the 95% clear rate back into band, so Run 2 gets
-    // enemy HP scaling instead (ramps +0% @90s to +45% @180s on newly spawned
-    // non-elite/non-boss enemies; a +30%@120s ramp first try moved only the
-    // weakest seed's death earlier, so the ramp was widened). Run 1 / Run 3+ untouched.
+    // enemy HP scaling instead (ramp on newly spawned non-elite/non-boss enemies;
+    // the cap was widened in steps across rounds — current value and history in
+    // the cal notes directly below). Run 1 gets its own smaller ramp (5.1);
+    // Run 3 gets its own ramp further below (5.5 cal6).
     if (state.runIndex === 2 && state.time > 90 && type !== 'elite' && type !== 'boss') {
-      hpMul *= 1 + Math.min(0.85, (state.time - 90) / 90 * 0.85);
+      // 5.5 cal4: ramp cap 0.85 -> 1.05. The debut-cap fix removed the R2
+      // debut bursts and both Run 2 groups floated over band (90/95 at
+      // density 1.14); density could not be the compensating lever (it feeds
+      // the dash bot — cal3), so the HP ramp does the extra work.
+      // 5.5 cal5: cap 1.05 -> 1.20 — cal4 landed no-dash at 85% but the dash
+      // group still sat at 90%; one more ramp step is the remaining lever
+      // that taxes the dash bot's throughput without feeding it density.
+      hpMul *= 1 + Math.min(1.20, (state.time - 90) / 90 * 1.20);
+    }
+    if (state.runIndex === 3 && state.time > 90 && type !== 'elite' && type !== 'boss') {
+      // 5.5 cal6: Run 3 measured 90% (band 50–85) on the re-review-fixed
+      // build — the strict debut clamp removed its late burst pressure.
+      // A spawn-side HP ramp (+35% cap @180s, same mechanism as Run 2's)
+      // taxes the late game without feeding the XP economy.
+      hpMul *= 1 + Math.min(0.35, (state.time - 90) / 90 * 0.35);
     }
     // Round 5.1 calibration (coordinator, enemy-only knob): the dash round's two
     // pool buffs count toward family stacks, so bots incidentally reach family
     // awakenings/resonances more often and every tier lifted (even the no-dash
     // control group hit 100% on Run 1). Compensation is HP-sponge based (slows
     // kill throughput and gem income without feeding XP): Run 1 gets a late ramp
-    // (+0% @90s to +45% @180s) and Run 3 gets +0% @120s to +30% @180s, both
-    // non-elite/non-boss. Run 1's early tutorial game (0-90s) is untouched.
+    // (+0% @90s to +45% @180s), non-elite/non-boss. (Run 3's 5.1-era ramp was
+    // reverted in 5.1 cal4; a new Run 3 ramp arrived in 5.5 cal6, above.)
+    // Run 1's early tutorial game (0-90s) is untouched.
     if (state.runIndex === 1 && state.time > 90 && type !== 'elite' && type !== 'boss') {
+      // 5.5 cal4 tried ramp cap 0.45 -> 0.60: it flipped the no-dash group's
+      // last death seed to a win (95% -> 100%) without touching the dash
+      // group — reverted in cal5, which moves the speed knob instead.
       hpMul *= 1 + Math.min(0.45, (state.time - 90) / 90 * 0.45);
     }
     // (Round 5.1 cal4: a Run 3 HP ramp here coincided with a no-dash spike to
-    // 95% and was reverted; Run 3 pressure stays on the contact-damage knob.)
+    // 95% and was reverted; Run 3 pressure stayed on the contact-damage knob
+    // until 5.5 cal6 re-added a spawn-side Run 3 ramp — see the cal6 block.)
 
     e.id = nextEnemyUid++;
     e.type = type;
@@ -6160,9 +6180,15 @@
     e.flankDir = simRng() < 0.5 ? -1 : 1;
     e.speedMul = 0.85 + simRng() * 0.30; // ±15% speed variance (§4)
     // ROUND 5.5 per-type AI fields (constants only — no simRng, Golden-neutral)
-    e.faceX = 1;
-    e.faceY = 0;
+    // Facing starts toward the player (Codex fix: a shieldbearer must not spend
+    // its first frame facing right, or a same-frame hit is blocked from behind).
+    var spDx = state.player.x - e.x;
+    var spDy = state.player.y - e.y;
+    var spD = Math.hypot(spDx, spDy) || 1;
+    e.faceX = spDx / spD;
+    e.faceY = spDy / spD;
     e.burrowed = false;
+    e.enteredArena = false;
     e.broodTimer = 2.5;
     e.orbitR = 135;
     e.shieldBlocks = 0;
@@ -6194,7 +6220,12 @@
       e.color = bDef.color;
       e.stroke = '#FFD23C';
     } else if (type === 'boss') {
-      var bossHp = state.runIndex === 1 ? 930 : (state.runIndex === 2 ? 820 : 1300);
+      // 5.5 cal7: Run 1 boss 930 -> 1150. Both Run 1 groups sat at 20/20 on
+      // the final build while every other tier was in band; Run 1 deaths
+      // historically land in the Boss phase (death medians 158–168s), so a
+      // longer Boss fight is the pressure that reaches the marginal seeds —
+      // it feeds no XP and dash cannot shorten it.
+      var bossHp = state.runIndex === 1 ? 1150 : (state.runIndex === 2 ? 820 : 1300);
       e.hp = bossHp;
       e.maxHp = bossHp;
       e.speed = def.speed;
@@ -6226,7 +6257,7 @@
     // (x1.25 after 120s, x1.4 after 160s; boss excluded, its tuning is separate).
     // Round 5.1 calibration (coordinator, enemy-only knob): Run 3 dash-enabled
     // bots reached 90% (dash gap is widest under dense packs), so Run 3 non-boss
-    // contact damage scales x1.25 after 120s to tax imperfect escapes. (Density
+    // contact damage scales x1.40 after 120s to tax imperfect escapes. (Density
     // hikes were tried first and backfired — extra kills fed bot XP and raised
     // clear rates — so density stays at the round-5 values and damage carries.)
     // Uses state.runIndex >= 3 intentionally (Run 3+ tier scope, matching the
@@ -6240,8 +6271,19 @@
     // tutorial early game. (cal4 sat exactly at the edge: the dash seed set
     // produced one death, the no-dash set none; this nudge is the final step.)
     if (state.runIndex === 1 && type !== 'boss' && state.time > 130) {
-      e.dmg = Math.round(e.dmg * 1.45);
-      e.speed = Math.round(e.speed * 1.12);
+      // 5.5 cal3: contact damage 1.45 -> 1.55 — the fixed build's dash-enabled
+      // Run 1 group measured 20/20 (band ceiling 95%); the no-dash group sat
+      // at 95% and must not be pushed under, so the step stays small and late.
+      // 5.5 cal5: speed 1.12 -> 1.18 joins it — speed is what converts late
+      // pressure into contacts on a kiting bot (5.1 lesson); the HP ramp
+      // route was tried in cal4 and only reshuffled the no-dash seeds.
+      // 5.5 cal8: dmg 1.55 -> 1.70, speed 1.18 -> 1.24. cal7's Boss-HP step
+      // fixed the no-dash group (95%) but the dash group still ran 20/20 —
+      // it kills the Boss early and dashes the rings. The no-dash group has
+      // band headroom (floor 80%), so one more shared late-contact step is
+      // affordable if it costs both groups a seed or two.
+      e.dmg = Math.round(e.dmg * 1.70);
+      e.speed = Math.round(e.speed * 1.24);
     }
     if (state.runIndex === 2 && type !== 'boss') {
       if (state.time > 160) e.dmg = Math.round(e.dmg * 1.4);
@@ -6561,6 +6603,14 @@
 
     // Standard debut beat: 3–5 units from ONE side + 1s banner (§3)
     var count = (type === 'dog' || type === 'orbiter') ? 5 : (type === 'priest' || type === 'blinker') ? 3 : (type === 'broodmother' || type === 'anchor') ? 2 : 4;
+    // ROUND 5.5 fix (Codex final review): the 5.5 specialists' debut beat must
+    // respect their per-run specialist caps — the caps are part of the Run 2
+    // calibration, and a 3-blinker debut burst silently overrode the R2 cap of 1.
+    if (type === 'blinker' || type === 'broodmother' || type === 'burrower' || type === 'anchor') {
+      // Re-review: no "at least one" floor — when ambient spawns already fill
+      // the cap, the debut burst is correctly skipped entirely.
+      count = Math.max(0, Math.min(count, getSpecialistCap(type) - countActiveType(type)));
+    }
     var debutSide = (type === 'dog') ? (simRng() < 0.5 ? 1 : 3) : null;
     var anchor = pickEdgePoint(245, debutSide);
     for (var i = 0; i < count; i++) {
@@ -6585,7 +6635,7 @@
     if (type === 'bomber') return r >= 3 ? 3 : 0;
     if (type === 'shieldbearer') return r === 1 ? 2 : 3;
     if (type === 'orbiter') return r === 1 ? 6 : (r === 2 ? 7 : 8);
-    if (type === 'blinker') return r >= 2 ? (r === 2 ? 2 : 3) : 0;
+    if (type === 'blinker') return r >= 2 ? (r === 2 ? 1 : 3) : 0; // 5.5 cal: R2 cap 2->1, blink ambush is the dash-check the no-dash group cannot answer
     if (type === 'broodmother') return r >= 2 ? (r === 2 ? 1 : 2) : 0;
     if (type === 'burrower') return r >= 3 ? 3 : 0;
     if (type === 'anchor') return r >= 3 ? 2 : 0;
@@ -6730,8 +6780,17 @@
     // Round 5 calibration (coordinator, enemy-only knobs): resonances + rare buffs
     // lifted Run 2 to 95% and Run 3 to 75%; pressure raised to pull both back mid-band.
     if (state.runIndex === 2 && t > 140) {
-      targetMin = Math.round(band.min * 1.18);
-      targetMax = Math.round(band.max * 1.18);
+      // Round 5.5 calibration (coordinator, enemy-only knob): 5.5's R2-debut
+      // specialists (blinker/broodmother) pushed the no-dash Run 2 group to
+      // 60% (band 70-85) while the dash group sat at the 85% ceiling, so the
+      // shared lever had to be one dash negates anyway: density 1.18 -> 1.14
+      // (a full step to 1.10 overshot: no-dash 85% / dash 90%).
+      // 5.5 cal3: tried back at 1.18 — no-dash fell to 85% but the dash group
+      // ROSE to 100%: density feeds the dash bot's XP economy (round-5 lesson).
+      // Density stays 1.14; the replacement pressure is the Run 2 HP ramp in
+      // spawnEnemyImmediate (cal4), which taxes kill throughput instead.
+      targetMin = Math.round(band.min * 1.14);
+      targetMax = Math.round(band.max * 1.14);
     } else if (state.runIndex >= 3) {
       targetMin = Math.round(band.min * 1.16);
       targetMax = Math.round(band.max * 1.16);
@@ -6781,6 +6840,7 @@
     var bestD2 = maxRange ? maxRange * maxRange : 1e12;
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
+      if (e.burrowed) continue; // ROUND 5.5 fix: burrowed = untargetable for every weapon/turret/minion query
       var dx = e.x - x;
       var dy = e.y - y;
       var d2 = dx * dx + dy * dy;
@@ -8613,6 +8673,7 @@
         var sdy = se.y - ey;
         var sd = Math.hypot(sdx, sdy);
         if (sd <= spR + se.radius) {
+          if (se.burrowed) continue; // ROUND 5.5 re-review: splash bypassed damageEnemy's burrowed guard
           var snx = sd > 0.1 ? sdx / sd : 1;
           var sny = sd > 0.1 ? sdy / sd : 0;
           se.hp -= spDmg;
@@ -10755,6 +10816,23 @@
             spawnParticles(e.x, e.y, 6, '#B9B0FF', 30, 90, 2, 3, { decorative: true });
             e.x = clamp(p.x + nx * 85, 18, W - 18);
             e.y = clamp(p.y + ny * 85, 84, H - 18);
+            // Codex fix: near a wall the clamp can drop the blinker on top of
+            // the player, dealing contact damage during its 0.35s recovery —
+            // enforce a minimum landing separation, pushed back inside after.
+            var blDx = e.x - p.x;
+            var blDy = e.y - p.y;
+            var blD = Math.hypot(blDx, blDy);
+            if (blD < 46) {
+              if (blD < 0.01) { blDx = -nx; blDy = -ny; blD = 1; }
+              e.x = clamp(p.x + (blDx / blD) * 46, 18, W - 18);
+              e.y = clamp(p.y + (blDy / blD) * 46, 84, H - 18);
+              // Re-review: with the player hugging a wall, that clamp can undo
+              // the separation again — mirror to the far side of the player.
+              if (Math.hypot(e.x - p.x, e.y - p.y) < 46) {
+                e.x = clamp(p.x - (blDx / blD) * 46, 18, W - 18);
+                e.y = clamp(p.y - (blDy / blD) * 46, 84, H - 18);
+              }
+            }
             spawnParticles(e.x, e.y, 6, '#B9B0FF', 30, 90, 2, 3, { decorative: true });
             AudioEngine.playSfx('dash', 3, { rand: fxRng() });
             e.aiState = 2;
@@ -10820,7 +10898,9 @@
           e.aiTimer -= dt;
           if (e.aiTimer <= 0) {
             e.aiState = 3;
-            e.burrowed = false;
+            // burrowed stays TRUE through the 0.45s eruption telegraph (Codex
+            // fix): the warning window must not deal contact damage or eat the
+            // player's invulnerability before the telegraphed burst lands.
             e.aiTimer = 0.45;
           }
         } else if (e.aiState === 3) {
@@ -10832,6 +10912,7 @@
             AudioEngine.playSfx('explosion', 2, { rand: fxRng() });
             addTrauma(0.10);
             if (dist < 62) hurtPlayer(Math.round(e.dmg * auraMul));
+            e.burrowed = false;
             e.aiState = 0;
             e.aiCooldown = 2.4;
           }
@@ -10915,11 +10996,20 @@
         }
       }
 
-      // Keep priest / spitter inside arena once entered
+      // Keep priest / spitter inside arena once entered. The latch matters
+      // (Codex fix): a retreat that crosses the boundary must still be clamped
+      // back — testing "currently inside" before clamping never re-admits it.
       if (e.type === 'priest' || e.type === 'spitter' || e.type === 'broodmother') {
-        if (e.x > 14 && e.x < W - 14 && e.y > 76 && e.y < H - 14) {
+        if (e.x > 14 && e.x < W - 14 && e.y > 76 && e.y < H - 14) e.enteredArena = true;
+        if (e.enteredArena) {
           e.x = clamp(e.x, 14, W - 14);
           e.y = clamp(e.y, 76, H - 14);
+        } else {
+          // Re-review: before first entry, its own keep-distance AI can push
+          // it outward if the player runs at it — bound the drift to an 80px
+          // margin outside the arena so it can never wander off unbounded.
+          e.x = clamp(e.x, 14 - 80, W - 14 + 80);
+          e.y = clamp(e.y, 76 - 80, H - 14 + 80);
         }
       }
 

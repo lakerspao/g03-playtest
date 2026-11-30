@@ -141,7 +141,10 @@
     { id: 'cm4', at: 65, title: '收藏大家', frame: '#3CF0B0', frameName: '翡翠框' },
     { id: 'cm5', at: 80, title: '传奇猎手', frame: '#FF3D68', frameName: '绯红框' },
     { id: 'cm6', at: 92, title: '潮汐君主', frame: '#7C5CFF', frameName: '紫晶框' },
-    { id: 'cm7', at: 101, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
+    // ROUND 5.12a: cm7 is the FULL-COMPLETION tier; the codex total grew
+    // 101 -> 104 with the three freshness-package monsters, so the tier
+    // follows the total (104). Intermediate tiers are untouched.
+    { id: 'cm7', at: 104, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
   ];
 
   // =========================================================================
@@ -475,6 +478,94 @@
   function bossFormName(id) {
     var f = isBossFormId(id) ? BOSS_FORM_BY_ID[id] : BOSS_FORM_BY_ID.summon;
     return f ? f.name : '';
+  }
+
+  // =========================================================================
+  // ROUND 5.12a: PER-RUN MONSTER ROSTER (freshness package F1, plan 11.95
+  // item 2). Normal monsters stop marching in on one memorizable timetable:
+  // every run draws a curated subset ("roster") of the pool, grouped by act,
+  // and each member's debut is re-timed semi-randomly inside its act window.
+  //   - Act pools come from the base debut table (act 1 <60s, act 2 60-120s,
+  //     act 3 >=120s). Act 1 always fields its full eligible set (the early
+  //     game IS the tutorial skeleton); act 2 draws 3-5, act 3 draws 2-4, so
+  //     a fully-eligible run fields 8-12 types. Draws are clamped by the
+  //     pre-existing minRun eligibility of the run's tier (a Run 1 account
+  //     simply has fewer eligible types; the roster can never invent one).
+  //   - The draw is a pure function of a roster seed on its own mulberry32
+  //     stream: it never consumes simRng, so a run's sim trajectory stays a
+  //     function of the run seed alone. Natural runs derive the roster from
+  //     the run seed itself; daily runs derive it from the date seed (the
+  //     same roster for every player that day, like the daily rule/form);
+  //     forced (harness) runs draw NOTHING by default — the full roster on
+  //     the base timetable, byte-identical to pre-5.12a — unless the debug
+  //     roster-seed hook is set (calibration uses it to verify tiers under
+  //     controlled rosters).
+  //   - state.roster = { seed, size, types[], debutAt{type:sec} } is the
+  //     data interface the F4 difference-display order will consume
+  //     (menu / briefing / settlement read it from the run state).
+  // Elite (event + natural) and the boss are NOT roster members: their
+  // logic is untouched.
+  // =========================================================================
+  var ROSTER_ACTS = [
+    { start: 0, end: 60 },
+    { start: 60, end: 120 },
+    { start: 120, end: 181 }
+  ];
+  var ROSTER_POOL = ['chaser', 'dog', 'charger',
+    'shieldbearer', 'spitter', 'kiter', 'orbiter', 'splitter', 'blinker', 'runner', 'priest',
+    'broodmother', 'bomber', 'miner', 'burrower', 'anchor'];
+  var ROSTER_POOL_SET = {};
+  for (var rpi = 0; rpi < ROSTER_POOL.length; rpi++) ROSTER_POOL_SET[ROSTER_POOL[rpi]] = true;
+  function rosterActOf(type) {
+    var d = ENEMY_DEFS[type].debut;
+    return d < 60 ? 0 : (d < 120 ? 1 : 2);
+  }
+  var debugRosterSeed = null; // debug/calibration only; null = forced runs keep the full roster
+  function buildRoster(seed, runIndex) {
+    var rng = createMulberry32((seed >>> 0) ^ 0x512A05EE);
+    var byAct = [[], [], []];
+    for (var i = 0; i < ROSTER_POOL.length; i++) {
+      var t = ROSTER_POOL[i];
+      if (runIndex >= ENEMY_DEFS[t].minRun) byAct[rosterActOf(t)].push(t);
+    }
+    var picked = [];
+    var ai, j, tmp;
+    // Act 1: full eligible set, always.
+    for (ai = 0; ai < byAct[0].length; ai++) picked.push(byAct[0][ai]);
+    // Act 2 draws 3-5, act 3 draws 2-4 (clamped by eligibility).
+    var quotas = [0, 3 + Math.floor(rng() * 3), 2 + Math.floor(rng() * 3)];
+    for (ai = 1; ai <= 2; ai++) {
+      var pool = byAct[ai].slice();
+      // Fisher-Yates on the roster stream
+      for (j = pool.length - 1; j > 0; j--) {
+        var k = Math.floor(rng() * (j + 1));
+        tmp = pool[j]; pool[j] = pool[k]; pool[k] = tmp;
+      }
+      var take = Math.min(quotas[ai], pool.length);
+      for (j = 0; j < take; j++) picked.push(pool[j]);
+    }
+    // Semi-random debut re-timing inside each act window (+-10s jitter,
+    // clamped so a type never debuts outside its own act).
+    var debutAt = {};
+    for (ai = 0; ai < picked.length; ai++) {
+      var pt = picked[ai];
+      var act = ROSTER_ACTS[rosterActOf(pt)];
+      var base = ENEMY_DEFS[pt].debut;
+      if (base <= 0) { debutAt[pt] = 0; continue; }
+      var jit = Math.round((rng() * 2 - 1) * 10);
+      debutAt[pt] = Math.max(act.start, Math.min(act.end - 8, base + jit));
+    }
+    picked.sort(function (a, b) { return debutAt[a] - debutAt[b]; });
+    return { seed: seed >>> 0, size: picked.length, types: picked, debutAt: debutAt };
+  }
+  // Effective debut second for this run; -1 = roster-excluded this run.
+  // Non-roster types (elite/boss) and roster-less runs use the base table.
+  function rosterDebutAt(type) {
+    var def = ENEMY_DEFS[type];
+    if (!def) return -1;
+    if (!state.roster || !ROSTER_POOL_SET[type]) return def.debut;
+    var v = state.roster.debutAt[type];
+    return (typeof v === 'number') ? v : -1;
   }
   var TEACH_DASH_TIMEOUT_SEC = 5;     // Sim-seconds before an unresolved lesson quietly ends
   var TEACH_DASH_CROSS_WINDOW_SEC = 2.0; // Dash may precede the ring-line crossing by this much
@@ -1327,10 +1418,16 @@
     blinker:      { type: 'blinker',      name: '闪烁猎手', debut: 100, minRun: 2, hp: 24, speed: 96,  dmg: 10, radius: 12, xp: 2, kbRes: 0.9,  color: '#B9B0FF', stroke: '#241D5C' },
     broodmother:  { type: 'broodmother',  name: '滋生母体', debut: 120, minRun: 2, hp: 55, speed: 34,  dmg: 6,  radius: 18, xp: 3, kbRes: 0.7,  color: '#A9C46B', stroke: '#2E4210' }, // ROUND 5.6: debut 118 -> 120, act-3 batch head
     burrower:     { type: 'burrower',     name: '潜地兽',   debut: 140, minRun: 3, hp: 28, speed: 84,  dmg: 11, radius: 13, xp: 2, kbRes: 0.85, color: '#C08A4E', stroke: '#38200C' },
-    anchor:       { type: 'anchor',       name: '重力锚',   debut: 150, minRun: 3, hp: 95, speed: 27,  dmg: 12, radius: 20, xp: 4, kbRes: 0.25, color: '#8E8875', stroke: '#23201A' }
+    anchor:       { type: 'anchor',       name: '重力锚',   debut: 150, minRun: 3, hp: 95, speed: 27,  dmg: 12, radius: 20, xp: 4, kbRes: 0.25, color: '#8E8875', stroke: '#23201A' },
+    // ROUND 5.12a: three attack-pattern additions (freshness package F1, plan
+    // section 11.95 + the pattern-monster swap ruling). Stats sit inside the
+    // bands of their debut-window peers — no new power tier is created.
+    kiter:        { type: 'kiter',        name: '风筝射手', debut: 78,  minRun: 1, hp: 22, speed: 105, dmg: 7,  radius: 13, xp: 2, kbRes: 0.9,  color: '#3FD9C0', stroke: '#0B3D36' },
+    runner:       { type: 'runner',       name: '衔宝兽',   debut: 100, minRun: 2, hp: 18, speed: 200, dmg: 6,  radius: 13, xp: 2, kbRes: 1.0,  color: '#FFC93C', stroke: '#5C3A05' },
+    miner:        { type: 'miner',        name: '布雷魔偶', debut: 132, minRun: 3, hp: 40, speed: 52,  dmg: 10, radius: 15, xp: 3, kbRes: 0.7,  color: '#5B6B7F', stroke: '#141A24' }
   };
 
-  var DEBUT_ORDER = ['dog', 'charger', 'shieldbearer', 'spitter', 'orbiter', 'splitter', 'blinker', 'priest', 'broodmother', 'bomber', 'burrower', 'anchor', 'elite', 'boss'];
+  var DEBUT_ORDER = ['dog', 'charger', 'shieldbearer', 'spitter', 'kiter', 'orbiter', 'splitter', 'blinker', 'runner', 'priest', 'broodmother', 'bomber', 'miner', 'burrower', 'anchor', 'elite', 'boss'];
 
   // Density bands (§4, Round 2 tuned cadence within §4 bands)
   var DENSITY_BANDS = [
@@ -2288,6 +2385,16 @@
     return { x: 0, y: 0, r: 12, life: 0.22, maxLife: 0.22, color: '#2EE6C8' };
   });
 
+  // ROUND 5.12a: miner ground-strike telegraphs. A hazard is a painted
+  // warning circle with a readable countdown; it detonates once, damages
+  // ONLY the player (never enemies/buildings — friendly fire is the
+  // bomber's identity, not the miner's), and is rendered ABOVE the enemy
+  // layer so the swarm can never bury it (the swap ruling's readability
+  // hard requirement).
+  var hazardPool = createPool(8, function () {
+    return { x: 0, y: 0, r: 64, timer: 0, total: 1.15, dmg: 12 };
+  });
+
   // ROUND 5.6b: dash gold afterimages — RENDER-ONLY snapshots of the hero
   // sprite left behind while dashing. Deliberately a plain array outside the
   // sim entity pools: nothing in the simulation (targeting, collisions, RNG)
@@ -2470,7 +2577,7 @@
   // =========================================================================
   // 6B. PERSISTENT PROFILE LAYER (g03_profile_v1 — strictly separate from run state)
   // =========================================================================
-  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss', 'shieldbearer', 'orbiter', 'blinker', 'broodmother', 'burrower', 'anchor'];
+  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss', 'shieldbearer', 'orbiter', 'blinker', 'broodmother', 'burrower', 'anchor', 'kiter', 'runner', 'miner'];
   var CHAR_IDS = ['flame', 'gale', 'maul'];
   var adDebugTimeOffsetMs = 0;
 
@@ -3489,6 +3596,13 @@
     // settlement pre-draw of the NEXT run's form (preview == actual)
     bossForm: { formId: 'summon' },
     nextBossFormPreviewId: '',
+    // ROUND 5.12a: this run's monster roster (null = full roster on the
+    // base timetable: forced/calibration/Golden runs without the debug
+    // roster seed) + per-run pattern-monster event counters (telemetry for
+    // calibration profiles; read via __g03 state()/debug.monsterEvents()).
+    roster: null,
+    rosterSeed: 0,
+    monsterFx: { runnerSpawned: 0, runnerKilled: 0, runnerEscaped: 0, minerStrikes: 0, minerHits: 0 },
     bossKilled: false,
     lastSettlement: null, // ROUND 5.7: snapshot for the share card (both modes)
     exemptionRunIndex: Math.max(1, (profile.completedRuns || 0) + 1),
@@ -7205,7 +7319,13 @@
       // while its apparent wins on legacy/dash were single-build reshuffles.
       // The 5.6 compensation for Run 2 lives in the speed step (cal-B) and
       // the event-elite gate (cal-D) instead.
-      hpMul *= 1 + Math.min(1.20, (state.time - 90) / 90 * 1.20);
+      // 5.12a cal3 (calibration micro-order): cap 1.20 -> 1.40. The cal1/cal2
+      // contact steps plateaued under the frozen tiers harness (95 -> 85 ->
+      // 85, second step netted zero flips), so the sponge is re-measured
+      // here: the cal-E evidence came from the retired three-group harness,
+      // never from this strong-bot table. If this reads >= 85 the cap goes
+      // back to 1.20 and the plateau is escalated as-is.
+      hpMul *= 1 + Math.min(1.40, (state.time - 90) / 90 * 1.40);
     }
     if (state.runIndex === 3 && state.time > 90 && type !== 'elite' && type !== 'boss') {
       // 5.5 cal6: Run 3 measured 90% (band 50–85) on the re-review-fixed
@@ -7382,6 +7502,22 @@
       e.stroke = def.stroke;
     }
 
+    // ROUND 5.12a per-type AI fields (constants only — no simRng, so forced
+    // determinism is untouched; both fields are generic pool fields whose
+    // meaning each behavior branch owns)
+    if (type === 'runner') {
+      // It flees immediately, so materialize it on the playable side of the edge.
+      e.x = clamp(e.x, 14, W - 14);
+      e.y = clamp(e.y, 76, H - 14);
+      e.enteredArena = true;
+      e.aiTimer = 12.0; // escape countdown, including time spent stunned
+      e.slideDir = 0; // wall-slide latch (runner corner escape), pooled reset
+      state.monsterFx.runnerSpawned++;
+    }
+    if (type === 'miner') {
+      e.aiCooldown = 1.8; // first ground strike paints shortly after walk-in
+    }
+
     // Round 5 calibration (coordinator, enemy-only knob, cont.): the Run 2 HP ramp
     // alone cut bot kills but produced no extra deaths (bots die to contact, not to
     // sponge), so Run 2 also scales spawned-enemy contact damage late-game
@@ -7394,12 +7530,17 @@
     // Uses state.runIndex >= 3 intentionally (Run 3+ tier scope, matching the
     // density knob and boss tables).
     if (state.runIndex >= 3 && type !== 'boss' && state.time > 120) {
-      e.dmg = Math.round(e.dmg * 1.4);
+      e.dmg = Math.round(e.dmg * 1.55);
       // 5.6 cal-B: speed x1.12 joins the damage step — cal-A's HP ramp
       // landed no-dash Run 3 (80%) but the dash group stayed at 90%; speed
       // taxes the kiting/dashing bot's contact rate. No-dash sits mid-band
       // (target range 60-75%), so a shared step is affordable.
-      e.speed = Math.round(e.speed * 1.12);
+      // 5.12a cal1 (calibration micro-order, user-ruled 2026-12-01): the six
+      // correctness fixes floated Run 3 to 90.0% (baseline 80, +10.0 at the
+      // band edge) — specialist floods closed + runner chest economy paying
+      // out as designed. One shared late-contact step: dmg 1.40 -> 1.55,
+      // speed 1.12 -> 1.20. Fixes are NOT rolled back; monster-side only.
+      e.speed = Math.round(e.speed * 1.20);
     }
     // Round 5.1 calibration (cont.): Run 1 contact damage x1.45 + speed x1.12
     // after 130s — HP sponge alone does not create deaths (round 5 lesson), and
@@ -7429,8 +7570,18 @@
       e.speed = Math.round(e.speed * 1.38);
     }
     if (state.runIndex === 2 && type !== 'boss') {
-      if (state.time > 160) e.dmg = Math.round(e.dmg * 1.4);
-      else if (state.time > 120) e.dmg = Math.round(e.dmg * 1.25);
+      // 5.12a cal1 (calibration micro-order, user-ruled 2026-12-01): Run 2
+      // floated to 95.0% vs baseline 70 (+25pp, out of band, easy side)
+      // after the six correctness fixes (see the Run 3 cal1 note above).
+      // Late-contact steps raised one notch: dmg 1.25 -> 1.40 (>120s),
+      // 1.40 -> 1.55 (>160s), speed below 1.16 -> 1.26. HP ramp and density
+      // stay put (house lessons: sponge unreliable here, density feeds XP).
+      // cal1 result: R2 95.0 -> 85.0 (still +15 vs baseline 70, out of
+      // band); R3 converged into band on its own cal1 step and is frozen.
+      // cal2: one more notch on the same Run 2 levers — dmg 1.40 -> 1.50
+      // (>120s), 1.55 -> 1.70 (>160s), speed below 1.26 -> 1.34.
+      if (state.time > 160) e.dmg = Math.round(e.dmg * 1.70);
+      else if (state.time > 120) e.dmg = Math.round(e.dmg * 1.50);
       // Speed joins the same late-game window: kiting bots otherwise convert the
       // HP/damage pressure into zero extra contacts (0.4s invuln caps intake rate).
       // (Round 5.1: damage/speed were pushed higher in cal2 and overshot the
@@ -7440,7 +7591,9 @@
       // Run 2 groups read 95/95/90, ALL over band; the 5.1 overshoot risk is
       // inverted now (every group has ceiling pressure, floors are 15-25
       // points away), so a moderate speed step is the shared lever.
-      if (state.time > 120) e.speed = Math.round(e.speed * 1.16);
+      // 5.12a cal1: speed 1.16 -> 1.26 (see the cal1 note at the dmg step).
+      // 5.12a cal2: speed 1.26 -> 1.34 (same note, second notch).
+      if (state.time > 120) e.speed = Math.round(e.speed * 1.34);
     }
 
     recordMonsterSeen(type);
@@ -7762,11 +7915,14 @@
     }
 
     // Standard debut beat: 3–5 units from ONE side + 1s banner (§3)
-    var count = (type === 'dog' || type === 'orbiter') ? 5 : (type === 'priest' || type === 'blinker') ? 3 : (type === 'broodmother' || type === 'anchor') ? 2 : 4;
+    var count = (type === 'dog' || type === 'orbiter') ? 5 : (type === 'priest' || type === 'blinker' || type === 'kiter') ? 3 : (type === 'broodmother' || type === 'anchor' || type === 'miner') ? 2 : (type === 'runner') ? 1 : 4;
     // ROUND 5.5 fix (Codex final review): the 5.5 specialists' debut beat must
     // respect their per-run specialist caps — the caps are part of the Run 2
     // calibration, and a 3-blinker debut burst silently overrode the R2 cap of 1.
-    if (type === 'blinker' || type === 'broodmother' || type === 'burrower' || type === 'anchor') {
+    // ROUND 5.12a: the three pattern monsters join the clamped set (the
+    // runner's single-beast debut is meaningless over its cap of 1).
+    if (type === 'blinker' || type === 'broodmother' || type === 'burrower' || type === 'anchor' ||
+        type === 'kiter' || type === 'runner' || type === 'miner') {
       // Re-review: no "at least one" floor — when ambient spawns already fill
       // the cap, the debut burst is correctly skipped entirely.
       count = Math.max(0, Math.min(count, getSpecialistCap(type) - countActiveType(type)));
@@ -7799,6 +7955,11 @@
     if (type === 'broodmother') return r >= 2 ? (r === 2 ? 1 : 2) : 0;
     if (type === 'burrower') return r >= 3 ? 3 : 0;
     if (type === 'anchor') return r >= 3 ? 2 : 0;
+    // ROUND 5.12a pattern monsters (peer-band caps: kiter mirrors spitter,
+    // miner mirrors anchor, the runner is a single roaming prize)
+    if (type === 'kiter') return r === 1 ? 2 : 3;
+    if (type === 'runner') return r >= 2 ? 1 : 0;
+    if (type === 'miner') return r >= 3 ? 2 : 0;
     return 150;
   }
 
@@ -7832,6 +7993,10 @@
     if (state.director.debutDone.spitter && t >= (mixReady.spitter || 85) && countActiveType('spitter') < getSpecialistCap('spitter')) {
       candidates.push({ type: 'spitter', w: state.runIndex === 1 ? (t > 120 ? 12 : 6) : 10 });
     }
+    // ROUND 5.12a: kiter — the second ranged pressure, one step under spitter
+    if (state.director.debutDone.kiter && t >= (mixReady.kiter || 98) && countActiveType('kiter') < getSpecialistCap('kiter')) {
+      candidates.push({ type: 'kiter', w: 8 });
+    }
     if (state.director.debutDone.splitter && t >= (mixReady.splitter || 108) && countActiveType('splitter') < getSpecialistCap('splitter')) {
       candidates.push({ type: 'splitter', w: 10 });
     }
@@ -7849,6 +8014,10 @@
       if (state.director.debutDone.broodmother && t >= (mixReady.broodmother || 138) && countActiveType('broodmother') < getSpecialistCap('broodmother')) {
         candidates.push({ type: 'broodmother', w: 5 });
       }
+      // ROUND 5.12a: runner — rare single prize beast (cap 1 does the pacing)
+      if (state.director.debutDone.runner && t >= (mixReady.runner || 120) && countActiveType('runner') < getSpecialistCap('runner')) {
+        candidates.push({ type: 'runner', w: 4 });
+      }
     }
     if (state.runIndex >= 3) {
       if (state.director.debutDone.priest && t >= (mixReady.priest || 130) && countActiveType('priest') < getSpecialistCap('priest')) {
@@ -7856,6 +8025,10 @@
       }
       if (state.director.debutDone.bomber && t >= (mixReady.bomber || 152) && countActiveType('bomber') < getSpecialistCap('bomber')) {
         candidates.push({ type: 'bomber', w: 9 });
+      }
+      // ROUND 5.12a: miner — ground-denial pressure, anchor-band weight
+      if (state.director.debutDone.miner && t >= (mixReady.miner || 152) && countActiveType('miner') < getSpecialistCap('miner')) {
+        candidates.push({ type: 'miner', w: 6 });
       }
       if (state.director.debutDone.burrower && t >= (mixReady.burrower || 160) && countActiveType('burrower') < getSpecialistCap('burrower')) {
         candidates.push({ type: 'burrower', w: 7 });
@@ -8184,11 +8357,15 @@
       triggerTeachingEncirclement();
     }
 
-    // Trigger debut beats on schedule
+    // Trigger debut beats on schedule. ROUND 5.12a: under a latched roster,
+    // members debut at their re-timed act-window second and non-members
+    // never debut (which also keeps them out of the mix — pickMixEnemyType
+    // gates on debutDone). Roster-less runs use the base table verbatim.
     for (var i = 0; i < DEBUT_ORDER.length; i++) {
       var type = DEBUT_ORDER[i];
       var def = ENEMY_DEFS[type];
-      if (state.runIndex >= def.minRun && t >= def.debut && !state.director.debutDone[type]) {
+      var debutAt = rosterDebutAt(type);
+      if (debutAt >= 0 && state.runIndex >= def.minRun && t >= debutAt && !state.director.debutDone[type]) {
         triggerDebut(type);
       }
     }
@@ -8272,6 +8449,8 @@
           if (enemyPool.count + spawnWarnPool.count >= targetMax) break;
           // Mix chasers with specialty enemy inside packs for readable formations
           var unitType = (p === 0 || packType === 'chaser' || packType === 'dog') ? packType : (simRng() < 0.55 ? packType : 'chaser');
+          if ((unitType === 'kiter' || unitType === 'runner' || unitType === 'miner') &&
+              countActiveType(unitType) >= getSpecialistCap(unitType)) unitType = 'chaser';
           var jitter = (p - (packSize - 1) * 0.5) * 24 + (simRng() - 0.5) * 10;
           var sx = anchor.x + ((anchor.side === 0 || anchor.side === 2) ? jitter : (simRng() - 0.5) * 10);
           var sy = anchor.y + ((anchor.side === 1 || anchor.side === 3) ? jitter : (simRng() - 0.5) * 10);
@@ -10040,6 +10219,13 @@
     } else {
       for (var g = 0; g < exp; g++) {
         spawnGem(ex + (simRng() - 0.5) * 14, ey + (simRng() - 0.5) * 14, 1, 'xp');
+      }
+      // ROUND 5.12a: the prize beast pays the elite-tier chest ON TOP of its
+      // xp gems — the chase has a price or nobody runs it.
+      if (etype === 'runner') {
+        state.monsterFx.runnerKilled++;
+        spawnGem(ex, ey, 5, 'chest');
+        spawnRingFx(ex, ey, 44, '#FFC93C', 0.30, 4, 'ring');
       }
     }
 
@@ -12058,6 +12244,9 @@
     // 9) Update Enemies (AI, flanking, separation, giant contact, player collision)
     updateEnemies(dt);
 
+    // 9b) ROUND 5.12a: miner ground-strike telegraphs tick & detonate
+    updateGroundHazards(dt);
+
     // 10) Update Player Bullets (spatial grid collision)
     updatePlayerBullets(dt);
 
@@ -12087,6 +12276,42 @@
       }
     }
     return best;
+  }
+
+  // ROUND 5.12a: miner ground strikes — a telegraphed circle painted on the
+  // player's current ground; when its countdown ends it detonates once.
+  // Player-only damage (the bomber owns friendly fire); dash i-frames and
+  // the post-hit invulnerability window are honored by hurtPlayer itself.
+  function spawnGroundHazard(x, y, dt) {
+    var hz = hazardPool.alloc();
+    if (!hz) return false;
+    hz.x = clamp(x, 44, W - 44);
+    hz.y = clamp(y, 100, H - 44);
+    hz.r = 64;
+    hz.total = 1.15;
+    hz.timer = hz.total + dt; // Offset the hazard tick in this same update.
+    hz.dmg = 12;
+    return true;
+  }
+
+  function updateGroundHazards(dt) {
+    var p = state.player;
+    for (var i = hazardPool.count - 1; i >= 0; i--) {
+      var hz = hazardPool.items[i];
+      hz.timer -= dt;
+      if (hz.timer > 0) continue;
+      var hx = hz.x, hy = hz.y, hr = hz.r, hd = hz.dmg;
+      hazardPool.freeAt(i);
+      state.monsterFx.minerStrikes++;
+      spawnRingFx(hx, hy, hr, '#FF4030', 0.30, 6, 'ring');
+      spawnParticles(hx, hy, 8, '#FF7A36', 60, 200, 3, 6, { decorative: true });
+      AudioEngine.playSfx('explosion', 3, { rand: fxRng() });
+      addTrauma(0.12);
+      if (Math.hypot(p.x - hx, p.y - hy) <= hr + p.radius * 0.5) {
+        if (p.invuln <= 0) state.monsterFx.minerHits++;
+        hurtPlayer(hd);
+      }
+    }
   }
 
   function updateEnemies(dt) {
@@ -12159,6 +12384,19 @@
       if (e.unbalanceTimer > 0) {
         e.unbalanceTimer = Math.max(0, e.unbalanceTimer - dt);
         isUnbalanced = true;
+      }
+
+      if (e.type === 'runner') {
+        e.aiTimer -= dt;
+        if (e.aiTimer <= 0) {
+          var escX = e.x, escY = e.y;
+          enemyPool.freeAt(i);
+          state.monsterFx.runnerEscaped++;
+          spawnParticles(escX, escY, 8, '#FFC93C', 40, 130, 2, 4, { decorative: true });
+          spawnRingFx(escX, escY, 30, '#FFC93C', 0.25, 3, 'ring');
+          AudioEngine.playSfx('dash', 3, { rand: fxRng() });
+          continue;
+        }
       }
 
       // Target selection: Speed Decoy (残影) / Wall taunt priority > Moneytree > Bombtower > Player (ROUND4 §1.6, §3 & §4.1)
@@ -12628,6 +12866,93 @@
           p.x = clamp(p.x - nx * pull * dt, p.radius + 4, W - p.radius - 4);
           p.y = clamp(p.y - ny * pull * dt, p.radius + 4, H - p.radius - 4);
         }
+      } else if (behavior === 'kiter') {
+        // Kiter (ROUND 5.12a): holds a 240-280px band and strafes while its
+        // shot cools down; backpedals when rushed (cornering it against a
+        // wall is the intended answer). Aimed bolt every 2.4s — the second
+        // ranged pressure next to the spitter, at a closer, denser band.
+        if (dist > 280) {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        } else if (dist < 240) {
+          moveX = -nx * spd * 1.1;
+          moveY = -ny * spd * 1.1;
+        } else {
+          moveX = -ny * spd * 0.5 * e.flankDir;
+          moveY = nx * spd * 0.5 * e.flankDir;
+        }
+        e.aiCooldown -= dt;
+        if (e.aiCooldown <= 0.35 && e.aiState === 0 && dist < 490) {
+          // Start the full warning when the drawn sprite first becomes visible.
+          e.aiState = 1;
+          e.aiCooldown = 0.35;
+        } else if (e.aiCooldown <= 0 && e.aiState === 1 && dist < 490) {
+          e.aiCooldown = 2.4 / auraMul;
+          e.aiState = 0;
+          spawnEnemyBullet(e.x, e.y, nx * 240, ny * 240, Math.round(7 * auraMul));
+          AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng() });
+        }
+      } else if (behavior === 'runner') {
+        // Runner (ROUND 5.12a): the prize beast. It flees the PLAYER (never
+        // the decoy/building target — its whole point is the chase) and
+        // vanishes when its 12s escape countdown runs out: no kill, no
+        // reward. Killing it pays the elite-tier chest (see damageEnemy).
+        var rdx = e.x - p.x;
+        var rdy = e.y - p.y;
+        var rd = Math.hypot(rdx, rdy) || 0.001;
+        var rnx = rdx / rd, rny = rdy / rd;
+        // Slide along walls instead of pinning into them. The flee vector
+        // is used raw in open space; only AT the arena clamp boundary
+        // (x 14..W-14, y 76..H-14, +6px margin) is a component that points
+        // into the wall zeroed — wider trigger bands sawtooth against the
+        // boundary (measured). Components are zeroed, never overwritten
+        // by the other axis (round-2 Codex catch: sequential overwrites
+        // could re-aim the vector INTO the second wall). If both are
+        // walled (true corner), slide along the wall on the axis the
+        // player threatens less, toward the arena's open side.
+        var fleeX = rnx, fleeY = rny;
+        var wallX = (e.x <= 20 && fleeX < 0) || (e.x >= W - 20 && fleeX > 0);
+        var wallY = (e.y <= 82 && fleeY < 0) || (e.y >= H - 20 && fleeY > 0);
+        // Keep a slide until open space or its destination wall. Directions
+        // 1–4 are +x, -x, +y, -y.
+        var arrived = (e.slideDir === 1 && e.x >= W - 20) || (e.slideDir === 2 && e.x <= 20) ||
+          (e.slideDir === 3 && e.y >= H - 20) || (e.slideDir === 4 && e.y <= 82);
+        if (arrived || (!wallX && !wallY)) e.slideDir = 0;
+        if (!e.slideDir && ((wallX && wallY) || (wallX && !fleeY) || (wallY && !fleeX))) {
+          // A corner or head-on wall approach leaves no usable component.
+          // Slide perpendicular to the player's dominant offset.
+          if (Math.abs(rnx) >= Math.abs(rny)) e.slideDir = (e.y < H / 2) ? 3 : 4;
+          else e.slideDir = (e.x < W / 2) ? 1 : 2;
+        }
+        if (e.slideDir === 1) { fleeX = 1; fleeY = 0; }
+        else if (e.slideDir === 2) { fleeX = -1; fleeY = 0; }
+        else if (e.slideDir === 3) { fleeX = 0; fleeY = 1; }
+        else if (e.slideDir === 4) { fleeX = 0; fleeY = -1; }
+        else {
+          if (wallX) fleeX = 0;
+          if (wallY) fleeY = 0;
+        }
+        var fl2 = Math.hypot(fleeX, fleeY) || 1;
+        moveX = (fleeX / fl2) * spd;
+        moveY = (fleeY / fl2) * spd;
+      } else if (behavior === 'miner') {
+        // Miner (ROUND 5.12a): glacial advance; every 3.4s it paints a
+        // ground strike near the player's current position. The strike
+        // itself lives in the hazard system (telegraph -> detonation).
+        var flankM = Math.sin(state.time * 1.1 + e.flankPhase) * 0.15 * e.flankDir;
+        moveX = (nx - ny * flankM) * spd;
+        moveY = (ny + nx * flankM) * spd;
+        e.aiCooldown -= dt;
+        if (e.aiCooldown <= 0) {
+          e.aiCooldown = 3.4;
+          if (dist < 460 && hazardPool.count < 6) {
+            var jx = (simRng() - 0.5) * 56;
+            var jy = (simRng() - 0.5) * 56;
+            if (spawnGroundHazard(p.x + jx, p.y + jy, dt)) {
+              AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+            }
+          }
+        }
       } else {
         // Chaser / Splitter: flanking pursuit so swarm surrounds player (§4)
         var flankAmt = dist > 65 ? Math.sin(state.time * 1.4 + e.flankPhase) * 0.30 * e.flankDir : 0;
@@ -12689,7 +13014,7 @@
       // Keep priest / spitter inside arena once entered. The latch matters
       // (Codex fix): a retreat that crosses the boundary must still be clamped
       // back — testing "currently inside" before clamping never re-admits it.
-      if (e.type === 'priest' || e.type === 'spitter' || e.type === 'broodmother') {
+      if (e.type === 'priest' || e.type === 'spitter' || e.type === 'broodmother' || e.type === 'kiter' || e.type === 'runner') {
         if (e.x > 14 && e.x < W - 14 && e.y > 76 && e.y < H - 14) e.enteredArena = true;
         if (e.enteredArena) {
           e.x = clamp(e.x, 14, W - 14);
@@ -13894,6 +14219,81 @@
         k: '#0D0B08', I: '#8E8875', D: '#55503F', C: '#FFB03A'
       }, 2, true);
 
+      // 16) Kiter (风筝射手, ROUND 5.12a): teal wing-cloaked archer imp —
+      // kite wings out, bow at its right side, amber eyes
+      cache.enemy_kiter = bakeMatrix([
+        '......kkkk.....',
+        '.....kTTTTk....',
+        '....kTEETETk...',
+        '....kTTTTTTk...',
+        '..kkTTTTTTTTkk.',
+        '.kWWkTDDDTTkBk.',
+        '.kWWkTDDDTTkBk.',
+        '..k.kTTTTTTkBk.',
+        '....kTDDDTTk.k.',
+        '....kTTTTTTk...',
+        '.....kD..Dk....',
+        '....kDD..DDk...',
+        '....kkk...kkk..'
+      ], {
+        k: '#06231E', T: '#3FD9C0', D: '#1E8A76', W: '#E8FBF5', B: '#B0793F', E: '#FFD23C'
+      }, 2, true);
+
+      // 16b) Kiter charge (bow drawn, eyes lit) — the 0.35s shot telegraph
+      cache.enemy_kiter_charge = bakeMatrix([
+        '......kkkk.....',
+        '.....kTTTTk....',
+        '....kTEETETk...',
+        '....kTTTTTTk...',
+        '..kkTTTTTTTTkk.',
+        '.kWWkTDDDTTkBk.',
+        '.kWWkTDDDTTkBk.',
+        '..k.kTTTTTTkBk.',
+        '....kTDDDTTk.k.',
+        '....kTTTTTTk...',
+        '.....kD..Dk....',
+        '....kDD..DDk...',
+        '....kkk...kkk..'
+      ], {
+        k: '#06231E', T: '#3FD9C0', D: '#1E8A76', W: '#E8FBF5', B: '#FFD23C', E: '#FFF6C9'
+      }, 2, true);
+
+      // 17) Runner (衔宝兽, ROUND 5.12a): fleet gold treasure beast — long
+      // legs, magenta gem saddle blazing on its back
+      cache.enemy_runner = bakeMatrix([
+        '....kk......kk...',
+        '...kGGk....kGGk..',
+        '...kGEGGGGGGk....',
+        '..kGGkMMMMMkGGGk.',
+        '..kGGMMMMMMMGGGk.',
+        '.kGGGMMMMMGGGGGk.',
+        '.kGGGGGGGGGGGk...',
+        '..kGGk....kGGk...',
+        '.kGGGk....kGGGk..',
+        '.kDDDk....kDDDk..',
+        '.kkkk......kkkk..'
+      ], {
+        k: '#140E0A', G: '#FFC93C', M: '#FF2EF5', E: '#3A2403', D: '#8A5E0B'
+      }, 2, true);
+
+      // 18) Miner (布雷魔偶, ROUND 5.12a): squat slate golem, warning-orange
+      // visor and furnace core — the ground it paints is the real threat
+      cache.enemy_miner = bakeMatrix([
+        '....kkkkkkk....',
+        '...kSSSSSSSk...',
+        '..kSSkOOOkSSk..',
+        '..kSSSSSSSSSk..',
+        '.kSSSkOOOSSSk..',
+        '.kDDkSOOOSkDDk.',
+        '.kDDkSSSSSkDDk.',
+        '..kkSSSSSSSkk..',
+        '....kSSkSSk....',
+        '...kDDDkDDDk...',
+        '...kkkk.kkkk...'
+      ], {
+        k: '#0B0E14', S: '#5B6B7F', D: '#39434F', O: '#FF6A2A'
+      }, 2, true);
+
       // --- DEPLOYABLES & WEAPONS (calibrated to assets-ref/weapons-lineup.webp) ---
       // Turret (spider-leg orange/steel deployable turret with gears & barrel)
       cache.dep_turret = bakeMatrix([
@@ -14607,6 +15007,9 @@
 
     // 8) Enemies
     renderEnemies(c);
+
+    // 8a) ROUND 5.12a: miner telegraphs render ABOVE the enemy layer
+    renderGroundHazards(c);
 
     // 8b) Stage C Barracks Robot Minions (ent_minion)
     if (minionPool.count > 0) {
@@ -15382,6 +15785,44 @@
     }
   }
 
+  // ROUND 5.12a: ground-strike telegraphs, rendered as their own pass
+  // ABOVE the enemy layer. Warning red #FF4030 is a dedicated hazard color
+  // (no monster family uses it as a body color); the pale inner ring
+  // shrinks with the countdown so remaining time reads at a glance, and
+  // the final 0.3s blinks. This pass is the swap ruling's readability
+  // requirement made structural: hazards cannot be buried by the swarm.
+  function renderGroundHazards(c) {
+    for (var i = 0; i < hazardPool.count; i++) {
+      var hz = hazardPool.items[i];
+      var frac = hz.total > 0 ? Math.max(0, hz.timer / hz.total) : 0;
+      var hx = Math.round(hz.x), hy = Math.round(hz.y);
+      var blink = hz.timer <= 0.3 ? (Math.sin(state.time * 30) > 0 ? 1 : 0.55) : 1;
+      c.globalAlpha = 0.10 + 0.14 * blink;
+      c.fillStyle = '#FF4030';
+      c.beginPath();
+      c.arc(hx, hy, hz.r, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = 0.9 * blink;
+      c.strokeStyle = '#FF4030';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(hx, hy, hz.r, 0, Math.PI * 2);
+      c.stroke();
+      c.strokeStyle = '#FFE9E6';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(hx, hy, Math.max(2, hz.r * frac), 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(hx - hz.r - 5, hy); c.lineTo(hx - hz.r + 7, hy);
+      c.moveTo(hx + hz.r - 7, hy); c.lineTo(hx + hz.r + 5, hy);
+      c.moveTo(hx, hy - hz.r - 5); c.lineTo(hx, hy - hz.r + 7);
+      c.moveTo(hx, hy + hz.r - 7); c.lineTo(hx, hy + hz.r + 5);
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+  }
+
   function renderEnemies(c) {
     var p = state.player;
     // ROUND 5.11 (ruling C, B): while the boss is alive the visual
@@ -15407,6 +15848,8 @@
         spKey = 'enemy_splitter_mini';
       } else if (e.type === 'spitter') {
         spKey = e.aiState === 1 ? 'enemy_spitter_charge' : 'enemy_spitter';
+      } else if (e.type === 'kiter') {
+        spKey = e.aiState === 1 ? 'enemy_kiter_charge' : 'enemy_kiter';
       } else if (e.type === 'bomber') {
         var blink = e.fuseActive && (Math.sin((0.8 - e.fuseTimer) * (22 + (0.8 - e.fuseTimer) * 45)) > 0);
         spKey = blink ? 'enemy_bomber_lit' : 'enemy_bomber';
@@ -17123,6 +17566,7 @@
     springPool.clear();
     minionPool.clear();
     ringFxPool.clear();
+    hazardPool.clear();
     trailPool.clear();
     decoyPool.clear();
     tweenGroup.removeAll();
@@ -17457,6 +17901,31 @@
     fxRng = createMulberry32(runSeed ^ 0x9E3779B9);
     nextEnemyUid = 1;
 
+    // ROUND 5.12a: latch this run's monster roster (see the ROSTER block).
+    // Daily runs derive it from the date (same roster for everyone today);
+    // natural runs derive it from the run seed just drawn; forced runs keep
+    // the full roster unless the debug roster-seed hook is set. The roster
+    // draw runs on its own stream and never touches simRng/fxRng.
+    state.roster = null;
+    state.rosterSeed = 0;
+    state.monsterFx.runnerSpawned = 0;
+    state.monsterFx.runnerKilled = 0;
+    state.monsterFx.runnerEscaped = 0;
+    state.monsterFx.minerStrikes = 0;
+    state.monsterFx.minerHits = 0;
+    if (state.daily.active) {
+      state.rosterSeed = hashDateSeed('g03-daily-roster-' + state.daily.dateStr);
+      state.roster = buildRoster(state.rosterSeed, state.runIndex);
+    } else if (state.forcedRunIndex !== null) {
+      if (debugRosterSeed !== null) {
+        state.rosterSeed = debugRosterSeed >>> 0;
+        state.roster = buildRoster(state.rosterSeed, state.runIndex);
+      }
+    } else {
+      state.rosterSeed = state.seed;
+      state.roster = buildRoster(state.rosterSeed, state.runIndex);
+    }
+
     // Clear all pools
     enemyPool.clear();
     spawnWarnPool.clear();
@@ -17473,6 +17942,7 @@
     springPool.clear();
     minionPool.clear();
     ringFxPool.clear();
+    hazardPool.clear();
     trailPool.clear();
     decoyPool.clear();
     tweenGroup.removeAll();
@@ -18712,7 +19182,8 @@
     var counts = {
       chaser: 0, dog: 0, charger: 0, spitter: 0,
       splitter: 0, priest: 0, bomber: 0, elite: 0, boss: 0,
-      shieldbearer: 0, orbiter: 0, blinker: 0, broodmother: 0, burrower: 0, anchor: 0
+      shieldbearer: 0, orbiter: 0, blinker: 0, broodmother: 0, burrower: 0, anchor: 0,
+      kiter: 0, runner: 0, miner: 0
     };
     for (var i = 0; i < enemyPool.count; i++) {
       var t = enemyPool.items[i].type;
@@ -18844,6 +19315,21 @@
         nearestEnemy: ne ? { x: Number(ne.x.toFixed(2)), y: Number(ne.y.toFixed(2)) } : null,
         enemies: enemyPool.count,
         enemiesByType: getEnemiesByType(),
+      // ROUND 5.12a: this run's roster (null = full roster, base timetable)
+      roster: state.roster ? {
+        seed: state.roster.seed,
+        size: state.roster.size,
+        types: state.roster.types.slice(),
+        debutAt: Object.assign({}, state.roster.debutAt)
+      } : null,
+      monsterFx: {
+        runnerSpawned: state.monsterFx.runnerSpawned,
+        runnerKilled: state.monsterFx.runnerKilled,
+        runnerEscaped: state.monsterFx.runnerEscaped,
+        minerStrikes: state.monsterFx.minerStrikes,
+        minerHits: state.monsterFx.minerHits
+      },
+      hazardCount: hazardPool.count,
         buffs: buffsCopy,
         rareBuffs: rareBuffsCopy,
         weapons: weaponsCopy,
@@ -19529,16 +20015,26 @@
           }
         }
         state.weaponFx.turretRootBonus = Number(maxRootBonus.toFixed(2));
-        // Trigger debuts whose threshold was crossed cleanly
+        // Trigger debuts whose threshold was crossed cleanly.
+        // ROUND 5.12a: roster runs judge the crossing by the re-timed
+        // debut; roster-excluded types are silently marked done.
         for (var di = 0; di < DEBUT_ORDER.length; di++) {
           var dtype = DEBUT_ORDER[di];
           var def = ENEMY_DEFS[dtype];
-          if (state.runIndex >= def.minRun && target >= def.debut && !state.director.debutDone[dtype]) {
-            if (target - def.debut <= 18 || dtype === 'elite' || dtype === 'boss') {
+          var dAt = rosterDebutAt(dtype);
+          if (dAt < 0) {
+            // Roster-excluded: mark done AND push the mix gate to infinity —
+            // debutDone alone would ADMIT the type to pickMixEnemyType.
+            state.director.debutDone[dtype] = true;
+            state.director.debutMixReadyAt[dtype] = 1e9;
+            continue;
+          }
+          if (state.runIndex >= def.minRun && target >= dAt && !state.director.debutDone[dtype]) {
+            if (target - dAt <= 18 || dtype === 'elite' || dtype === 'boss') {
               triggerDebut(dtype);
             } else {
               state.director.debutDone[dtype] = true;
-              state.director.debutMixReadyAt[dtype] = def.debut + 20;
+              state.director.debutMixReadyAt[dtype] = dAt + 20;
             }
           }
         }
@@ -19854,6 +20350,43 @@
         profile.bossForm.nextId = isBossFormId(id) ? id : '';
         saveProfile(profile);
         return profile.bossForm.nextId;
+      },
+      // ROUND 5.12a roster hooks (smoke/calibration): setRosterSeed pins the
+      // roster of the NEXT forced run (null restores the full-roster default);
+      // natural/daily runs always draw their own roster and ignore the hook.
+      setRosterSeed: function (n) {
+        debugRosterSeed = (typeof n === 'number' && isFinite(n)) ? (n >>> 0) : null;
+        return debugRosterSeed;
+      },
+      rosterInfo: function () {
+        return state.roster ? {
+          seed: state.roster.seed,
+          size: state.roster.size,
+          types: state.roster.types.slice(),
+          debutAt: Object.assign({}, state.roster.debutAt)
+        } : null;
+      },
+      buildRosterPreview: function (seed, runIndex) {
+        var r = buildRoster(seed >>> 0, runIndex || 3);
+        return { seed: r.seed, size: r.size, types: r.types.slice(), debutAt: Object.assign({}, r.debutAt) };
+      },
+      hazards: function () {
+        var out = [];
+        for (var hi = 0; hi < hazardPool.count; hi++) {
+          var hz = hazardPool.items[hi];
+          out.push({ x: hz.x, y: hz.y, r: hz.r, timer: hz.timer, total: hz.total, dmg: hz.dmg });
+        }
+        return out;
+      },
+      enemyBulletCount: function () { return eBulletPool.count; },
+      monsterEvents: function () {
+        return {
+          runnerSpawned: state.monsterFx.runnerSpawned,
+          runnerKilled: state.monsterFx.runnerKilled,
+          runnerEscaped: state.monsterFx.runnerEscaped,
+          minerStrikes: state.monsterFx.minerStrikes,
+          minerHits: state.monsterFx.minerHits
+        };
       },
       // ROUND 5.7 daily challenge hooks (smoke/diagnostics)
       dailyInfo: function (dateStr) {

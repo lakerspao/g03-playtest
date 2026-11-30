@@ -568,7 +568,7 @@
       color: '#27E6C5',
       coreColor: '#C8FFF5',
       roleLine: '近战巨人体格支柱，开局自带撞伤与高血量，轻松走巨人碾压路线。',
-      posTrait: '初始自带巨人 ×1（18 撞伤）· 生命上限 +20（120 HP）',
+      posTrait: '初始自带巨人 ×1（18 撞伤）· 生命上限 +15（115 HP）',
       negTrait: '移速 -8%',
       initWeaponId: 'w_halfmoon',
       initWeaponDesc: '脉冲发射器 + 初始武器【半月斩】×1（回斩 ×1.6 伤 · 词缀每局随机）+ 巨人 ×1',
@@ -576,7 +576,7 @@
       fireRateMul: 1.0,
       speedMul: 0.92,
       pickupMul: 1.0,
-      hpBonus: 20,
+      hpBonus: 15,
       initGiant: 1
     }
   };

@@ -853,26 +853,28 @@
       font-weight: 700;
     }
 
+    /* ROUND 5.10d: the candidate list now lives on its own picker page
+       (#legacy-overlay) as full-width rows — the settlement section keeps
+       only a one-line summary. Page-level scroll only: no inner scrollbox. */
     #legacy-options {
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
       gap: 6px;
-      max-height: 108px;
-      overflow-y: auto;
       margin-bottom: 6px;
     }
 
     .legacy-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      width: 100%;
+      text-align: left;
+      padding: 7px 9px;
       border-radius: 8px;
       background: #241b13;
       border: 2px solid var(--fam-color, #ffd23c);
       color: #fff6e8;
-      font-family: var(--font-display);
-      font-size: 12px;
       cursor: pointer;
       box-shadow: 0 2px 0 var(--ink-border);
       transition: transform 0.04s ease, background 0.06s ease;
@@ -886,6 +888,94 @@
       background: #3b2d18;
       box-shadow: 0 0 0 2px #ffd23c, 0 2px 0 var(--ink-border);
       color: #fff3c4;
+    }
+
+    .legacy-chip-main {
+      font-family: var(--font-display);
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legacy-chip-desc {
+      font-size: 11px;
+      line-height: 1.45;
+      color: #cbb99e;
+    }
+
+    .legacy-cur-badge {
+      font-size: 10px;
+      font-family: var(--font-display);
+      color: #17110c;
+      background: #ffd23c;
+      border-radius: 6px;
+      padding: 1px 6px;
+    }
+
+    /* ROUND 5.10d: settlement one-line legacy summary + change entry */
+    .legacy-current-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .legacy-current-row .legacy-status {
+      flex: 1;
+      font-size: 12px;
+    }
+
+    #legacy-change-btn {
+      font-family: var(--font-display);
+      font-size: 12px;
+      padding: 4px 12px;
+      border-radius: 7px;
+      border: 1.5px solid #ffd23c;
+      background: #2a1f10;
+      color: #ffd23c;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .legacy-teach-hint {
+      margin-top: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffd23c;
+    }
+
+    .legacy-teach-hint.hidden {
+      display: none;
+    }
+
+    /* ROUND 5.10d: dedicated legacy picker page (draft-page pattern) */
+    #legacy-overlay {
+      z-index: 46;
+      background: rgba(10, 7, 5, 0.92);
+      padding: 12px;
+    }
+
+    .legacy-panel {
+      max-height: 92%;
+      overflow-y: auto;
+      text-align: left;
+    }
+
+    .legacy-panel .title {
+      text-align: center;
+      font-size: 26px;
+    }
+
+    .legacy-panel .subtitle {
+      text-align: center;
+    }
+
+    /* ROUND 5.10d: save-reset two-tap inline confirm (start menu) */
+    #start-reset-btn.is-armed {
+      color: #ff9d7a;
+      font-weight: 700;
     }
 
     .legacy-empty {
@@ -3151,6 +3241,7 @@
         <button id="daily-hard-btn" class="daily-hard-btn" type="button">加码挑战：关</button>
         <div class="daily-tasks" id="daily-tasks">每日任务：—</div>
         <button id="start-onboarding-btn" class="onboarding-link-btn" type="button">操作说明（冲刺 / 避障）</button>
+        <button id="start-reset-btn" class="onboarding-link-btn" type="button">重置存档（重新开始）</button>
       </div>
     </div>
 
@@ -3254,14 +3345,30 @@
             <span class="legacy-title">传承一件 · 下局自动带入</span>
             <button id="legacy-skip-btn" type="button">不传承</button>
           </div>
-          <div class="legacy-status" id="legacy-status">当前传承槽：空</div>
-          <div id="legacy-options"></div>
+          <div class="legacy-current-row">
+            <div class="legacy-status" id="legacy-status">当前传承槽：空</div>
+            <button id="legacy-change-btn" type="button">更换</button>
+          </div>
+          <div class="legacy-teach-hint hidden" id="legacy-teach-hint">选一件传承，下局开局自动带上</div>
         </div>
         <div class="end-btn-stack">
           <button id="end-double-btn" class="ad-cta-btn gold" type="button">看广告 · 双倍晶片奖励</button>
           <button id="end-share-btn" class="secondary-btn" type="button">生成分享卡</button>
           <button id="restart-same-char-btn" class="primary-btn" type="button">同角色再来一局</button>
           <button id="restart-btn" class="secondary-btn" type="button">返回主页（换角色）</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legacy Picker Overlay (ROUND 5.10d: dedicated selection page; rows carry
+         the draft cards' one-line effect text; page-level scroll only) -->
+    <div class="overlay hidden" id="legacy-overlay" role="dialog" aria-modal="true" aria-label="选择传承">
+      <div class="panel legacy-panel">
+        <div class="title">选择传承</div>
+        <div class="subtitle">选一件传承，下局开局自动带上</div>
+        <div id="legacy-options"></div>
+        <div class="end-btn-stack">
+          <button id="legacy-close-btn" class="secondary-btn" type="button">返回结算</button>
         </div>
       </div>
     </div>

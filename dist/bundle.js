@@ -2432,6 +2432,12 @@
   var codexLastFocus = null;
   var elLegacyOptions = document.getElementById('legacy-options');
   var elLegacySkipBtn = document.getElementById('legacy-skip-btn');
+  // ROUND 5.10d: picker page + settlement one-line summary + teach hint + save reset
+  var elLegacyOverlay = document.getElementById('legacy-overlay');
+  var elLegacyChangeBtn = document.getElementById('legacy-change-btn');
+  var elLegacyCloseBtn = document.getElementById('legacy-close-btn');
+  var elLegacyTeachHint = document.getElementById('legacy-teach-hint');
+  var elStartResetBtn = document.getElementById('start-reset-btn');
   var elEndDoubleBtn = document.getElementById('end-double-btn');
   var elRestartSameCharBtn = document.getElementById('restart-same-char-btn');
   var elRestartBtn = document.getElementById('restart-btn');
@@ -2528,7 +2534,8 @@
         // ROUND 5.6c curriculum flags (account-level, teach-once): T-01..T-12
         gem: false, gemGot: false, draft: false, family: false, familyGain: false,
         awaken: false, resonance: false, resonanceFire: false, elite: false,
-        boss: false, bank: false, rare: false, codex: 0 },
+        boss: false, bank: false, rare: false, codex: 0,
+        legacy: false }, // ROUND 5.10d: settlement legacy-picker teaching, taught once
       totalGems: 0,
       dodgeBank: 0,
       // ROUND 5.7: daily challenge record + Codex B milestone titles
@@ -2658,7 +2665,7 @@
         base.teach.dashRuns = Math.min(99, Math.floor(rawObj.teach.dashRuns));
       }
       // ROUND 5.6c curriculum flags
-      var teachBoolKeys = ['gem', 'gemGot', 'draft', 'family', 'familyGain', 'awaken', 'resonance', 'resonanceFire', 'elite', 'boss', 'bank', 'rare'];
+      var teachBoolKeys = ['gem', 'gemGot', 'draft', 'family', 'familyGain', 'awaken', 'resonance', 'resonanceFire', 'elite', 'boss', 'bank', 'rare', 'legacy'];
       for (var tbk = 0; tbk < teachBoolKeys.length; tbk++) {
         if (typeof rawObj.teach[teachBoolKeys[tbk]] === 'boolean') base.teach[teachBoolKeys[tbk]] = rawObj.teach[teachBoolKeys[tbk]];
       }
@@ -2707,6 +2714,13 @@
       base.teach.bank = true;
       base.teach.rare = true;
       base.teach.codex = 3;
+      if (!(rawObj.teach && typeof rawObj.teach === 'object' && ('legacy' in rawObj.teach))) base.teach.legacy = true;
+    }
+    // ROUND 5.10d (5.6c precedent): saves predating the legacy teaching key
+    // whose owners already settled >= 3 runs demonstrably know the legacy
+    // slot — preset taught so the hint never nags veterans after the update.
+    if (!(rawObj.teach && typeof rawObj.teach === 'object' && ('legacy' in rawObj.teach)) && base.completedRuns >= 3) {
+      base.teach.legacy = true;
     }
     if (rawObj.codex && typeof rawObj.codex === 'object') {
       var rc = rawObj.codex;
@@ -16867,8 +16881,10 @@
       var chips0 = elLegacyOptions ? elLegacyOptions.querySelectorAll('.legacy-chip') : [];
       for (var c0 = 0; c0 < chips0.length; c0++) chips0[c0].classList.remove('chosen');
       if (elLegacyStatus) {
+        var skipAfStr = (profile.legacy && profile.legacy.affix && AFFIX_BY_ID[profile.legacy.affix])
+          ? ('【' + AFFIX_BY_ID[profile.legacy.affix].name + '】') : '';
         elLegacyStatus.textContent = profile.legacy
-          ? ('本次不覆盖 · 保留原槽：' + profile.legacy.name)
+          ? ('本次不覆盖 · 保留原槽：' + profile.legacy.name + skipAfStr)
           : '本次不传承 · 传承槽为空';
       }
       return true;
@@ -16912,6 +16928,32 @@
     return true;
   }
 
+  // ROUND 5.10d teaching: the first settlement where the account actually
+  // holds legacy candidates explains the slot once (non-modal hint inside
+  // the settlement section; flag lands at display, teach-once per account).
+  // Called ONLY from the settlement render path — picker re-renders must
+  // never consume or hide the hint (Codex 5.10d #4).
+  function renderLegacyTeachHint() {
+    if (!elLegacyTeachHint) return;
+    var hasCandidates = (state.runObtainedWeapons && state.runObtainedWeapons.length > 0) ||
+      (state.runObtainedIds && state.runObtainedIds.length > 0);
+    var showLegacyTeach = hasCandidates && !!profile.teach && !profile.teach.legacy && state.forcedRunIndex === null;
+    elLegacyTeachHint.classList.toggle('hidden', !showLegacyTeach);
+    if (showLegacyTeach) {
+      profile.teach.legacy = true;
+      saveProfile(profile);
+    }
+  }
+
+  function openLegacyPicker() {
+    renderLegacySelector();
+    if (elLegacyOverlay) elLegacyOverlay.classList.remove('hidden');
+  }
+
+  function closeLegacyPicker() {
+    if (elLegacyOverlay) elLegacyOverlay.classList.add('hidden');
+  }
+
   function renderLegacySelector() {
     if (!elLegacyOptions) return;
     elLegacyOptions.innerHTML = '';
@@ -16920,8 +16962,8 @@
       var curAfStr = (profile.legacy && profile.legacy.affix && AFFIX_BY_ID[profile.legacy.affix])
         ? ('【' + AFFIX_BY_ID[profile.legacy.affix].name + '】') : '';
       elLegacyStatus.textContent = profile.legacy
-        ? ('当前传承槽：' + profile.legacy.name + curAfStr + '（点击下方可替换）')
-        : '当前传承槽：空（点选一件带入下局）';
+        ? ('当前传承槽：' + profile.legacy.name + curAfStr)
+        : '当前传承槽：空';
     }
     var hasWeapons = state.runObtainedWeapons && state.runObtainedWeapons.length > 0;
     var hasBuffs = state.runObtainedIds && state.runObtainedIds.length > 0;
@@ -16932,7 +16974,10 @@
       elLegacyOptions.appendChild(empty);
       return;
     }
-    // Render weapons gained this run (with their rolled affix)
+    // Render weapons gained this run (with their rolled affix). ROUND 5.10d:
+    // each picker row carries the draft card's one-line effect text
+    // (wDef.desc — the same field the draft cards render) plus a badge on
+    // the row that is the current legacy slot.
     if (hasWeapons) {
       for (var wi = 0; wi < state.runObtainedWeapons.length; wi++) {
         (function (wid) {
@@ -16941,21 +16986,30 @@
           var wFam = WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun;
           var wSt = state.weapons[wid];
           var afTxt = (wSt && wSt.affix && AFFIX_BY_ID[wSt.affix]) ? ('·' + AFFIX_BY_ID[wSt.affix].name) : '';
+          // Current-slot mark must match the saved roll exactly (id AND
+          // affix): a different affix roll is not the stored legacy.
+          var isCurW = !!(profile.legacy && profile.legacy.kind === 'weapon' && profile.legacy.id === wDef.id &&
+            (profile.legacy.affix || null) === ((wSt && wSt.affix) || null));
           var btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'legacy-chip legacy-chip-weapon';
+          btn.className = 'legacy-chip legacy-chip-weapon' + (isCurW ? ' chosen' : '');
           btn.dataset.legacyId = wDef.id;
           btn.dataset.legacyKind = 'weapon';
+          if (isCurW) btn.dataset.legacyCurrent = 'true';
           btn.style.setProperty('--fam-color', wFam.color);
-          btn.textContent = '⚔ ' + wDef.name + afTxt;
+          btn.innerHTML =
+            '<span class="legacy-chip-main">' + wDef.glyph + ' ' + wDef.name + afTxt +
+              (isCurW ? '<span class="legacy-cur-badge">当前传承</span>' : '') + '</span>' +
+            '<span class="legacy-chip-desc">' + (wDef.desc || '') + '</span>';
           btn.addEventListener('click', function () {
-            selectLegacySlot(wDef.id);
+            if (selectLegacySlot(wDef.id)) closeLegacyPicker();
           });
           elLegacyOptions.appendChild(btn);
         })(state.runObtainedWeapons[wi]);
       }
     }
-    // Render non-weapon buffs gained this run
+    // Render non-weapon buffs gained this run (desc = buff.desc, same field
+    // the draft cards render)
     if (hasBuffs) {
       for (var i = 0; i < state.runObtainedIds.length; i++) {
         (function (bid) {
@@ -16963,15 +17017,20 @@
           var def = BUFF_BY_ID[bid];
           if (!def) return;
           var fam = getBuffDisplayMeta(def);
+          var isCurB = !!(profile.legacy && profile.legacy.kind !== 'weapon' && profile.legacy.id === def.id);
           var btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'legacy-chip' + (def.tier === 'rare' ? ' legacy-chip-rare' : '');
+          btn.className = 'legacy-chip' + (def.tier === 'rare' ? ' legacy-chip-rare' : '') + (isCurB ? ' chosen' : '');
           btn.dataset.legacyId = def.id;
           btn.dataset.legacyKind = 'buff';
+          if (isCurB) btn.dataset.legacyCurrent = 'true';
           btn.style.setProperty('--fam-color', fam.color);
-          btn.textContent = def.glyph + ' ' + def.name;
+          btn.innerHTML =
+            '<span class="legacy-chip-main">' + def.glyph + ' ' + def.name +
+              (isCurB ? '<span class="legacy-cur-badge">当前传承</span>' : '') + '</span>' +
+            '<span class="legacy-chip-desc">' + (def.desc || '') + '</span>';
           btn.addEventListener('click', function () {
-            selectLegacySlot(def.id);
+            if (selectLegacySlot(def.id)) closeLegacyPicker();
           });
           elLegacyOptions.appendChild(btn);
         })(state.runObtainedIds[i]);
@@ -17961,6 +18020,7 @@
     renderDailySettlement(newMilestones, outcome); // ROUND 5.7
     renderMutatorSettlement(); // ROUND 5.8
     renderLegacySelector();
+    renderLegacyTeachHint(); // ROUND 5.10d: settlement-only teaching hint
 
     elEndPanel.classList.toggle('end-win', outcome === 'won');
     elEndPanel.classList.toggle('end-dead', outcome === 'dead');
@@ -18293,6 +18353,62 @@
   if (elLegacySkipBtn) {
     elLegacySkipBtn.addEventListener('click', function () {
       selectLegacySlot(null);
+    });
+  }
+
+  // ROUND 5.10d: picker page open/close (selection itself stays in
+  // selectLegacySlot; picking a row closes the page back to settlement)
+  if (elLegacyChangeBtn) {
+    elLegacyChangeBtn.addEventListener('click', function () {
+      openLegacyPicker();
+    });
+  }
+
+  if (elLegacyCloseBtn) {
+    elLegacyCloseBtn.addEventListener('click', function () {
+      closeLegacyPicker();
+    });
+  }
+
+  if (elLegacyOverlay) {
+    elLegacyOverlay.addEventListener('click', function (e) {
+      if (e.target === elLegacyOverlay) {
+        closeLegacyPicker();
+      }
+    });
+  }
+
+  // ROUND 5.10d: save reset — two-tap inline confirm (3s window, no modal).
+  // Deletes the save keys and reloads into a genuinely new account. NOTE:
+  // the debug resetProfile hook deliberately MARKS teaching as seen
+  // (harness semantics); this UI path must do the opposite — a fresh
+  // profile with every teaching unseen — so it removes ONBOARDING_KEY too
+  // and never calls the hook.
+  var saveResetArmTimer = 0;
+  function disarmSaveReset() {
+    if (saveResetArmTimer) { clearTimeout(saveResetArmTimer); saveResetArmTimer = 0; }
+    if (elStartResetBtn) {
+      elStartResetBtn.classList.remove('is-armed');
+      elStartResetBtn.textContent = '重置存档（重新开始）';
+    }
+  }
+  if (elStartResetBtn) {
+    elStartResetBtn.addEventListener('click', function () {
+      if (!saveResetArmTimer) {
+        elStartResetBtn.classList.add('is-armed');
+        elStartResetBtn.textContent = '再点一次确认重置';
+        saveResetArmTimer = setTimeout(disarmSaveReset, 3000);
+        return;
+      }
+      clearTimeout(saveResetArmTimer);
+      saveResetArmTimer = 0;
+      try {
+        window.localStorage.removeItem(PROFILE_KEY);
+        window.localStorage.removeItem(META_KEY);
+        window.localStorage.removeItem(CODEX_LEGACY_KEY);
+        window.localStorage.removeItem(ONBOARDING_KEY);
+      } catch (e) {}
+      window.location.reload();
     });
   }
 

@@ -2839,6 +2839,25 @@
     }
     .daily-settle-head { font-weight: 800; color: #3CF0B0; font-size: 14px; }
     .daily-best-tag { color: #FFD23C; }
+    /* ROUND 5.7b — hard-layer toggle on the daily entry + settle marker */
+    .daily-hard-btn {
+      width: 100%;
+      margin-top: 6px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: 2px dashed rgba(255, 61, 104, 0.55);
+      background: rgba(255, 61, 104, 0.05);
+      color: #C9B892;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .daily-hard-btn.on {
+      border: 2px solid #FF3D68;
+      background: rgba(255, 61, 104, 0.16);
+      color: #FF8FA8;
+    }
+    .daily-hard-tag { color: #FF3D68; }
     .daily-settle-score { font-size: 30px; font-weight: 900; color: #FFD23C; margin: 2px 0; }
     .daily-settle-parts, .daily-settle-meta { font-size: 12px; color: #C9B892; }
     .daily-settle-reward { margin-top: 4px; font-size: 13px; font-weight: 700; color: #3CF0B0; }
@@ -3114,6 +3133,7 @@
         <button id="start-btn" class="primary-btn" type="button">直接开战</button>
         <button id="daily-btn" class="daily-btn" type="button">每日挑战（今日规则限定）</button>
         <div class="daily-info" id="daily-info">今日规则：—</div>
+        <button id="daily-hard-btn" class="daily-hard-btn" type="button">加码挑战：关</button>
         <button id="start-onboarding-btn" class="onboarding-link-btn" type="button">操作说明（冲刺 / 避障）</button>
       </div>
     </div>

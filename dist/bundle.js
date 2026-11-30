@@ -93,12 +93,23 @@
   // ROUND 5.7 — Daily challenge + share card + Codex B (user rulings
   // 2026-11-29 14:21 / 16:09, 2026-11-30 00:32). Pure offline: the local
   // date string seeds the run (same spawns / draft sequence for everyone
-  // that day), one rule rotates daily from the pool below, and the run is
-  // played at a fixed Run-2 difficulty tier so the ladder of normal mode is
-  // never touched. Rules ONLY apply while state.daily.active is true; every
-  // modifier is the identity in normal mode (Golden / calibration safe).
+  // that day), one rule rotates daily from the pool below. Rules ONLY
+  // apply while state.daily.active is true; every modifier is the
+  // identity in normal mode (Golden / calibration safe).
+  // ROUND 5.7b — Daily difficulty plan D (user ruling 2026-11-30 11:46):
+  // the daily run's monster tier follows the player's own progress —
+  // the highest R tier they have unlocked (same runIndex semantics as
+  // normal mode: lifetime run 1 -> R1, run 2 -> R2, run 3+ -> R3) —
+  // instead of the fixed Run-2 tier 5.7 shipped with. Seed + day rule
+  // stay identical for everyone; only the tier parameters are personal.
+  // An opt-in HARD layer (menu toggle, default off, chosen pre-run)
+  // stacks ONE extra rule on top of the day rule: drawn deterministically
+  // from the date seed out of the pool minus the day rule, so every hard
+  // player that day faces the same stack. Hard runs score x1.8 and keep
+  // their own best (profile.daily.hardBest*). The +10s first-settlement
+  // reward is unchanged and stays independent of winning and of hard.
   // =========================================================================
-  var DAILY_RUN_INDEX = 2;            // fixed difficulty tier for daily runs
+  var DAILY_HARD_SCORE_MUL = 1.8;     // ROUND 5.7b: hard-layer score multiplier
   var DAILY_REWARD_SEC = 10;          // first settled daily run per day -> +10s dodge bank (30s cap truncates)
   var DAILY_SCORE_CLEAR = 1000;       // score: clear
   var DAILY_SCORE_PER_KILL = 10;      // score: per kill
@@ -145,15 +156,66 @@
     }
     return (h >>> 0) || 1;
   }
+  // ROUND 5.7b: the personal daily tier — the highest R tier this
+  // account has unlocked, in normal-mode runIndex semantics (lifetime
+  // runs started + 1, clamped to the R1..R3 ladder). Daily runs never
+  // advance the ladder themselves (startRun does not save a meta count
+  // for them), so this reads the same value all day.
+  function getDailyTierRunIndex() {
+    var n = loadMetaRunCount() + 1;
+    return n < 1 ? 1 : (n > 3 ? 3 : n);
+  }
+  // ROUND 5.7b: the hard layer's extra rule for a date — deterministic
+  // from the date seed over the pool WITHOUT the day rule, so it is the
+  // same for every hard player that day and never duplicates the day
+  // rule (stacking a rule with itself is not a legal draw).
+  function getDailyHardRuleFor(dateStr, dayRuleId) {
+    var pool = [];
+    for (var hi = 0; hi < DAILY_RULES.length; hi++) {
+      if (DAILY_RULES[hi].id !== dayRuleId) pool.push(DAILY_RULES[hi]);
+    }
+    var hseed = hashDateSeed('g03-daily-hard-' + dateStr);
+    return pool[hseed % pool.length];
+  }
   function getDailyInfoFor(dateStr) {
     var seed = hashDateSeed('g03-daily-' + dateStr);
     var rule = DAILY_RULES[seed % DAILY_RULES.length];
-    return { dateStr: dateStr, seed: seed, ruleId: rule.id, ruleName: rule.name, ruleDesc: rule.desc };
+    var hardRule = getDailyHardRuleFor(dateStr, rule.id);
+    return {
+      dateStr: dateStr, seed: seed, ruleId: rule.id, ruleName: rule.name, ruleDesc: rule.desc,
+      tierRunIndex: getDailyTierRunIndex(),
+      hardRuleId: hardRule.id, hardRuleName: hardRule.name, hardRuleDesc: hardRule.desc,
+      hardScoreMul: DAILY_HARD_SCORE_MUL
+    };
+  }
+  // ROUND 5.7b: combine two rule mod sets for the hard stack — every
+  // multiplicative field multiplies, the one additive field (regenBonus)
+  // adds. Fields a rule does not carry stay absent (identity at hooks).
+  var RULE_MOD_MUL_FIELDS = ['densityMul', 'packIntMul', 'dmgMul', 'maxHpMul', 'pickupMul',
+    'moveSpeedMul', 'fireRateMul', 'enemyDmgMul', 'enemyHpMul', 'payoutMul'];
+  function mergeRuleMods(baseMods, extraMods) {
+    var out = {};
+    var fi, f;
+    for (fi = 0; fi < RULE_MOD_MUL_FIELDS.length; fi++) {
+      f = RULE_MOD_MUL_FIELDS[fi];
+      if (baseMods && baseMods[f]) out[f] = baseMods[f];
+      if (extraMods && extraMods[f]) out[f] = (out[f] || 1) * extraMods[f];
+    }
+    var regen = (baseMods && baseMods.regenBonus ? baseMods.regenBonus : 0) +
+      (extraMods && extraMods.regenBonus ? extraMods.regenBonus : 0);
+    if (regen) out.regenBonus = regen;
+    return out;
   }
   function getDailyMods() {
     if (!state.daily || !state.daily.active) return null;
     var rule = DAILY_RULE_BY_ID[state.daily.ruleId];
-    return rule ? rule.mods : null;
+    if (!rule) return null;
+    // ROUND 5.7b: hard runs stack the day's hard rule over the day rule
+    if (state.daily.hard && state.daily.hardRuleId) {
+      var hardRule = DAILY_RULE_BY_ID[state.daily.hardRuleId];
+      if (hardRule) return mergeRuleMods(rule.mods, hardRule.mods);
+    }
+    return rule.mods;
   }
 
   // =========================================================================
@@ -2082,6 +2144,7 @@
   var elStartBtn = document.getElementById('start-btn');
   var elDailyBtn = document.getElementById('daily-btn');       // ROUND 5.7
   var elDailyInfo = document.getElementById('daily-info');     // ROUND 5.7
+  var elDailyHardBtn = document.getElementById('daily-hard-btn'); // ROUND 5.7b
   var elEndDailySlot = document.getElementById('end-daily-slot'); // ROUND 5.7
   var elEndMutatorSlot = document.getElementById('end-mutator-slot'); // ROUND 5.8
   var elActChip = document.getElementById('act-chip'); // ROUND 5.8
@@ -2269,7 +2332,10 @@
       totalGems: 0,
       dodgeBank: 0,
       // ROUND 5.7: daily challenge record + Codex B milestone titles
-      daily: { lastPlayDate: '', lastRewardDate: '', bestScore: 0, bestDate: '', streak: 0 },
+      // ROUND 5.7b: hardBest* = the hard layer's own best track, kept
+      // separate from bestScore so x1.8 scores never pollute the plain
+      // daily record (streak / reward dates stay shared across tracks)
+      daily: { lastPlayDate: '', lastRewardDate: '', bestScore: 0, bestDate: '', streak: 0, hardBestScore: 0, hardBestDate: '' },
       // ROUND 5.8: per-run mutator persistence — lastId = previous normal
       // run's mutator (always excluded from the next draw), nextId = the
       // settlement preview draw the next normal run must consume
@@ -2338,6 +2404,11 @@
       if (typeof rawObj.daily.streak === 'number' && isFinite(rawObj.daily.streak) && rawObj.daily.streak >= 0) {
         base.daily.streak = Math.floor(rawObj.daily.streak);
       }
+      // ROUND 5.7b: hard-layer best track (absent in pre-5.7b saves -> 0/'')
+      if (typeof rawObj.daily.hardBestScore === 'number' && isFinite(rawObj.daily.hardBestScore) && rawObj.daily.hardBestScore >= 0) {
+        base.daily.hardBestScore = Math.floor(rawObj.daily.hardBestScore);
+      }
+      if (typeof rawObj.daily.hardBestDate === 'string') base.daily.hardBestDate = rawObj.daily.hardBestDate;
     }
     // ROUND 5.8: mutator persistence (ids validated against the rule pool)
     if (rawObj.mutator && typeof rawObj.mutator === 'object') {
@@ -3086,7 +3157,9 @@
     runIndex: Math.max(1, loadMetaRunCount() + 1),
     forcedRunIndex: null,
     // ROUND 5.7: daily challenge run state (inactive in normal mode)
-    daily: { active: false, dateStr: '', ruleId: '', seed: 0, score: 0, rewardSec: -1, rewardState: '', isBest: false },
+    daily: { active: false, dateStr: '', ruleId: '', seed: 0, score: 0, scoreBase: 0, rewardSec: -1, rewardState: '', isBest: false,
+      // ROUND 5.7b: personal tier + opt-in hard layer for this run
+      tier: 0, hard: false, hardRuleId: '', isHardBest: false },
     // ROUND 5.8: per-run mutator (normal mode) + next-run preview + opening briefing
     runMutator: { ruleId: '' },
     nextMutatorPreviewId: '',
@@ -5157,6 +5230,16 @@
           chipCache.mutText = mutText;
           elMutatorChip.textContent = mutText;
           elMutatorChip.dataset.mutator = mutRule.id;
+        }
+        elMutatorChip.classList.remove('hidden');
+      } else if (inRun && state.daily.active) {
+        // ROUND 5.7b: daily runs carry their own resident chip in the
+        // same slot — personal tier always, 加码 marker on hard runs
+        var dailyChipText = '每日 · R' + state.runIndex + ' 档' + (state.daily.hard ? ' · 加码' : '');
+        if (chipCache.mutText !== dailyChipText) {
+          chipCache.mutText = dailyChipText;
+          elMutatorChip.textContent = dailyChipText;
+          elMutatorChip.dataset.mutator = state.daily.hard ? 'daily-hard' : 'daily';
         }
         elMutatorChip.classList.remove('hidden');
       } else {
@@ -15545,14 +15628,28 @@
   // ROUND 5.7 — daily challenge helpers, Codex B milestones, share card
   // =========================================================================
   var pendingDaily = false; // set by the menu daily button / debug; consumed by startRun
+  // ROUND 5.7b: hard-layer menu toggle (default OFF, chosen pre-run on the
+  // daily entry; latched into state.daily.hard when a daily run starts)
+  var dailyHardSelected = false;
 
   function updateDailyMenuUi() {
     if (!elDailyInfo) return;
     var info = getDailyInfoFor(dailyTodayStr());
-    var d = profile.daily || { bestScore: 0, streak: 0, lastRewardDate: '' };
+    var d = profile.daily || { bestScore: 0, streak: 0, lastRewardDate: '', hardBestScore: 0 };
     var rewardTxt = d.lastRewardDate === info.dateStr ? '今日奖励已领' : '首局到结算领避障 +10s';
     elDailyInfo.textContent = '今日规则：' + info.ruleName + ' · ' + info.ruleDesc +
-      ' ｜ 最高分 ' + (d.bestScore || 0) + ' ｜ 连打 ' + (d.streak || 0) + ' 天 ｜ ' + rewardTxt;
+      ' ｜ 今日难度：按你的进度 R' + info.tierRunIndex + ' 档' +
+      ' ｜ 最高分 ' + (d.bestScore || 0) +
+      ((d.hardBestScore || 0) > 0 ? ' ｜ 加码最高 ' + d.hardBestScore : '') +
+      ' ｜ 连打 ' + (d.streak || 0) + ' 天 ｜ ' + rewardTxt;
+    if (elDailyHardBtn) {
+      elDailyHardBtn.textContent = dailyHardSelected
+        ? '加码挑战：已开（再叠『' + info.hardRuleName + '』· 分数 ×' + DAILY_HARD_SCORE_MUL + '）'
+        : '加码挑战：关（开启再叠『' + info.hardRuleName + '』· 分数 ×' + DAILY_HARD_SCORE_MUL + '）';
+      elDailyHardBtn.classList.toggle('on', dailyHardSelected);
+      elDailyHardBtn.dataset.hard = dailyHardSelected ? 'on' : 'off';
+      elDailyHardBtn.dataset.hardRule = info.hardRuleId;
+    }
   }
 
   function getCodexDiscoveredCount() {
@@ -15642,6 +15739,12 @@
       ctx.fillStyle = '#3CF0B0';
       ctx.font = '700 36px sans-serif';
       ctx.fillText('今日规则：' + snap.ruleName, 360, 258);
+    }
+    // ROUND 5.7b: hard-layer marker on the share card
+    if (snap.mode === 'daily' && snap.hard) {
+      ctx.fillStyle = '#FF3D68';
+      ctx.font = '900 32px sans-serif';
+      ctx.fillText('⚠ 加码挑战 · 再叠『' + (snap.hardRuleName || '') + '』· 分数 ×' + DAILY_HARD_SCORE_MUL, 360, 304);
     }
     var ch = CHARACTERS[snap.character] || CHARACTERS.flame;
     ctx.fillStyle = '#FFFFFF';
@@ -16527,20 +16630,30 @@
     state.character = activeCharId;
     profile.lastChar = activeCharId;
 
-    // ROUND 5.7: consume a pending daily-challenge start. Daily runs use the
-    // date seed + a fixed Run-2 tier and never advance the normal ladder.
-    // Forced (harness) runs can never become daily runs.
+    // ROUND 5.7: consume a pending daily-challenge start. Daily runs use
+    // the date seed and never advance the normal ladder. Forced (harness)
+    // runs can never become daily runs.
+    // ROUND 5.7b: the tier is the player's own highest unlocked R tier
+    // (plan D), and the menu's hard toggle (default off) is latched here.
     state.daily.active = false;
     state.daily.score = 0;
+    state.daily.scoreBase = 0;
     state.daily.rewardSec = -1;
     state.daily.rewardState = '';
     state.daily.isBest = false;
+    state.daily.tier = 0;
+    state.daily.hard = false;
+    state.daily.hardRuleId = '';
+    state.daily.isHardBest = false;
     if (pendingDaily && state.forcedRunIndex === null) {
       var dInfo = getDailyInfoFor(dailyTodayStr());
       state.daily.active = true;
       state.daily.dateStr = dInfo.dateStr;
       state.daily.ruleId = dInfo.ruleId;
       state.daily.seed = dInfo.seed;
+      state.daily.tier = dInfo.tierRunIndex;
+      state.daily.hard = !!dailyHardSelected;
+      state.daily.hardRuleId = state.daily.hard ? dInfo.hardRuleId : '';
       pendingDaily = false; // cleared only on consumption (Codex 5.7 Medium)
     }
     state.bossKilled = false;
@@ -16550,7 +16663,9 @@
       state.runIndex = state.forcedRunIndex;
       saveProfile(profile);
     } else if (state.daily.active) {
-      state.runIndex = DAILY_RUN_INDEX;
+      // ROUND 5.7b: personal tier latched at consumption (plan D); the
+      // meta ladder is NOT advanced by daily runs (no saveMetaRunCount).
+      state.runIndex = state.daily.tier || getDailyTierRunIndex();
       saveProfile(profile);
     } else {
       var prev = loadMetaRunCount();
@@ -17000,9 +17115,18 @@
     }
 
     // ROUND 5.7: announce today's rule on the shared banner channel
+    // ROUND 5.7b: the sub-line also states the personal tier, and for
+    // hard runs the stacked rule + the x1.8 score multiplier
     if (state.daily.active) {
       var dRule = DAILY_RULE_BY_ID[state.daily.ruleId];
-      if (dRule) showBanner('每日挑战 · ' + dRule.name, dRule.desc, '#3CF0B0', 1.6);
+      if (dRule) {
+        var dSub = dRule.desc + '｜今日难度 R' + state.runIndex + ' 档';
+        if (state.daily.hard) {
+          var hRule = DAILY_RULE_BY_ID[state.daily.hardRuleId];
+          if (hRule) dSub += '｜加码：再叠『' + hRule.name + '』· 分数 ×' + DAILY_HARD_SCORE_MUL;
+        }
+        showBanner('每日挑战 · ' + dRule.name, dSub, '#3CF0B0', 1.6);
+      }
     }
 
     renderHudBuffs(null);
@@ -17022,6 +17146,7 @@
   // the run for the share card in BOTH modes.
   function renderDailySettlement(newMilestones, outcome) {
     var dRule = state.daily.active ? DAILY_RULE_BY_ID[state.daily.ruleId] : null;
+    var hRule = (state.daily.active && state.daily.hard) ? DAILY_RULE_BY_ID[state.daily.hardRuleId] : null;
     state.lastSettlement = {
       mode: state.daily.active ? 'daily' : 'normal',
       dateStr: state.daily.active ? state.daily.dateStr : localDateStr(new Date()),
@@ -17032,19 +17157,25 @@
       time: Math.floor(state.time),
       level: state.level,
       score: state.daily.active ? state.daily.score : 0,
-      ruleName: dRule ? dRule.name : ''
+      ruleName: dRule ? dRule.name : '',
+      // ROUND 5.7b: hard-layer marker for the share card
+      hard: !!(state.daily.active && state.daily.hard),
+      hardRuleName: hRule ? hRule.name : '',
+      tier: state.daily.active ? (state.daily.tier || 0) : 0
     };
     refreshShareCard();
     updateDailyMenuUi();
     if (!elEndDailySlot) return;
     var html = '';
     if (state.daily.active) {
-      var pd = profile.daily || { bestScore: 0, streak: 0 };
+      var pd = profile.daily || { bestScore: 0, streak: 0, hardBestScore: 0 };
       var parts = [];
       if (outcome === 'won') parts.push('通关 +' + DAILY_SCORE_CLEAR);
       parts.push('击杀 ' + state.kills + '×' + DAILY_SCORE_PER_KILL);
       parts.push('存活 ' + Math.floor(state.time) + 's×' + DAILY_SCORE_PER_SEC);
       if (state.bossKilled) parts.push('Boss 击杀 +' + DAILY_SCORE_BOSS);
+      // ROUND 5.7b: hard runs show the multiplier step explicitly
+      if (state.daily.hard) parts.push('加码 ×' + DAILY_HARD_SCORE_MUL + '（基础 ' + state.daily.scoreBase + '）');
       var rewardLine;
       if (state.daily.rewardState === 'granted') {
         rewardLine = '每日奖励：避障银行 +' + state.daily.rewardSec + ' 秒已入账（今日首局）';
@@ -17053,12 +17184,16 @@
       } else {
         rewardLine = '今日奖励已领取（每日限一次）';
       }
+      var isRecord = state.daily.hard ? state.daily.isHardBest : state.daily.isBest;
       html += '<div class="daily-settle" data-daily-settle="true">' +
         '<div class="daily-settle-head">每日挑战 · ' + (dRule ? dRule.name : '') +
-          (state.daily.isBest ? ' <span class="daily-best-tag">新纪录！</span>' : '') + '</div>' +
+          (state.daily.hard ? ' <span class="daily-hard-tag">加码 · 再叠『' + (hRule ? hRule.name : '') + '』</span>' : '') +
+          (isRecord ? ' <span class="daily-best-tag">新纪录！</span>' : '') + '</div>' +
         '<div class="daily-settle-score">' + state.daily.score + ' 分</div>' +
         '<div class="daily-settle-parts">' + parts.join(' · ') + '</div>' +
-        '<div class="daily-settle-meta">最高分 ' + (pd.bestScore || 0) + ' · 连打 ' + (pd.streak || 0) + ' 天</div>' +
+        '<div class="daily-settle-meta">最高分 ' + (pd.bestScore || 0) +
+          ((pd.hardBestScore || 0) > 0 ? ' · 加码最高 ' + pd.hardBestScore : '') +
+          ' · 连打 ' + (pd.streak || 0) + ' 天</div>' +
         '<div class="daily-settle-reward" data-daily-reward="' + state.daily.rewardSec + '">' + rewardLine + '</div>' +
       '</div>';
     }
@@ -17115,12 +17250,16 @@
     // the +10s grant lands once per local day and is truncated by the 30s
     // bank cap; state.daily.rewardSec always holds the ACTUAL credited secs.
     if (state.daily.active) {
-      var dScore = (outcome === 'won' ? DAILY_SCORE_CLEAR : 0) +
+      // ROUND 5.7b: hard runs multiply the settled score by x1.8 (the
+      // base breakdown stays visible in the settlement parts line)
+      var dScoreBase = (outcome === 'won' ? DAILY_SCORE_CLEAR : 0) +
         state.kills * DAILY_SCORE_PER_KILL +
         Math.floor(state.time) * DAILY_SCORE_PER_SEC +
         (state.bossKilled ? DAILY_SCORE_BOSS : 0);
+      state.daily.scoreBase = dScoreBase;
+      var dScore = state.daily.hard ? Math.floor(dScoreBase * DAILY_HARD_SCORE_MUL) : dScoreBase;
       state.daily.score = dScore;
-      if (!profile.daily) profile.daily = { lastPlayDate: '', lastRewardDate: '', bestScore: 0, bestDate: '', streak: 0 };
+      if (!profile.daily) profile.daily = { lastPlayDate: '', lastRewardDate: '', bestScore: 0, bestDate: '', streak: 0, hardBestScore: 0, hardBestDate: '' };
       var pd = profile.daily;
       if (pd.lastPlayDate !== state.daily.dateStr) {
         var dParts = state.daily.dateStr.split('-');
@@ -17129,7 +17268,15 @@
         pd.streak = (pd.lastPlayDate === localDateStr(dObj)) ? (pd.streak || 0) + 1 : 1;
         pd.lastPlayDate = state.daily.dateStr;
       }
-      if (dScore > (pd.bestScore || 0)) {
+      // ROUND 5.7b: bests are tracked per layer — hard scores only ever
+      // compete with hard scores, plain scores with plain scores
+      if (state.daily.hard) {
+        if (dScore > (pd.hardBestScore || 0)) {
+          pd.hardBestScore = dScore;
+          pd.hardBestDate = state.daily.dateStr;
+          state.daily.isHardBest = true;
+        }
+      } else if (dScore > (pd.bestScore || 0)) {
         pd.bestScore = dScore;
         pd.bestDate = state.daily.dateStr;
         state.daily.isBest = true;
@@ -17369,6 +17516,15 @@
     elDailyBtn.addEventListener('click', function () {
       pendingDaily = true;
       startRun();
+    });
+  }
+
+  // ROUND 5.7b: hard-layer toggle on the daily entry (pre-run choice,
+  // default off; only flips the menu selection, never starts a run)
+  if (elDailyHardBtn) {
+    elDailyHardBtn.addEventListener('click', function () {
+      dailyHardSelected = !dailyHardSelected;
+      updateDailyMenuUi();
     });
   }
 
@@ -17992,15 +18148,24 @@
         deployables: getDeployablesSummary(),
         audio: AudioEngine.getState(),
         // ROUND 5.7: daily challenge + Codex B readout
+        // ROUND 5.7b: + personal tier / hard layer / hard best track
         daily: {
           active: !!state.daily.active,
           dateStr: state.daily.dateStr || '',
           ruleId: state.daily.ruleId || '',
           seed: state.daily.seed || 0,
           score: state.daily.score || 0,
+          scoreBase: state.daily.scoreBase || 0,
           rewardSec: state.daily.rewardSec,
           rewardState: state.daily.rewardState || '',
           isBest: !!state.daily.isBest,
+          tier: state.daily.tier || 0,
+          hard: !!state.daily.hard,
+          hardRuleId: state.daily.hardRuleId || '',
+          hardSelected: !!dailyHardSelected,
+          isHardBest: !!state.daily.isHardBest,
+          hardBest: profile.daily ? (profile.daily.hardBestScore || 0) : 0,
+          hardBestDate: profile.daily ? (profile.daily.hardBestDate || '') : '',
           bossKilled: !!state.bossKilled,
           best: profile.daily ? (profile.daily.bestScore || 0) : 0,
           streak: profile.daily ? (profile.daily.streak || 0) : 0,
@@ -18749,6 +18914,12 @@
         pendingDaily = true;
         startRun();
         return state.daily.active;
+      },
+      // ROUND 5.7b: hard-layer toggle (same selection the menu button flips)
+      setDailyHard: function (v) {
+        dailyHardSelected = !!v;
+        updateDailyMenuUi();
+        return dailyHardSelected;
       },
       buildShareCard: function () {
         var url = refreshShareCard();

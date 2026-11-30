@@ -2858,6 +2858,18 @@
       color: #FF8FA8;
     }
     .daily-hard-tag { color: #FF3D68; }
+    /* ROUND 5.9 — daily tasks / segment opening / kill ladder frames */
+    .daily-tasks {
+      margin-top: 6px; font-size: 12px; line-height: 1.5; color: #C9B892;
+    }
+    .daily-tasks-settle { margin-top: 6px; font-size: 12px; line-height: 1.6; color: #C9B892; }
+    .codex-seg-open {
+      margin-top: 6px; padding: 6px 8px; border: 1px solid #FFD23C; border-radius: 8px;
+      color: #FFD23C; font-size: 13px; font-weight: 700; background: rgba(255, 210, 60, 0.08);
+    }
+    .codex-card.kill-frame-bronze { border-color: #B0793F !important; box-shadow: 0 0 0 1px #B0793F inset; }
+    .codex-card.kill-frame-silver { border-color: #9FB6C3 !important; box-shadow: 0 0 0 1px #9FB6C3 inset, 0 0 8px rgba(159, 182, 195, 0.35); }
+    .codex-card.kill-frame-gold { border-color: #FFD23C !important; box-shadow: 0 0 0 1px #FFD23C inset, 0 0 10px rgba(255, 210, 60, 0.45); }
     .daily-settle-score { font-size: 30px; font-weight: 900; color: #FFD23C; margin: 2px 0; }
     .daily-settle-parts, .daily-settle-meta { font-size: 12px; color: #C9B892; }
     .daily-settle-reward { margin-top: 4px; font-size: 13px; font-weight: 700; color: #3CF0B0; }
@@ -3134,6 +3146,7 @@
         <button id="daily-btn" class="daily-btn" type="button">每日挑战（今日规则限定）</button>
         <div class="daily-info" id="daily-info">今日规则：—</div>
         <button id="daily-hard-btn" class="daily-hard-btn" type="button">加码挑战：关</button>
+        <div class="daily-tasks" id="daily-tasks">每日任务：—</div>
         <button id="start-onboarding-btn" class="onboarding-link-btn" type="button">操作说明（冲刺 / 避障）</button>
       </div>
     </div>

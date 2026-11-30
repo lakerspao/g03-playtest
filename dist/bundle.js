@@ -128,13 +128,125 @@
 
   // Codex B: discovery-count milestones award TITLES + share-card frames.
   // Cosmetic only — never any in-run stat (Codex C was rejected by ruling).
+  // ROUND 5.9: re-spaced to 7 tiers aligned with the paced discovery curve
+  // (10/25/45/65/80/92/101; research verify.md: "主体 80" = ~92/101 by run
+  // ~80, full completion lands at runs 100-120). cm1-cm5 keep their ids and
+  // titles; every new threshold is <= the old one, so no existing holder
+  // ever loses a title — checkCodexMilestones simply tops up cm6/cm7.
   var CODEX_MILESTONES = [
-    { id: 'cm1', at: 15, title: '见习猎手', frame: '#B0793F', frameName: '青铜框' },
-    { id: 'cm2', at: 30, title: '熟练猎手', frame: '#9FB6C3', frameName: '白银框' },
-    { id: 'cm3', at: 50, title: '兽潮克星', frame: '#FFD23C', frameName: '黄金框' },
-    { id: 'cm4', at: 70, title: '收藏大家', frame: '#3CF0B0', frameName: '翡翠框' },
-    { id: 'cm5', at: 90, title: '传奇猎手', frame: '#FF3D68', frameName: '绯红框' }
+    { id: 'cm1', at: 10, title: '见习猎手', frame: '#B0793F', frameName: '青铜框' },
+    { id: 'cm2', at: 25, title: '熟练猎手', frame: '#9FB6C3', frameName: '白银框' },
+    { id: 'cm3', at: 45, title: '兽潮克星', frame: '#FFD23C', frameName: '黄金框' },
+    { id: 'cm4', at: 65, title: '收藏大家', frame: '#3CF0B0', frameName: '翡翠框' },
+    { id: 'cm5', at: 80, title: '传奇猎手', frame: '#FF3D68', frameName: '绯红框' },
+    { id: 'cm6', at: 92, title: '潮汐君主', frame: '#7C5CFF', frameName: '紫晶框' },
+    { id: 'cm7', at: 101, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
   ];
+
+  // =========================================================================
+  // ROUND 5.9 — COLLECTION PACING (user-approved 2026-11-30; research
+  // g03-freshness-collection-20261130 §4 + verify.md 口径修正）
+  // The draft/discovery pool (69 items: 23 weapons + 23 buffs + 7 rares +
+  // 16 affixes) is fed in 3 segments instead of opening fully on day one:
+  // seg1 41 items (59%) from the start, seg2 +17 (25%) after 3 normal-mode
+  // clears, seg3 +11 (16%) after any character clears R3 in normal mode.
+  // Legacy buff<->weapon pairs always share a segment. Pacing NEVER touches
+  // numbers: it only filters WHICH items may appear and nudges draft
+  // weights for undiscovered items (pity valve). It is active only on
+  // natural runs (forcedRunIndex === null) that are not debug-suppressed;
+  // forced/calibration/Golden runs keep the full pool byte-identically.
+  // =========================================================================
+  var POOL_SEGMENTS = {
+    weapon: {
+      w_bee: 1, w_duet: 1, w_popcorn: 1, w_cloudline: 1, w_jumpvolt: 1, w_bbq: 1,
+      w_halfmoon: 1, w_satellite: 1, w_reaper: 1, w_nailturret: 1, w_moneytree: 1,
+      w_tesla: 1, w_mines: 1, w_sidekick: 1,
+      w_scatter: 2, w_rollcall: 2, w_mortar: 2, w_spring: 2, w_vacuum: 2, w_barracks: 2,
+      w_oneline: 3, w_bombtower: 3, w_wall: 3
+    },
+    buff: {
+      power_core: 1, big_bullet: 1, rapid_mod: 1, splitter: 1, giant: 1,
+      light_frame: 1, dash_gale: 1, magnet_field: 1, armor_plate: 1, shockwave: 1,
+      orbit_blade: 1, turret_deploy: 1, arc_slash: 1, sapling_plant: 1,
+      rb_greed: 1, rb_second: 1, rb_bank: 1,
+      gale_burst: 2, accel_coil: 2, mag_sprint: 2, blast_core: 2, pierce_tip: 2,
+      regen_armor: 2, rb_chain: 2,
+      crit_lens: 3, overclock: 3, dash_surge: 3, rb_quad: 3, rb_mirror: 3, rb_recycle: 3
+    },
+    affix: {
+      af_scorch: 1, af_rapid: 1, af_heavy: 1, af_pierce: 1, af_first: 1,
+      af_reap: 1, af_ember: 1, af_long: 1, af_hunter: 1, af_split: 1,
+      af_overload: 2, af_execute: 2, af_giant: 2, af_eagle: 2,
+      af_shatter: 3, af_echo: 3
+    }
+  };
+  function poolSegmentOf(kind, id) {
+    var table = POOL_SEGMENTS[kind];
+    return (table && table[id]) || 1;
+  }
+  var SEG2_CLEAR_GATE = 3; // normal-mode clears required for segment 2
+  function getUnlockedSegment() {
+    var c = (profile && profile.collection) || null;
+    if (!c) return 1;
+    if (c.r3Chars && Object.keys(c.r3Chars).length > 0) return 3;
+    if ((c.clears || 0) >= SEG2_CLEAR_GATE) return 2;
+    return 1;
+  }
+  function segmentGateText(seg) {
+    return seg === 2 ? '累计通关 3 次后开放' : '任一角色通关 R3 后开放';
+  }
+  // Pity valve (directed tail): an undiscovered rare in an unlocked segment
+  // gains draft weight per consecutive settled run it was not obtained:
+  // x(1 + 0.25 x misses), capped at x4. Undiscovered resonance pairs give
+  // their two families' buffs a slight x1.15 draft weight. Weights only —
+  // no stat table is ever modified by pacing.
+  var PITY_WEIGHT_PER_MISS = 0.25;
+  var PITY_WEIGHT_CAP_MUL = 4;
+  var RESONANCE_PITY_MUL = 1.15;
+  function getRarePityMul(buffId) {
+    if (!profile.pity || !profile.pity.rareMiss) return 1;
+    var miss = profile.pity.rareMiss[buffId] || 0;
+    if (miss <= 0) return 1;
+    return Math.min(PITY_WEIGHT_CAP_MUL, 1 + PITY_WEIGHT_PER_MISS * miss);
+  }
+  // Daily tasks (ROUND 5.9, advanced from batch 3): 3 small tasks per day,
+  // date-hash drawn, identical for every player that day. Hard line: every
+  // task must be completable inside ONE ordinary run played normally —
+  // progress is the best single-run value of the day, settled runs of any
+  // mode count. NO reward numbers ship in this round: the reward form is
+  // packaged for the design desk in the delivery report (never invented).
+  var DAILY_TASK_POOL = [
+    { id: 'kills120', name: '单局击杀 120 只怪', target: 120, metric: 'kills' },
+    { id: 'survive120', name: '单局存活 120 秒', target: 120, metric: 'time' },
+    { id: 'gems150', name: '单局拾取 150 颗晶片', target: 150, metric: 'gems' },
+    { id: 'resonance1', name: '单局触发 1 次共鸣', target: 1, metric: 'resonance' },
+    { id: 'drafts8', name: '单局进行 8 次草案', target: 8, metric: 'drafts' },
+    { id: 'win1', name: '通关任意一局', target: 1, metric: 'win' }
+  ];
+  var DAILY_TASK_BY_ID = {};
+  for (var dti = 0; dti < DAILY_TASK_POOL.length; dti++) DAILY_TASK_BY_ID[DAILY_TASK_POOL[dti].id] = DAILY_TASK_POOL[dti];
+  function getDailyTaskIdsFor(dateStr) {
+    var pool = DAILY_TASK_POOL.map(function (t) { return t.id; });
+    var out = [];
+    var h = hashDateSeed('g03-daily-tasks-' + dateStr);
+    while (out.length < 3 && pool.length > 0) {
+      h = (Math.imul(h, 1103515245) + 12345) >>> 0;
+      out.push(pool.splice(h % pool.length, 1)[0]);
+    }
+    return out;
+  }
+  function ensureDailyTasks() {
+    var today = dailyTodayStr();
+    if (!profile.dailyTasks || profile.dailyTasks.date !== today) {
+      profile.dailyTasks = { date: today, ids: getDailyTaskIdsFor(today), best: {}, done: {} };
+    }
+    if (!Array.isArray(profile.dailyTasks.ids) || profile.dailyTasks.ids.length !== 3) {
+      profile.dailyTasks.ids = getDailyTaskIdsFor(today);
+    }
+    if (!profile.dailyTasks.best) profile.dailyTasks.best = {};
+    if (!profile.dailyTasks.done) profile.dailyTasks.done = {};
+    return profile.dailyTasks;
+  }
   var CODEX_MILESTONE_BY_ID = {};
   for (var cmi = 0; cmi < CODEX_MILESTONES.length; cmi++) CODEX_MILESTONE_BY_ID[CODEX_MILESTONES[cmi].id] = CODEX_MILESTONES[cmi];
 
@@ -244,6 +356,17 @@
     if (debugMutatorSuppressed) return true;
     try {
       return !!(window.localStorage && window.localStorage.getItem('g03_debug_no_mutator') === '1');
+    } catch (e) { return false; }
+  }
+  // ROUND 5.9: same treatment for collection pacing (segment filter + pity
+  // weights). Legacy smoke sections that pin exact values on natural runs
+  // suppress pacing alongside the mutator; production never sets this, and
+  // forced/calibration runs never read it (they keep the full pool anyway).
+  var debugPacingSuppressed = false; // debug/smoke only; never set in production
+  function isPacingSuppressed() {
+    if (debugPacingSuppressed) return true;
+    try {
+      return !!(window.localStorage && window.localStorage.getItem('g03_debug_no_pacing') === '1');
     } catch (e) { return false; }
   }
   // ROUND 5.8b (user ruling 2026-11-30, plan B — first-run protection):
@@ -2145,6 +2268,7 @@
   var elDailyBtn = document.getElementById('daily-btn');       // ROUND 5.7
   var elDailyInfo = document.getElementById('daily-info');     // ROUND 5.7
   var elDailyHardBtn = document.getElementById('daily-hard-btn'); // ROUND 5.7b
+  var elDailyTasks = document.getElementById('daily-tasks');   // ROUND 5.9
   var elEndDailySlot = document.getElementById('end-daily-slot'); // ROUND 5.7
   var elEndMutatorSlot = document.getElementById('end-mutator-slot'); // ROUND 5.8
   var elActChip = document.getElementById('act-chip'); // ROUND 5.8
@@ -2340,6 +2464,15 @@
       // run's mutator (always excluded from the next draw), nextId = the
       // settlement preview draw the next normal run must consume
       mutator: { lastId: '', nextId: '' },
+      // ROUND 5.9: collection pacing state — clears/r3Chars count NORMAL
+      // mode wins only; segAnnounced = highest segment whose opening has
+      // been presented at settlement (announcements never repeat).
+      collection: { clears: 0, r3Chars: {}, segAnnounced: 1 },
+      // ROUND 5.9: pity valve counters — consecutive settled natural runs
+      // each undiscovered unlocked rare buff was not obtained.
+      pity: { rareMiss: {} },
+      // ROUND 5.9: daily tasks (3/day, best single-run progress per task)
+      dailyTasks: { date: '', ids: [], best: {}, done: {} },
       codexMilestones: [],
       vfxLevel: 'full',
       dashSide: 'right',
@@ -2571,6 +2704,76 @@
       }
       if (typeof ag.lastChargeTs === 'number' && isFinite(ag.lastChargeTs) && ag.lastChargeTs >= 0) {
         base.adGuard.lastChargeTs = ag.lastChargeTs;
+      }
+    }
+    // ROUND 5.9: collection pacing state. Explicit fields are preserved;
+    // saves predating 5.9 are migrated from codex evidence (characters'
+    // wins are the only historical clear record): clears = total wins;
+    // r3Chars is seeded with the most-winning character when the account
+    // is deep enough that an R3 win is a practical certainty (completed
+    // runs >= 3 AND total wins >= 3) — an approximation, recorded here and
+    // in the delivery report; accounts below that simply earn seg3 live.
+    if (rawObj.collection && typeof rawObj.collection === 'object') {
+      var col = rawObj.collection;
+      if (typeof col.clears === 'number' && isFinite(col.clears) && col.clears >= 0) {
+        base.collection.clears = Math.floor(col.clears);
+      }
+      if (col.r3Chars && typeof col.r3Chars === 'object') {
+        for (var r3k = 0; r3k < CHAR_IDS.length; r3k++) {
+          if (col.r3Chars[CHAR_IDS[r3k]]) base.collection.r3Chars[CHAR_IDS[r3k]] = true;
+        }
+      }
+      if (typeof col.segAnnounced === 'number' && isFinite(col.segAnnounced)) {
+        base.collection.segAnnounced = Math.min(3, Math.max(1, Math.floor(col.segAnnounced)));
+      }
+    } else {
+      var migWins = 0;
+      var migBestChar = null;
+      var migBestWins = 0;
+      for (var mci = 0; mci < CHAR_IDS.length; mci++) {
+        var mcw = (base.codex.characters[CHAR_IDS[mci]] && base.codex.characters[CHAR_IDS[mci]].wins) || 0;
+        migWins += mcw;
+        if (mcw > migBestWins) { migBestWins = mcw; migBestChar = CHAR_IDS[mci]; }
+      }
+      base.collection.clears = migWins;
+      if (migBestChar && base.completedRuns >= 3 && migWins >= 3) {
+        base.collection.r3Chars[migBestChar] = true;
+      }
+      // A migrated account already sits at its unlocked segment; never
+      // announce an "opening" for segments it effectively always had.
+      base.collection.segAnnounced = 1;
+      if (base.collection.clears >= SEG2_CLEAR_GATE) base.collection.segAnnounced = 2;
+      if (Object.keys(base.collection.r3Chars).length > 0) base.collection.segAnnounced = 3;
+    }
+    if (rawObj.pity && typeof rawObj.pity === 'object' && rawObj.pity.rareMiss && typeof rawObj.pity.rareMiss === 'object') {
+      for (var pmi = 0; pmi < RARE_BUFFS.length; pmi++) {
+        var pmv = rawObj.pity.rareMiss[RARE_BUFFS[pmi].id];
+        if (typeof pmv === 'number' && isFinite(pmv) && pmv > 0) {
+          base.pity.rareMiss[RARE_BUFFS[pmi].id] = Math.min(99, Math.floor(pmv));
+        }
+      }
+    }
+    if (rawObj.dailyTasks && typeof rawObj.dailyTasks === 'object') {
+      var rdt = rawObj.dailyTasks;
+      if (typeof rdt.date === 'string') base.dailyTasks.date = rdt.date;
+      if (Array.isArray(rdt.ids)) {
+        for (var dtk = 0; dtk < rdt.ids.length; dtk++) {
+          if (typeof rdt.ids[dtk] === 'string' && DAILY_TASK_BY_ID[rdt.ids[dtk]] && base.dailyTasks.ids.indexOf(rdt.ids[dtk]) === -1) {
+            base.dailyTasks.ids.push(rdt.ids[dtk]);
+          }
+        }
+      }
+      if (rdt.best && typeof rdt.best === 'object') {
+        for (var dtb in rdt.best) {
+          if (DAILY_TASK_BY_ID[dtb] && typeof rdt.best[dtb] === 'number' && isFinite(rdt.best[dtb]) && rdt.best[dtb] > 0) {
+            base.dailyTasks.best[dtb] = Math.floor(rdt.best[dtb]);
+          }
+        }
+      }
+      if (rdt.done && typeof rdt.done === 'object') {
+        for (var dtd in rdt.done) {
+          if (DAILY_TASK_BY_ID[dtd] && rdt.done[dtd]) base.dailyTasks.done[dtd] = true;
+        }
       }
     }
     return base;
@@ -3160,6 +3363,16 @@
     daily: { active: false, dateStr: '', ruleId: '', seed: 0, score: 0, scoreBase: 0, rewardSec: -1, rewardState: '', isBest: false,
       // ROUND 5.7b: personal tier + opt-in hard layer for this run
       tier: 0, hard: false, hardRuleId: '', isHardBest: false },
+    // ROUND 5.9: collection pacing snapshot for this run. poolSegment =
+    // highest pool segment available to this run's drafts (3 = full pool;
+    // forced/calibration/Golden runs always snapshot 3). pacingFx = the
+    // weight-level pacing effects (pity / resonance weighting) apply.
+    // segAtStart/segOpened drive the settlement segment-open announcement.
+    poolSegment: 3,
+    pacingFx: false,
+    segAtStart: 1,
+    segOpened: 0,
+    tasksNewDone: [],
     // ROUND 5.8: per-run mutator (normal mode) + next-run preview + opening briefing
     runMutator: { ruleId: '' },
     nextMutatorPreviewId: '',
@@ -3746,6 +3959,7 @@
     var out = [];
     for (var i = 0; i < AFFIXES.length; i++) {
       var af = AFFIXES[i];
+      if (poolSegmentOf('affix', af.id) > state.poolSegment) continue; // ROUND 5.9 segment gate
       if (af.appliesTo === 'all') {
         out.push(af);
       } else if (af.appliesTo === 'projectile' && w.appliesFlags && w.appliesFlags.projectile) {
@@ -10000,6 +10214,7 @@
       if (b.tier === 'rare') {
         if (stacks >= b.max) continue;
         if (!allowRarePool && b.id !== forcedId) continue;
+        if (poolSegmentOf('buff', b.id) > state.poolSegment && b.id !== forcedId) continue; // ROUND 5.9 segment gate
         eligibleBuffs.push(b);
         continue;
       }
@@ -10010,6 +10225,7 @@
         if (!legOk && !(hasRecycle && isMaxed)) continue;
       }
       if (isEarly && b.tier === 'complex' && b.id !== forcedId) continue;
+      if (poolSegmentOf('buff', b.id) > state.poolSegment && b.id !== forcedId) continue; // ROUND 5.9 segment gate
       eligibleBuffs.push(b);
     }
 
@@ -10017,6 +10233,7 @@
     for (var wi = 0; wi < WEAPONS.length; wi++) {
       var w = WEAPONS[wi];
       if (!w.implemented || w.legacyBuffId) continue;
+      if (poolSegmentOf('weapon', w.id) > state.poolSegment) continue; // ROUND 5.9 segment gate
       if (!isWeaponEligibleForDraft(w.id, false)) continue;
       eligibleStandaloneWeapons.push(w);
     }
@@ -10122,6 +10339,18 @@
     }
 
     // 4) Fill remaining buff slots up to targetBuffCount (weapon slot logic untouched; rb_quad adds 1 extra buff slot)
+    // ROUND 5.9: families appearing in any UNDISCOVERED resonance pair —
+    // their buffs get the slight pity weight while pacing effects apply.
+    var resPityFams = {};
+    if (state.pacingFx) {
+      for (var rpi = 0; rpi < RESONANCES.length; rpi++) {
+        var rpDef = RESONANCES[rpi];
+        if (!(profile.codex.resonances && profile.codex.resonances[rpDef.id])) {
+          resPityFams[rpDef.pair[0]] = true;
+          resPityFams[rpDef.pair[1]] = true;
+        }
+      }
+    }
     var meleeOwned = hasMeleeWeapon();
     var giantCount = state.buffs.giant || 0;
     var safety = 0;
@@ -10133,9 +10362,10 @@
         var eb = eligibleBuffs[ei];
         if (hasBuffPick(eb.id) || conflictsWithWeaponPick(eb.id)) continue;
         if (eb.tier === 'rare' && !allowRarePool) continue;
-        var weight = eb.tier === 'rare' ? RARE_BUFF_WEIGHT : 1;
+        var weight = eb.tier === 'rare' ? RARE_BUFF_WEIGHT * (state.pacingFx ? getRarePityMul(eb.id) : 1) : 1;
         if (eb.tier !== 'rare') {
           if (eb.id === 'splitter' && isEarly) weight = 3; // §6: splitter ×3 in first two rounds
+          if (state.pacingFx && resPityFams[eb.family]) weight *= RESONANCE_PITY_MUL; // ROUND 5.9 resonance pity
           // Bidirectional melee <-> giant x1.5 weighting (WEAPONS-ORDER §3.5 / ROUND4 §1.5)
           if (meleeOwned && (eb.family === 'giant' || eb.id === 'shockwave')) {
             weight *= 1.5;
@@ -15642,6 +15872,20 @@
       ' ｜ 最高分 ' + (d.bestScore || 0) +
       ((d.hardBestScore || 0) > 0 ? ' ｜ 加码最高 ' + d.hardBestScore : '') +
       ' ｜ 连打 ' + (d.streak || 0) + ' 天 ｜ ' + rewardTxt;
+    if (elDailyTasks) {
+      var mTasks = ensureDailyTasks();
+      var mDone = 0;
+      var mParts = [];
+      for (var mti = 0; mti < mTasks.ids.length; mti++) {
+        var mDef = DAILY_TASK_BY_ID[mTasks.ids[mti]];
+        if (!mDef) continue;
+        var mIsDone = !!mTasks.done[mDef.id];
+        if (mIsDone) mDone++;
+        mParts.push((mIsDone ? '✓' : '·') + mDef.name + ' ' + Math.min(mDef.target, mTasks.best[mDef.id] || 0) + '/' + mDef.target);
+      }
+      elDailyTasks.textContent = '每日任务 ' + mDone + '/3（任意模式单局最佳）：' + mParts.join(' ｜ ');
+      elDailyTasks.dataset.tasksDone = '' + mDone;
+    }
     if (elDailyHardBtn) {
       elDailyHardBtn.textContent = dailyHardSelected
         ? '加码挑战：已开（再叠『' + info.hardRuleName + '』· 分数 ×' + DAILY_HARD_SCORE_MUL + '）'
@@ -15953,7 +16197,8 @@
         ' · 词缀 ' + summary.affixesSeen + '/' + summary.affixesTotal +
         ' · 觉醒 ' + summary.awakeningsDone + '/' + summary.awakeningsTotal +
         ' · 共鸣 ' + summary.resonancesSeen + '/' + summary.resonancesTotal +
-        ' · 稀有 ' + summary.rareBuffsGot + '/' + summary.rareBuffsTotal;
+        ' · 稀有 ' + summary.rareBuffsGot + '/' + summary.rareBuffsTotal +
+        ' · 草案池第 ' + getUnlockedSegment() + '/3 段';
     }
 
     if (elCodexTabs) {
@@ -15983,9 +16228,15 @@
         var mTag = !mEntry.seen ? '未遭遇' : (mid === 'boss' ? '首领' : (mid === 'elite' ? '精英' : (isCh1 ? '第1章' : '第2章')));
         var mName = mEntry.seen ? mDef.name : '???';
         var mDesc = mEntry.seen ? ('登场 t=' + mDef.debut + 's · 血量 ' + mDef.hp) : '剪影 · 局内遭遇后点亮';
-        var mStat = '击杀 ' + mEntry.kills;
+        // ROUND 5.9: kill-count ladder frames — bronze 10 / silver 100 / gold 500
+        var mFrame = mEntry.kills >= 500 ? 'gold' : (mEntry.kills >= 100 ? 'silver' : (mEntry.kills >= 10 ? 'bronze' : ''));
+        var mStat = '击杀 ' + mEntry.kills +
+          (mFrame === 'gold' ? ' · 金框达成' :
+            mFrame === 'silver' ? ' · 银框（还差 ' + (500 - mEntry.kills) + ' 到金框）' :
+            mFrame === 'bronze' ? ' · 铜框（还差 ' + (100 - mEntry.kills) + ' 到银框）' :
+            ' · 还差 ' + (10 - mEntry.kills) + ' 到铜框');
         html +=
-          '<div class="codex-card' + (mEntry.seen ? '' : ' is-silhouette') + '" data-codex-monster="' + mid + '" data-seen="' + (mEntry.seen ? 'true' : 'false') + '" style="--fam-color:' + mDef.color + ';">' +
+          '<div class="codex-card' + (mEntry.seen ? '' : ' is-silhouette') + (mFrame ? ' kill-frame-' + mFrame : '') + '" data-codex-monster="' + mid + '" data-seen="' + (mEntry.seen ? 'true' : 'false') + '" data-kill-frame="' + mFrame + '" style="--fam-color:' + mDef.color + ';">' +
             '<div class="codex-icon-box"><canvas class="codex-sprite-canvas" width="36" height="36" data-codex-sprite="enemy_' + mid + '"></canvas></div>' +
             '<div class="codex-card-info">' +
               '<div class="codex-card-head">' +
@@ -16016,10 +16267,13 @@
         var wName = wEntry.got ? wDef.name : '???';
         var wTags = '<span class="codex-tag">' + wFam.name + '</span>' +
           (wEntry.got ? ('<span class="codex-tag">' + wDef.signee + '</span>') : '');
-        var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) : '未获得 · 局内草案或初始配置解锁';
+        var wSeg = poolSegmentOf('weapon', wDef.id);
+        var wSegLocked = !wEntry.got && wSeg > getUnlockedSegment();
+        var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) :
+          (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮');
         var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) : '已获次数：0';
         html +=
-          '<div class="codex-card' + (wEntry.got ? '' : ' is-silhouette') + '" data-codex-weapon="' + wDef.id + '" data-got="' + (wEntry.got ? 'true' : 'false') + '" style="--fam-color:' + wFam.color + ';">' +
+          '<div class="codex-card' + (wEntry.got ? '' : ' is-silhouette') + '" data-codex-weapon="' + wDef.id + '" data-got="' + (wEntry.got ? 'true' : 'false') + '" data-seg="' + wSeg + '" style="--fam-color:' + wFam.color + ';">' +
             '<div class="codex-icon-box">' + iconInner + '</div>' +
             '<div class="codex-card-info">' +
               '<div class="codex-card-head">' +
@@ -16068,10 +16322,13 @@
           if (bDef.family !== fid) continue;
           var bEntry = summary.buffs[bDef.id] || { got: false, picks: 0 };
           var bName = bEntry.got ? bDef.name : '???';
-          var bDesc = bEntry.got ? bDef.desc : '剪影 · 局内选取后点亮';
+          var bSeg = poolSegmentOf('buff', bDef.id);
+          var bSegLocked = !bEntry.got && bSeg > getUnlockedSegment();
+          var bDesc = bEntry.got ? bDef.desc :
+            (bSegLocked ? ('剪影 · 草案池第 ' + bSeg + ' 段（' + segmentGateText(bSeg) + '）') : '剪影 · 草案中选取后点亮');
           var bStat = '已选 ' + bEntry.picks + ' 次';
           html +=
-            '<div class="codex-card' + (bEntry.got ? '' : ' is-silhouette') + '" data-codex-buff="' + bDef.id + '" data-got="' + (bEntry.got ? 'true' : 'false') + '" style="--fam-color:' + fam.color + ';">' +
+            '<div class="codex-card' + (bEntry.got ? '' : ' is-silhouette') + '" data-codex-buff="' + bDef.id + '" data-got="' + (bEntry.got ? 'true' : 'false') + '" data-seg="' + bSeg + '" style="--fam-color:' + fam.color + ';">' +
               '<div class="codex-icon-box">' + (bEntry.got ? bDef.glyph : '?') + '</div>' +
               '<div class="codex-card-info">' +
                 '<div class="codex-card-head">' +
@@ -16142,10 +16399,16 @@
         var rbEntry = (summary.rareBuffs && summary.rareBuffs[rbDef2.id]) || (summary.buffs && summary.buffs[rbDef2.id]) || { got: false, picks: 0 };
         var rbGot = !!rbEntry.got;
         var rbName = rbGot ? rbDef2.name : '???';
-        var rbDesc = rbGot ? rbDef2.desc : '剪影 · 第 3 次草案起局内获得后点亮';
-        var rbStat = rbGot ? ('已获得 · 累计选取 ' + rbEntry.picks + ' 次') : '未获得 · 稀有规则（不可叠）';
+        var rbSeg = poolSegmentOf('buff', rbDef2.id);
+        var rbSegLocked = !rbGot && rbSeg > getUnlockedSegment();
+        var rbDesc = rbGot ? rbDef2.desc :
+          (rbSegLocked ? ('剪影 · 草案池第 ' + rbSeg + ' 段（' + segmentGateText(rbSeg) + '）') : '剪影 · 第 3 次草案起局内获得后点亮');
+        var rbMiss = (profile.pity && profile.pity.rareMiss && profile.pity.rareMiss[rbDef2.id]) || 0;
+        var rbStat = rbGot ? ('已获得 · 累计选取 ' + rbEntry.picks + ' 次') :
+          (rbSegLocked ? '未获得 · 稀有规则（不可叠）' :
+            ('未获得 · 保底：已连续 ' + rbMiss + ' 局未遇，出现权重递增中'));
         html +=
-          '<div class="codex-card codex-rare-card' + (rbGot ? '' : ' is-silhouette') + '" data-codex-rare-buff="' + rbDef2.id + '" data-got="' + (rbGot ? 'true' : 'false') + '" style="--fam-color:' + RARE_COLOR + ';">' +
+          '<div class="codex-card codex-rare-card' + (rbGot ? '' : ' is-silhouette') + '" data-codex-rare-buff="' + rbDef2.id + '" data-got="' + (rbGot ? 'true' : 'false') + '" data-seg="' + rbSeg + '" data-pity-miss="' + rbMiss + '" style="--fam-color:' + RARE_COLOR + ';">' +
             '<div class="codex-icon-box">' + (rbGot ? rbDef2.glyph : '?') + '</div>' +
             '<div class="codex-card-info">' +
               '<div class="codex-card-head">' +
@@ -16172,10 +16435,13 @@
         var afKindLabel = afDef.kind === 'synergy' ? '协同' : '规则';
         var afName = afEntry.seen ? afDef.name : '???';
         var afTag = afEntry.seen ? afKindLabel : '未见';
-        var afDesc = afEntry.seen ? afDef.shortDesc : '剪影 · 获得带该词缀武器后点亮';
+        var afSeg = poolSegmentOf('affix', afDef.id);
+        var afSegLocked = !afEntry.seen && afSeg > getUnlockedSegment();
+        var afDesc = afEntry.seen ? afDef.shortDesc :
+          (afSegLocked ? ('剪影 · 草案池第 ' + afSeg + ' 段（' + segmentGateText(afSeg) + '）') : '剪影 · 获得带该词缀武器后点亮');
         var afStat = afEntry.seen ? ('适用：' + (AFFIX_APPLIES_LABELS[afDef.appliesTo] || '全部武器')) : '适用：???';
         html +=
-          '<div class="codex-card' + (afEntry.seen ? '' : ' is-silhouette') + '" data-codex-affix="' + afDef.id + '" data-seen="' + (afEntry.seen ? 'true' : 'false') + '" style="--fam-color:' + afColor + ';">' +
+          '<div class="codex-card' + (afEntry.seen ? '' : ' is-silhouette') + '" data-codex-affix="' + afDef.id + '" data-seen="' + (afEntry.seen ? 'true' : 'false') + '" data-seg="' + afSeg + '" style="--fam-color:' + afColor + ';">' +
             '<div class="codex-icon-box">' + (afEntry.seen ? (afDef.kind === 'synergy' ? '✦' : '⚙') : '?') + '</div>' +
             '<div class="codex-card-info">' +
               '<div class="codex-card-head">' +
@@ -16334,6 +16600,30 @@
       saveProfile(profile);
       cdTeachHtml = '<div class="discoveries-teach" data-teach-line="codex">图鉴：你的收藏档案，集齐一章得称号</div>';
     }
+    // ROUND 5.9: segment-opening + daily-task lines live in the discoveries
+    // section (mode-agnostic), NOT in the daily-challenge slot — the daily
+    // slot stays daily-only (W19e invariant).
+    var cdPacingHtml = '';
+    if (state.segOpened >= 2) {
+      cdPacingHtml += '<div class="codex-seg-open" data-seg-opened="' + state.segOpened + '">草案池第 ' + state.segOpened +
+        ' 段开放！新武器 / Buff 已加入草案池，去图鉴看看新面孔</div>';
+    }
+    if (state.forcedRunIndex === null && profile.dailyTasks && profile.dailyTasks.date === dailyTodayStr()) {
+      var dtNow2 = profile.dailyTasks;
+      var dtDoneCount2 = 0;
+      var dtLines2 = [];
+      for (var dti3 = 0; dti3 < dtNow2.ids.length; dti3++) {
+        var dtDef2 = DAILY_TASK_BY_ID[dtNow2.ids[dti3]];
+        if (!dtDef2) continue;
+        var dtIsDone2 = !!dtNow2.done[dtDef2.id];
+        if (dtIsDone2) dtDoneCount2++;
+        var dtJust2 = state.tasksNewDone && state.tasksNewDone.indexOf(dtDef2.id) >= 0;
+        dtLines2.push((dtIsDone2 ? '✓ ' : '') + dtDef2.name + '（' + Math.min(dtDef2.target, dtNow2.best[dtDef2.id] || 0) + '/' + dtDef2.target + ')' + (dtJust2 ? ' · 刚完成！' : ''));
+      }
+      if (dtLines2.length) {
+        cdPacingHtml += '<div class="daily-tasks-settle" data-tasks-done="' + dtDoneCount2 + '">每日任务 ' + dtDoneCount2 + '/3：' + dtLines2.join(' ｜ ') + '</div>';
+      }
+    }
     elEndDiscoveriesSlot.innerHTML =
       '<div class="discoveries-section" id="end-discoveries-section" data-discoveries-count="' + list.length + '">' +
         '<div class="discoveries-header">' +
@@ -16343,6 +16633,7 @@
         '<div class="discoveries-list">' + itemsHtml + '</div>' +
         '<div class="discoveries-progress" data-codex-progress="true">图鉴 ' + cdSeenTotal + '/' + cdGrandTotal + ' · ' + cdChapterText + cdTitlesHtml + '</div>' +
         cdTeachHtml +
+        cdPacingHtml +
       '</div>';
     elEndDiscoveriesSlot.classList.remove('hidden');
 
@@ -16728,6 +17019,24 @@
       tdReset.armed = true;
     }
     syncTeachDashUi();
+
+    // ROUND 5.9: collection pacing snapshot for this run. Only natural,
+    // unsuppressed NORMAL-mode runs are paced; forced/calibration/Golden
+    // runs keep the full pool and flat weights (their values must stay
+    // byte-identical), and daily-challenge runs are exempt too — the daily
+    // is the same content for everyone by design (5.7), so its draft pool
+    // and weights must not depend on the account's collection segment
+    // (Codex round-59 finding, High).
+    state.segAtStart = getUnlockedSegment();
+    state.segOpened = 0;
+    state.tasksNewDone = [];
+    if (state.forcedRunIndex === null && !state.daily.active && !isPacingSuppressed()) {
+      state.poolSegment = state.segAtStart;
+      state.pacingFx = true;
+    } else {
+      state.poolSegment = 3;
+      state.pacingFx = false;
+    }
 
     // ROUND 5.8: per-run mutator. Natural normal runs consume the stored
     // settlement preview when present (preview == actual), else draw fresh
@@ -17197,6 +17506,10 @@
         '<div class="daily-settle-reward" data-daily-reward="' + state.daily.rewardSec + '">' + rewardLine + '</div>' +
       '</div>';
     }
+    // ROUND 5.9 note: the segment-opening announcement and the daily-task
+    // progress summary are rendered in the discoveries section of
+    // showEndScreen instead — this slot stays daily-challenge-only so a
+    // normal-mode settlement leaves it hidden (W19e invariant).
     if (newMilestones && newMilestones.length) {
       for (var nmi = 0; nmi < newMilestones.length; nmi++) {
         html += '<div class="codex-ms-earned" data-milestone="' + newMilestones[nmi].id + '">图鉴里程碑达成：称号『' +
@@ -17245,6 +17558,66 @@
     profile.totalGems += state.endGemsBase;
     profile.mastery[state.character] = (profile.mastery[state.character] || 0) + 1;
     flushRunCodexToProfile(outcome);
+    // ROUND 5.9: collection pacing settlement. Clears / R3 clears count
+    // NORMAL-mode wins on natural runs only (daily and harness runs never
+    // farm segment gates). Segment openings are detected against the
+    // run-start snapshot and announced once (segAnnounced watermark).
+    if (state.forcedRunIndex === null) {
+      if (!profile.collection) profile.collection = { clears: 0, r3Chars: {}, segAnnounced: 1 };
+      if (outcome === 'won' && !state.daily.active) {
+        profile.collection.clears = (profile.collection.clears || 0) + 1;
+        if (state.runIndex >= 3) {
+          if (!profile.collection.r3Chars) profile.collection.r3Chars = {};
+          profile.collection.r3Chars[state.character] = true;
+        }
+      }
+      var segAfter = getUnlockedSegment();
+      if (segAfter > state.segAtStart && segAfter > (profile.collection.segAnnounced || 1)) {
+        state.segOpened = segAfter;
+        profile.collection.segAnnounced = segAfter;
+      }
+      // Pity valve bookkeeping: settled paced runs age every undiscovered
+      // rare in an unlocked segment by one miss; obtained rares reset.
+      if (state.pacingFx) {
+        if (!profile.pity) profile.pity = { rareMiss: {} };
+        if (!profile.pity.rareMiss) profile.pity.rareMiss = {};
+        for (var prm = 0; prm < RARE_BUFFS.length; prm++) {
+          var prId = RARE_BUFFS[prm].id;
+          if (profile.codex.buffs[prId] && profile.codex.buffs[prId].got) {
+            if (profile.pity.rareMiss[prId]) profile.pity.rareMiss[prId] = 0;
+          } else if (poolSegmentOf('buff', prId) <= state.poolSegment) {
+            // Age by the segment active DURING this run (the run-start
+            // snapshot), not segAfter: a rare unlocked by this very run
+            // was not available in it and must not gain a miss for it
+            // (Codex round-59 finding, Low).
+            profile.pity.rareMiss[prId] = Math.min(99, (profile.pity.rareMiss[prId] || 0) + 1);
+          }
+        }
+      }
+      // Daily tasks: best single-run progress of the day, any mode.
+      var dt = ensureDailyTasks();
+      var resCount = 0;
+      for (var rck in state.runCodex.resonances) { if (state.runCodex.resonances[rck]) resCount++; }
+      var taskMetrics = {
+        kills: state.kills || 0,
+        time: Math.floor(state.time || 0),
+        gems: state.runGemsCollected || 0,
+        resonance: resCount,
+        drafts: state.drafts || 0,
+        win: outcome === 'won' ? 1 : 0
+      };
+      state.tasksNewDone = [];
+      for (var tix = 0; tix < dt.ids.length; tix++) {
+        var tDef = DAILY_TASK_BY_ID[dt.ids[tix]];
+        if (!tDef) continue;
+        var tVal = taskMetrics[tDef.metric] || 0;
+        if (tVal > (dt.best[tDef.id] || 0)) dt.best[tDef.id] = tVal;
+        if (!dt.done[tDef.id] && (dt.best[tDef.id] || 0) >= tDef.target) {
+          dt.done[tDef.id] = true;
+          state.tasksNewDone.push(tDef.id);
+        }
+      }
+    }
     // ROUND 5.7: daily settlement — score / best / streak / first-run reward.
     // Reaching settlement is enough for the reward (boss kill NOT required);
     // the +10s grant lands once per local day and is truncated by the 30s
@@ -17423,8 +17796,16 @@
       }
     }
     if (state.input.isHoldingDrag) {
-      // Hold-drag target follow with -64px vertical offset to avoid finger occlusion
-      setMoveTarget(pt.x, pt.y + TAP_CTRL.dragOffsetY, false);
+      // Hold-drag target follow with -64px vertical offset to avoid finger
+      // occlusion. Bottom-edge fade (ROUND 5.9 addendum, player report
+      // "corner gems unreachable"): the offset scales by
+      // clamp((H - pt.y)/64, 0, 1) — full -64 while the finger is at
+      // pt.y <= H-64 (896, feel unchanged), fading to 0 at pt.y = H so a
+      // drag can target the bottom corners; without the fade the target
+      // capped at y=896 and gems landing at y>942 sat permanently outside
+      // the 46px pickup radius. Input layer only — no sim change.
+      var dragFade = Math.max(0, Math.min(1, (H - pt.y) / 64));
+      setMoveTarget(pt.x, pt.y + TAP_CTRL.dragOffsetY * dragFade, false);
     }
   }
 
@@ -18189,6 +18570,22 @@
           forcedMutator: !!debugForcedMutator,
           mutatorSuppressed: isMutatorSuppressed()
         },
+        // ROUND 5.9: collection pacing readouts (smoke/audit)
+        pacing: {
+          poolSegment: state.poolSegment,
+          pacingFx: state.pacingFx,
+          unlockedSegment: getUnlockedSegment(),
+          segAtStart: state.segAtStart,
+          segOpened: state.segOpened,
+          clears: (profile.collection && profile.collection.clears) || 0,
+          r3Chars: (profile.collection && profile.collection.r3Chars) || {},
+          rareMiss: (profile.pity && profile.pity.rareMiss) || {},
+          pacingSuppressed: isPacingSuppressed()
+        },
+        dailyTasks: (function () {
+          var t = ensureDailyTasks();
+          return { date: t.date, ids: t.ids.slice(), best: Object.assign({}, t.best), done: Object.assign({}, t.done) };
+        })(),
         dodge: {
           active: state.dodge.active,
           effectiveActive: state.dodge.active || state.dodge.freeBonusTimer > 0,
@@ -18894,6 +19291,39 @@
         } catch (e) {}
         return debugMutatorSuppressed;
       },
+      // ROUND 5.9: pacing suppression twin of setMutatorSuppressed
+      setPacingSuppressed: function (b) {
+        debugPacingSuppressed = !!b;
+        try {
+          if (debugPacingSuppressed) window.localStorage.setItem('g03_debug_no_pacing', '1');
+          else window.localStorage.removeItem('g03_debug_no_pacing');
+        } catch (e) {}
+        return debugPacingSuppressed;
+      },
+      collectionInfo: function () {
+        return {
+          unlockedSegment: getUnlockedSegment(),
+          clears: (profile.collection && profile.collection.clears) || 0,
+          r3Chars: (profile.collection && profile.collection.r3Chars) || {},
+          segAnnounced: (profile.collection && profile.collection.segAnnounced) || 1,
+          rareMiss: (profile.pity && profile.pity.rareMiss) || {}
+        };
+      },
+      setCollection: function (patch) {
+        if (!profile.collection) profile.collection = { clears: 0, r3Chars: {}, segAnnounced: 1 };
+        if (patch && typeof patch === 'object') {
+          if (typeof patch.clears === 'number') profile.collection.clears = Math.max(0, Math.floor(patch.clears));
+          if (patch.r3Chars && typeof patch.r3Chars === 'object') profile.collection.r3Chars = patch.r3Chars;
+          if (typeof patch.segAnnounced === 'number') profile.collection.segAnnounced = patch.segAnnounced;
+        }
+        saveProfile(profile);
+        return profile.collection;
+      },
+      dailyTasksInfo: function () {
+        var t = ensureDailyTasks();
+        return { date: t.date, ids: t.ids.slice(), best: Object.assign({}, t.best), done: Object.assign({}, t.done) };
+      },
+      poolSegmentOf: function (kind, id) { return poolSegmentOf(kind, id); },
       setNextMutator: function (id) {
         if (!profile.mutator) profile.mutator = { lastId: '', nextId: '' };
         profile.mutator.nextId = (typeof id === 'string' && DAILY_RULE_BY_ID[id]) ? id : '';

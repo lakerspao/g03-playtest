@@ -111,6 +111,7 @@
   // =========================================================================
   var DAILY_HARD_SCORE_MUL = 1.8;     // ROUND 5.7b: hard-layer score multiplier
   var DAILY_REWARD_SEC = 10;          // first settled daily run per day -> +10s dodge bank (30s cap truncates)
+  var DAILY_TASK_REWARD_SEC = 2;      // ROUND 5.10b (3A): per daily task newly completed at a settlement -> +2s dodge bank (3 tasks = +6s/day max by construction, 30s cap truncates)
   var DAILY_SCORE_CLEAR = 1000;       // score: clear
   var DAILY_SCORE_PER_KILL = 10;      // score: per kill
   var DAILY_SCORE_PER_SEC = 5;        // score: per survival second
@@ -384,12 +385,23 @@
   // come through here (their rule is date-derived). Callers that pass no
   // target (the debug forced-draw path) keep the pre-5.8b behavior exactly,
   // so a forced 'glass' remains available to tests.
-  var FIRST_RUN_EXCLUDED_MUTATOR = 'glass';
+  // ROUND 5.10b (user ruling 2026-11-30, 2A — first-run protection widened):
+  // 'greed' （贪婪契约， enemyDmg x1.20) joins 'glass' in the first-run
+  // exclusion: the 5.9 enlarged retest (AUDIT-59) measured greed at R1 at
+  // 82.0% vs the 93.0% same-seed baseline (-11pp, p~0.02), and in
+  // production R1 IS the first-ever run, so the measured pit is exactly
+  // the first session. Same shape as the glass precedent: the rule's own
+  // numbers (x1.20 / payout x1.50) are untouched, no calibration value
+  // changes, runIndex>=2 draws and daily runs are unaffected.
+  var FIRST_RUN_EXCLUDED_MUTATORS = ['glass', 'greed'];
+  function isFirstRunExcludedMutator(id) {
+    return FIRST_RUN_EXCLUDED_MUTATORS.indexOf(id) >= 0;
+  }
   function drawMutatorRule(excludeId, targetRunIndex) {
     var pool = [];
     for (var mi = 0; mi < DAILY_RULES.length; mi++) {
       if (DAILY_RULES[mi].id === excludeId) continue;
-      if (targetRunIndex === 1 && DAILY_RULES[mi].id === FIRST_RUN_EXCLUDED_MUTATOR) continue;
+      if (targetRunIndex === 1 && isFirstRunExcludedMutator(DAILY_RULES[mi].id)) continue;
       pool.push(DAILY_RULES[mi]);
     }
     if (!pool.length) pool = DAILY_RULES;
@@ -3451,6 +3463,9 @@
     segAtStart: 1,
     segOpened: 0,
     tasksNewDone: [],
+    // ROUND 5.10b (3A): dodge-bank seconds ACTUALLY credited at this run's
+    // settlement for newly completed daily tasks (0 = none / capped out)
+    taskRewardSec: 0,
     // ROUND 5.8: per-run mutator (normal mode) + next-run preview + opening briefing
     runMutator: { ruleId: '' },
     nextMutatorPreviewId: '',
@@ -16790,6 +16805,16 @@
       }
       if (dtLines2.length) {
         cdPacingHtml += '<div class="daily-tasks-settle" data-tasks-done="' + dtDoneCount2 + '">每日任务 ' + dtDoneCount2 + '/3：' + dtLines2.join(' ｜ ') + '</div>';
+        // ROUND 5.10b (3A): when this settlement newly completed tasks,
+        // show the ACTUAL bank credit next to the task line (mirrors the
+        // 5.7 daily-reward disclosure, including the capped wording).
+        if (state.tasksNewDone && state.tasksNewDone.length) {
+          var dtRewardSec = state.taskRewardSec || 0;
+          var dtRewardLine = dtRewardSec > 0
+            ? '每日任务奖励：避障银行 +' + dtRewardSec + ' 秒已入账'
+            : '每日任务奖励：避障银行已满 ' + DODGE_BANK_MAX + ' 秒，本次实际入账 +0 秒';
+          cdPacingHtml += '<div class="daily-task-reward" data-task-reward="' + dtRewardSec + '">' + dtRewardLine + '</div>';
+        }
       }
     }
     elEndDiscoveriesSlot.innerHTML =
@@ -17200,6 +17225,7 @@
     state.segAtStart = getUnlockedSegment();
     state.segOpened = 0;
     state.tasksNewDone = [];
+    state.taskRewardSec = 0;
     if (state.forcedRunIndex === null && !state.daily.active && !isPacingSuppressed()) {
       state.poolSegment = state.segAtStart;
       state.pacingFx = true;
@@ -17230,8 +17256,10 @@
         // settlement pre-draw targets runIndex>=2), but the guard closes
         // the invariant at the single assignment point: a natural
         // runIndex=1 run can never carry 'glass', however nextId was set.
+        // ROUND 5.10b: the guard covers the widened exclusion list
+        // ('glass' + 'greed') through the same helper.
         if (profile.mutator.nextId && DAILY_RULE_BY_ID[profile.mutator.nextId] && profile.mutator.nextId !== briefPrevMutId &&
-            !(state.runIndex === 1 && profile.mutator.nextId === FIRST_RUN_EXCLUDED_MUTATOR)) mutId = profile.mutator.nextId;
+            !(state.runIndex === 1 && isFirstRunExcludedMutator(profile.mutator.nextId))) mutId = profile.mutator.nextId;
         if (!mutId) mutId = drawMutatorRule(briefPrevMutId, state.runIndex);
         state.runMutator.ruleId = mutId;
         profile.mutator.lastId = mutId;
@@ -17823,6 +17851,18 @@
           dt.done[tDef.id] = true;
           state.tasksNewDone.push(tDef.id);
         }
+      }
+      // ROUND 5.10b (3A, user ruling 2026-11-30): each task whose done
+      // flag flipped at THIS settlement pays DAILY_TASK_REWARD_SEC into
+      // the dodge bank. The done flag is the ledger: a task can flip
+      // only once per day, so the day total is capped at +6s by
+      // construction (3 tasks) with no separate counter, and a repeat
+      // settlement with no new completion pays 0. creditDodgeBank
+      // truncates at the bank cap; state.taskRewardSec holds the ACTUAL
+      // credited seconds for the settlement line (5.7 reward precedent).
+      state.taskRewardSec = 0;
+      if (state.tasksNewDone.length) {
+        state.taskRewardSec = creditDodgeBank(state.tasksNewDone.length * DAILY_TASK_REWARD_SEC);
       }
     }
     // ROUND 5.7: daily settlement — score / best / streak / first-run reward.
@@ -18835,7 +18875,9 @@
         },
         dailyTasks: (function () {
           var t = ensureDailyTasks();
-          return { date: t.date, ids: t.ids.slice(), best: Object.assign({}, t.best), done: Object.assign({}, t.done) };
+          return { date: t.date, ids: t.ids.slice(), best: Object.assign({}, t.best), done: Object.assign({}, t.done),
+            // ROUND 5.10b (3A): this settlement's task-reward readout
+            rewardSec: state.taskRewardSec || 0, newDone: (state.tasksNewDone || []).slice() };
         })(),
         dodge: {
           active: state.dodge.active,
@@ -19572,6 +19614,27 @@
       },
       dailyTasksInfo: function () {
         var t = ensureDailyTasks();
+        return { date: t.date, ids: t.ids.slice(), best: Object.assign({}, t.best), done: Object.assign({}, t.done) };
+      },
+      // ROUND 5.10b test hook (mirrors setCollection): seed the daily-task
+      // ledger on the LIVE profile, stamped with the effective today
+      // (dailyTodayStr — the date override applies), so harness scenarios
+      // can pin ids/best/done without a page reload. Valid ids only.
+      setDailyTasks: function (patch) {
+        var t = ensureDailyTasks();
+        if (patch && typeof patch === 'object') {
+          if (Array.isArray(patch.ids)) {
+            var cleanIds = [];
+            for (var sti = 0; sti < patch.ids.length; sti++) {
+              if (DAILY_TASK_BY_ID[patch.ids[sti]] && cleanIds.indexOf(patch.ids[sti]) === -1) cleanIds.push(patch.ids[sti]);
+            }
+            if (cleanIds.length) t.ids = cleanIds;
+          }
+          if (patch.best && typeof patch.best === 'object') t.best = Object.assign({}, patch.best);
+          if (patch.done && typeof patch.done === 'object') t.done = Object.assign({}, patch.done);
+          t.date = dailyTodayStr();
+        }
+        saveProfile(profile);
         return { date: t.date, ids: t.ids.slice(), best: Object.assign({}, t.best), done: Object.assign({}, t.done) };
       },
       poolSegmentOf: function (kind, id) { return poolSegmentOf(kind, id); },

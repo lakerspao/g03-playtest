@@ -1395,8 +1395,25 @@
     .qual-banner-body {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 7px;
       min-width: 0;
+    }
+
+    /* ROUND 5.6c: one-time teaching sub-line under the celebration name */
+    .qual-banner-sub {
+      flex-basis: 100%;
+      font-size: 12px;
+      line-height: 1.25;
+      color: #ffe9b0;
+      text-shadow: 0 1px 0 #090604;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .qual-banner-sub.hidden {
+      display: none;
     }
 
     .qual-banner-label {
@@ -1419,6 +1436,157 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    /* ROUND 5.6c: curriculum teach toast — one shared non-modal bar for the
+       first-time concept hints (gem / elite / dodge bank). Pointer-events
+       none, auto-dismiss, yields to act/celebration banners (JS queue). */
+    #teach-toast {
+      position: absolute;
+      top: 64px;
+      left: 50%;
+      z-index: 21;
+      pointer-events: none;
+      transform: translate(-50%, -14px);
+      opacity: 0;
+      max-width: 92%;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(16, 24, 18, 0.92);
+      border: 2px solid #3cf0b0;
+      box-shadow: 0 4px 0 #090604, 0 0 14px rgba(60, 240, 176, 0.45);
+      color: #eafff5;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-shadow: 0 1px 0 #090604;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: transform 0.18s ease, opacity 0.16s ease;
+    }
+
+    #teach-toast.hidden {
+      display: none;
+    }
+
+    #teach-toast.is-showing {
+      transform: translate(-50%, 0);
+      opacity: 1;
+    }
+
+    #teach-toast[data-teach-id="elite"] {
+      border-color: #ff9a3c;
+      box-shadow: 0 4px 0 #090604, 0 0 14px rgba(255, 154, 60, 0.5);
+    }
+
+    #teach-toast[data-teach-id="bank"] {
+      border-color: #ffd23c;
+      box-shadow: 0 4px 0 #090604, 0 0 14px rgba(255, 210, 60, 0.5);
+    }
+
+    /* ROUND 5.6c: XP bar one-time flash on the account's first gem pickup */
+    #xp-bar-wrap.is-flash {
+      animation: xpBarTeachFlash 0.7s ease-out;
+    }
+
+    @keyframes xpBarTeachFlash {
+      0% { filter: brightness(2.1); }
+      100% { filter: brightness(1); }
+    }
+
+    /* ROUND 5.6c: first-draft teaching title line (T-03) */
+    .draft-teach-line {
+      margin-top: 7px;
+      font-family: var(--font-display);
+      font-size: 16px;
+      color: #3cf0b0;
+      text-shadow: 0 2px 0 #090604;
+    }
+
+    .draft-teach-line .draft-teach-sub {
+      display: block;
+      font-family: inherit;
+      font-size: 11.5px;
+      color: #b9f5dd;
+      margin-top: 2px;
+    }
+
+    .draft-teach-line.hidden {
+      display: none;
+    }
+
+    /* ROUND 5.6c: in-card one-time concept notes (family / rare) */
+    .card-teach-note {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #3cf0b0;
+      background: rgba(60, 240, 176, 0.12);
+      border: 1.5px dashed rgba(60, 240, 176, 0.65);
+      border-radius: 8px;
+      padding: 3px 8px;
+      align-self: flex-start;
+    }
+
+    .card-teach-note.is-rare {
+      color: #ffd23c;
+      background: rgba(255, 210, 60, 0.12);
+      border-color: rgba(255, 210, 60, 0.7);
+    }
+
+    /* ROUND 5.6c: codex purpose line (图鉴 A) */
+    .codex-purpose {
+      font-size: 11.5px;
+      color: #b9f5dd;
+      margin-top: 2px;
+    }
+
+    .codex-title-chip {
+      color: #ffd23c;
+      font-weight: 700;
+    }
+
+    /* ROUND 5.6c: settlement codex progress + one-time codex teach line */
+    .discoveries-progress {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #d9c9b2;
+      text-align: left;
+    }
+
+    .discoveries-teach {
+      margin-top: 3px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #3cf0b0;
+      text-align: left;
+    }
+
+    /* ROUND 5.6c: core-loop overview strip inside the onboarding panel */
+    .onboarding-loop {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      margin: 10px 0 2px;
+      flex-wrap: nowrap;
+    }
+
+    .onboarding-loop-step {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff6e8;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1.5px solid rgba(60, 240, 176, 0.55);
+      border-radius: 8px;
+      padding: 3px 7px;
+      white-space: nowrap;
+    }
+
+    .onboarding-loop-arrow {
+      color: #3cf0b0;
+      font-weight: 900;
+      font-size: 13px;
     }
 
     /* Overlays */
@@ -2725,6 +2893,12 @@
           <span class="onboarding-num gold">2</span>
           <div class="onboarding-text"><b class="gold">避障</b>：在主页看广告攒秒数（一次 +10 秒、最多攒 30 秒）。点避障钮开启，<b class="gold">自动帮你躲开怪</b>，按秒扣。</div>
         </div>
+        <div class="onboarding-loop" aria-label="核心循环">
+          <span class="onboarding-loop-step">杀怪</span><span class="onboarding-loop-arrow">→</span>
+          <span class="onboarding-loop-step">掉晶片</span><span class="onboarding-loop-arrow">→</span>
+          <span class="onboarding-loop-step">吃满升级</span><span class="onboarding-loop-arrow">→</span>
+          <span class="onboarding-loop-step">三选一变强</span>
+        </div>
         <button id="onboarding-ok-btn" type="button">知道了，开战！</button>
         <div class="onboarding-tip">点任意空白处也能关闭 · 之后可在主页「操作说明」重看</div>
       </div>
@@ -2738,8 +2912,12 @@
       <span class="qual-banner-body">
         <span class="qual-banner-label" id="qual-banner-label">觉醒</span>
         <span class="qual-banner-name" id="qual-banner-name"></span>
+        <span class="qual-banner-sub hidden" id="qual-banner-sub"></span>
       </span>
     </div>
+
+    <!-- ROUND 5.6c: shared first-time teaching toast (non-modal, queued) -->
+    <div id="teach-toast" class="hidden" data-visible="false" data-teach-id="" role="status" aria-live="polite"></div>
 
     <!-- Start & Character Selection Overlay -->
     <div class="overlay" id="start-overlay">
@@ -2841,6 +3019,7 @@
           <div class="codex-title-wrap">
             <div class="codex-title">兽潮图鉴</div>
             <div class="codex-progress-line" id="codex-progress-line">怪 0/9 · 武器 0/23 · Buff 0/23 · 词缀 0/16 · 觉醒 0/8 · 共鸣 0/9 · 稀有 0/7</div>
+            <div class="codex-purpose" id="codex-purpose">图鉴：你的收藏档案，集齐一章得称号</div>
           </div>
           <button id="codex-close-btn" type="button" aria-label="关闭图鉴">关闭</button>
         </div>
@@ -2859,6 +3038,7 @@
       <div class="draft-header">
         <div class="draft-title" id="draft-title">兽能升级 · 三选一</div>
         <div class="draft-sub" id="draft-sub">点选强化立即生效并实演</div>
+        <div class="draft-teach-line hidden" id="draft-teach-line" data-visible="false">升级！选 1 张，这局就变强<span class="draft-teach-sub">吃晶片升级 → 升级三选一</span></div>
       </div>
       <div id="draft-cards"></div>
     </div>

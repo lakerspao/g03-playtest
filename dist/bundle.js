@@ -1977,6 +1977,9 @@
   var elDraftOverlay = document.getElementById('draft-overlay');
   var elDraftTitle = document.getElementById('draft-title');
   var elDraftSub = document.getElementById('draft-sub');
+  var elDraftTeachLine = document.getElementById('draft-teach-line'); // ROUND 5.6c T-03
+  var elTeachToast = document.getElementById('teach-toast'); // ROUND 5.6c shared teach toast
+  var elXpBarWrap = document.getElementById('xp-bar-wrap'); // ROUND 5.6c T-02 flash target
   var elDraftCards = document.getElementById('draft-cards');
 
   var DRAFT_RING_CIRCUMFERENCE = 2 * Math.PI * 14;
@@ -2017,6 +2020,7 @@
   var elQualBannerIcon = document.getElementById('qual-banner-icon');
   var elQualBannerLabel = document.getElementById('qual-banner-label');
   var elQualBannerName = document.getElementById('qual-banner-name');
+  var elQualBannerSub = document.getElementById('qual-banner-sub'); // ROUND 5.6c one-time teach sub-line
   var codexLastFocus = null;
   var elLegacyOptions = document.getElementById('legacy-options');
   var elLegacySkipBtn = document.getElementById('legacy-skip-btn');
@@ -2112,7 +2116,11 @@
       version: 1,
       runs: 0,
       completedRuns: 0,
-      teach: { dashShown: 0, dashLearned: false, dashRuns: 0 }, // ROUND 5.6b: shared teaching namespace (5.6c curriculum extends this); dashRuns = natural runs started while unlearned (arming budget)
+      teach: { dashShown: 0, dashLearned: false, dashRuns: 0, // ROUND 5.6b: shared teaching namespace; dashRuns = natural runs started while unlearned (arming budget)
+        // ROUND 5.6c curriculum flags (account-level, teach-once): T-01..T-12
+        gem: false, gemGot: false, draft: false, family: false, familyGain: false,
+        awaken: false, resonance: false, resonanceFire: false, elite: false,
+        boss: false, bank: false, rare: false, codex: 0 },
       totalGems: 0,
       dodgeBank: 0,
       vfxLevel: 'full',
@@ -2175,6 +2183,14 @@
       if (typeof rawObj.teach.dashRuns === 'number' && isFinite(rawObj.teach.dashRuns) && rawObj.teach.dashRuns >= 0) {
         base.teach.dashRuns = Math.min(99, Math.floor(rawObj.teach.dashRuns));
       }
+      // ROUND 5.6c curriculum flags
+      var teachBoolKeys = ['gem', 'gemGot', 'draft', 'family', 'familyGain', 'awaken', 'resonance', 'resonanceFire', 'elite', 'boss', 'bank', 'rare'];
+      for (var tbk = 0; tbk < teachBoolKeys.length; tbk++) {
+        if (typeof rawObj.teach[teachBoolKeys[tbk]] === 'boolean') base.teach[teachBoolKeys[tbk]] = rawObj.teach[teachBoolKeys[tbk]];
+      }
+      if (typeof rawObj.teach.codex === 'number' && isFinite(rawObj.teach.codex) && rawObj.teach.codex >= 0) {
+        base.teach.codex = Math.min(3, Math.floor(rawObj.teach.codex));
+      }
     }
     // Migrate completedRuns (FINISH2-ORDER #2):
     // - Explicit completedRuns preserved directly.
@@ -2197,6 +2213,26 @@
     // remaining opportunities.
     if (!(rawObj.teach && typeof rawObj.teach === 'object')) {
       base.teach.dashRuns = Math.min(TEACH_DASH_MAX_ATTEMPTS, base.completedRuns || 0);
+    }
+    // ROUND 5.6c (report §4.6): veteran accounts predating the curriculum
+    // (their save has no 'gem' teach key) with >= 3 settled runs are preset
+    // fully taught — they demonstrably already know how to play, so the
+    // first-run lessons must not nag them after the update. Saves written by
+    // 5.6c+ always carry the 'gem' key and are never preset.
+    if (!(rawObj.teach && typeof rawObj.teach === 'object' && ('gem' in rawObj.teach)) && base.completedRuns >= 3) {
+      base.teach.gem = true;
+      base.teach.gemGot = true;
+      base.teach.draft = true;
+      base.teach.family = true;
+      base.teach.familyGain = true;
+      base.teach.awaken = true;
+      base.teach.resonance = true;
+      base.teach.resonanceFire = true;
+      base.teach.elite = true;
+      base.teach.boss = true;
+      base.teach.bank = true;
+      base.teach.rare = true;
+      base.teach.codex = 3;
     }
     if (rawObj.codex && typeof rawObj.codex === 'object') {
       var rc = rawObj.codex;
@@ -2649,7 +2685,10 @@
     profile.dodgeBank = clamp(Number((profile.dodgeBank + addSec).toFixed(2)), 0, bankMax);
     saveProfile(profile);
     updateDodgeUi();
-    return Number((profile.dodgeBank - before).toFixed(2));
+    var credited = Number((profile.dodgeBank - before).toFixed(2));
+    // ROUND 5.6c T-11: the first bank credit ever explains the term once
+    if (credited > 0) queueTeachToast('bank', '避障银行：存着的秒数能自动躲怪', 2.5);
+    return credited;
   }
 
   function updateAdGuardUi() {
@@ -2791,6 +2830,8 @@
     state.dodge.active = !state.dodge.active;
     saveProfile(profile);
     updateDodgeUi();
+    // ROUND 5.6c T-11 (alt trigger): first dodge-button use explains the bank once
+    if (state.dodge.active) queueTeachToast('bank', '避障银行：存着的秒数能自动躲怪', 2.5);
     return state.dodge.active;
   }
 
@@ -2936,6 +2977,20 @@
       prevDist: 0,         // Player distance last step (crossing-step detection)
       invulnFloatShown: false, // 「无敌！」 floater emitted (this lesson)
       resolved: ''         // '' | 'dash' | 'walk' | 'timeout' | 'ended'
+    },
+    // ROUND 5.6c: curriculum teaching runtime (per-run; account flags live in
+    // profile.teach). gemMarks holds presentation-only refs to the first 3 xp
+    // gems of the account's first run (never serialized into sim snapshots).
+    teachFx: {
+      toastQueue: [],       // [{id, text, dur}] pending one-time hints
+      toastActiveId: '',    // currently displayed toast id ('' = none)
+      toastExpiresAtMs: 0,  // wall-clock expiry of the active toast
+      toastPending: {},     // id -> true once queued (dedupe before display)
+      gemMarks: [],         // [{g, t0}] first-run highlighted gems (live refs)
+      gemMarksMade: 0,      // cumulative marks this run (cap is on the count, not live refs)
+      gemToastQueued: false,
+      eliteObserved: false, // T-09 observer latch (this run)
+      settlementTeachCounted: false // T-12 once-per-settlement guard
     },
     onboarding: { open: false, mode: null }, // ROUND54: first-entry guide layer (holds sim while open)
     drafts: 0,
@@ -3732,11 +3787,19 @@
       if (typeof updateCodexEntryBadge === 'function') updateCodexEntryBadge();
     }
 
+    // ROUND 5.6c T-06: the account's first awakening banner carries the definition once
+    var awakenTeachSub = '';
+    if (state.forcedRunIndex === null && profile.teach && !profile.teach.awaken) {
+      awakenTeachSub = '觉醒＝家族叠满的质变';
+      profile.teach.awaken = true;
+      saveProfile(profile);
+    }
     // Tier 2 Qualitative Celebration Framework (ROUND52 §2: non-modal top slide-in banner <=1.2s + 0.25s 0.3x slow-mo + shockwave ring + L1 SFX)
     celebrateQualitative({
       icon: fam.glyph || '★',
       name: fam.name + '【' + aw.name + '】',
       label: '觉醒',
+      sub: awakenTeachSub,
       color: fam.color,
       dur: 1.15,
       slowMoDur: 0.25,
@@ -3906,8 +3969,15 @@
     // Recompute stats immediately (updates tailwindRate, bloodfuryDmgMul, tempoInterval, etc.)
     recalcStats(0);
 
+    // ROUND 5.6c T-08: the account's first resonance firing carries the payoff line once
+    var resFireSub = res.shortEffect;
+    if (state.forcedRunIndex === null && profile.teach && !profile.teach.resonanceFire) {
+      resFireSub = '两家族联动成功！' + (res.shortEffect ? ' · ' + res.shortEffect : '');
+      profile.teach.resonanceFire = true;
+      saveProfile(profile);
+    }
     // Resonance trigger feedback (follows existing awakening pipeline: Banner + L1 SFX + Dual-Color Edge Pulse + HUD)
-    showBanner('共鸣 · ' + res.name, res.shortEffect, famA.color, 1.9, famB.color);
+    showBanner('共鸣 · ' + res.name, resFireSub, famA.color, 1.9, famB.color);
     AudioEngine.playSfx(resId, 1);
     triggerEdgePulse(famA.color, 0.56, 560, famB.color);
 
@@ -4631,6 +4701,7 @@
   }
 
   function hideQualBanner() {
+    if (state.qualBanner.active) state.qualBanner.lastEndMs = performance.now(); // ROUND 5.6c toast grace
     state.qualBanner.active = false;
     state.qualBanner.timer = 0;
     state.qualBanner.expiresAtMs = 0;
@@ -4642,6 +4713,104 @@
       elQualBanner.classList.add('hidden');
       elQualBanner.dataset.visible = 'false';
     }
+    if (elQualBannerSub) {
+      elQualBannerSub.textContent = '';
+      elQualBannerSub.classList.add('hidden');
+    }
+    state.qualBanner.sub = '';
+  }
+
+  // =========================================================================
+  // ROUND 5.6c: curriculum teach toasts — a single shared non-modal bar.
+  // Rules (report §3/§4): one concept at a time, account teaches once
+  // (profile.teach flag lands when the toast is actually displayed), and a
+  // toast YIELDS to act/celebration/director banners — while any banner is
+  // up the queue waits, then shows 1s after the banner clears (never stacks
+  // text on the same frame). Presentation only: no sim state is touched.
+  // =========================================================================
+  function teachToastBannerBusy() {
+    if (state.qualBanner && state.qualBanner.active) return true;
+    if (state.director && state.director.bannerTimer > 0.02) return true;
+    return false;
+  }
+
+  function queueTeachToast(id, text, durSec) {
+    if (!id || !text) return false;
+    if (!profile.teach) return false;
+    if (state.forcedRunIndex !== null) return false; // recheck fix: forced/debug runs never queue teaching (central gate for every toast path)
+    if (profile.teach[id]) return false; // already taught
+    var fx = state.teachFx;
+    if (!fx || fx.toastPending[id] || fx.toastActiveId === id) return false;
+    fx.toastPending[id] = true;
+    fx.toastQueue.push({ id: id, text: text, dur: clamp(typeof durSec === 'number' ? durSec : 2.5, 0.8, 3.0) });
+    return true;
+  }
+
+  function showTeachToast(item, nowMs) {
+    var fx = state.teachFx;
+    fx.toastActiveId = item.id;
+    fx.toastExpiresAtMs = nowMs + item.dur * 1000;
+    // The account flag lands at display time: this concept is now taught.
+    if (profile.teach && !profile.teach[item.id]) {
+      profile.teach[item.id] = true;
+      saveProfile(profile);
+    }
+    if (elTeachToast) {
+      elTeachToast.textContent = item.text;
+      elTeachToast.dataset.teachId = item.id;
+      elTeachToast.dataset.visible = 'true';
+      elTeachToast.classList.remove('hidden', 'is-showing');
+      void elTeachToast.offsetWidth;
+      elTeachToast.classList.add('is-showing');
+    }
+  }
+
+  function hideTeachToast() {
+    var fx = state.teachFx;
+    if (fx) {
+      fx.toastActiveId = '';
+      fx.toastExpiresAtMs = 0;
+    }
+    if (elTeachToast) {
+      elTeachToast.classList.remove('is-showing');
+      elTeachToast.classList.add('hidden');
+      elTeachToast.dataset.visible = 'false';
+      elTeachToast.dataset.teachId = '';
+    }
+  }
+
+  // Drop every queued/pending toast and hide the active one WITHOUT
+  // consuming flags (a toast that never displayed has not taught yet; the
+  // next natural trigger re-queues it). Run boundaries call this.
+  function clearTeachToasts() {
+    var fx = state.teachFx;
+    if (!fx) return;
+    fx.toastQueue.length = 0;
+    fx.toastPending = Object.create(null);
+    hideTeachToast();
+  }
+
+  function updateTeachToasts(nowMs) {
+    var fx = state.teachFx;
+    if (!fx) return;
+    var now = typeof nowMs === 'number' ? nowMs : performance.now();
+    // Toasts live only in combat / menu phases — never over the draft,
+    // revive, or settlement screens (review fix: no cross-phase leaks).
+    var phaseOk = state.phase === 'playing' || state.phase === 'ready';
+    if (fx.toastActiveId) {
+      // A banner starting mid-toast ends the toast early: teaching text
+      // never stacks on top of a banner (review fix).
+      if (now >= fx.toastExpiresAtMs || !phaseOk || teachToastBannerBusy()) hideTeachToast();
+      else return; // one at a time
+    }
+    if (!fx.toastQueue.length) return;
+    if (!phaseOk) return; // held, not consumed, outside combat/menu
+    if (teachToastBannerBusy()) return; // yield: banners own the top strip
+    // 1s grace after the last banner cleared before the next toast shows.
+    var lastBannerEndMs = Math.max(state.qualBanner.lastEndMs || 0, state.director.bannerEndMs || 0);
+    if (lastBannerEndMs > 0 && now - lastBannerEndMs < 1000) return;
+    var item = fx.toastQueue.shift();
+    showTeachToast(item, now);
   }
 
   function updateQualBannerUi(nowMs) {
@@ -4723,6 +4892,7 @@
     var icon = opts.icon || '★';
     var name = String(opts.name || '');
     var label = String(opts.label || '觉醒');
+    var sub = String(opts.sub || ''); // ROUND 5.6c: optional one-time teaching sub-line
     var color = opts.color || '#FFD23C';
     var dur = clamp(typeof opts.dur === 'number' ? opts.dur : 1.15, 0.4, 1.2);
     var slowMoDur = typeof opts.slowMoDur === 'number' ? Math.max(0, opts.slowMoDur) : 0.25;
@@ -4740,10 +4910,12 @@
     state.qualBanner.maxDur = dur;
     state.qualBanner.expiresAtMs = nowMs + dur * 1000;
     state.qualBanner.count = (state.qualBanner.count || 0) + 1;
+    state.qualBanner.sub = sub;
     state.qualBanner.lastEvent = {
       icon: icon,
       name: name,
       label: label,
+      sub: sub,
       color: color,
       dur: dur,
       slowMoDur: slowMoDur,
@@ -4757,6 +4929,10 @@
       if (elQualBannerIcon) elQualBannerIcon.textContent = icon;
       if (elQualBannerLabel) elQualBannerLabel.textContent = label;
       if (elQualBannerName) elQualBannerName.textContent = name;
+      if (elQualBannerSub) {
+        elQualBannerSub.textContent = sub;
+        elQualBannerSub.classList.toggle('hidden', !sub);
+      }
       elQualBanner.dataset.label = label;
       elQualBanner.dataset.name = name;
       if (state.phase === 'playing') {
@@ -6480,6 +6656,9 @@
   // =========================================================================
   var CHAPTER_1_MONSTERS = ['chaser', 'dog', 'charger', 'spitter', 'splitter'];
   var CHAPTER_2_MONSTERS = ['priest', 'bomber', 'elite', 'boss'];
+  // ROUND 5.6c （图鉴 A): chapter completion titles — display-only honors,
+  // zero numeric effect. Shown in the codex chapter bar and settlement.
+  var CODEX_CHAPTER_TITLES = { 1: '初识兽潮', 2: '兽潮猎手' };
 
   function enqueueCodexUnlock(label) {
     if (!label) return;
@@ -7165,7 +7344,14 @@
       state.director.bossWarned = true;
       state.bossEvent.warnedAt = t;
       AudioEngine.playSfx('bossWarn', 1);
-      showBanner('警告 · 虚空巨像即将降临', '3 秒后入场 · 留意脚下冲击环', '#FF3D68', 1.4);
+      // ROUND 5.6c T-10: the account's first boss warning carries the goal line once
+      var bossTeachSub = '3 秒后入场 · 留意脚下冲击环';
+      if (state.forcedRunIndex === null && profile.teach && !profile.teach.boss) {
+        bossTeachSub = '3 秒后入场 · 最后一只，打死通关！';
+        profile.teach.boss = true;
+        saveProfile(profile);
+      }
+      showBanner('警告 · 虚空巨像即将降临', bossTeachSub, '#FF3D68', 1.4);
     }
 
     // Teaching encirclement at t≈35s on Run 1 (§4); ROUND 5.6b: also on
@@ -7257,8 +7443,23 @@
       state.director.packTimer = band.packInt * intMul * (urgentCatchup ? 0.55 : 1.0);
     }
 
+    // ROUND 5.6c T-09: the first elite the account ever sees earns one hint
+    // bar (queued; the toast system yields to the elite-event banner itself).
+    if (!state.teachFx.eliteObserved && state.forcedRunIndex === null &&
+        profile.teach && !profile.teach.elite) {
+      for (var tei = 0; tei < enemyPool.count; tei++) {
+        if (enemyPool.items[tei].isElite) {
+          state.teachFx.eliteObserved = true;
+          queueTeachToast('elite', '精英怪！打死必掉宝箱', 2.5);
+          break;
+        }
+      }
+    }
+
     if (state.director.bannerTimer > 0 && !state.director.bannerUseDom) {
       state.director.bannerTimer = Math.max(0, state.director.bannerTimer - dt);
+      // ROUND 5.6c: teach toasts wait 1s after the last banner clears.
+      if (state.director.bannerTimer <= 0) state.director.bannerEndMs = performance.now();
     }
     updateCodexBanner(dt);
   }
@@ -8779,6 +8980,23 @@
     g.magnetized = false;
     g.magSpeed = 0;
     g.phase = fxRng() * Math.PI * 2;
+    // ROUND 5.6c T-01: mark the first 3 xp gems of the account's first
+    // natural run for enlarged presentation. Render-layer only: the mark is
+    // a side reference, never part of the sim state or its snapshots.
+    // Cap counts gems marked over the whole run (not live refs — picked-up
+    // marks must not free slots for a 4th/5th mark), and marking continues
+    // until the first pickup lands the lesson (gemGot), independent of when
+    // the toast happened to display (review fix).
+    if (g.kind === 'xp' && state.teachFx && state.teachFx.gemMarksMade < 3 &&
+        state.forcedRunIndex === null && profile.teach && !profile.teach.gemGot &&
+        (profile.completedRuns || 0) === 0 && state.runIndex === 1) {
+      state.teachFx.gemMarksMade++;
+      state.teachFx.gemMarks.push({ g: g, t0: state.time, first: state.teachFx.gemMarksMade === 1 });
+      if (!state.teachFx.gemToastQueued) {
+        state.teachFx.gemToastQueued = true;
+        queueTeachToast('gem', '晶片！走过去吃掉，集满就升级', 3);
+      }
+    }
   }
 
   function triggerBomberExplosion(bx, by, radius, damage) {
@@ -9935,6 +10153,16 @@
     var draftPickLabel = picks.length >= 4 ? '四选一' : '三选一';
     elDraftTitle.textContent = isChest ? ('宝箱奖励 · 额外' + draftPickLabel) : ('兽能升级 Lv.' + state.level + ' · ' + draftPickLabel);
     elDraftSub.textContent = state.drafts < 2 ? '前期核心强化（点选立即实演）' : '全流派强化与稀有规则已解锁（点选立即实演）';
+    // ROUND 5.6c T-03: one-time teaching title line on the account's first draft
+    if (elDraftTeachLine) {
+      var showDraftTeach = !!(profile.teach && !profile.teach.draft && state.forcedRunIndex === null);
+      elDraftTeachLine.classList.toggle('hidden', !showDraftTeach);
+      elDraftTeachLine.dataset.visible = showDraftTeach ? 'true' : 'false';
+      if (showDraftTeach) {
+        profile.teach.draft = true;
+        saveProfile(profile);
+      }
+    }
     elDraftCards.innerHTML = '';
     elDraftCards.classList.toggle('is-quad', picks.length >= 4);
     var famStacksForDraft = computeFamilyStacks();
@@ -9966,6 +10194,10 @@
       }
     }
 
+    // ROUND 5.6c: one-time in-draft teaching notes (T-04 family / rare / T-07 resonance definition)
+    var teachFamilyNoteUsed = false;
+    var teachRareNoteUsed = false;
+    var teachResDefUsed = false;
     for (var i = 0; i < picks.length; i++) {
       (function (idx, pick) {
         var isRecycled = !!pick.recycled;
@@ -9999,10 +10231,19 @@
             var rHintText = rHint.willTrigger
               ? ('✦ 选它触发共鸣 · ' + rHint.res.name)
               : ('距共鸣还差 ' + rHint.remAfter + ' 层 · ' + rHint.res.name);
+            // ROUND 5.6c T-07: the first time a resonance hint is ever
+            // shown, it carries the definition instead of the progress text.
+            var resTeachDef = false;
+            if (!teachResDefUsed && profile.teach && !profile.teach.resonance && state.forcedRunIndex === null) {
+              rHintText = '共鸣：两家族各叠 2 层，自动联动';
+              resTeachDef = true;
+              teachResDefUsed = true;
+            }
             resHintHtml =
               '<div class="card-resonance-hint' + (rHint.willTrigger ? ' is-trigger' : '') + '"' +
                 ' data-resonance-hint="' + (rHint.willTrigger ? 'trigger' : 'progress') + '"' +
                 ' data-resonance-id="' + rHint.res.id + '"' +
+                (resTeachDef ? ' data-teach-def="resonance"' : '') +
                 ' style="--res-col-a:' + rHint.famA.color + ';--res-col-b:' + rHint.famB.color + ';">' +
                 rHintText +
               '</div>';
@@ -10109,6 +10350,17 @@
             resHintHtml;
         }
 
+        // ROUND 5.6c: one-time concept notes pinned to the first eligible card
+        if (isRareCard) {
+          if (!teachRareNoteUsed && profile.teach && !profile.teach.rare && state.forcedRunIndex === null) {
+            bodyHtml += '<div class="card-teach-note is-rare" data-teach-note="rare">稀有：能改规则，难得一见</div>';
+            teachRareNoteUsed = true;
+          }
+        } else if (!isRecycled && !teachFamilyNoteUsed && profile.teach && !profile.teach.family && state.forcedRunIndex === null) {
+          bodyHtml += '<div class="card-teach-note" data-teach-note="family">同家族叠层，越叠越强</div>';
+          teachFamilyNoteUsed = true;
+        }
+
         btn.innerHTML = bodyHtml +
           '<span class="card-arm-ring-badge" data-visible="true" data-progress="0" data-remaining-ms="' + DRAFT_GUARD.armDelayMs + '" aria-hidden="true">' +
             '<span class="draft-arm-ring">' +
@@ -10187,6 +10439,14 @@
         draftGuard.cardEls.push(btn);
         draftGuard.ringCircles.push(btn.querySelector('.draft-arm-ring-progress'));
       })(i, picks[i]);
+    }
+
+    // ROUND 5.6c: teaching notes shown on this draft screen are now taught.
+    if (teachFamilyNoteUsed || teachRareNoteUsed || teachResDefUsed) {
+      if (teachFamilyNoteUsed) profile.teach.family = true;
+      if (teachRareNoteUsed) profile.teach.rare = true;
+      if (teachResDefUsed) profile.teach.resonance = true;
+      saveProfile(profile);
     }
 
     elDraftOverlay.classList.remove('hidden');
@@ -10327,6 +10587,14 @@
     var healDelta = 0;
     if (id === 'armor_plate' && prevStacks < buff.max) healDelta = 25;
     else if (id === 'regen_armor' && prevStacks < buff.max) healDelta = 15;
+
+    // ROUND 5.6c T-04: the pick that follows the family note makes the HUD
+    // stack gain explicit once (feedback floater, presentation only).
+    if (state.forcedRunIndex === null && profile.teach && profile.teach.family && !profile.teach.familyGain) {
+      profile.teach.familyGain = true;
+      saveProfile(profile);
+      spawnDmgNum(state.player.x, state.player.y - state.player.radius - 6, '家族层数+1', false, -1, 'pickup');
+    }
 
     completeDraftAccounting({
       pickedId: id,
@@ -12009,6 +12277,21 @@
     }
   }
 
+  // ROUND 5.6c T-02: the account's first-ever xp gem pickup — XP bar flash +
+  // one floater. Presentation only (fxRng floater, DOM class, profile flag).
+  function teachOnFirstGemPickup(val) {
+    if (state.forcedRunIndex !== null) return;
+    if (!profile.teach || profile.teach.gemGot) return;
+    profile.teach.gemGot = true;
+    saveProfile(profile);
+    if (elXpBarWrap) {
+      elXpBarWrap.classList.remove('is-flash');
+      void elXpBarWrap.offsetWidth;
+      elXpBarWrap.classList.add('is-flash');
+    }
+    spawnDmgNum(state.player.x, state.player.y - state.player.radius - 6, '经验+' + (val || 1), false, -1, 'pickup');
+  }
+
   function updateGems(dt) {
     var p = state.player;
     var pickR = state.stats.pickupRadius;
@@ -12037,6 +12320,12 @@
           var kind = g.kind;
           var gx = g.x, gy = g.y;
           gemPool.freeAt(i);
+          // ROUND 5.6c: collecting a marked gem retires its teach mark.
+          if (state.teachFx && state.teachFx.gemMarks.length) {
+            for (var tmi = state.teachFx.gemMarks.length - 1; tmi >= 0; tmi--) {
+              if (state.teachFx.gemMarks[tmi].g === g) state.teachFx.gemMarks.splice(tmi, 1);
+            }
+          }
 
           spawnParticles(p.x, p.y, kind === 'chest' ? 10 : 3, kind === 'chest' ? '#FFD23C' : '#3CF0B0', 40, 120, 2, 4, { decorative: true });
           if (kind === 'chest') {
@@ -12047,6 +12336,7 @@
             if (state.phase === 'playing') openDraftScreen(true);
           } else {
             if (kind === 'fruit') spawnDmgNum(p.x, p.y - p.radius, '+' + val, false, -1, 'pickup');
+            if (kind === 'xp') teachOnFirstGemPickup(val); // ROUND 5.6c T-02
             state.runGemsCollected += val;
             AudioEngine.playSfx('pickup', 3, { rand: fxRng() });
             // Resonance res_magnetstorm (磁暴线圈): on gem pickup, shock enemies within 120px for 1.5s (cd >= 0.5s)
@@ -14114,6 +14404,39 @@
     for (var i = 0; i < gemPool.count; i++) {
       var g = gemPool.items[i];
       var pulse = 1 + Math.sin(g.phase) * 0.14;
+      // ROUND 5.6c T-01: first-run teach gems render enlarged with a pulsing
+      // halo; the first one grows a bobbing arrow after 3s unpicked.
+      var mark = null;
+      if (state.teachFx && state.teachFx.gemMarks.length) {
+        for (var tmi2 = 0; tmi2 < state.teachFx.gemMarks.length; tmi2++) {
+          if (state.teachFx.gemMarks[tmi2].g === g) { mark = state.teachFx.gemMarks[tmi2]; break; }
+        }
+      }
+      if (mark) {
+        var haloPulse = Math.sin(g.phase * 1.6);
+        pulse = 1.5 * (1 + haloPulse * 0.10);
+        c.save();
+        c.strokeStyle = 'rgba(60,240,176,' + (0.55 + 0.30 * haloPulse).toFixed(3) + ')';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(g.x, g.y, 13 + haloPulse * 2.5, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+        // Arrow rides the OLDEST live mark: once it is picked up, the next
+        // unpicked mark inherits the arrow (review fix).
+        if (mark === state.teachFx.gemMarks[0] && !g.magnetized && state.time - mark.t0 > 3) {
+          var bobY = Math.sin(state.time * 5) * 3;
+          c.save();
+          c.fillStyle = '#3CF0B0';
+          c.beginPath();
+          c.moveTo(g.x, g.y - 15 + bobY);
+          c.lineTo(g.x - 6, g.y - 25 + bobY);
+          c.lineTo(g.x + 6, g.y - 25 + bobY);
+          c.closePath();
+          c.fill();
+          c.restore();
+        }
+      }
       var sp = g.kind === 'chest' ? spChest : (g.kind === 'fruit' ? spFruit : spXp);
       var dw = Math.round(sp.w * pulse);
       var dh = Math.round(sp.h * pulse);
@@ -15010,7 +15333,7 @@
       html +=
         '<div class="codex-section-bar">' +
           '<span class="codex-section-title">怪物档案 · ' + summary.monstersSeen + '/' + summary.monstersTotal + '</span>' +
-          '<span>一章 ' + (summary.chapters[1] ? '已全见' : '探索中') + ' · 二章 ' + (summary.chapters[2] ? '已全见' : '探索中') + '</span>' +
+          '<span>一章 ' + (summary.chapters[1] ? ('已全见 <span class="codex-title-chip">称号『' + CODEX_CHAPTER_TITLES[1] + '』</span>') : '探索中') + ' · 二章 ' + (summary.chapters[2] ? ('已全见 <span class="codex-title-chip">称号『' + CODEX_CHAPTER_TITLES[2] + '』</span>') : '探索中') + '</span>' +
         '</div>';
       html += '<div class="codex-grid two-col">';
       for (var mi = 0; mi < MONSTER_IDS.length; mi++) {
@@ -15290,6 +15613,7 @@
   // Settlement Discoveries Section (ROUND52 §4: lifetime-first weapons & awakenings; omitted completely when empty)
   function renderSettlementDiscoveries() {
     if (!elEndDiscoveriesSlot) return;
+    clearTeachToasts(); // ROUND 5.6c review fix: no toast pops over settlement
     var list = state.runDiscoveries || [];
     if (list.length === 0) {
       elEndDiscoveriesSlot.innerHTML = '';
@@ -15342,6 +15666,35 @@
       elEndDiscoveriesSlot.classList.add('hidden');
       return;
     }
+    // ROUND 5.6c （图鉴 A): codex progress line under the discoveries, plus
+    // the T-12 one-time explanation (first 3 settlements with discoveries).
+    var cdSummary = getCodexSummary();
+    var cdSeenTotal = cdSummary.monstersSeen + cdSummary.weaponsGot + cdSummary.buffsGot +
+      cdSummary.rareBuffsGot + cdSummary.affixesSeen + cdSummary.awakeningsDone + cdSummary.resonancesSeen;
+    var cdGrandTotal = cdSummary.monstersTotal + cdSummary.weaponsTotal + cdSummary.buffsTotal +
+      cdSummary.rareBuffsTotal + cdSummary.affixesTotal + cdSummary.awakeningsTotal + cdSummary.resonancesTotal;
+    var cdChapterText;
+    if (!cdSummary.chapters[1] || !cdSummary.chapters[2]) {
+      var cdChNum = !cdSummary.chapters[1] ? 1 : 2;
+      var cdChList = cdChNum === 1 ? CHAPTER_1_MONSTERS : CHAPTER_2_MONSTERS;
+      var cdRemain = 0;
+      for (var cdi = 0; cdi < cdChList.length; cdi++) {
+        if (!cdSummary.monsters[cdChList[cdi]] || !cdSummary.monsters[cdChList[cdi]].seen) cdRemain++;
+      }
+      cdChapterText = '第' + cdChNum + '章还差 ' + cdRemain;
+    } else {
+      cdChapterText = '两章已集齐';
+    }
+    var cdTitlesHtml = '';
+    if (cdSummary.chapters[1]) cdTitlesHtml += ' <span class="codex-title-chip">称号『' + CODEX_CHAPTER_TITLES[1] + '』</span>';
+    if (cdSummary.chapters[2]) cdTitlesHtml += ' <span class="codex-title-chip">称号『' + CODEX_CHAPTER_TITLES[2] + '』</span>';
+    var cdTeachHtml = '';
+    if (state.forcedRunIndex === null && profile.teach && (profile.teach.codex || 0) < 3 && !state.teachFx.settlementTeachCounted) {
+      state.teachFx.settlementTeachCounted = true;
+      profile.teach.codex = (profile.teach.codex || 0) + 1;
+      saveProfile(profile);
+      cdTeachHtml = '<div class="discoveries-teach" data-teach-line="codex">图鉴：你的收藏档案，集齐一章得称号</div>';
+    }
     elEndDiscoveriesSlot.innerHTML =
       '<div class="discoveries-section" id="end-discoveries-section" data-discoveries-count="' + list.length + '">' +
         '<div class="discoveries-header">' +
@@ -15349,6 +15702,8 @@
           '<span class="discoveries-hint">点选直达图鉴详情</span>' +
         '</div>' +
         '<div class="discoveries-list">' + itemsHtml + '</div>' +
+        '<div class="discoveries-progress" data-codex-progress="true">图鉴 ' + cdSeenTotal + '/' + cdGrandTotal + ' · ' + cdChapterText + cdTitlesHtml + '</div>' +
+        cdTeachHtml +
       '</div>';
     elEndDiscoveriesSlot.classList.remove('hidden');
 
@@ -15670,6 +16025,20 @@
     tdReset.resolved = '';
     state.dash.lastDodgeFloatT = -10;
     state.dash.dodgeFloatCount = 0;
+
+    // ROUND 5.6c review fix (run boundary): every per-run teaching latch
+    // resets here — toast queue/pending/active cleared (a queued hint never
+    // leaks into the next run or pops on the settlement screen), gem marks
+    // dropped (they hold pooled-object refs), elite observer and the T-12
+    // once-per-settlement guard re-armed.
+    if (state.teachFx) {
+      state.teachFx.gemMarks.length = 0;
+      state.teachFx.gemMarksMade = 0;
+      state.teachFx.gemToastQueued = false;
+      state.teachFx.eliteObserved = false;
+      state.teachFx.settlementTeachCounted = false;
+      clearTeachToasts();
+    }
     state.dash.ghostsSpawned = 0;
     dashGhosts.length = 0;
     // ROUND 5.6b arming (Codex #2 rework): the budget is a dedicated counter —
@@ -16474,6 +16843,7 @@
     // Presentation clock: slow-mo & qualitative banner expire on wall-clock deadlines regardless of phase
     // so drafts/ad-pauses never freeze them and stepSimulation(FIXED_DT) stays 100% untouched (ROUND52 §2).
     syncPresentationTimers(performance.now());
+    updateTeachToasts(performance.now()); // ROUND 5.6c: teach toast queue tick
     // Expired-window cleanup (ROUND52 fix4): only here, after this frame's
     // prorated feed has been computed from the bounds, may they be cleared.
     if (state.juice.slowMoExpiresAtMs > 0 && nowMs >= state.juice.slowMoExpiresAtMs) {
@@ -16505,6 +16875,11 @@
       draftGuard.fallbackFrameSeq++;
       updateDraftGuardUi(performance.now());
     }
+
+    // ROUND 5.6c recheck fix: post-step reconcile — if this frame's sim just
+    // raised a banner / draft / revive, a toast shown moments ago (pre-step
+    // tick) is hidden again before it can paint alongside.
+    updateTeachToasts(performance.now());
 
     render();
 
@@ -16713,6 +17088,7 @@
           tempoInterval: Number((state.resonanceFx.tempoInterval || 3.2).toFixed(3))
         },
         bannerText: state.director.bannerText || '',
+        bannerSub: state.director.bannerSub || '', // ROUND 5.6c: teach sub-line assertions
         bannerTimer: Number((state.director.bannerTimer || 0).toFixed(2)),
         acts: {
           current: state.acts.current,
@@ -16854,6 +17230,24 @@
           learned: profile.teach ? !!profile.teach.dashLearned : false,
           hintVisible: !!(elTeachDashHint && elTeachDashHint.dataset.visible === 'true')
         },
+        // ROUND 5.6c: curriculum teaching readout (flags + toast + gem marks)
+        teach: (function () {
+          var marks = state.teachFx ? state.teachFx.gemMarks : [];
+          var arrow = false;
+          if (marks.length && !marks[0].g.magnetized && state.time - marks[0].t0 > 3) arrow = true;
+          return {
+            flags: profile.teach ? JSON.parse(JSON.stringify(profile.teach)) : {},
+            toastActiveId: state.teachFx ? state.teachFx.toastActiveId : '',
+            toastQueueLen: state.teachFx ? state.teachFx.toastQueue.length : 0,
+            toastVisible: !!(elTeachToast && elTeachToast.dataset.visible === 'true'),
+            toastText: elTeachToast ? (elTeachToast.textContent || '') : '',
+            gemMarks: marks.length,
+            gemMarksMade: state.teachFx ? state.teachFx.gemMarksMade : 0,
+            gemArrow: arrow,
+            qualSub: (elQualBannerSub && !elQualBannerSub.classList.contains('hidden')) ? (elQualBannerSub.textContent || '') : '',
+            draftTeachVisible: !!(elDraftTeachLine && elDraftTeachLine.dataset.visible === 'true')
+          };
+        })(),
         onboarding: {
           open: !!(state.onboarding && state.onboarding.open),
           mode: state.onboarding ? state.onboarding.mode : null,
@@ -17047,6 +17441,11 @@
         // ROUND 5.5 test hook: immediate spawn (bypasses the spawn-warning queue)
         return !!spawnEnemyImmediate(type, x, y, { forceCap: true });
       },
+      spawnGem: function (x, y, value, kind) {
+        // ROUND 5.6c test hook: drop a gem through the real spawnGem path
+        spawnGem(x, y, value || 1, kind || 'xp');
+        return gemPool.count;
+      },
       hitEnemy: function (idx, amount, dirX, dirY) {
         // ROUND 5.5 test hook: one hit through the real damageEnemy plumbing;
         // (dirX, dirY) is the hit's travel direction, scaled to knockback 120.
@@ -17183,6 +17582,16 @@
             }
             if (typeof patch.teach.dashRuns === 'number') {
               profile.teach.dashRuns = clamp(Math.floor(patch.teach.dashRuns), 0, 99);
+            }
+            // ROUND 5.6c: curriculum flags are seedable for smoke coverage
+            var teachPatchKeys = ['gem', 'gemGot', 'draft', 'family', 'familyGain', 'awaken', 'resonance', 'resonanceFire', 'elite', 'boss', 'bank', 'rare'];
+            for (var tpk = 0; tpk < teachPatchKeys.length; tpk++) {
+              if (typeof patch.teach[teachPatchKeys[tpk]] === 'boolean') {
+                profile.teach[teachPatchKeys[tpk]] = patch.teach[teachPatchKeys[tpk]];
+              }
+            }
+            if (typeof patch.teach.codex === 'number') {
+              profile.teach.codex = clamp(Math.floor(patch.teach.codex), 0, 3);
             }
           }
           if (patch.mastery && typeof patch.mastery === 'object') {

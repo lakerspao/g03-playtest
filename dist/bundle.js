@@ -293,11 +293,15 @@
     var seed = hashDateSeed('g03-daily-' + dateStr);
     var rule = DAILY_RULES[seed % DAILY_RULES.length];
     var hardRule = getDailyHardRuleFor(dateStr, rule.id);
+    // ROUND 5.10: the daily boss form is date-derived too (its own hash
+    // stream), so every player faces the same Colossus form that day.
+    var bossForm = BOSS_FORMS[hashDateSeed('g03-daily-boss-' + dateStr) % BOSS_FORMS.length];
     return {
       dateStr: dateStr, seed: seed, ruleId: rule.id, ruleName: rule.name, ruleDesc: rule.desc,
       tierRunIndex: getDailyTierRunIndex(),
       hardRuleId: hardRule.id, hardRuleName: hardRule.name, hardRuleDesc: hardRule.desc,
-      hardScoreMul: DAILY_HARD_SCORE_MUL
+      hardScoreMul: DAILY_HARD_SCORE_MUL,
+      bossFormId: bossForm.id, bossFormName: bossForm.name
     };
   }
   // ROUND 5.7b: combine two rule mod sets for the hard stack — every
@@ -401,6 +405,64 @@
   // daily runs, the per-run mutator in normal runs, null (identity) else.
   function getActiveRuleMods() {
     return getDailyMods() || getMutatorMods();
+  }
+
+  // =========================================================================
+  // ROUND 5.10: BOSS FORMS — the Void Colossus rolls one of three forms per
+  // run. The forms are BEHAVIOR variants over one shared base stat table
+  // (HP / contact damage / speed / radius are never touched per form):
+  //   summon  — the pre-5.10 boss, byte-for-byte: phase-1 periodic summon,
+  //             phase-2 charge + ring barrage. Also the default for every
+  //             forced / calibration / Golden path.
+  //   charge  — the charge becomes the all-fight signature: phase 1 already
+  //             runs the telegraphed charge cycle (no summon), phase 2
+  //             shortens the cycle and every charge is a double dash (the
+  //             second dash gets its own short telegraph). No ring barrage.
+  //   barrage — the ring barrage becomes the all-fight signature: phase 1
+  //             already fires rings on the existing per-tier table (Run 1
+  //             borrows the Run 2 row), phase 2 fires a same-parameter echo
+  //             ring 0.45s after each main ring. No summon, no charge.
+  // Draw plumbing mirrors the 5.8 mutator exactly: Math.random at the meta
+  // layer (never simRng, so Golden / calibration determinism is untouched),
+  // the previous run's form is excluded, the settlement of a normal run
+  // pre-draws the NEXT run's form into profile.bossForm.nextId (preview ==
+  // actual), and daily runs take their form from the date seed instead
+  // (getDailyInfoFor), the same for every player that day.
+  // =========================================================================
+  var BOSS_FORMS = [
+    { id: 'summon', name: '召唤形态', desc: '周期召唤潮涌仔围攻，各个击破' },
+    { id: 'charge', name: '冲锋形态', desc: '蓄力冲锋连踏，盯住预警线侧身' },
+    { id: 'barrage', name: '弹幕形态', desc: '环形弹幕连发，贴着弹缝穿行' }
+  ];
+  var BOSS_FORM_BY_ID = {};
+  for (var bfi = 0; bfi < BOSS_FORMS.length; bfi++) BOSS_FORM_BY_ID[BOSS_FORMS[bfi].id] = BOSS_FORMS[bfi];
+  // Own-key validation (Codex round-510 Medium): a plain truthiness lookup
+  // would accept inherited keys like 'constructor' / '__proto__' from a
+  // hand-edited profile or debug call and latch a bogus form id. Same
+  // hasOwnProperty discipline as CODEX_MILESTONE_BY_ID below.
+  function isBossFormId(id) {
+    return typeof id === 'string' && Object.prototype.hasOwnProperty.call(BOSS_FORM_BY_ID, id);
+  }
+  var debugForcedBossForm = ''; // debug/smoke/calibration only; '' = no force
+  var debugBossFormSuppressed = false; // debug/smoke only; never set in production
+  function isBossFormSuppressed() {
+    if (debugBossFormSuppressed) return true;
+    try {
+      return !!(window.localStorage && window.localStorage.getItem('g03_debug_no_bossform') === '1');
+    } catch (e) { return false; }
+  }
+  function drawBossForm(excludeId) {
+    var pool = [];
+    for (var fi2 = 0; fi2 < BOSS_FORMS.length; fi2++) {
+      if (BOSS_FORMS[fi2].id === excludeId) continue;
+      pool.push(BOSS_FORMS[fi2]);
+    }
+    if (!pool.length) pool = BOSS_FORMS;
+    return pool[Math.floor(Math.random() * pool.length)].id;
+  }
+  function bossFormName(id) {
+    var f = isBossFormId(id) ? BOSS_FORM_BY_ID[id] : BOSS_FORM_BY_ID.summon;
+    return f ? f.name : '';
   }
   var TEACH_DASH_TIMEOUT_SEC = 5;     // Sim-seconds before an unresolved lesson quietly ends
   var TEACH_DASH_CROSS_WINDOW_SEC = 2.0; // Dash may precede the ring-line crossing by this much
@@ -2277,6 +2339,7 @@
   var elRunBriefMain = document.getElementById('run-brief-main');
   var elRunBriefDesc = document.getElementById('run-brief-desc');
   var elRunBriefSub = document.getElementById('run-brief-sub');
+  var elRunBriefBoss = document.getElementById('run-brief-boss'); // ROUND 5.10
   var elEndShareBtn = document.getElementById('end-share-btn');   // ROUND 5.7
   var elShareOverlay = document.getElementById('share-overlay');  // ROUND 5.7
   var elShareImg = document.getElementById('share-img');          // ROUND 5.7
@@ -2464,6 +2527,10 @@
       // run's mutator (always excluded from the next draw), nextId = the
       // settlement preview draw the next normal run must consume
       mutator: { lastId: '', nextId: '' },
+      // ROUND 5.10: boss form persistence — same contract as the mutator:
+      // lastId = previous normal run's boss form (excluded from the next
+      // draw), nextId = the settlement preview the next run must consume
+      bossForm: { lastId: '', nextId: '' },
       // ROUND 5.9: collection pacing state — clears/r3Chars count NORMAL
       // mode wins only; segAnnounced = highest segment whose opening has
       // been presented at settlement (announcements never repeat).
@@ -2550,6 +2617,15 @@
       }
       if (typeof rawObj.mutator.nextId === 'string' && DAILY_RULE_BY_ID[rawObj.mutator.nextId]) {
         base.mutator.nextId = rawObj.mutator.nextId;
+      }
+    }
+    // ROUND 5.10: boss form persistence (ids validated against the form pool)
+    if (rawObj.bossForm && typeof rawObj.bossForm === 'object') {
+      if (isBossFormId(rawObj.bossForm.lastId)) {
+        base.bossForm.lastId = rawObj.bossForm.lastId;
+      }
+      if (isBossFormId(rawObj.bossForm.nextId)) {
+        base.bossForm.nextId = rawObj.bossForm.nextId;
       }
     }
     if (Array.isArray(rawObj.codexMilestones)) {
@@ -3362,7 +3438,9 @@
     // ROUND 5.7: daily challenge run state (inactive in normal mode)
     daily: { active: false, dateStr: '', ruleId: '', seed: 0, score: 0, scoreBase: 0, rewardSec: -1, rewardState: '', isBest: false,
       // ROUND 5.7b: personal tier + opt-in hard layer for this run
-      tier: 0, hard: false, hardRuleId: '', isHardBest: false },
+      tier: 0, hard: false, hardRuleId: '', isHardBest: false,
+      // ROUND 5.10: the date-derived boss form for this daily run
+      bossFormId: '' },
     // ROUND 5.9: collection pacing snapshot for this run. poolSegment =
     // highest pool segment available to this run's drafts (3 = full pool;
     // forced/calibration/Golden runs always snapshot 3). pacingFx = the
@@ -3376,7 +3454,11 @@
     // ROUND 5.8: per-run mutator (normal mode) + next-run preview + opening briefing
     runMutator: { ruleId: '' },
     nextMutatorPreviewId: '',
-    runBrief: { pending: false, mutId: '', prevMutId: '', expiresAtMs: 0, visible: false },
+    runBrief: { pending: false, mutId: '', prevMutId: '', expiresAtMs: 0, visible: false, formId: '', prevFormId: '', daily: false },
+    // ROUND 5.10: this run's boss form (latched at startRun) + the
+    // settlement pre-draw of the NEXT run's form (preview == actual)
+    bossForm: { formId: 'summon' },
+    nextBossFormPreviewId: '',
     bossKilled: false,
     lastSettlement: null, // ROUND 5.7: snapshot for the share card (both modes)
     exemptionRunIndex: Math.max(1, (profile.completedRuns || 0) + 1),
@@ -3692,6 +3774,8 @@
       entranceAt: -1,
       entranceSlam: false,
       summons: 0,
+      charges: 0,
+      rings: 0,
       barVisible: false
     },
 
@@ -5480,10 +5564,10 @@
     if (!elRunBrief) { runBriefLastMs = now; return; }
     if (rb.pending) {
       if (state.phase === 'playing' && !state.adPaused && !(state.onboarding && state.onboarding.open)) {
-        var rule = DAILY_RULE_BY_ID[rb.mutId];
+        var rule = rb.daily ? DAILY_RULE_BY_ID[state.daily.ruleId] : DAILY_RULE_BY_ID[rb.mutId];
         rb.pending = false;
         if (rule) {
-          elRunBriefMain.textContent = '本局变异：' + rule.name;
+          elRunBriefMain.textContent = (rb.daily ? '今日规则：' : '本局变异：') + rule.name;
           elRunBriefDesc.textContent = rule.desc;
           var prev = rb.prevMutId ? DAILY_RULE_BY_ID[rb.prevMutId] : null;
           if (prev && prev.id !== rule.id) {
@@ -5492,6 +5576,24 @@
           } else {
             elRunBriefSub.textContent = '';
             elRunBriefSub.classList.add('hidden');
+          }
+          // ROUND 5.10: the boss-form line rides the same briefing card —
+          // this run's Colossus form, with the 上局 → 本局 contrast when
+          // the form actually changed.
+          if (elRunBriefBoss) {
+            var formDef = BOSS_FORM_BY_ID[rb.formId];
+            if (formDef) {
+              var bossLine = 'Boss：虚空巨像 · ' + formDef.name + ' — ' + formDef.desc;
+              var prevFormDef = rb.prevFormId ? BOSS_FORM_BY_ID[rb.prevFormId] : null;
+              if (prevFormDef && prevFormDef.id !== formDef.id) {
+                bossLine += '（上局：' + prevFormDef.name + '）';
+              }
+              elRunBriefBoss.textContent = bossLine;
+              elRunBriefBoss.classList.remove('hidden');
+            } else {
+              elRunBriefBoss.textContent = '';
+              elRunBriefBoss.classList.add('hidden');
+            }
           }
           elRunBrief.classList.remove('hidden');
           void elRunBrief.offsetWidth;
@@ -7219,6 +7321,13 @@
       e.bossSummonTimer = 2.0;
       e.bossRingTimer = 3.2;
       e.bossChargeTimer = 4.0;
+      // ROUND 5.10: the run's latched boss form + form-mechanic state
+      // (chargeStage: 0 = next dash is the first, 1 = the chained second
+      // dash of the charge form's phase-2 double dash; ringEchoTimer:
+      // barrage form's phase-2 echo ring countdown, -1 = idle)
+      e.bossForm = state.bossForm.formId || 'summon';
+      e.chargeStage = 0;
+      e.ringEchoTimer = -1;
       e.color = def.color;
       e.stroke = def.stroke;
       // ROUND 5.6: entrance slam — ground-impact ring + dust burst + a short
@@ -7607,7 +7716,7 @@
       queueEnemySpawn('boss', ptB.x, ptB.y, ptB.edgeX, ptB.edgeY, false, true);
       AudioEngine.playSfx('bossWarn', 1);
       addTrauma(0.55);
-      showBanner('警告 · 虚空巨像降临', state.runIndex === 1 ? '首局弱化形态 · 击杀即胜' : '两阶段强敌 · 击杀即胜', '#FF3D68', 1.5);
+      showBanner('警告 · 虚空巨像降临', state.runIndex === 1 ? '首局弱化 · ' + bossFormName(state.bossForm.formId) + ' · 击杀即胜' : bossFormName(state.bossForm.formId) + ' · 两阶段强敌 · 击杀即胜', '#FF3D68', 1.5);
       return;
     }
 
@@ -8016,13 +8125,16 @@
       state.bossEvent.warnedAt = t;
       AudioEngine.playSfx('bossWarn', 1);
       // ROUND 5.6c T-10: the account's first boss warning carries the goal line once
-      var bossTeachSub = '3 秒后入场 · 留意脚下冲击环';
+      // ROUND 5.10: the warning names the rolled form + its counterplay line
+      var formSub = state.bossForm.formId === 'charge' ? '它会蓄力冲锋，盯住预警' :
+        (state.bossForm.formId === 'barrage' ? '它会放射弹幕，贴缝穿行' : '留意脚下冲击环');
+      var bossTeachSub = '3 秒后入场 · ' + formSub;
       if (state.forcedRunIndex === null && profile.teach && !profile.teach.boss) {
         bossTeachSub = '3 秒后入场 · 最后一只，打死通关！';
         profile.teach.boss = true;
         saveProfile(profile);
       }
-      showBanner('警告 · 虚空巨像即将降临', bossTeachSub, '#FF3D68', 1.4);
+      showBanner('警告 · 虚空巨像（' + bossFormName(state.bossForm.formId) + '）即将降临', bossTeachSub, '#FF3D68', 1.4);
     }
 
     // Teaching encirclement at t≈35s on Run 1 (§4); ROUND 5.6b: also on
@@ -12064,20 +12176,27 @@
         moveX = 0;
         moveY = 0;
       } else if (e.type === 'boss') {
-        // Boss 2-phase logic (§3)
+        // Boss 2-phase logic (§3) + ROUND 5.10 forms. The phase skeleton
+        // (transition at 70% HP) and the shared base stat table are
+        // form-independent; only the signature-mechanic wiring differs.
+        // 'summon' below is the pre-5.10 boss, unchanged.
+        var bForm = e.bossForm || 'summon';
         if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
           e.bossPhase = 2;
           addTrauma(0.40);
           spawnRingFx(e.x, e.y, 140, '#FF2EF5', 0.42, 6, 'ring');
-          showBanner('巨像暴走 · 二阶段', state.runIndex === 1 ? '冲锋突袭启动' : '冲锋 + 环形洋红弹幕', '#FF2EF5', 1.1);
+          showBanner('巨像暴走 · 二阶段', bForm === 'charge' ? '连环冲锋启动' : (bForm === 'barrage' ? '双环弹幕启动' : (state.runIndex === 1 ? '冲锋突袭启动' : '冲锋 + 环形洋红弹幕')), '#FF2EF5', 1.1);
         }
 
         if (e.aiState === 1) {
-          // Telegraphing charge (0.7s)
+          // Telegraphing charge (0.7s; the charge form's chained second
+          // dash telegraphs 0.35s — the first dash already announced it
+          // and the boss stands still through both telegraphs)
           e.aiTimer -= dt;
           if (e.aiTimer <= 0) {
             e.aiState = 2;
             e.aiTimer = 0.48;
+            state.bossEvent.charges++;
           }
         } else if (e.aiState === 2) {
           // Charging dash
@@ -12085,15 +12204,62 @@
           moveY = e.dashDirY * 390;
           e.aiTimer -= dt;
           if (e.aiTimer <= 0) {
-            e.aiState = 0;
-            e.bossChargeTimer = 4.6;
+            if (bForm === 'charge' && e.bossPhase === 2 && e.chargeStage === 0) {
+              // ROUND 5.10: charge form phase 2 — chain a second dash:
+              // re-aim at the player and telegraph again, shorter.
+              e.chargeStage = 1;
+              e.aiState = 1;
+              e.aiTimer = 0.35;
+              e.dashDirX = nx;
+              e.dashDirY = ny;
+              AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
+            } else {
+              e.aiState = 0;
+              e.chargeStage = 0;
+              e.bossChargeTimer = (bForm === 'charge' && e.bossPhase === 2) ? 3.4 : 4.6;
+            }
           }
         } else {
           // Normal boss pursuit
           moveX = nx * spd;
           moveY = ny * spd;
 
-          if (e.bossPhase === 1) {
+          if (bForm === 'charge') {
+            // ROUND 5.10: charge form — the telegraphed charge cycle runs
+            // in BOTH phases (phase 1 at the summon form's phase-2
+            // cadence); no summon, no ring barrage.
+            e.bossChargeTimer -= dt;
+            if (e.bossChargeTimer <= 0) {
+              e.aiState = 1;
+              e.aiTimer = 0.70;
+              e.dashDirX = nx;
+              e.dashDirY = ny;
+              AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
+            }
+          } else if (bForm === 'barrage') {
+            // ROUND 5.10: barrage form — ring barrage in BOTH phases on
+            // the existing per-tier parameter table (Run 1 borrows the
+            // Run 2 row: 8 @ 195, dmg 7, 6.4s; Run 3+: 12 @ 235, dmg 10,
+            // 5.0s); phase 2 adds a same-parameter echo ring 0.45s after
+            // each main ring. No summon, no charge.
+            var ringRow = state.runIndex >= 3 ? [12, 235, 10, 5.0] : [8, 195, 7, 6.4];
+            // Echo countdown runs BEFORE the main-ring check so the tick
+            // that arms the echo does not also drain it (Codex round-510
+            // Low: the echo otherwise fires one simulation tick early).
+            if (e.ringEchoTimer > 0) {
+              e.ringEchoTimer -= dt;
+              if (e.ringEchoTimer <= 0) {
+                e.ringEchoTimer = -1;
+                fireBossRing(e.x, e.y, ringRow[0], ringRow[1], ringRow[2]);
+              }
+            }
+            e.bossRingTimer -= dt;
+            if (e.bossRingTimer <= 0) {
+              e.bossRingTimer = ringRow[3];
+              fireBossRing(e.x, e.y, ringRow[0], ringRow[1], ringRow[2]);
+              if (e.bossPhase === 2) e.ringEchoTimer = 0.45;
+            }
+          } else if (e.bossPhase === 1) {
             e.bossSummonTimer -= dt;
             if (e.bossSummonTimer <= 0) {
               e.bossSummonTimer = 4.0;
@@ -12552,6 +12718,7 @@
   }
 
   function fireBossRing(x, y, count, speed, damage) {
+    state.bossEvent.rings++; // ROUND 5.10 telemetry (both forms read it)
     AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng() });
     var offset = simRng() * 0.4;
     for (var i = 0; i < count; i++) {
@@ -15827,7 +15994,7 @@
         elBossBarWrap.classList.remove('hidden');
         elBossBarWrap.classList.toggle('phase2', bossEnt.bossPhase === 2);
         elBossFill.style.width = bPct.toFixed(1) + '%';
-        elBossLabel.textContent = '虚空巨像 · ' + (bossEnt.bossPhase === 2 ? '二阶段' : '一阶段');
+        elBossLabel.textContent = '虚空巨像 · ' + bossFormName(bossEnt.bossForm || 'summon') + ' · ' + (bossEnt.bossPhase === 2 ? '二阶段' : '一阶段');
         state.bossEvent.barVisible = true;
       } else {
         elBossBarWrap.classList.add('hidden');
@@ -15868,6 +16035,7 @@
     var d = profile.daily || { bestScore: 0, streak: 0, lastRewardDate: '', hardBestScore: 0 };
     var rewardTxt = d.lastRewardDate === info.dateStr ? '今日奖励已领' : '首局到结算领避障 +10s';
     elDailyInfo.textContent = '今日规则：' + info.ruleName + ' · ' + info.ruleDesc +
+      ' ｜ 今日 Boss：虚空巨像 · ' + info.bossFormName +
       ' ｜ 今日难度：按你的进度 R' + info.tierRunIndex + ' 档' +
       ' ｜ 最高分 ' + (d.bestScore || 0) +
       ((d.hardBestScore || 0) > 0 ? ' ｜ 加码最高 ' + d.hardBestScore : '') +
@@ -16936,6 +17104,7 @@
     state.daily.hard = false;
     state.daily.hardRuleId = '';
     state.daily.isHardBest = false;
+    state.daily.bossFormId = '';
     if (pendingDaily && state.forcedRunIndex === null) {
       var dInfo = getDailyInfoFor(dailyTodayStr());
       state.daily.active = true;
@@ -16945,6 +17114,7 @@
       state.daily.tier = dInfo.tierRunIndex;
       state.daily.hard = !!dailyHardSelected;
       state.daily.hardRuleId = state.daily.hard ? dInfo.hardRuleId : '';
+      state.daily.bossFormId = dInfo.bossFormId;
       pendingDaily = false; // cleared only on consumption (Codex 5.7 Medium)
     }
     state.bossKilled = false;
@@ -17072,11 +17242,46 @@
         lastForcedMutatorId = state.runMutator.ruleId;
       }
     }
+
+    // ROUND 5.10: latch this run's boss form — the same consumption
+    // contract as the mutator above. Daily runs take the date-derived
+    // form; forced (harness) runs take the debug force or default to
+    // 'summon' (the pre-5.10 boss, so Golden / calibration see zero
+    // change); natural normal runs consume the settlement preview when
+    // present, else draw fresh excluding the previous run's form.
+    state.bossForm.formId = 'summon';
+    state.nextBossFormPreviewId = '';
+    var briefPrevFormId = '';
+    if (state.daily.active) {
+      state.bossForm.formId = state.daily.bossFormId || 'summon';
+    } else if (state.forcedRunIndex !== null) {
+      state.bossForm.formId = debugForcedBossForm || 'summon';
+    } else if (!isBossFormSuppressed()) {
+      if (!profile.bossForm) profile.bossForm = { lastId: '', nextId: '' };
+      briefPrevFormId = profile.bossForm.lastId || '';
+      var formId = '';
+      // Consume the preview only when it is a real form AND differs from
+      // the previous run's form (same guard as the mutator, Codex 5.8
+      // Medium): an equal stored preview falls through to a fresh
+      // excluding draw.
+      if (profile.bossForm.nextId && isBossFormId(profile.bossForm.nextId) &&
+          profile.bossForm.nextId !== briefPrevFormId) formId = profile.bossForm.nextId;
+      if (!formId) formId = drawBossForm(briefPrevFormId);
+      state.bossForm.formId = formId;
+      profile.bossForm.lastId = formId;
+      profile.bossForm.nextId = '';
+      saveProfile(profile);
+    }
     // Opening briefing is armed here and presented by syncPresentationTimers
     // once combat is actually visible (never behind the onboarding layer).
-    state.runBrief.pending = !!state.runMutator.ruleId && state.forcedRunIndex === null;
+    // ROUND 5.10: daily runs also get the briefing (their rule + the
+    // date-derived boss form), so the form is known before the fight.
+    state.runBrief.pending = (!!state.runMutator.ruleId || state.daily.active) && state.forcedRunIndex === null;
     state.runBrief.mutId = state.runMutator.ruleId;
     state.runBrief.prevMutId = briefPrevMutId;
+    state.runBrief.formId = state.bossForm.formId;
+    state.runBrief.prevFormId = briefPrevFormId;
+    state.runBrief.daily = !!state.daily.active;
     state.runBrief.expiresAtMs = 0;
     state.runBrief.visible = false;
 
@@ -17343,6 +17548,8 @@
     state.bossEvent.entranceAt = -1;
     state.bossEvent.entranceSlam = false;
     state.bossEvent.summons = 0;
+    state.bossEvent.charges = 0;
+    state.bossEvent.rings = 0;
     state.bossEvent.barVisible = false;
     state.director.bannerText = '';
     state.director.bannerSub = '';
@@ -17687,6 +17894,18 @@
       state.nextMutatorPreviewId = drawMutatorRule(state.runMutator.ruleId, state.runIndex + 1);
       profile.mutator.nextId = state.nextMutatorPreviewId;
     }
+    // ROUND 5.10: pre-draw the NEXT normal run's boss form at the same
+    // settlement beat (excluding this run's form) and persist it — the
+    // settlement preview and the actual next run are one and the same
+    // draw. Same guards as the mutator: daily runs never pre-draw (their
+    // form is date-derived) and forced harness runs never pre-draw (a
+    // calibration run must not overwrite the player's saved preview).
+    state.nextBossFormPreviewId = '';
+    if (!state.daily.active && state.forcedRunIndex === null && !isBossFormSuppressed()) {
+      if (!profile.bossForm) profile.bossForm = { lastId: '', nextId: '' };
+      state.nextBossFormPreviewId = drawBossForm(state.bossForm.formId);
+      profile.bossForm.nextId = state.nextBossFormPreviewId;
+    }
     // ROUND 5.7 Codex B: award milestone titles from the flushed codex
     var newMilestones = checkCodexMilestones();
     saveProfile(profile);
@@ -17720,6 +17939,7 @@
   }
 
   // ROUND 5.8: settlement block — this run's mutator + the next-run preview
+  // ROUND 5.10: the same block also carries the boss-form preview line.
   function renderMutatorSettlement() {
     if (!elEndMutatorSlot) return;
     var html = '';
@@ -17733,6 +17953,23 @@
             ' <span class="mutator-settle-next-desc">' + nxt.desc + '</span></div>' : '') +
           '</div>';
       }
+    }
+    if (!state.daily.active && state.nextBossFormPreviewId) {
+      var nxtForm = BOSS_FORM_BY_ID[state.nextBossFormPreviewId];
+      if (nxtForm) {
+        html += '<div class="mutator-settle" data-boss-form-settle="true">' +
+          '<div class="mutator-settle-cur">本局 Boss：虚空巨像 · ' + bossFormName(state.bossForm.formId) + '</div>' +
+          '<div class="mutator-settle-next" data-next-boss-form="' + nxtForm.id + '">下一局 Boss 预告：虚空巨像 · ' + nxtForm.name +
+          ' <span class="mutator-settle-next-desc">' + nxtForm.desc + '</span></div>' +
+          '</div>';
+      }
+    } else if (state.bossForm && isBossFormId(state.bossForm.formId)) {
+      // No next-form preview exists outside natural normal runs (daily /
+      // forced / suppressed settlements pre-draw nothing), but the form
+      // this run actually fought is still named (Codex round-510 Medium).
+      html += '<div class="mutator-settle" data-boss-form-current="true">' +
+        '<div class="mutator-settle-cur">本局 Boss：虚空巨像 · ' + bossFormName(state.bossForm.formId) + '</div>' +
+        '</div>';
     }
     if (html) {
       elEndMutatorSlot.innerHTML = html;
@@ -18447,9 +18684,12 @@
             hp: be ? Math.round(be.hp) : 0,
             maxHp: be ? Math.round(be.maxHp) : 0,
             phase: be ? be.bossPhase : 0,
+            form: be ? (be.bossForm || 'summon') : state.bossForm.formId,
             entranceAt: state.bossEvent.entranceAt,
             entranceSlam: state.bossEvent.entranceSlam,
             summons: state.bossEvent.summons,
+            charges: state.bossEvent.charges,
+            rings: state.bossEvent.rings,
             barVisible: state.bossEvent.barVisible
           };
         })(),
@@ -18569,6 +18809,17 @@
           briefMutator: state.runBrief.mutId || '',
           forcedMutator: !!debugForcedMutator,
           mutatorSuppressed: isMutatorSuppressed()
+        },
+        // ROUND 5.10: boss form draw / preview / force readout
+        v510: {
+          bossForm: state.bossForm.formId || 'summon',
+          nextBossForm: profile.bossForm ? (profile.bossForm.nextId || '') : '',
+          lastBossForm: profile.bossForm ? (profile.bossForm.lastId || '') : '',
+          nextBossPreview: state.nextBossFormPreviewId || '',
+          briefForm: state.runBrief.formId || '',
+          forcedBossForm: debugForcedBossForm || '',
+          bossFormSuppressed: isBossFormSuppressed(),
+          dailyBossForm: state.daily.active ? (state.daily.bossFormId || '') : ''
         },
         // ROUND 5.9: collection pacing readouts (smoke/audit)
         pacing: {
@@ -19329,6 +19580,25 @@
         profile.mutator.nextId = (typeof id === 'string' && DAILY_RULE_BY_ID[id]) ? id : '';
         saveProfile(profile);
         return profile.mutator.nextId;
+      },
+      // ROUND 5.10 boss form hooks (smoke / calibration only)
+      setBossForm: function (id) {
+        debugForcedBossForm = isBossFormId(id) ? id : '';
+        return debugForcedBossForm;
+      },
+      setBossFormSuppressed: function (b) {
+        debugBossFormSuppressed = !!b;
+        try {
+          if (debugBossFormSuppressed) window.localStorage.setItem('g03_debug_no_bossform', '1');
+          else window.localStorage.removeItem('g03_debug_no_bossform');
+        } catch (e) {}
+        return debugBossFormSuppressed;
+      },
+      setNextBossForm: function (id) {
+        if (!profile.bossForm) profile.bossForm = { lastId: '', nextId: '' };
+        profile.bossForm.nextId = isBossFormId(id) ? id : '';
+        saveProfile(profile);
+        return profile.bossForm.nextId;
       },
       // ROUND 5.7 daily challenge hooks (smoke/diagnostics)
       dailyInfo: function (dateStr) {

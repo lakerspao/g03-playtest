@@ -2842,6 +2842,62 @@
     .daily-settle-score { font-size: 30px; font-weight: 900; color: #FFD23C; margin: 2px 0; }
     .daily-settle-parts, .daily-settle-meta { font-size: 12px; color: #C9B892; }
     .daily-settle-reward { margin-top: 4px; font-size: 13px; font-weight: 700; color: #3CF0B0; }
+    /* ROUND 5.8: per-run mutator settlement block (current + next preview) */
+    .mutator-settle {
+      margin: 10px 0 4px;
+      padding: 10px 12px;
+      border: 2px solid #B78CFF;
+      border-radius: 12px;
+      background: rgba(183, 140, 255, 0.08);
+      text-align: center;
+    }
+    .mutator-settle-cur { font-size: 13px; font-weight: 700; color: #D9C6FF; }
+    .mutator-settle-next { margin-top: 5px; font-size: 14px; font-weight: 800; color: #FFD23C; }
+    .mutator-settle-next-desc { font-size: 12px; font-weight: 400; color: #C9B892; }
+    /* ROUND 5.8: in-run chips row (act marker left, mutator marker right) */
+    .run-chips {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 18px;
+      pointer-events: none;
+    }
+    .run-chip {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 4px 8px;
+      border-radius: 999px;
+      color: rgba(255, 246, 232, 0.85);
+      background: rgba(10, 8, 6, 0.38);
+      border: 1px solid rgba(255, 246, 232, 0.16);
+      letter-spacing: 0.02em;
+    }
+    .run-chip.hidden { display: none !important; }
+    #mutator-chip { color: #D9C6FF; border-color: rgba(183, 140, 255, 0.35); }
+    /* ROUND 5.8: opening briefing card (this run's mutator + vs last run) */
+    #run-brief {
+      position: absolute;
+      top: 172px;
+      left: 50%;
+      z-index: 21;
+      pointer-events: none;
+      transform: translate(-50%, -8px);
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      max-width: 92%;
+      padding: 9px 16px;
+      border-radius: 14px;
+      border: 2px solid rgba(183, 140, 255, 0.75);
+      background: linear-gradient(135deg, rgba(26, 18, 12, 0.94) 0%, rgba(16, 18, 28, 0.94) 100%);
+      box-shadow: 0 4px 0 #090604, 0 0 18px rgba(183, 140, 255, 0.35);
+      text-align: center;
+    }
+    #run-brief.hidden { display: none !important; }
+    #run-brief.is-showing { opacity: 1; transform: translate(-50%, 0); }
+    .run-brief-main { font-size: 16px; font-weight: 800; color: #D9C6FF; white-space: nowrap; }
+    .run-brief-desc { margin-top: 2px; font-size: 12px; color: #FFF6E8; white-space: nowrap; }
+    .run-brief-sub { margin-top: 3px; font-size: 12px; color: #FFD23C; white-space: nowrap; }
     .codex-ms-earned {
       margin-top: 8px;
       padding: 8px 10px;
@@ -2912,6 +2968,11 @@
       <div class="bar-wrap hidden" id="boss-bar-wrap">
         <div class="bar-fill" id="boss-fill"></div>
         <div class="bar-label" id="boss-label">虚空巨像</div>
+      </div>
+      <!-- ROUND 5.8: resident act marker (left) + run mutator marker (right) -->
+      <div class="run-chips">
+        <div class="run-chip hidden" id="act-chip" data-act="1">第一幕 · 兽潮初起</div>
+        <div class="run-chip hidden" id="mutator-chip" data-mutator="">变异 · —</div>
       </div>
       <div class="hud-action-row">
         <div id="hud-buffs" aria-label="已获强化叠层"></div>
@@ -2990,6 +3051,13 @@
 
     <!-- ROUND 5.6c: shared first-time teaching toast (non-modal, queued) -->
     <div id="teach-toast" class="hidden" data-visible="false" data-teach-id="" role="status" aria-live="polite"></div>
+
+    <!-- ROUND 5.8: opening briefing — this run's mutator, contrasted with last run -->
+    <div id="run-brief" class="hidden" data-visible="false">
+      <div class="run-brief-main" id="run-brief-main"></div>
+      <div class="run-brief-desc" id="run-brief-desc"></div>
+      <div class="run-brief-sub hidden" id="run-brief-sub"></div>
+    </div>
 
     <!-- Start & Character Selection Overlay -->
     <div class="overlay" id="start-overlay">
@@ -3144,6 +3212,7 @@
         <div class="end-total-gems" id="res-total-gems">档案总晶片：0</div>
         <div id="end-discoveries-slot" class="hidden"></div>
         <div id="end-daily-slot" class="hidden"></div>
+        <div id="end-mutator-slot" class="hidden"></div>
         <div class="legacy-section" id="legacy-section">
           <div class="legacy-header">
             <span class="legacy-title">传承一件 · 下局自动带入</span>

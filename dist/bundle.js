@@ -155,6 +155,54 @@
     var rule = DAILY_RULE_BY_ID[state.daily.ruleId];
     return rule ? rule.mods : null;
   }
+
+  // =========================================================================
+  // ROUND 5.8: PER-RUN MUTATOR (normal mode) — same DAILY_RULES pool and the
+  // same five hook points as the daily rule, so a normal run also tastes
+  // different every time. Draws come from Math.random (meta layer): they
+  // never consume simRng, so Golden / calibration determinism is untouched.
+  // The settlement of a normal run pre-draws the NEXT run's mutator into
+  // profile.mutator.nextId (preview == actual draw); startRun consumes it.
+  // profile.mutator.lastId is the previous normal run's mutator and is
+  // always excluded, so two consecutive normal runs never share a flavor.
+  // Forced (harness) runs never draw — except under the debug-only
+  // multi-seed spot-check flag, which exists so the check can report the
+  // mutator distribution under production-like conditions.
+  // =========================================================================
+  var debugForcedMutator = false; // debug/smoke only; never set in production
+  var lastForcedMutatorId = '';
+  // ROUND 5.8 (coordinator fix): debug-only suppression of the natural-run
+  // mutator draw. The legacy smoke sections assert exact stat values on
+  // natural runs (e.g. mastery 18c) — a premise the per-run mutator
+  // legitimately breaks (a 'glass' draw scales dmg/hp). The harness sets
+  // this flag (persisted via localStorage so it survives page reloads);
+  // production never sets it, and forced/calibration runs never read it.
+  var debugMutatorSuppressed = false; // debug/smoke only; never set in production
+  function isMutatorSuppressed() {
+    if (debugMutatorSuppressed) return true;
+    try {
+      return !!(window.localStorage && window.localStorage.getItem('g03_debug_no_mutator') === '1');
+    } catch (e) { return false; }
+  }
+  function drawMutatorRule(excludeId) {
+    var pool = [];
+    for (var mi = 0; mi < DAILY_RULES.length; mi++) {
+      if (DAILY_RULES[mi].id !== excludeId) pool.push(DAILY_RULES[mi]);
+    }
+    if (!pool.length) pool = DAILY_RULES;
+    return pool[Math.floor(Math.random() * pool.length)].id;
+  }
+  function getMutatorMods() {
+    if (!state.runMutator || !state.runMutator.ruleId) return null;
+    if (state.daily && state.daily.active) return null; // daily carries its own rule
+    var rule = DAILY_RULE_BY_ID[state.runMutator.ruleId];
+    return rule ? rule.mods : null;
+  }
+  // The single modifier source for every rule hook point: the daily rule in
+  // daily runs, the per-run mutator in normal runs, null (identity) else.
+  function getActiveRuleMods() {
+    return getDailyMods() || getMutatorMods();
+  }
   var TEACH_DASH_TIMEOUT_SEC = 5;     // Sim-seconds before an unresolved lesson quietly ends
   var TEACH_DASH_CROSS_WINDOW_SEC = 2.0; // Dash may precede the ring-line crossing by this much
   var DODGE_FLOAT_MIN_INTERVAL_SEC = 0.5; // 「闪避！」 floater rate limit (sim time)
@@ -1035,13 +1083,14 @@
     };
   }
 
+  var initialSeedExplicit = false; // ROUND 5.8: true only when ?seed= was given
   function parseInitialSeed() {
     try {
       var params = new URLSearchParams(window.location.search);
       var s = params.get('seed');
       if (s !== null && s !== '') {
         var n = parseInt(s, 10);
-        if (!isNaN(n)) return n >>> 0;
+        if (!isNaN(n)) { initialSeedExplicit = true; return n >>> 0; }
       }
     } catch (e) {}
     return 20261128;
@@ -2020,6 +2069,13 @@
   var elDailyBtn = document.getElementById('daily-btn');       // ROUND 5.7
   var elDailyInfo = document.getElementById('daily-info');     // ROUND 5.7
   var elEndDailySlot = document.getElementById('end-daily-slot'); // ROUND 5.7
+  var elEndMutatorSlot = document.getElementById('end-mutator-slot'); // ROUND 5.8
+  var elActChip = document.getElementById('act-chip'); // ROUND 5.8
+  var elMutatorChip = document.getElementById('mutator-chip'); // ROUND 5.8
+  var elRunBrief = document.getElementById('run-brief'); // ROUND 5.8
+  var elRunBriefMain = document.getElementById('run-brief-main');
+  var elRunBriefDesc = document.getElementById('run-brief-desc');
+  var elRunBriefSub = document.getElementById('run-brief-sub');
   var elEndShareBtn = document.getElementById('end-share-btn');   // ROUND 5.7
   var elShareOverlay = document.getElementById('share-overlay');  // ROUND 5.7
   var elShareImg = document.getElementById('share-img');          // ROUND 5.7
@@ -2200,6 +2256,10 @@
       dodgeBank: 0,
       // ROUND 5.7: daily challenge record + Codex B milestone titles
       daily: { lastPlayDate: '', lastRewardDate: '', bestScore: 0, bestDate: '', streak: 0 },
+      // ROUND 5.8: per-run mutator persistence — lastId = previous normal
+      // run's mutator (always excluded from the next draw), nextId = the
+      // settlement preview draw the next normal run must consume
+      mutator: { lastId: '', nextId: '' },
       codexMilestones: [],
       vfxLevel: 'full',
       dashSide: 'right',
@@ -2263,6 +2323,15 @@
       }
       if (typeof rawObj.daily.streak === 'number' && isFinite(rawObj.daily.streak) && rawObj.daily.streak >= 0) {
         base.daily.streak = Math.floor(rawObj.daily.streak);
+      }
+    }
+    // ROUND 5.8: mutator persistence (ids validated against the rule pool)
+    if (rawObj.mutator && typeof rawObj.mutator === 'object') {
+      if (typeof rawObj.mutator.lastId === 'string' && DAILY_RULE_BY_ID[rawObj.mutator.lastId]) {
+        base.mutator.lastId = rawObj.mutator.lastId;
+      }
+      if (typeof rawObj.mutator.nextId === 'string' && DAILY_RULE_BY_ID[rawObj.mutator.nextId]) {
+        base.mutator.nextId = rawObj.mutator.nextId;
       }
     }
     if (Array.isArray(rawObj.codexMilestones)) {
@@ -3004,12 +3073,17 @@
     forcedRunIndex: null,
     // ROUND 5.7: daily challenge run state (inactive in normal mode)
     daily: { active: false, dateStr: '', ruleId: '', seed: 0, score: 0, rewardSec: -1, rewardState: '', isBest: false },
+    // ROUND 5.8: per-run mutator (normal mode) + next-run preview + opening briefing
+    runMutator: { ruleId: '' },
+    nextMutatorPreviewId: '',
+    runBrief: { pending: false, mutId: '', prevMutId: '', expiresAtMs: 0, visible: false },
     bossKilled: false,
     lastSettlement: null, // ROUND 5.7: snapshot for the share card (both modes)
     exemptionRunIndex: Math.max(1, (profile.completedRuns || 0) + 1),
     runSettled: false,
     character: 'flame',
     seed: initialSeed,
+    seedPinned: initialSeedExplicit, // ROUND 5.8: pinned seed wins over per-run randomization
     time: 0,
     timeScale: 1,
     level: 1,
@@ -3301,7 +3375,14 @@
       // palette transition state: snapshot + progress over ACT_LERP_SEC
       lerpFrom: null,
       lerpT: 1,
-      paletteAct: 1
+      paletteAct: 1,
+      // ROUND 5.8: act banner queued while a draft covers the screen;
+      // replayed in full by syncPresentationTimers once combat is visible
+      pendingBanner: 0,
+      // ROUND 5.8 (Codex recheck): an act banner already on screen when a
+      // non-act banner takes the slot is stashed here with its remaining
+      // time and restored once the interrupting banner expires
+      stashedActBanner: null
     },
 
     // ROUND 5.6: boss event-ification telemetry (warning / entrance slam /
@@ -3423,7 +3504,7 @@
   function recalcStats(healDelta) {
     var ch = CHARACTERS[state.character] || CHARACTERS.flame;
     var b = state.buffs;
-    var dailyMods = getDailyMods(); // ROUND 5.7: null in normal mode (identity)
+    var dailyMods = getActiveRuleMods(); // ROUND 5.7 daily rule / ROUND 5.8 run mutator; null = identity
     var giantStacks = b.giant || 0;
     var masteryLv = getCharMasteryLevel(state.character);
     var masteryMul = 1 + masteryLv * 0.01; // +1% dmg & +1% maxHp per run, hard cap +10% (§4)
@@ -3518,7 +3599,7 @@
     var tempoFrRatio = Math.max(1.0, fr / BASE_WEAPON.fireRate);
     state.resonanceFx.tempoInterval = Number((3.2 / tempoFrRatio).toFixed(3));
 
-    // ROUND 5.7 daily rule player-side modifiers (daily runs only)
+    // ROUND 5.7/5.8 rule player-side modifiers (daily rule or run mutator)
     if (dailyMods) {
       if (dailyMods.dmgMul) dmg *= dailyMods.dmgMul;
       if (dailyMods.fireRateMul) fr *= dailyMods.fireRateMul;
@@ -4978,6 +5059,22 @@
       clearSlowMo();
     }
 
+    // ROUND 5.8: the ACT banner countdown burns ONLY while combat is
+    // visible. In ANY non-playing phase (draft overlay, revive prompt,
+    // ad pause — every modal layer), the deadline shifts forward by the
+    // frame delta: no overlay can consume an act banner unseen (the act
+    // 2/3 defect: z-22 banner expiring by wall clock behind the z-25
+    // draft overlay; revive-prompt widening = Codex 5.8 Medium fix).
+    // Scoped to act banners (coordinator fix): awakening/evolution
+    // banners keep the ROUND 5.2 wall-clock contract verified by smoke
+    // W13a (a draft pause dismisses them; nothing leaks past the draft).
+    if (state.qualBanner.active && state.qualBanner.actBanner && state.qualBanner.expiresAtMs > 0 &&
+        (state.phase !== 'playing' || state.adPaused)) {
+      var bFreezeDelta = now - (bannerFreezeLastMs || now);
+      if (bFreezeDelta > 0) state.qualBanner.expiresAtMs += bFreezeDelta;
+    }
+    bannerFreezeLastMs = now;
+
     if (state.qualBanner.active) {
       var qbRemMs = state.qualBanner.expiresAtMs - now;
       if (qbRemMs <= 0) {
@@ -4992,6 +5089,121 @@
     } else if (elQualBanner && !elQualBanner.classList.contains('hidden')) {
       hideQualBanner();
     }
+
+    // ROUND 5.8: replay a queued act banner in full the moment combat is
+    // visible again (draft closed / ad pause over).
+    if (state.acts.pendingBanner && state.phase === 'playing' && !state.adPaused) {
+      var pendingAct = state.acts.pendingBanner;
+      state.acts.pendingBanner = 0;
+      fireActBanner(pendingAct);
+    }
+
+    // ROUND 5.8 (Codex recheck Medium): restore a stashed act banner once
+    // the banner that interrupted it has expired and combat is visible.
+    if (!state.qualBanner.active && state.acts.stashedActBanner && state.phase === 'playing' && !state.adPaused) {
+      var stash = state.acts.stashedActBanner;
+      state.acts.stashedActBanner = null;
+      celebrateQualitative({
+        icon: stash.icon, name: stash.name, label: stash.label, sub: stash.sub,
+        color: stash.color, dur: stash.remainingMs / 1000, durCap: 1.6,
+        slowMoDur: 0, actBanner: true
+      });
+    }
+    syncRunChips();
+    syncRunBrief(now);
+  }
+
+  // ROUND 5.8: resident in-run chips — act marker (left, whole act) and
+  // mutator marker (right, whole run), kept apart so neither is missed.
+  var bannerFreezeLastMs = 0;
+  var chipCache = { actText: '', mutText: '' };
+  function syncRunChips() {
+    var inRun = state.phase === 'playing' || state.phase === 'draft' || state.adPaused ||
+      state.phase === 'revive' || state.phase === 'prompt';
+    if (elActChip) {
+      if (inRun) {
+        var actDef = ACT_DEFS[state.acts.current - 1] || ACT_DEFS[0];
+        var actText = actDef.label + ' · ' + actDef.name;
+        if (chipCache.actText !== actText) {
+          chipCache.actText = actText;
+          elActChip.textContent = actText;
+          elActChip.dataset.act = String(state.acts.current);
+        }
+        elActChip.classList.remove('hidden');
+      } else {
+        elActChip.classList.add('hidden');
+      }
+    }
+    if (elMutatorChip) {
+      var mutRule = (inRun && !state.daily.active && state.runMutator.ruleId)
+        ? DAILY_RULE_BY_ID[state.runMutator.ruleId] : null;
+      if (mutRule) {
+        var mutText = '变异 · ' + mutRule.name;
+        if (chipCache.mutText !== mutText) {
+          chipCache.mutText = mutText;
+          elMutatorChip.textContent = mutText;
+          elMutatorChip.dataset.mutator = mutRule.id;
+        }
+        elMutatorChip.classList.remove('hidden');
+      } else {
+        elMutatorChip.classList.add('hidden');
+      }
+    }
+  }
+
+  // ROUND 5.8: opening briefing card — shows this run's mutator (plus the
+  // 上局 → 本局 contrast line) for ~3.2s of VISIBLE combat time; overlays
+  // (onboarding / draft / ad pause) freeze its clock instead of eating it.
+  var runBriefLastMs = 0;
+  function hideRunBrief() {
+    state.runBrief.visible = false;
+    state.runBrief.expiresAtMs = 0;
+    if (elRunBrief) {
+      elRunBrief.classList.remove('is-showing');
+      elRunBrief.classList.add('hidden');
+      elRunBrief.dataset.visible = 'false';
+    }
+  }
+  function syncRunBrief(now) {
+    var rb = state.runBrief;
+    if (!elRunBrief) { runBriefLastMs = now; return; }
+    if (rb.pending) {
+      if (state.phase === 'playing' && !state.adPaused && !(state.onboarding && state.onboarding.open)) {
+        var rule = DAILY_RULE_BY_ID[rb.mutId];
+        rb.pending = false;
+        if (rule) {
+          elRunBriefMain.textContent = '本局变异：' + rule.name;
+          elRunBriefDesc.textContent = rule.desc;
+          var prev = rb.prevMutId ? DAILY_RULE_BY_ID[rb.prevMutId] : null;
+          if (prev && prev.id !== rule.id) {
+            elRunBriefSub.textContent = '上局：' + prev.name + ' → 本局：' + rule.name;
+            elRunBriefSub.classList.remove('hidden');
+          } else {
+            elRunBriefSub.textContent = '';
+            elRunBriefSub.classList.add('hidden');
+          }
+          elRunBrief.classList.remove('hidden');
+          void elRunBrief.offsetWidth;
+          elRunBrief.classList.add('is-showing');
+          elRunBrief.dataset.visible = 'true';
+          rb.expiresAtMs = now + 3200;
+          rb.visible = true;
+        }
+      }
+      runBriefLastMs = now;
+      return;
+    }
+    if (rb.visible) {
+      var briefFrozen = state.phase === 'draft' || state.adPaused ||
+        (state.onboarding && state.onboarding.open);
+      if (briefFrozen) {
+        var rbDelta = now - (runBriefLastMs || now);
+        if (rbDelta > 0) rb.expiresAtMs += rbDelta;
+      } else if (state.phase !== 'playing' || now >= rb.expiresAtMs) {
+        hideRunBrief();
+      }
+    }
+    runBriefLastMs = now;
   }
 
   // Reusable Tier 2 Qualitative-Change Celebration Framework (ROUND52 §2)
@@ -5005,14 +5217,35 @@
     var label = String(opts.label || '觉醒');
     var sub = String(opts.sub || ''); // ROUND 5.6c: optional one-time teaching sub-line
     var color = opts.color || '#FFD23C';
-    var dur = clamp(typeof opts.dur === 'number' ? opts.dur : 1.15, 0.4, 1.2);
+    // ROUND 5.8: act banners may raise the duration cap (acts 2/3 show 1.6s)
+    var durCap = (typeof opts.durCap === 'number' && opts.durCap > 1.2) ? opts.durCap : 1.2;
+    var dur = clamp(typeof opts.dur === 'number' ? opts.dur : 1.15, 0.4, durCap);
     var slowMoDur = typeof opts.slowMoDur === 'number' ? Math.max(0, opts.slowMoDur) : 0.25;
     var slowMoScale = typeof opts.slowMoScale === 'number' ? clamp(opts.slowMoScale, 0.1, 1.0) : 0.3;
     var ringRadius = typeof opts.ringRadius === 'number' ? opts.ringRadius : 175;
     var fullText = label + ' · ' + name;
 
+    // ROUND 5.8 (Codex recheck Medium): an act banner already on screen
+    // (typically frozen behind a draft) must not be destroyed when a
+    // draft pick fires an awakening/evolution banner into the same slot —
+    // stash its remaining time; syncPresentationTimers restores it after
+    // the interrupting banner expires. A newer act banner supersedes it.
+    if (state.qualBanner.active && state.qualBanner.actBanner && !opts.actBanner) {
+      var stashRemMs = state.qualBanner.expiresAtMs - nowMs;
+      if (stashRemMs > 150) {
+        state.acts.stashedActBanner = {
+          icon: state.qualBanner.icon, name: state.qualBanner.name,
+          label: state.qualBanner.label, sub: state.qualBanner.sub,
+          color: state.qualBanner.color, remainingMs: stashRemMs
+        };
+      }
+    } else if (opts.actBanner) {
+      state.acts.stashedActBanner = null;
+    }
+
     // 1) Non-modal top slide-in banner (wall-clock auto-dismiss <= 1.2s)
     state.qualBanner.active = true;
+    state.qualBanner.actBanner = !!opts.actBanner; // ROUND 5.8: freeze/queue scope flag
     state.qualBanner.icon = icon;
     state.qualBanner.name = name;
     state.qualBanner.label = label;
@@ -6500,8 +6733,8 @@
 
     var def = ENEMY_DEFS[type] || ENEMY_DEFS.chaser;
     var hpMul = 1 + (Math.min(state.time, MATCH_DURATION) / MATCH_DURATION) * 0.6;
-    // ROUND 5.7 daily rule 'regen': hardier swarm (daily runs only)
-    var dailyModsH = getDailyMods();
+    // ROUND 5.7/5.8 rule 'regen': hardier swarm (daily rule or run mutator)
+    var dailyModsH = getActiveRuleMods();
     if (dailyModsH && dailyModsH.enemyHpMul) hpMul *= dailyModsH.enemyHpMul;
     // Round 5 calibration (coordinator, enemy-only knob): Run 2 density alone fed
     // bot XP and could not pull the 95% clear rate back into band, so Run 2 gets
@@ -7365,14 +7598,27 @@
     var def = ACT_DEFS[actIdx - 1];
     if (!def) return;
     state.acts.current = actIdx;
+    // ROUND 5.8: if a draft is covering the screen, QUEUE the act banner —
+    // syncPresentationTimers replays it in full the moment combat is
+    // visible again, instead of letting the overlay eat it unseen.
+    if (state.phase === 'draft') {
+      state.acts.pendingBanner = actIdx;
+      return;
+    }
+    // Acts 2/3 get a longer hold (1.6s) plus a restrained slow-mo beat so
+    // the act change registers mid-combat; act 1 keeps its original form.
+    var lateAct = actIdx > 1;
     celebrateQualitative({
       icon: def.icon,
       name: def.name,
       label: def.label,
       color: def.color,
-      dur: 1.2,
-      slowMoDur: 0,
-      ringRadius: 150
+      dur: lateAct ? 1.6 : 1.2,
+      durCap: lateAct ? 1.6 : 1.2,
+      slowMoDur: lateAct ? 0.35 : 0,
+      slowMoScale: 0.35,
+      ringRadius: 150,
+      actBanner: true
     });
   }
 
@@ -7530,8 +7776,8 @@
       targetMin = Math.round(targetMin * 1.10);
       targetMax = Math.min(MAX_ENEMIES, Math.round(targetMax * 1.10));
     }
-    // ROUND 5.7 daily rule 'swarm': denser packs, faster cadence (daily only)
-    var dailyModsD = getDailyMods();
+    // ROUND 5.7/5.8 rule 'swarm': denser packs, faster cadence (daily rule or run mutator)
+    var dailyModsD = getActiveRuleMods();
     if (dailyModsD && dailyModsD.densityMul) {
       targetMin = Math.round(targetMin * dailyModsD.densityMul);
       targetMax = Math.min(MAX_ENEMIES, Math.round(targetMax * dailyModsD.densityMul));
@@ -9487,8 +9733,8 @@
 
   function hurtPlayer(amount) {
     if (state.phase !== 'playing') return;
-    // ROUND 5.7 daily rule 'greed': all enemy-sourced damage +20% (daily only)
-    var dailyModsP = getDailyMods();
+    // ROUND 5.7/5.8 rule 'greed': all enemy-sourced damage +20% (daily rule or run mutator)
+    var dailyModsP = getActiveRuleMods();
     if (dailyModsP && dailyModsP.enemyDmgMul) amount *= dailyModsP.enemyDmgMul;
     if (state.player.invuln > 0) {
       // ROUND 5.6b: hits swallowed by the active dash get visible feedback
@@ -16354,6 +16600,50 @@
     }
     syncTeachDashUi();
 
+    // ROUND 5.8: per-run mutator. Natural normal runs consume the stored
+    // settlement preview when present (preview == actual), else draw fresh
+    // excluding the previous run's mutator. Daily runs never draw (their
+    // date rule is theirs alone); forced harness runs draw only under the
+    // debug multi-seed-check flag (default off, Golden untouched).
+    state.runMutator.ruleId = '';
+    state.nextMutatorPreviewId = '';
+    var briefPrevMutId = '';
+    if (!state.daily.active) {
+      if (state.forcedRunIndex === null && !isMutatorSuppressed()) {
+        if (!profile.mutator) profile.mutator = { lastId: '', nextId: '' };
+        briefPrevMutId = profile.mutator.lastId || '';
+        var mutId = '';
+        // Consume the preview only when it is a real rule AND differs from
+        // the previous run's mutator (Codex 5.8 Medium): a stored preview
+        // equal to lastId falls through to a fresh excluding draw.
+        if (profile.mutator.nextId && DAILY_RULE_BY_ID[profile.mutator.nextId] && profile.mutator.nextId !== briefPrevMutId) mutId = profile.mutator.nextId;
+        if (!mutId) mutId = drawMutatorRule(briefPrevMutId);
+        state.runMutator.ruleId = mutId;
+        profile.mutator.lastId = mutId;
+        profile.mutator.nextId = '';
+        saveProfile(profile);
+      } else if (debugForcedMutator) {
+        state.runMutator.ruleId = drawMutatorRule(lastForcedMutatorId);
+        lastForcedMutatorId = state.runMutator.ruleId;
+      }
+    }
+    // Opening briefing is armed here and presented by syncPresentationTimers
+    // once combat is actually visible (never behind the onboarding layer).
+    state.runBrief.pending = !!state.runMutator.ruleId && state.forcedRunIndex === null;
+    state.runBrief.mutId = state.runMutator.ruleId;
+    state.runBrief.prevMutId = briefPrevMutId;
+    state.runBrief.expiresAtMs = 0;
+    state.runBrief.visible = false;
+
+    // ROUND 5.8: natural normal runs get a fresh random seed every run
+    // (spawn mix / draft order differ run to run; the script skeleton —
+    // debut times, elite event, boss timing — is unchanged). A pinned seed
+    // (URL ?seed= or debug setSeed) always wins; daily runs use the date
+    // seed; forced harness runs keep the harness-provided seed.
+    if (!state.daily.active && state.forcedRunIndex === null && !state.seedPinned) {
+      state.seed = (Math.floor(Math.random() * 4294967296) >>> 0) || 1;
+    }
+
     // Re-seed deterministic RNG (ROUND 5.7: daily runs reseed from the date)
     var runSeed = state.daily.active ? state.daily.seed : state.seed;
     simRng = createMulberry32(runSeed);
@@ -16596,6 +16886,8 @@
     state.director.eliteEventQueued = false;
     state.director.bossWarned = false;
     state.acts.current = 1;
+    state.acts.pendingBanner = 0; // ROUND 5.8: no queued act banner crosses runs
+    state.acts.stashedActBanner = null; // ROUND 5.8: nor does a stashed one
     state.acts.floor = [22, 17, 12];
     state.acts.grid = [255, 224, 180];
     state.acts.wash = [0, 0, 0, 0];
@@ -16786,8 +17078,8 @@
 
     // Compute run gem payout, increment completedRuns (+1 settled run, win or loss) & mastery (+1), flush codex & persist profile
     state.endGemsBase = Math.max(10, Math.floor(state.runGemsCollected + state.kills * 0.5 + (outcome === 'won' ? 50 : 0)));
-    // ROUND 5.7 daily rule 'greed': settlement gem payout x1.5 (daily only)
-    var dailyModsG = getDailyMods();
+    // ROUND 5.7/5.8 rule 'greed': settlement gem payout x1.5 (daily rule or run mutator)
+    var dailyModsG = getActiveRuleMods();
     if (dailyModsG && dailyModsG.payoutMul) {
       state.endGemsBase = Math.floor(state.endGemsBase * dailyModsG.payoutMul);
     }
@@ -16837,6 +17129,17 @@
         state.daily.rewardState = 'already';
       }
     }
+    // ROUND 5.8: pre-draw the NEXT normal run's mutator right here at
+    // settlement (excluding this run's) and persist it — the settlement
+    // preview and the actual next run are one and the same draw.
+    state.nextMutatorPreviewId = '';
+    // Forced harness runs never pre-draw (Codex 5.8 High): a calibration
+    // run must not overwrite the player's saved next-run preview.
+    if (!state.daily.active && state.forcedRunIndex === null && state.runMutator.ruleId && !isMutatorSuppressed()) {
+      if (!profile.mutator) profile.mutator = { lastId: '', nextId: '' };
+      state.nextMutatorPreviewId = drawMutatorRule(state.runMutator.ruleId);
+      profile.mutator.nextId = state.nextMutatorPreviewId;
+    }
     // ROUND 5.7 Codex B: award milestone titles from the flushed codex
     var newMilestones = checkCodexMilestones();
     saveProfile(profile);
@@ -16845,6 +17148,7 @@
     updateStartLegacyUi();
     renderSettlementDiscoveries();
     renderDailySettlement(newMilestones, outcome); // ROUND 5.7
+    renderMutatorSettlement(); // ROUND 5.8
     renderLegacySelector();
 
     elEndPanel.classList.toggle('end-win', outcome === 'won');
@@ -16863,6 +17167,33 @@
     updateHudDom();
     updateAdGuardUi();
     updateRunBadge();
+    // ROUND 5.8: the settled run's mutator stops applying here (payout and
+    // settlement rendering above already read it); the next run re-draws.
+    state.runMutator.ruleId = '';
+  }
+
+  // ROUND 5.8: settlement block — this run's mutator + the next-run preview
+  function renderMutatorSettlement() {
+    if (!elEndMutatorSlot) return;
+    var html = '';
+    if (!state.daily.active && state.runMutator.ruleId) {
+      var cur = DAILY_RULE_BY_ID[state.runMutator.ruleId];
+      var nxt = state.nextMutatorPreviewId ? DAILY_RULE_BY_ID[state.nextMutatorPreviewId] : null;
+      if (cur) {
+        html = '<div class="mutator-settle" data-mutator-settle="true">' +
+          '<div class="mutator-settle-cur">本局变异：' + cur.name + ' · ' + cur.desc + '</div>' +
+          (nxt ? '<div class="mutator-settle-next" data-next-mutator="' + nxt.id + '">下一局预告：' + nxt.name +
+            ' <span class="mutator-settle-next-desc">' + nxt.desc + '</span></div>' : '') +
+          '</div>';
+      }
+    }
+    if (html) {
+      elEndMutatorSlot.innerHTML = html;
+      elEndMutatorSlot.classList.remove('hidden');
+    } else {
+      elEndMutatorSlot.innerHTML = '';
+      elEndMutatorSlot.classList.add('hidden');
+    }
   }
 
   // =========================================================================
@@ -17652,6 +17983,20 @@
           codexTitle: (function () { var t = getTopCodexMilestone(); return t ? t.title : ''; })(),
           shareImage: g03ShareCard.imageUrl ? g03ShareCard.imageUrl.slice(0, 22) : ''
         },
+        // ROUND 5.8: per-run seed + mutator + act-banner queue readout
+        v58: {
+          seed: state.seed,
+          seedPinned: !!state.seedPinned,
+          runMutator: state.runMutator.ruleId || '',
+          nextMutator: profile.mutator ? (profile.mutator.nextId || '') : '',
+          lastMutator: profile.mutator ? (profile.mutator.lastId || '') : '',
+          nextPreview: state.nextMutatorPreviewId || '',
+          pendingActBanner: state.acts.pendingBanner || 0,
+          briefVisible: !!state.runBrief.visible,
+          briefMutator: state.runBrief.mutId || '',
+          forcedMutator: !!debugForcedMutator,
+          mutatorSuppressed: isMutatorSuppressed()
+        },
         dodge: {
           active: state.dodge.active,
           effectiveActive: state.dodge.active || state.dodge.freeBonusTimer > 0,
@@ -18326,11 +18671,42 @@
       },
       setSeed: function (n) {
         state.seed = (Math.floor(Number(n)) >>> 0) || 1;
+        state.seedPinned = true; // ROUND 5.8: harness pinning wins over per-run randomization
         if (state.phase === 'ready') {
           simRng = createMulberry32(state.seed);
           fxRng = createMulberry32(state.seed ^ 0x9E3779B9);
         }
         return state.seed;
+      },
+      // ROUND 5.8 hooks (smoke / multi-seed spot-check only)
+      seedInfo: function () {
+        return { seed: state.seed, pinned: !!state.seedPinned };
+      },
+      setSeedPinned: function (b) {
+        state.seedPinned = !!b;
+        return state.seedPinned;
+      },
+      fireActBanner: function (n) {
+        fireActBanner(Math.floor(Number(n) || 0));
+        return { pending: state.acts.pendingBanner || 0, current: state.acts.current };
+      },
+      setForcedMutator: function (b) {
+        debugForcedMutator = !!b;
+        return debugForcedMutator;
+      },
+      setMutatorSuppressed: function (b) {
+        debugMutatorSuppressed = !!b;
+        try {
+          if (debugMutatorSuppressed) window.localStorage.setItem('g03_debug_no_mutator', '1');
+          else window.localStorage.removeItem('g03_debug_no_mutator');
+        } catch (e) {}
+        return debugMutatorSuppressed;
+      },
+      setNextMutator: function (id) {
+        if (!profile.mutator) profile.mutator = { lastId: '', nextId: '' };
+        profile.mutator.nextId = (typeof id === 'string' && DAILY_RULE_BY_ID[id]) ? id : '';
+        saveProfile(profile);
+        return profile.mutator.nextId;
       },
       // ROUND 5.7 daily challenge hooks (smoke/diagnostics)
       dailyInfo: function (dateStr) {

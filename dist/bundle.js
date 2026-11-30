@@ -3806,7 +3806,8 @@
       summons: 0,
       charges: 0,
       rings: 0,
-      barVisible: false
+      barVisible: false,
+      phase2SlowMo: 0 // ROUND 5.11: phase-2 moment slow-mo engagements
     },
 
     // Juice: trauma² screen shake + hitstop/slow-mo + edge pulse (§11.2, §2.6 zero full-screen flash, ROUND52 §2)
@@ -7722,6 +7723,16 @@
     return DENSITY_BANDS[DENSITY_BANDS.length - 1];
   }
 
+  // ROUND 5.11: single source for "a boss is on the field right now" (the
+  // HUD boss bar scans the pool the same way). Pool items are live enemies
+  // only, so a type match is an alive boss. Pure readout — no RNG, no state.
+  function isBossAlive() {
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].type === 'boss') return true;
+    }
+    return false;
+  }
+
   function triggerDebut(type) {
     var def = ENEMY_DEFS[type];
     if (!def) return;
@@ -8234,6 +8245,19 @@
     if (dailyModsD && dailyModsD.densityMul) {
       targetMin = Math.round(targetMin * dailyModsD.densityMul);
       targetMax = Math.min(MAX_ENEMIES, Math.round(targetMax * dailyModsD.densityMul));
+    }
+
+    // ROUND 5.11 (ruling C, light A): while the boss is alive the ambient
+    // pack director yields — density targets halve so the boss itself stays
+    // readable in its own window (final band 110-140 -> ~55-70 before the
+    // run-index/legacy/rule multipliers above compound). ONLY this branch:
+    // boss summons queue directly from the boss AI and never pass through
+    // this block, debut beats and the elite event run on their own paths,
+    // and with no boss on the field the targets above are byte-identical
+    // to the pre-5.11 chain.
+    if (isBossAlive()) {
+      targetMin = Math.round(targetMin * 0.5);
+      targetMax = Math.round(targetMax * 0.5);
     }
 
     state.director.packTimer -= dt;
@@ -12215,7 +12239,26 @@
           e.bossPhase = 2;
           addTrauma(0.40);
           spawnRingFx(e.x, e.y, 140, '#FF2EF5', 0.42, 6, 'ring');
-          showBanner('巨像暴走 · 二阶段', bForm === 'charge' ? '连环冲锋启动' : (bForm === 'barrage' ? '双环弹幕启动' : (state.runIndex === 1 ? '冲锋突袭启动' : '冲锋 + 环形洋红弹幕')), '#FF2EF5', 1.1);
+          // ROUND 5.11 (ruling C, B): the phase turn becomes a MOMENT —
+          // banner presence 1.1s -> 1.5s (act banners already show 1.6s)
+          // plus a short slow-mo through the existing juice time-dilation
+          // pipeline at the exact sanctioned celebration values (0.25s at
+          // 0.30x — the awakening precedent; inside the section-11.92
+          // sensory budget, no new system, no hitstop stacking). The
+          // window is wall-clock based and consumes no simRng.
+          showBanner('巨像暴走 · 二阶段', bForm === 'charge' ? '连环冲锋启动' : (bForm === 'barrage' ? '双环弹幕启动' : (state.runIndex === 1 ? '冲锋突袭启动' : '冲锋 + 环形洋红弹幕')), '#FF2EF5', 1.5);
+          var phaseNowMs = performance.now();
+          var phaseSlowDeadline = phaseNowMs + 250;
+          state.juice.slowMoStartMs = phaseNowMs;
+          if (state.juice.slowMoExpiresAtMs > phaseNowMs) {
+            state.juice.slowMoExpiresAtMs = Math.max(state.juice.slowMoExpiresAtMs, phaseSlowDeadline);
+            state.juice.slowMoScale = Math.min(state.juice.slowMoScale, 0.3);
+          } else {
+            state.juice.slowMoExpiresAtMs = phaseSlowDeadline;
+            state.juice.slowMoScale = 0.3;
+          }
+          state.juice.slowMoTimer = Math.max(0, (state.juice.slowMoExpiresAtMs - phaseNowMs) / 1000);
+          state.bossEvent.phase2SlowMo = (state.bossEvent.phase2SlowMo || 0) + 1;
         }
 
         if (e.aiState === 1) {
@@ -15341,11 +15384,18 @@
 
   function renderEnemies(c) {
     var p = state.player;
+    // ROUND 5.11 (ruling C, B): while the boss is alive the visual
+    // hierarchy flips to the boss — regular enemies fade slightly (sprite
+    // body only; telegraphs, markers and status cues stay full strength
+    // because those enemies are still lethal) and the boss itself carries
+    // a pulsing double ring in the existing elite-ring vocabulary.
+    var bossAliveFx = isBossAlive();
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
       var hitFlash = e.flashTimer > 0;
       var beh = e.isElite ? e.baseType : e.type;
       var r = e.radius;
+      var deemph = bossAliveFx && e.type !== 'boss' && !e.isElite;
 
       // Pick pre-baked pixel sprite matching assets-ref/*.webp
       var spKey = 'enemy_chaser';
@@ -15418,6 +15468,7 @@
       var drawX = Math.round(e.x);
       var drawY = Math.round(e.y + bobY);
 
+      if (deemph) c.globalAlpha = 0.72;
       if (flipX) {
         c.save();
         c.translate(drawX, drawY);
@@ -15426,6 +15477,24 @@
         c.restore();
       } else {
         c.drawImage(img, drawX - Math.round(dw * 0.5), drawY - Math.round(dh * 0.5), dw, dh);
+      }
+      if (deemph) c.globalAlpha = 1;
+
+      // ROUND 5.11: boss emphasis — pulsing double ring (outer soft halo +
+      // inner crisp ring), phase-tinted like the boss HP bar (15842).
+      if (e.type === 'boss') {
+        var bossRingCol = e.bossPhase === 2 ? '255, 46, 245' : '255, 61, 104';
+        var bossPulse = 0.55 + Math.sin(state.time * 4) * 0.18;
+        c.strokeStyle = 'rgba(' + bossRingCol + ', ' + (bossPulse * 0.45).toFixed(2) + ')';
+        c.lineWidth = 6;
+        c.beginPath();
+        c.arc(drawX, drawY, r + 11, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = 'rgba(' + bossRingCol + ', ' + bossPulse.toFixed(2) + ')';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(drawX, drawY, r + 7, 0, Math.PI * 2);
+        c.stroke();
       }
 
       // Priest priority overhead marker (ONLY priest & boss!)
@@ -17643,6 +17712,7 @@
     state.bossEvent.charges = 0;
     state.bossEvent.rings = 0;
     state.bossEvent.barVisible = false;
+    state.bossEvent.phase2SlowMo = 0; // ROUND 5.11
     state.director.bannerText = '';
     state.director.bannerSub = '';
     state.director.bannerColor2 = null;
@@ -18851,7 +18921,8 @@
             summons: state.bossEvent.summons,
             charges: state.bossEvent.charges,
             rings: state.bossEvent.rings,
-            barVisible: state.bossEvent.barVisible
+            barVisible: state.bossEvent.barVisible,
+            phase2SlowMo: state.bossEvent.phase2SlowMo || 0 // ROUND 5.11
           };
         })(),
         eliteEvent: (function () {

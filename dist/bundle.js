@@ -534,7 +534,8 @@
       posTrait: '伤害 +20% · 射速 +10%',
       negTrait: '移速 -5%',
       initWeaponId: 'w_bee',
-      initWeaponDesc: '脉冲发射器 + 初始武器【蜂刺轮炮】×1（连射预热 · 词缀每局随机）',
+      initWeaponStacks: 2,
+      initWeaponDesc: '脉冲发射器 + 初始武器【蜂刺轮炮】×2（连射预热 · 词缀每局随机）',
       dmgMul: 1.20,
       fireRateMul: 1.10,
       speedMul: 0.95,
@@ -567,7 +568,7 @@
       color: '#27E6C5',
       coreColor: '#C8FFF5',
       roleLine: '近战巨人体格支柱，开局自带撞伤与高血量，轻松走巨人碾压路线。',
-      posTrait: '初始自带巨人 ×1（18 撞伤）· 生命上限 +30（130 HP）',
+      posTrait: '初始自带巨人 ×1（18 撞伤）· 生命上限 +20（120 HP）',
       negTrait: '移速 -8%',
       initWeaponId: 'w_halfmoon',
       initWeaponDesc: '脉冲发射器 + 初始武器【半月斩】×1（回斩 ×1.6 伤 · 词缀每局随机）+ 巨人 ×1',
@@ -575,7 +576,7 @@
       fireRateMul: 1.0,
       speedMul: 0.92,
       pickupMul: 1.0,
-      hpBonus: 30,
+      hpBonus: 20,
       initGiant: 1
     }
   };
@@ -17469,9 +17470,13 @@
       }
     }
 
-    // Grant Character Starting Weapon (ROUND4 §1.7: flame=w_bee, gale=w_satellite, maul=w_halfmoon; 1 stack, affix rolled, does not occupy draft)
+    // Grant Character Starting Weapon (ROUND4 §1.7: flame=w_bee, gale=w_satellite, maul=w_halfmoon; affix rolled, does not occupy draft)
+    // ROUND 5.10c (§十一.94 P2a): flame starts with initWeaponStacks=2 stacks of w_bee; others default 1.
     if (ch.initWeaponId && WEAPON_BY_ID[ch.initWeaponId]) {
-      grantWeaponInternal(ch.initWeaponId, { isFromRunPick: false });
+      var initStacks = ch.initWeaponStacks || 1;
+      for (var iws = 0; iws < initStacks; iws++) {
+        grantWeaponInternal(ch.initWeaponId, { isFromRunPick: false });
+      }
     }
 
     var p = state.player;

@@ -184,10 +184,24 @@
       return !!(window.localStorage && window.localStorage.getItem('g03_debug_no_mutator') === '1');
     } catch (e) { return false; }
   }
-  function drawMutatorRule(excludeId) {
+  // ROUND 5.8b (user ruling 2026-11-30, plan B — first-run protection):
+  // targetRunIndex is the run index OF THE RUN THE DRAW IS FOR, never the
+  // index of the run doing the drawing. When the target is the account's
+  // first-ever run (runIndex=1), 'glass' （玻璃大炮， maxHp x0.70) is removed
+  // from the pool: the 5.8 multi-seed hard gate measured glass at R1 with a
+  // 45% clear rate vs >=87% for every other rule (non-glass R1 = 96%, the
+  // tier baseline) — a first-session wall, not a flavor. The rule's own
+  // numbers are untouched, no calibration value changes, daily runs never
+  // come through here (their rule is date-derived). Callers that pass no
+  // target (the debug forced-draw path) keep the pre-5.8b behavior exactly,
+  // so a forced 'glass' remains available to tests.
+  var FIRST_RUN_EXCLUDED_MUTATOR = 'glass';
+  function drawMutatorRule(excludeId, targetRunIndex) {
     var pool = [];
     for (var mi = 0; mi < DAILY_RULES.length; mi++) {
-      if (DAILY_RULES[mi].id !== excludeId) pool.push(DAILY_RULES[mi]);
+      if (DAILY_RULES[mi].id === excludeId) continue;
+      if (targetRunIndex === 1 && DAILY_RULES[mi].id === FIRST_RUN_EXCLUDED_MUTATOR) continue;
+      pool.push(DAILY_RULES[mi]);
     }
     if (!pool.length) pool = DAILY_RULES;
     return pool[Math.floor(Math.random() * pool.length)].id;
@@ -16616,8 +16630,15 @@
         // Consume the preview only when it is a real rule AND differs from
         // the previous run's mutator (Codex 5.8 Medium): a stored preview
         // equal to lastId falls through to a fresh excluding draw.
-        if (profile.mutator.nextId && DAILY_RULE_BY_ID[profile.mutator.nextId] && profile.mutator.nextId !== briefPrevMutId) mutId = profile.mutator.nextId;
-        if (!mutId) mutId = drawMutatorRule(briefPrevMutId);
+        // ROUND 5.8b: a stored 'glass' preview is likewise never consumed
+        // by a runIndex=1 run (judged by THIS run's index — the run the
+        // preview targets). No natural path writes such a preview (the
+        // settlement pre-draw targets runIndex>=2), but the guard closes
+        // the invariant at the single assignment point: a natural
+        // runIndex=1 run can never carry 'glass', however nextId was set.
+        if (profile.mutator.nextId && DAILY_RULE_BY_ID[profile.mutator.nextId] && profile.mutator.nextId !== briefPrevMutId &&
+            !(state.runIndex === 1 && profile.mutator.nextId === FIRST_RUN_EXCLUDED_MUTATOR)) mutId = profile.mutator.nextId;
+        if (!mutId) mutId = drawMutatorRule(briefPrevMutId, state.runIndex);
         state.runMutator.ruleId = mutId;
         profile.mutator.lastId = mutId;
         profile.mutator.nextId = '';
@@ -17137,7 +17158,13 @@
     // run must not overwrite the player's saved next-run preview.
     if (!state.daily.active && state.forcedRunIndex === null && state.runMutator.ruleId && !isMutatorSuppressed()) {
       if (!profile.mutator) profile.mutator = { lastId: '', nextId: '' };
-      state.nextMutatorPreviewId = drawMutatorRule(state.runMutator.ruleId);
+      // ROUND 5.8b: the pre-draw is judged by the TARGET run's index
+      // (state.runIndex + 1 — the run this preview will be consumed by),
+      // not by the run that just settled. A settled natural run has
+      // runIndex>=1, so the target is >=2 and the first-run exclusion
+      // never fires here in practice; the parameter keeps the rule
+      // formally correct if a target of 1 ever arises.
+      state.nextMutatorPreviewId = drawMutatorRule(state.runMutator.ruleId, state.runIndex + 1);
       profile.mutator.nextId = state.nextMutatorPreviewId;
     }
     // ROUND 5.7 Codex B: award milestone titles from the flushed codex

@@ -88,6 +88,73 @@
   // are structurally unaffected.
   var TEACH_DASH_SLOWMO_SCALE = 0.25; // ~0.25x while the lesson prompt is live
   var TEACH_DASH_MAX_ATTEMPTS = 3;    // Re-arms on the next runs' 0:35, then never nags again
+
+  // =========================================================================
+  // ROUND 5.7 — Daily challenge + share card + Codex B (user rulings
+  // 2026-11-29 14:21 / 16:09, 2026-11-30 00:32). Pure offline: the local
+  // date string seeds the run (same spawns / draft sequence for everyone
+  // that day), one rule rotates daily from the pool below, and the run is
+  // played at a fixed Run-2 difficulty tier so the ladder of normal mode is
+  // never touched. Rules ONLY apply while state.daily.active is true; every
+  // modifier is the identity in normal mode (Golden / calibration safe).
+  // =========================================================================
+  var DAILY_RUN_INDEX = 2;            // fixed difficulty tier for daily runs
+  var DAILY_REWARD_SEC = 10;          // first settled daily run per day -> +10s dodge bank (30s cap truncates)
+  var DAILY_SCORE_CLEAR = 1000;       // score: clear
+  var DAILY_SCORE_PER_KILL = 10;      // score: per kill
+  var DAILY_SCORE_PER_SEC = 5;        // score: per survival second
+  var DAILY_SCORE_BOSS = 500;         // score: boss kill bonus
+  var DAILY_RULES = [
+    { id: 'swarm',  name: '兽潮涌动', desc: '怪潮更密：刷怪目标 +30%，成包更快', mods: { densityMul: 1.30, packIntMul: 0.75 } },
+    { id: 'glass',  name: '玻璃大炮', desc: '伤害 +30%，生命上限 -30%', mods: { dmgMul: 1.30, maxHpMul: 0.70 } },
+    { id: 'magnet', name: '晶片磁暴', desc: '拾取半径 ×2.2，晶片自己飞过来', mods: { pickupMul: 2.20 } },
+    { id: 'haste',  name: '疾风律动', desc: '移速 +15%，射速 +15%', mods: { moveSpeedMul: 1.15, fireRateMul: 1.15 } },
+    { id: 'greed',  name: '贪婪契约', desc: '结算晶片 ×1.5，但受到的伤害 +20%', mods: { enemyDmgMul: 1.20, payoutMul: 1.50 } },
+    { id: 'regen',  name: '生生不息', desc: '每秒回复 1.2 生命，但怪潮血量 +15%', mods: { regenBonus: 1.2, enemyHpMul: 1.15 } }
+  ];
+  var DAILY_RULE_BY_ID = {};
+  for (var dri = 0; dri < DAILY_RULES.length; dri++) DAILY_RULE_BY_ID[DAILY_RULES[dri].id] = DAILY_RULES[dri];
+
+  // Codex B: discovery-count milestones award TITLES + share-card frames.
+  // Cosmetic only — never any in-run stat (Codex C was rejected by ruling).
+  var CODEX_MILESTONES = [
+    { id: 'cm1', at: 15, title: '见习猎手', frame: '#B0793F', frameName: '青铜框' },
+    { id: 'cm2', at: 30, title: '熟练猎手', frame: '#9FB6C3', frameName: '白银框' },
+    { id: 'cm3', at: 50, title: '兽潮克星', frame: '#FFD23C', frameName: '黄金框' },
+    { id: 'cm4', at: 70, title: '收藏大家', frame: '#3CF0B0', frameName: '翡翠框' },
+    { id: 'cm5', at: 90, title: '传奇猎手', frame: '#FF3D68', frameName: '绯红框' }
+  ];
+  var CODEX_MILESTONE_BY_ID = {};
+  for (var cmi = 0; cmi < CODEX_MILESTONES.length; cmi++) CODEX_MILESTONE_BY_ID[CODEX_MILESTONES[cmi].id] = CODEX_MILESTONES[cmi];
+
+  function localDateStr(d) {
+    var dt = d || new Date();
+    var m = dt.getMonth() + 1;
+    var day = dt.getDate();
+    return dt.getFullYear() + '-' + (m < 10 ? '0' + m : '' + m) + '-' + (day < 10 ? '0' + day : '' + day);
+  }
+  var dailyDateOverride = null; // debug/smoke only; null in production
+  function dailyTodayStr() {
+    return dailyDateOverride || localDateStr(new Date());
+  }
+  function hashDateSeed(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) || 1;
+  }
+  function getDailyInfoFor(dateStr) {
+    var seed = hashDateSeed('g03-daily-' + dateStr);
+    var rule = DAILY_RULES[seed % DAILY_RULES.length];
+    return { dateStr: dateStr, seed: seed, ruleId: rule.id, ruleName: rule.name, ruleDesc: rule.desc };
+  }
+  function getDailyMods() {
+    if (!state.daily || !state.daily.active) return null;
+    var rule = DAILY_RULE_BY_ID[state.daily.ruleId];
+    return rule ? rule.mods : null;
+  }
   var TEACH_DASH_TIMEOUT_SEC = 5;     // Sim-seconds before an unresolved lesson quietly ends
   var TEACH_DASH_CROSS_WINDOW_SEC = 2.0; // Dash may precede the ring-line crossing by this much
   var DODGE_FLOAT_MIN_INTERVAL_SEC = 0.5; // 「闪避！」 floater rate limit (sim time)
@@ -1950,6 +2017,14 @@
   var elStartLegacyPill = document.getElementById('start-legacy-pill');
   var elStartAdDodgeBtn = document.getElementById('start-ad-dodge-btn');
   var elStartBtn = document.getElementById('start-btn');
+  var elDailyBtn = document.getElementById('daily-btn');       // ROUND 5.7
+  var elDailyInfo = document.getElementById('daily-info');     // ROUND 5.7
+  var elEndDailySlot = document.getElementById('end-daily-slot'); // ROUND 5.7
+  var elEndShareBtn = document.getElementById('end-share-btn');   // ROUND 5.7
+  var elShareOverlay = document.getElementById('share-overlay');  // ROUND 5.7
+  var elShareImg = document.getElementById('share-img');          // ROUND 5.7
+  var elShareCloseBtn = document.getElementById('share-close-btn'); // ROUND 5.7
+  var elCodexMilestones = document.getElementById('codex-milestones'); // ROUND 5.7 Codex B
   var elCharCards = document.querySelectorAll('.char-card');
 
   var elCharDetailOverlay = document.getElementById('char-detail-overlay');
@@ -2123,6 +2198,9 @@
         boss: false, bank: false, rare: false, codex: 0 },
       totalGems: 0,
       dodgeBank: 0,
+      // ROUND 5.7: daily challenge record + Codex B milestone titles
+      daily: { lastPlayDate: '', lastRewardDate: '', bestScore: 0, bestDate: '', streak: 0 },
+      codexMilestones: [],
       vfxLevel: 'full',
       dashSide: 'right',
       lastChar: null,
@@ -2173,6 +2251,26 @@
         var cid = CHAR_IDS[i];
         var mv = Number(rawObj.mastery[cid]);
         if (isFinite(mv) && mv >= 0) base.mastery[cid] = Math.floor(mv);
+      }
+    }
+    // ROUND 5.7: daily record + earned Codex B milestone ids (validated)
+    if (rawObj.daily && typeof rawObj.daily === 'object') {
+      if (typeof rawObj.daily.lastPlayDate === 'string') base.daily.lastPlayDate = rawObj.daily.lastPlayDate;
+      if (typeof rawObj.daily.lastRewardDate === 'string') base.daily.lastRewardDate = rawObj.daily.lastRewardDate;
+      if (typeof rawObj.daily.bestDate === 'string') base.daily.bestDate = rawObj.daily.bestDate;
+      if (typeof rawObj.daily.bestScore === 'number' && isFinite(rawObj.daily.bestScore) && rawObj.daily.bestScore >= 0) {
+        base.daily.bestScore = Math.floor(rawObj.daily.bestScore);
+      }
+      if (typeof rawObj.daily.streak === 'number' && isFinite(rawObj.daily.streak) && rawObj.daily.streak >= 0) {
+        base.daily.streak = Math.floor(rawObj.daily.streak);
+      }
+    }
+    if (Array.isArray(rawObj.codexMilestones)) {
+      for (var cmx = 0; cmx < rawObj.codexMilestones.length; cmx++) {
+        var cmId = rawObj.codexMilestones[cmx];
+        if (typeof cmId === 'string' && Object.prototype.hasOwnProperty.call(CODEX_MILESTONE_BY_ID, cmId) && base.codexMilestones.indexOf(cmId) === -1) {
+          base.codexMilestones.push(cmId);
+        }
       }
     }
     if (rawObj.teach && typeof rawObj.teach === 'object') {
@@ -2904,6 +3002,10 @@
     adPaused: false,
     runIndex: Math.max(1, loadMetaRunCount() + 1),
     forcedRunIndex: null,
+    // ROUND 5.7: daily challenge run state (inactive in normal mode)
+    daily: { active: false, dateStr: '', ruleId: '', seed: 0, score: 0, rewardSec: -1, rewardState: '', isBest: false },
+    bossKilled: false,
+    lastSettlement: null, // ROUND 5.7: snapshot for the share card (both modes)
     exemptionRunIndex: Math.max(1, (profile.completedRuns || 0) + 1),
     runSettled: false,
     character: 'flame',
@@ -3321,6 +3423,7 @@
   function recalcStats(healDelta) {
     var ch = CHARACTERS[state.character] || CHARACTERS.flame;
     var b = state.buffs;
+    var dailyMods = getDailyMods(); // ROUND 5.7: null in normal mode (identity)
     var giantStacks = b.giant || 0;
     var masteryLv = getCharMasteryLevel(state.character);
     var masteryMul = 1 + masteryLv * 0.01; // +1% dmg & +1% maxHp per run, hard cap +10% (§4)
@@ -3359,7 +3462,7 @@
     kb *= (1 + 0.35 * giantStacks);
 
     var baseHpRaw = BASE_PLAYER.maxHp + ch.hpBonus + (b.armor_plate || 0) * 25 + (b.regen_armor || 0) * 15;
-    var newMaxHp = Math.round(baseHpRaw * masteryMul);
+    var newMaxHp = Math.round(baseHpRaw * masteryMul * (dailyMods && dailyMods.maxHpMul ? dailyMods.maxHpMul : 1));
     var oldMaxHp = state.player.maxHp;
     state.player.maxHp = newMaxHp;
     if (healDelta && healDelta > 0) {
@@ -3415,6 +3518,14 @@
     var tempoFrRatio = Math.max(1.0, fr / BASE_WEAPON.fireRate);
     state.resonanceFx.tempoInterval = Number((3.2 / tempoFrRatio).toFixed(3));
 
+    // ROUND 5.7 daily rule player-side modifiers (daily runs only)
+    if (dailyMods) {
+      if (dailyMods.dmgMul) dmg *= dailyMods.dmgMul;
+      if (dailyMods.fireRateMul) fr *= dailyMods.fireRateMul;
+      if (dailyMods.moveSpeedMul) spd *= dailyMods.moveSpeedMul;
+      if (dailyMods.pickupMul) pickup *= dailyMods.pickupMul;
+    }
+
     state.player.radius = Number((BASE_PLAYER.radius * Math.pow(1.22, giantStacks)).toFixed(2));
 
     var st = state.stats;
@@ -3425,7 +3536,7 @@
     st.projSize = Number(pSize.toFixed(2));
     st.moveSpeed = Number(spd.toFixed(2));
     st.pickupRadius = Number(pickup.toFixed(2));
-    st.regen = Number(((b.regen_armor || 0) * 0.8).toFixed(2));
+    st.regen = Number(((b.regen_armor || 0) * 0.8 + (dailyMods && dailyMods.regenBonus ? dailyMods.regenBonus : 0)).toFixed(2));
     st.critChance = Number(critChance.toFixed(3));
     st.critMul = Number(critMul.toFixed(2));
     st.knockback = Number(kb.toFixed(1));
@@ -6389,6 +6500,9 @@
 
     var def = ENEMY_DEFS[type] || ENEMY_DEFS.chaser;
     var hpMul = 1 + (Math.min(state.time, MATCH_DURATION) / MATCH_DURATION) * 0.6;
+    // ROUND 5.7 daily rule 'regen': hardier swarm (daily runs only)
+    var dailyModsH = getDailyMods();
+    if (dailyModsH && dailyModsH.enemyHpMul) hpMul *= dailyModsH.enemyHpMul;
     // Round 5 calibration (coordinator, enemy-only knob): Run 2 density alone fed
     // bot XP and could not pull the 95% clear rate back into band, so Run 2 gets
     // enemy HP scaling instead (ramp on newly spawned non-elite/non-boss enemies;
@@ -7416,6 +7530,12 @@
       targetMin = Math.round(targetMin * 1.10);
       targetMax = Math.min(MAX_ENEMIES, Math.round(targetMax * 1.10));
     }
+    // ROUND 5.7 daily rule 'swarm': denser packs, faster cadence (daily only)
+    var dailyModsD = getDailyMods();
+    if (dailyModsD && dailyModsD.densityMul) {
+      targetMin = Math.round(targetMin * dailyModsD.densityMul);
+      targetMax = Math.min(MAX_ENEMIES, Math.round(targetMax * dailyModsD.densityMul));
+    }
 
     state.director.packTimer -= dt;
     var urgentCatchup = totalPresent < targetMin;
@@ -7440,7 +7560,8 @@
         }
       }
       var intMul = 1.0; // Round 4 calibration: Run 1 pack-interval relief (was 1.11) removed
-      state.director.packTimer = band.packInt * intMul * (urgentCatchup ? 0.55 : 1.0);
+      state.director.packTimer = band.packInt * intMul * (urgentCatchup ? 0.55 : 1.0) *
+        (dailyModsD && dailyModsD.packIntMul ? dailyModsD.packIntMul : 1);
     }
 
     // ROUND 5.6c T-09: the first elite the account ever sees earns one hint
@@ -9185,6 +9306,7 @@
       for (var bg = 0; bg < 20; bg++) {
         spawnGem(ex + (simRng() - 0.5) * 90, ey + (simRng() - 0.5) * 90, 1, 'xp');
       }
+      state.bossKilled = true; // ROUND 5.7: daily score boss bonus
       enterEndPhase('won');
       return true;
     }
@@ -9365,6 +9487,9 @@
 
   function hurtPlayer(amount) {
     if (state.phase !== 'playing') return;
+    // ROUND 5.7 daily rule 'greed': all enemy-sourced damage +20% (daily only)
+    var dailyModsP = getDailyMods();
+    if (dailyModsP && dailyModsP.enemyDmgMul) amount *= dailyModsP.enemyDmgMul;
     if (state.player.invuln > 0) {
       // ROUND 5.6b: hits swallowed by the active dash get visible feedback
       if (state.dash.dashing) spawnDodgeFloater();
@@ -15156,6 +15281,156 @@
     elRunBadge.textContent = '第 ' + r + ' 局 · ' + label;
   }
 
+  // =========================================================================
+  // ROUND 5.7 — daily challenge helpers, Codex B milestones, share card
+  // =========================================================================
+  var pendingDaily = false; // set by the menu daily button / debug; consumed by startRun
+
+  function updateDailyMenuUi() {
+    if (!elDailyInfo) return;
+    var info = getDailyInfoFor(dailyTodayStr());
+    var d = profile.daily || { bestScore: 0, streak: 0, lastRewardDate: '' };
+    var rewardTxt = d.lastRewardDate === info.dateStr ? '今日奖励已领' : '首局到结算领避障 +10s';
+    elDailyInfo.textContent = '今日规则：' + info.ruleName + ' · ' + info.ruleDesc +
+      ' ｜ 最高分 ' + (d.bestScore || 0) + ' ｜ 连打 ' + (d.streak || 0) + ' 天 ｜ ' + rewardTxt;
+  }
+
+  function getCodexDiscoveredCount() {
+    var s = getCodexSummary();
+    return s.monstersSeen + s.weaponsGot + s.buffsGot + s.rareBuffsGot +
+      s.affixesSeen + s.awakeningsDone + s.resonancesSeen;
+  }
+  function getCodexGrandTotal() {
+    var s = getCodexSummary();
+    return s.monstersTotal + s.weaponsTotal + s.buffsTotal + s.rareBuffsTotal +
+      s.affixesTotal + s.awakeningsTotal + s.resonancesTotal;
+  }
+  // Awards any newly reached milestones; returns the newly earned defs.
+  function checkCodexMilestones() {
+    if (!Array.isArray(profile.codexMilestones)) profile.codexMilestones = [];
+    var count = getCodexDiscoveredCount();
+    var earned = [];
+    for (var i = 0; i < CODEX_MILESTONES.length; i++) {
+      var ms = CODEX_MILESTONES[i];
+      if (count >= ms.at && profile.codexMilestones.indexOf(ms.id) === -1) {
+        profile.codexMilestones.push(ms.id);
+        earned.push(ms);
+      }
+    }
+    return earned;
+  }
+  function getTopCodexMilestone() {
+    var top = null;
+    for (var i = 0; i < CODEX_MILESTONES.length; i++) {
+      if (profile.codexMilestones && profile.codexMilestones.indexOf(CODEX_MILESTONES[i].id) !== -1) {
+        top = CODEX_MILESTONES[i];
+      }
+    }
+    return top;
+  }
+  function renderCodexMilestones() {
+    if (!elCodexMilestones) return;
+    var count = getCodexDiscoveredCount();
+    var total = getCodexGrandTotal();
+    var html = '<span class="codex-ms-label">收集里程碑 ' + count + '/' + total + '</span>';
+    for (var i = 0; i < CODEX_MILESTONES.length; i++) {
+      var ms = CODEX_MILESTONES[i];
+      var got = profile.codexMilestones && profile.codexMilestones.indexOf(ms.id) !== -1;
+      html += '<span class="codex-ms-chip' + (got ? ' got' : '') + '" style="--ms-color:' + ms.frame + ';">' +
+        (got ? '称号『' + ms.title + '』' : ms.at + ' 项解锁') + '</span>';
+    }
+    elCodexMilestones.innerHTML = html;
+  }
+
+  var SHARE_CARD_LINES = [
+    '三分钟，撕开兽潮！',
+    '一局三分钟，爽感拉满。',
+    '今天的兽潮，你顶得住吗？',
+    '点触走位，自动开火，构筑成型！'
+  ];
+  // Draws the vertical share card (720x960) from the last settlement snapshot.
+  // Returns a PNG data URL, or '' when no settlement exists yet.
+  function buildShareCardDataUrl() {
+    var snap = state.lastSettlement;
+    if (!snap) return '';
+    var cv = document.createElement('canvas');
+    cv.width = 720;
+    cv.height = 960;
+    var ctx = cv.getContext('2d');
+    if (!ctx) return '';
+    var top = getTopCodexMilestone();
+    var frameColor = top ? top.frame : '#3A2C1C';
+    var grad = ctx.createLinearGradient(0, 0, 0, 960);
+    grad.addColorStop(0, '#171009');
+    grad.addColorStop(1, '#241207');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 720, 960);
+    ctx.lineWidth = 18;
+    ctx.strokeStyle = frameColor;
+    ctx.strokeRect(9, 9, 702, 942);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,210,60,0.5)';
+    ctx.strokeRect(30, 30, 660, 900);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFD23C';
+    ctx.font = '900 84px "ZCOOL KuaiLe", "Baloo 2", sans-serif';
+    ctx.fillText('三分钟兽潮', 360, 140);
+    ctx.fillStyle = '#F5E9D0';
+    ctx.font = '700 34px sans-serif';
+    ctx.fillText(snap.mode === 'daily' ? '每日挑战 · ' + snap.dateStr : '普通模式 · ' + snap.dateStr, 360, 200);
+    if (snap.mode === 'daily' && snap.ruleName) {
+      ctx.fillStyle = '#3CF0B0';
+      ctx.font = '700 36px sans-serif';
+      ctx.fillText('今日规则：' + snap.ruleName, 360, 258);
+    }
+    var ch = CHARACTERS[snap.character] || CHARACTERS.flame;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 44px sans-serif';
+    ctx.fillText('出战核心：' + ch.name, 360, 348);
+    if (snap.mode === 'daily') {
+      ctx.fillStyle = '#FFD23C';
+      ctx.font = '900 120px "Baloo 2", sans-serif';
+      ctx.fillText(String(snap.score), 360, 500);
+      ctx.fillStyle = '#F5E9D0';
+      ctx.font = '700 32px sans-serif';
+      ctx.fillText('挑战得分', 360, 552);
+    }
+    ctx.font = '700 40px sans-serif';
+    ctx.fillStyle = '#F5E9D0';
+    ctx.fillText('击杀 ' + snap.kills + ' · 存活 ' + formatClock(snap.time) + ' · Lv.' + snap.level, 360, 640);
+    ctx.fillText(snap.won ? (snap.bossKilled ? '★ 击溃虚空巨像！' : '★ 防线守稳 · 胜利') : '防线失守，再接再厉', 360, 706);
+    if (top) {
+      ctx.fillStyle = top.frame;
+      ctx.font = '900 44px sans-serif';
+      ctx.fillText('称号『' + top.title + '』', 360, 792);
+    }
+    ctx.fillStyle = '#C9B892';
+    ctx.font = '700 34px sans-serif';
+    var line = SHARE_CARD_LINES[hashDateSeed(snap.dateStr + snap.mode) % SHARE_CARD_LINES.length];
+    ctx.fillText(line, 360, 884);
+    return cv.toDataURL('image/png');
+  }
+  var g03ShareCard = { title: '三分钟兽潮', imageUrl: '' };
+  function refreshShareCard() {
+    var url = buildShareCardDataUrl();
+    if (url) {
+      g03ShareCard.imageUrl = url;
+      g03ShareCard.title = '三分钟兽潮 · ' + (state.lastSettlement ? state.lastSettlement.dateStr : '');
+    }
+    if (typeof window !== 'undefined') window.__g03ShareCard = g03ShareCard;
+    return url;
+  }
+  // WeChat share pre-wire: when running inside WeChat, register the share
+  // handler so the card image is used as the share thumbnail (imageUrl
+  // form). On the web build the card is shown as a downloadable image.
+  if (typeof wx !== 'undefined' && wx && typeof wx.onShareAppMessage === 'function') {
+    try {
+      wx.onShareAppMessage(function () {
+        return { title: g03ShareCard.title, imageUrl: g03ShareCard.imageUrl };
+      });
+    } catch (e) {}
+  }
+
   // Cropped portrait loader from assets-ref/heroes-lineup.webp (ART-ORDER §4 & FULLDEMO-ORDER §3)
   var heroLineupImg = new Image();
   var heroLineupLoaded = false;
@@ -15305,6 +15580,7 @@
       codexActiveTab = tabId;
     }
     var summary = getCodexSummary();
+    renderCodexMilestones(); // ROUND 5.7 Codex B
 
     if (elCodexProgressLine) {
       elCodexProgressLine.textContent =
@@ -15991,9 +16267,30 @@
     state.character = activeCharId;
     profile.lastChar = activeCharId;
 
+    // ROUND 5.7: consume a pending daily-challenge start. Daily runs use the
+    // date seed + a fixed Run-2 tier and never advance the normal ladder.
+    // Forced (harness) runs can never become daily runs.
+    state.daily.active = false;
+    state.daily.score = 0;
+    state.daily.rewardSec = -1;
+    state.daily.rewardState = '';
+    state.daily.isBest = false;
+    if (pendingDaily && state.forcedRunIndex === null) {
+      var dInfo = getDailyInfoFor(dailyTodayStr());
+      state.daily.active = true;
+      state.daily.dateStr = dInfo.dateStr;
+      state.daily.ruleId = dInfo.ruleId;
+      state.daily.seed = dInfo.seed;
+      pendingDaily = false; // cleared only on consumption (Codex 5.7 Medium)
+    }
+    state.bossKilled = false;
+
     // Advance meta run count unless forced via debug.setRunIndex (difficulty tier semantics unchanged)
     if (state.forcedRunIndex !== null) {
       state.runIndex = state.forcedRunIndex;
+      saveProfile(profile);
+    } else if (state.daily.active) {
+      state.runIndex = DAILY_RUN_INDEX;
       saveProfile(profile);
     } else {
       var prev = loadMetaRunCount();
@@ -16057,9 +16354,10 @@
     }
     syncTeachDashUi();
 
-    // Re-seed deterministic RNG
-    simRng = createMulberry32(state.seed);
-    fxRng = createMulberry32(state.seed ^ 0x9E3779B9);
+    // Re-seed deterministic RNG (ROUND 5.7: daily runs reseed from the date)
+    var runSeed = state.daily.active ? state.daily.seed : state.seed;
+    simRng = createMulberry32(runSeed);
+    fxRng = createMulberry32(runSeed ^ 0x9E3779B9);
     nextEnemyUid = 1;
 
     // Clear all pools
@@ -16388,6 +16686,12 @@
       state.dash.openingHintShown = true;
     }
 
+    // ROUND 5.7: announce today's rule on the shared banner channel
+    if (state.daily.active) {
+      var dRule = DAILY_RULE_BY_ID[state.daily.ruleId];
+      if (dRule) showBanner('每日挑战 · ' + dRule.name, dRule.desc, '#3CF0B0', 1.6);
+    }
+
     renderHudBuffs(null);
     updateHudDom();
     updateDodgeUi();
@@ -16398,6 +16702,66 @@
     if (state.onboarding && state.onboarding.open) closeOnboarding();
     // ROUND54: account-first battle entry -> onboarding guide holds the sim at t=0
     maybeOpenOnboarding();
+  }
+
+  // ROUND 5.7: settlement block for the daily challenge (score breakdown,
+  // actual reward seconds credited) + Codex B milestone line; also snapshots
+  // the run for the share card in BOTH modes.
+  function renderDailySettlement(newMilestones, outcome) {
+    var dRule = state.daily.active ? DAILY_RULE_BY_ID[state.daily.ruleId] : null;
+    state.lastSettlement = {
+      mode: state.daily.active ? 'daily' : 'normal',
+      dateStr: state.daily.active ? state.daily.dateStr : localDateStr(new Date()),
+      character: state.character,
+      won: outcome === 'won',
+      bossKilled: !!state.bossKilled,
+      kills: state.kills,
+      time: Math.floor(state.time),
+      level: state.level,
+      score: state.daily.active ? state.daily.score : 0,
+      ruleName: dRule ? dRule.name : ''
+    };
+    refreshShareCard();
+    updateDailyMenuUi();
+    if (!elEndDailySlot) return;
+    var html = '';
+    if (state.daily.active) {
+      var pd = profile.daily || { bestScore: 0, streak: 0 };
+      var parts = [];
+      if (outcome === 'won') parts.push('通关 +' + DAILY_SCORE_CLEAR);
+      parts.push('击杀 ' + state.kills + '×' + DAILY_SCORE_PER_KILL);
+      parts.push('存活 ' + Math.floor(state.time) + 's×' + DAILY_SCORE_PER_SEC);
+      if (state.bossKilled) parts.push('Boss 击杀 +' + DAILY_SCORE_BOSS);
+      var rewardLine;
+      if (state.daily.rewardState === 'granted') {
+        rewardLine = '每日奖励：避障银行 +' + state.daily.rewardSec + ' 秒已入账（今日首局）';
+      } else if (state.daily.rewardState === 'capped') {
+        rewardLine = '每日奖励：避障银行已满 ' + DODGE_BANK_MAX + ' 秒，本次实际入账 +0 秒';
+      } else {
+        rewardLine = '今日奖励已领取（每日限一次）';
+      }
+      html += '<div class="daily-settle" data-daily-settle="true">' +
+        '<div class="daily-settle-head">每日挑战 · ' + (dRule ? dRule.name : '') +
+          (state.daily.isBest ? ' <span class="daily-best-tag">新纪录！</span>' : '') + '</div>' +
+        '<div class="daily-settle-score">' + state.daily.score + ' 分</div>' +
+        '<div class="daily-settle-parts">' + parts.join(' · ') + '</div>' +
+        '<div class="daily-settle-meta">最高分 ' + (pd.bestScore || 0) + ' · 连打 ' + (pd.streak || 0) + ' 天</div>' +
+        '<div class="daily-settle-reward" data-daily-reward="' + state.daily.rewardSec + '">' + rewardLine + '</div>' +
+      '</div>';
+    }
+    if (newMilestones && newMilestones.length) {
+      for (var nmi = 0; nmi < newMilestones.length; nmi++) {
+        html += '<div class="codex-ms-earned" data-milestone="' + newMilestones[nmi].id + '">图鉴里程碑达成：称号『' +
+          newMilestones[nmi].title + '』（分享卡已换' + newMilestones[nmi].frameName + '）</div>';
+      }
+    }
+    if (html) {
+      elEndDailySlot.innerHTML = html;
+      elEndDailySlot.classList.remove('hidden');
+    } else {
+      elEndDailySlot.innerHTML = '';
+      elEndDailySlot.classList.add('hidden');
+    }
   }
 
   function enterEndPhase(outcome) {
@@ -16422,17 +16786,65 @@
 
     // Compute run gem payout, increment completedRuns (+1 settled run, win or loss) & mastery (+1), flush codex & persist profile
     state.endGemsBase = Math.max(10, Math.floor(state.runGemsCollected + state.kills * 0.5 + (outcome === 'won' ? 50 : 0)));
+    // ROUND 5.7 daily rule 'greed': settlement gem payout x1.5 (daily only)
+    var dailyModsG = getDailyMods();
+    if (dailyModsG && dailyModsG.payoutMul) {
+      state.endGemsBase = Math.floor(state.endGemsBase * dailyModsG.payoutMul);
+    }
     state.endGemsFinal = state.endGemsBase;
     state.doubleAdUsed = false;
     profile.completedRuns = (profile.completedRuns || 0) + 1;
     profile.totalGems += state.endGemsBase;
     profile.mastery[state.character] = (profile.mastery[state.character] || 0) + 1;
     flushRunCodexToProfile(outcome);
+    // ROUND 5.7: daily settlement — score / best / streak / first-run reward.
+    // Reaching settlement is enough for the reward (boss kill NOT required);
+    // the +10s grant lands once per local day and is truncated by the 30s
+    // bank cap; state.daily.rewardSec always holds the ACTUAL credited secs.
+    if (state.daily.active) {
+      var dScore = (outcome === 'won' ? DAILY_SCORE_CLEAR : 0) +
+        state.kills * DAILY_SCORE_PER_KILL +
+        Math.floor(state.time) * DAILY_SCORE_PER_SEC +
+        (state.bossKilled ? DAILY_SCORE_BOSS : 0);
+      state.daily.score = dScore;
+      if (!profile.daily) profile.daily = { lastPlayDate: '', lastRewardDate: '', bestScore: 0, bestDate: '', streak: 0 };
+      var pd = profile.daily;
+      if (pd.lastPlayDate !== state.daily.dateStr) {
+        var dParts = state.daily.dateStr.split('-');
+        var dObj = new Date(+dParts[0], (+dParts[1] || 1) - 1, +dParts[2] || 1);
+        dObj.setDate(dObj.getDate() - 1);
+        pd.streak = (pd.lastPlayDate === localDateStr(dObj)) ? (pd.streak || 0) + 1 : 1;
+        pd.lastPlayDate = state.daily.dateStr;
+      }
+      if (dScore > (pd.bestScore || 0)) {
+        pd.bestScore = dScore;
+        pd.bestDate = state.daily.dateStr;
+        state.daily.isBest = true;
+      }
+      // Reward eligibility is keyed to the SETTLEMENT calendar day (Codex
+      // 5.7 High): a run started before midnight but settled after it draws
+      // on the new day's single grant, so one calendar day can never pay
+      // the +10s twice. Score/best/streak stay keyed to the challenge date.
+      var rewardDate = dailyTodayStr();
+      if (pd.lastRewardDate !== rewardDate) {
+        pd.lastRewardDate = rewardDate;
+        var rewardRoom = Math.max(0, DODGE_BANK_MAX - profile.dodgeBank);
+        var rewardWant = Math.min(DAILY_REWARD_SEC, rewardRoom);
+        state.daily.rewardSec = rewardWant > 0 ? creditDodgeBank(rewardWant) : 0;
+        state.daily.rewardState = state.daily.rewardSec > 0 ? 'granted' : 'capped';
+      } else {
+        state.daily.rewardSec = 0;
+        state.daily.rewardState = 'already';
+      }
+    }
+    // ROUND 5.7 Codex B: award milestone titles from the flushed codex
+    var newMilestones = checkCodexMilestones();
     saveProfile(profile);
     updateCodexEntryBadge();
     updateMasteryCardsUi();
     updateStartLegacyUi();
     renderSettlementDiscoveries();
+    renderDailySettlement(newMilestones, outcome); // ROUND 5.7
     renderLegacySelector();
 
     elEndPanel.classList.toggle('end-win', outcome === 'won');
@@ -16593,6 +17005,36 @@
   elStartBtn.addEventListener('click', function () {
     startRun();
   });
+
+  // ROUND 5.7: daily challenge entry (character already picked on the menu)
+  if (elDailyBtn) {
+    elDailyBtn.addEventListener('click', function () {
+      pendingDaily = true;
+      startRun();
+    });
+  }
+
+  // ROUND 5.7: share card — generate + preview (web: long-press/download;
+  // WeChat: the wx.onShareAppMessage handler registered at boot uses it)
+  if (elEndShareBtn) {
+    elEndShareBtn.addEventListener('click', function () {
+      var url = refreshShareCard();
+      if (url && elShareImg && elShareOverlay) {
+        elShareImg.src = url;
+        elShareOverlay.classList.remove('hidden');
+      }
+    });
+  }
+  if (elShareCloseBtn && elShareOverlay) {
+    elShareCloseBtn.addEventListener('click', function () {
+      elShareOverlay.classList.add('hidden');
+    });
+  }
+  if (elShareOverlay) {
+    elShareOverlay.addEventListener('click', function (e) {
+      if (e.target === elShareOverlay) elShareOverlay.classList.add('hidden');
+    });
+  }
 
   // ROUND54: manual re-open of the onboarding guide from the start screen
   if (elStartOnboardingBtn) {
@@ -17191,6 +17633,25 @@
         },
         deployables: getDeployablesSummary(),
         audio: AudioEngine.getState(),
+        // ROUND 5.7: daily challenge + Codex B readout
+        daily: {
+          active: !!state.daily.active,
+          dateStr: state.daily.dateStr || '',
+          ruleId: state.daily.ruleId || '',
+          seed: state.daily.seed || 0,
+          score: state.daily.score || 0,
+          rewardSec: state.daily.rewardSec,
+          rewardState: state.daily.rewardState || '',
+          isBest: !!state.daily.isBest,
+          bossKilled: !!state.bossKilled,
+          best: profile.daily ? (profile.daily.bestScore || 0) : 0,
+          streak: profile.daily ? (profile.daily.streak || 0) : 0,
+          lastRewardDate: profile.daily ? (profile.daily.lastRewardDate || '') : '',
+          codexMilestones: (profile.codexMilestones || []).slice(),
+          codexCount: getCodexDiscoveredCount(),
+          codexTitle: (function () { var t = getTopCodexMilestone(); return t ? t.title : ''; })(),
+          shareImage: g03ShareCard.imageUrl ? g03ShareCard.imageUrl.slice(0, 22) : ''
+        },
         dodge: {
           active: state.dodge.active,
           effectiveActive: state.dodge.active || state.dodge.freeBonusTimer > 0,
@@ -17871,6 +18332,25 @@
         }
         return state.seed;
       },
+      // ROUND 5.7 daily challenge hooks (smoke/diagnostics)
+      dailyInfo: function (dateStr) {
+        return getDailyInfoFor(typeof dateStr === 'string' && dateStr ? dateStr : dailyTodayStr());
+      },
+      setDailyDateOverride: function (strOrNull) {
+        dailyDateOverride = (typeof strOrNull === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(strOrNull)) ? strOrNull : null;
+        updateDailyMenuUi();
+        return dailyTodayStr();
+      },
+      startDaily: function () {
+        state.forcedRunIndex = null;
+        pendingDaily = true;
+        startRun();
+        return state.daily.active;
+      },
+      buildShareCard: function () {
+        var url = refreshShareCard();
+        return url ? { ok: true, prefix: url.slice(0, 22), length: url.length } : { ok: false, prefix: '', length: 0 };
+      },
       stepFrames: function (n) {
         // Deterministic frame-stepping helper for golden replay verification (§11.3)
         var frames = Math.max(1, Math.floor(Number(n) || 1));
@@ -17999,6 +18479,7 @@
     if (state.onboarding && state.onboarding.open) positionOnboardingBadges();
   });
   updateRunBadge();
+  updateDailyMenuUi();
   updateHudDom();
   updateDodgeUi();
   updateVfxToggleUi();

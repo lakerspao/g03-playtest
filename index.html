@@ -2809,6 +2809,78 @@
       border-color: #ffd23c;
       color: #ffd23c;
     }
+    /* ROUND 5.7 — daily challenge / share card / Codex B */
+    .daily-btn {
+      width: 100%;
+      margin-top: 8px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 2px solid #3CF0B0;
+      background: rgba(60, 240, 176, 0.12);
+      color: #3CF0B0;
+      font-weight: 800;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .daily-info {
+      margin-top: 6px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #C9B892;
+      text-align: center;
+    }
+    .daily-settle {
+      margin: 10px 0 4px;
+      padding: 10px 12px;
+      border: 2px solid #3CF0B0;
+      border-radius: 12px;
+      background: rgba(60, 240, 176, 0.08);
+      text-align: center;
+    }
+    .daily-settle-head { font-weight: 800; color: #3CF0B0; font-size: 14px; }
+    .daily-best-tag { color: #FFD23C; }
+    .daily-settle-score { font-size: 30px; font-weight: 900; color: #FFD23C; margin: 2px 0; }
+    .daily-settle-parts, .daily-settle-meta { font-size: 12px; color: #C9B892; }
+    .daily-settle-reward { margin-top: 4px; font-size: 13px; font-weight: 700; color: #3CF0B0; }
+    .codex-ms-earned {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #FFD23C;
+      color: #FFD23C;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      background: rgba(255, 210, 60, 0.08);
+    }
+    .codex-milestones {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin: 6px 0 2px;
+    }
+    .codex-ms-label { font-size: 12px; color: #C9B892; font-weight: 700; }
+    .codex-ms-chip {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid #55483A;
+      color: #8A7B63;
+    }
+    .codex-ms-chip.got {
+      border-color: var(--ms-color);
+      color: var(--ms-color);
+      font-weight: 800;
+    }
+    .share-panel { max-width: 340px; }
+    .share-img {
+      display: block;
+      width: 100%;
+      max-width: 300px;
+      margin: 10px auto;
+      border-radius: 10px;
+    }
   </style>
 </head>
 <body>
@@ -2972,6 +3044,8 @@
           </button>
         </div>
         <button id="start-btn" class="primary-btn" type="button">直接开战</button>
+        <button id="daily-btn" class="daily-btn" type="button">每日挑战（今日规则限定）</button>
+        <div class="daily-info" id="daily-info">今日规则：—</div>
         <button id="start-onboarding-btn" class="onboarding-link-btn" type="button">操作说明（冲刺 / 避障）</button>
       </div>
     </div>
@@ -3020,6 +3094,7 @@
             <div class="codex-title">兽潮图鉴</div>
             <div class="codex-progress-line" id="codex-progress-line">怪 0/9 · 武器 0/23 · Buff 0/23 · 词缀 0/16 · 觉醒 0/8 · 共鸣 0/9 · 稀有 0/7</div>
             <div class="codex-purpose" id="codex-purpose">图鉴：你的收藏档案，集齐一章得称号</div>
+            <div class="codex-milestones" id="codex-milestones"></div>
           </div>
           <button id="codex-close-btn" type="button" aria-label="关闭图鉴">关闭</button>
         </div>
@@ -3068,6 +3143,7 @@
         </div>
         <div class="end-total-gems" id="res-total-gems">档案总晶片：0</div>
         <div id="end-discoveries-slot" class="hidden"></div>
+        <div id="end-daily-slot" class="hidden"></div>
         <div class="legacy-section" id="legacy-section">
           <div class="legacy-header">
             <span class="legacy-title">传承一件 · 下局自动带入</span>
@@ -3078,8 +3154,21 @@
         </div>
         <div class="end-btn-stack">
           <button id="end-double-btn" class="ad-cta-btn gold" type="button">看广告 · 双倍晶片奖励</button>
+          <button id="end-share-btn" class="secondary-btn" type="button">生成分享卡</button>
           <button id="restart-same-char-btn" class="primary-btn" type="button">同角色再来一局</button>
           <button id="restart-btn" class="secondary-btn" type="button">返回主页（换角色）</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Share Card Overlay (ROUND 5.7) -->
+    <div class="overlay hidden" id="share-overlay">
+      <div class="panel share-panel">
+        <div class="title">分享卡</div>
+        <div class="subtitle">长按图片保存，或截图分享给好友</div>
+        <img id="share-img" class="share-img" alt="三分钟兽潮分享卡" />
+        <div class="end-btn-stack">
+          <button id="share-close-btn" class="secondary-btn" type="button">关闭</button>
         </div>
       </div>
     </div>

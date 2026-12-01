@@ -141,10 +141,8 @@
     { id: 'cm4', at: 65, title: '收藏大家', frame: '#3CF0B0', frameName: '翡翠框' },
     { id: 'cm5', at: 80, title: '传奇猎手', frame: '#FF3D68', frameName: '绯红框' },
     { id: 'cm6', at: 92, title: '潮汐君主', frame: '#7C5CFF', frameName: '紫晶框' },
-    // ROUND 5.12a: cm7 is the FULL-COMPLETION tier; the codex total grew
-    // 101 -> 104 with the three freshness-package monsters, so the tier
-    // follows the total (104). Intermediate tiers are untouched.
-    { id: 'cm7', at: 104, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
+    // The full-completion tier follows the codex total (105 after F2).
+    { id: 'cm7', at: 105, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
   ];
 
   // =========================================================================
@@ -297,15 +295,15 @@
     var seed = hashDateSeed('g03-daily-' + dateStr);
     var rule = DAILY_RULES[seed % DAILY_RULES.length];
     var hardRule = getDailyHardRuleFor(dateStr, rule.id);
-    // ROUND 5.10: the daily boss form is date-derived too (its own hash
-    // stream), so every player faces the same Colossus form that day.
-    var bossForm = BOSS_FORMS[hashDateSeed('g03-daily-boss-' + dateStr) % BOSS_FORMS.length];
+    var bossId = BOSS_IDS[(hashDateSeed('g03-daily-boss-id-' + dateStr) >>> 16) % BOSS_IDS.length];
+    var bossFormId = bossId === 'colossus'
+      ? BOSS_FORMS[hashDateSeed('g03-daily-boss-' + dateStr) % BOSS_FORMS.length].id : '';
     return {
       dateStr: dateStr, seed: seed, ruleId: rule.id, ruleName: rule.name, ruleDesc: rule.desc,
       tierRunIndex: getDailyTierRunIndex(),
       hardRuleId: hardRule.id, hardRuleName: hardRule.name, hardRuleDesc: hardRule.desc,
       hardScoreMul: DAILY_HARD_SCORE_MUL,
-      bossFormId: bossForm.id, bossFormName: bossForm.name
+      bossId: bossId, bossFormId: bossFormId, bossFormName: describeBoss(bossId, bossFormId).formName
     };
   }
   // ROUND 5.7b: combine two rule mod sets for the hard stack — every
@@ -437,12 +435,8 @@
   //             already fires rings on the existing per-tier table (Run 1
   //             borrows the Run 2 row), phase 2 fires a same-parameter echo
   //             ring 0.45s after each main ring. No summon, no charge.
-  // Draw plumbing mirrors the 5.8 mutator exactly: Math.random at the meta
-  // layer (never simRng, so Golden / calibration determinism is untouched),
-  // the previous run's form is excluded, the settlement of a normal run
-  // pre-draws the NEXT run's form into profile.bossForm.nextId (preview ==
-  // actual), and daily runs take their form from the date seed instead
-  // (getDailyInfoFor), the same for every player that day.
+  // Natural Colossus draws use Math.random and exclude the latest natural
+  // Colossus form. Daily Colossus draws use their original date hash.
   // =========================================================================
   var BOSS_FORMS = [
     { id: 'summon', name: '召唤形态', desc: '周期召唤潮涌仔围攻，各个击破' },
@@ -459,6 +453,7 @@
     return typeof id === 'string' && Object.prototype.hasOwnProperty.call(BOSS_FORM_BY_ID, id);
   }
   var debugForcedBossForm = ''; // debug/smoke/calibration only; '' = no force
+  var debugForcedBossId = '';
   var debugBossFormSuppressed = false; // debug/smoke only; never set in production
   function isBossFormSuppressed() {
     if (debugBossFormSuppressed) return true;
@@ -475,9 +470,61 @@
     if (!pool.length) pool = BOSS_FORMS;
     return pool[Math.floor(Math.random() * pool.length)].id;
   }
-  function bossFormName(id) {
-    var f = isBossFormId(id) ? BOSS_FORM_BY_ID[id] : BOSS_FORM_BY_ID.summon;
-    return f ? f.name : '';
+  var BOSS_IDS = ['colossus', 'loom_spider'];
+  var BOSS_HP_BY_TIER = [1150, 820, 1300];
+  var BOSS_BY_ID = {
+    colossus: {
+      id: 'colossus', name: '虚空巨像', codexId: 'boss',
+      spriteKey: 'enemy_boss', spriteKeyP2: 'enemy_boss_p2',
+      color: '#FF3D68', stroke: '#FFE26A', phase2Color: '#FF2EF5', hpByTier: BOSS_HP_BY_TIER
+    },
+    loom_spider: {
+      id: 'loom_spider', name: '织隙蛛', codexId: 'loom_spider',
+      spriteKey: 'enemy_loom_spider', spriteKeyP2: 'enemy_loom_spider_p2',
+      weaveSpriteKey: 'enemy_loom_spider_weave', weaveSpriteKeyP2: 'enemy_loom_spider_p2_weave',
+      counterTip: '看到织线就横切，双线时走斜角',
+      color: '#77CDE5', stroke: '#BAF4FF', phase2Color: '#BAF4FF', hpByTier: BOSS_HP_BY_TIER,
+      bandDamageByTier: [7, 7, 10], bandIntervalByTier: [6.4, 6.4, 5.0],
+      firstWeaveDelay: 3.2, phase2WeaveDelay: 2.0, weaveDuration: 1.0
+    }
+  };
+
+  function isBossId(id) {
+    return typeof id === 'string' && Object.prototype.hasOwnProperty.call(BOSS_BY_ID, id);
+  }
+
+  function describeBoss(bossId, formId) {
+    var boss = isBossId(bossId) ? BOSS_BY_ID[bossId] : BOSS_BY_ID.colossus;
+    var form = boss.id === 'colossus'
+      ? (isBossFormId(formId) ? BOSS_FORM_BY_ID[formId] : BOSS_FORM_BY_ID.summon) : null;
+    return {
+      bossId: boss.id, formId: form ? form.id : '', name: boss.name, formName: form ? form.name : '',
+      label: form ? boss.name + ' · ' + form.name : boss.name,
+      counterTip: form ? form.desc : boss.counterTip
+    };
+  }
+
+  function isBossPair(bossId, formId) {
+    return isBossId(bossId) && (bossId === 'colossus' ? isBossFormId(formId) : formId === '');
+  }
+
+  function readNextBossPreview(data) {
+    var bossId = data.boss.nextId;
+    var formId = data.bossForm.nextId;
+    if (!isBossPair(bossId, formId) || bossId === data.boss.lastId) return null;
+    if (bossId === 'colossus' && formId === data.bossForm.lastId) return null;
+    return { bossId: bossId, formId: formId };
+  }
+
+  function drawBoss(excludeId, excludeColossusForm) {
+    var pool = BOSS_IDS.filter(function (id) { return id !== excludeId; });
+    var bossId = pool[Math.floor(Math.random() * pool.length)];
+    return { bossId: bossId, formId: bossId === 'colossus' ? drawBossForm(excludeColossusForm) : '' };
+  }
+
+  function writeNextBossPreview(data, preview) {
+    data.boss.nextId = preview ? preview.bossId : '';
+    data.bossForm.nextId = preview ? preview.formId : '';
   }
 
   // =========================================================================
@@ -830,7 +877,7 @@
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '☈', color: '#6BE0FF',
       shortMech: '每 2.2s 落雷优先劈精英/Boss 并感电 1.5s',
-      desc: '高塔周期落雷，优先重击精英与巨像'
+      desc: '高塔周期落雷，优先重击精英与终局首领'
     },
     {
       id: 'w_mines', name: '踩踩乐', family: 'build', signee: '轨迹布雷连环爆',
@@ -1489,6 +1536,7 @@
       levelUp:       [0.85, 0, 523, 0.01, 0.08, 0.28, 1, 1.2, 0, 0, 196, 0.07, 0.08, 0, 0, 0, 0.04, 0.8, 0.04],
       eliteWarn:     [0.90, 0, 660, 0.01, 0.10, 0.24, 2, 1.5, 0, 0, 220, 0.09, 0.14, 0, 0, 0, 0.05, 0.85, 0.05],
       bossWarn:      [0.95, 0, 110, 0.03, 0.30, 0.45, 2, 1.8, -1.5, 0, 0, 0, 0, 0.25, 0, 0.1, 0.08, 0.85, 0.08, 0, -450],
+      loomPluck:     [0.72, 0, 392, 0.002, 0.045, 0.15, 1, 1.6, -1.4, 0, 196, 0.024, 0, 0.02, 0, 0, 0.022, 0.68],
       chest:         [0.88, 0, 587, 0.01, 0.08, 0.30, 0, 1.0, 0, 0, 293, 0.06, 0.09, 0, 0, 0, 0.06, 0.85, 0.04],
       codexUnlock:   [0.72, 0, 740, 0.01, 0.06, 0.20, 0, 1.0, 0, 0, 220, 0.05, 0, 0, 0, 0, 0.04, 0.80, 0.03],
       dash:          [0.65, 0, 520, 0.005, 0.04, 0.14, 0, 0.7, 14.0, 0, 0, 0, 0, 0.22, 0, 0, 0.01, 0.70, 0.02],
@@ -2212,6 +2260,7 @@
       isMini: false, isElite: false, affix: '', shieldHp: 0,
       buffedByPriest: false,
       fuseActive: false, fuseTimer: 0,
+      bossId: '', bossForm: '', spider: null,
       bossPhase: 1, bossSummonTimer: 0, bossRingTimer: 0, bossChargeTimer: 0,
       // Status layer (ROUND4 §1.2)
       burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
@@ -2577,7 +2626,7 @@
   // =========================================================================
   // 6B. PERSISTENT PROFILE LAYER (g03_profile_v1 — strictly separate from run state)
   // =========================================================================
-  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss', 'shieldbearer', 'orbiter', 'blinker', 'broodmother', 'burrower', 'anchor', 'kiter', 'runner', 'miner'];
+  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss', 'shieldbearer', 'orbiter', 'blinker', 'broodmother', 'burrower', 'anchor', 'kiter', 'runner', 'miner', 'loom_spider'];
   var CHAR_IDS = ['flame', 'gale', 'maul'];
   var adDebugTimeOffsetMs = 0;
 
@@ -2654,9 +2703,8 @@
       // run's mutator (always excluded from the next draw), nextId = the
       // settlement preview draw the next normal run must consume
       mutator: { lastId: '', nextId: '' },
-      // ROUND 5.10: boss form persistence — same contract as the mutator:
-      // lastId = previous normal run's boss form (excluded from the next
-      // draw), nextId = the settlement preview the next run must consume
+      // Identity rotates each normal run. Form history tracks Colossus runs.
+      boss: { lastId: '', nextId: '' },
       bossForm: { lastId: '', nextId: '' },
       // ROUND 5.9: collection pacing state — clears/r3Chars count NORMAL
       // mode wins only; segAnnounced = highest segment whose opening has
@@ -2755,6 +2803,18 @@
         base.bossForm.nextId = rawObj.bossForm.nextId;
       }
     }
+    if (!Object.prototype.hasOwnProperty.call(rawObj, 'boss')) {
+      // Carry forward a valid preview that was already shown before F2.
+      if (base.bossForm.nextId) base.boss.nextId = 'colossus';
+    } else if (rawObj.boss && typeof rawObj.boss === 'object') {
+      if (isBossId(rawObj.boss.lastId)) base.boss.lastId = rawObj.boss.lastId;
+      if (isBossId(rawObj.boss.nextId)) base.boss.nextId = rawObj.boss.nextId;
+      if (base.boss.nextId === 'loom_spider' && rawObj.bossForm &&
+          Object.prototype.hasOwnProperty.call(rawObj.bossForm, 'nextId') && rawObj.bossForm.nextId !== '') {
+        base.boss.nextId = '';
+      }
+    }
+    if (!readNextBossPreview(base)) writeNextBossPreview(base, null);
     if (Array.isArray(rawObj.codexMilestones)) {
       for (var cmx = 0; cmx < rawObj.codexMilestones.length; cmx++) {
         var cmId = rawObj.codexMilestones[cmx];
@@ -3573,8 +3633,7 @@
     daily: { active: false, dateStr: '', ruleId: '', seed: 0, score: 0, scoreBase: 0, rewardSec: -1, rewardState: '', isBest: false,
       // ROUND 5.7b: personal tier + opt-in hard layer for this run
       tier: 0, hard: false, hardRuleId: '', isHardBest: false,
-      // ROUND 5.10: the date-derived boss form for this daily run
-      bossFormId: '' },
+      bossId: '', bossFormId: '' },
     // ROUND 5.9: collection pacing snapshot for this run. poolSegment =
     // highest pool segment available to this run's drafts (3 = full pool;
     // forced/calibration/Golden runs always snapshot 3). pacingFx = the
@@ -3591,11 +3650,11 @@
     // ROUND 5.8: per-run mutator (normal mode) + next-run preview + opening briefing
     runMutator: { ruleId: '' },
     nextMutatorPreviewId: '',
-    runBrief: { pending: false, mutId: '', prevMutId: '', expiresAtMs: 0, visible: false, formId: '', prevFormId: '', daily: false },
-    // ROUND 5.10: this run's boss form (latched at startRun) + the
-    // settlement pre-draw of the NEXT run's form (preview == actual)
+    runBrief: { pending: false, mutId: '', prevMutId: '', expiresAtMs: 0, visible: false,
+      bossId: '', formId: '', prevBossId: '', prevFormId: '', daily: false },
+    bossId: 'colossus',
     bossForm: { formId: 'summon' },
-    nextBossFormPreviewId: '',
+    nextBossPreview: null,
     // ROUND 5.12a: this run's monster roster (null = full roster on the
     // base timetable: forced/calibration/Golden runs without the debug
     // roster seed) + per-run pattern-monster event counters (telemetry for
@@ -3920,6 +3979,8 @@
       summons: 0,
       charges: 0,
       rings: 0,
+      bandStrikes: 0,
+      bandHits: 0,
       barVisible: false,
       phase2SlowMo: 0 // ROUND 5.11: phase-2 moment slow-mo engagements
     },
@@ -5710,35 +5771,23 @@
     if (rb.pending) {
       if (state.phase === 'playing' && !state.adPaused && !(state.onboarding && state.onboarding.open)) {
         var rule = rb.daily ? DAILY_RULE_BY_ID[state.daily.ruleId] : DAILY_RULE_BY_ID[rb.mutId];
+        var briefBoss = rb.bossId ? describeBoss(rb.bossId, rb.formId) : null;
         rb.pending = false;
-        if (rule) {
-          elRunBriefMain.textContent = (rb.daily ? '今日规则：' : '本局变异：') + rule.name;
-          elRunBriefDesc.textContent = rule.desc;
-          var prev = rb.prevMutId ? DAILY_RULE_BY_ID[rb.prevMutId] : null;
-          if (prev && prev.id !== rule.id) {
-            elRunBriefSub.textContent = '上局：' + prev.name + ' → 本局：' + rule.name;
-            elRunBriefSub.classList.remove('hidden');
-          } else {
-            elRunBriefSub.textContent = '';
-            elRunBriefSub.classList.add('hidden');
-          }
-          // ROUND 5.10: the boss-form line rides the same briefing card —
-          // this run's Colossus form, with the 上局 → 本局 contrast when
-          // the form actually changed.
-          if (elRunBriefBoss) {
-            var formDef = BOSS_FORM_BY_ID[rb.formId];
-            if (formDef) {
-              var bossLine = 'Boss：虚空巨像 · ' + formDef.name + ' — ' + formDef.desc;
-              var prevFormDef = rb.prevFormId ? BOSS_FORM_BY_ID[rb.prevFormId] : null;
-              if (prevFormDef && prevFormDef.id !== formDef.id) {
-                bossLine += '（上局：' + prevFormDef.name + '）';
-              }
-              elRunBriefBoss.textContent = bossLine;
-              elRunBriefBoss.classList.remove('hidden');
-            } else {
-              elRunBriefBoss.textContent = '';
-              elRunBriefBoss.classList.add('hidden');
+        if (rule || briefBoss) {
+          elRunBriefMain.textContent = rule ? (rb.daily ? '今日规则：' : '本局变异：') + rule.name : '';
+          elRunBriefDesc.textContent = rule ? rule.desc : '';
+          var prev = rule && rb.prevMutId ? DAILY_RULE_BY_ID[rb.prevMutId] : null;
+          var changedRule = prev && prev.id !== rule.id;
+          elRunBriefSub.textContent = changedRule ? '上局：' + prev.name + ' → 本局：' + rule.name : '';
+          elRunBriefSub.classList.toggle('hidden', !changedRule);
+          if (elRunBriefBoss && briefBoss) {
+            var bossLine = 'Boss：' + briefBoss.label + ' — ' + briefBoss.counterTip;
+            if (rb.prevBossId && (rb.prevBossId !== rb.bossId || rb.prevFormId !== rb.formId)) {
+              bossLine += '（上局：' + describeBoss(rb.prevBossId, rb.prevFormId).label + '）';
             }
+            elRunBriefBoss.textContent = bossLine;
+            elRunBriefBoss.style.whiteSpace = rb.bossId === 'loom_spider' || rb.prevBossId === 'loom_spider' ? 'normal' : '';
+            elRunBriefBoss.classList.remove('hidden');
           }
           elRunBrief.classList.remove('hidden');
           void elRunBrief.offsetWidth;
@@ -7276,7 +7325,7 @@
     sw.isElite = !!isElite;
     sw.isBoss = !!isBoss;
     sw.eventElite = !!eventElite; // ROUND 5.6: 1:30 elite-event marker
-    sw.color = isBoss ? '#FF3D68' : (isElite ? '#FFD23C' : def.color);
+    sw.color = isBoss ? BOSS_BY_ID[state.bossId].color : (isElite ? '#FFD23C' : def.color);
     state.fx.spawnFx++;
     return true;
   }
@@ -7406,6 +7455,9 @@
     e.faceY = spDy / spD;
     e.burrowed = false;
     e.enteredArena = false;
+    e.bossId = '';
+    e.bossForm = '';
+    e.spider = null;
     e.broodTimer = 2.5;
     e.orbitR = 135;
     e.shieldBlocks = 0;
@@ -7460,7 +7512,10 @@
       // at the 162s entrance, before boss HP could matter; the longer fight
       // only reshuffled trajectories). Boss HP is back to 820; cal-D moves
       // the pressure to the 1:30 event elite instead (see elite branch).
-      var bossHp = state.runIndex === 1 ? 1150 : (state.runIndex === 2 ? 820 : 1300);
+      e.bossId = state.bossId;
+      var bossDef = BOSS_BY_ID[e.bossId];
+      var tier = Math.min(3, state.runIndex) - 1;
+      var bossHp = bossDef.hpByTier[tier];
       e.hp = bossHp;
       e.maxHp = bossHp;
       e.speed = def.speed;
@@ -7476,18 +7531,21 @@
       // (chargeStage: 0 = next dash is the first, 1 = the chained second
       // dash of the charge form's phase-2 double dash; ringEchoTimer:
       // barrage form's phase-2 echo ring countdown, -1 = idle)
-      e.bossForm = state.bossForm.formId || 'summon';
+      e.bossForm = state.bossForm.formId;
       e.chargeStage = 0;
       e.ringEchoTimer = -1;
-      e.color = def.color;
-      e.stroke = def.stroke;
+      if (e.bossId === 'loom_spider') {
+        e.spider = { nextWeave: bossDef.firstWeaveDelay, nextHorizontal: true, bands: null };
+      }
+      e.color = bossDef.color;
+      e.stroke = bossDef.stroke;
       // ROUND 5.6: entrance slam — ground-impact ring + dust burst + a short
       // shake inside the existing trauma budget (the debut beat already used
       // 0.55 at warning time; slam adds 0.45, trauma^2 falloff keeps it tame).
       state.bossEvent.entranceAt = state.time;
       state.bossEvent.entranceSlam = true;
-      spawnRingFx(e.x, e.y, 200, '#FF3D68', 0.5, 6, 'ring');
-      spawnRingFx(e.x, e.y, 120, '#FFE26A', 0.38, 4, 'ring');
+      spawnRingFx(e.x, e.y, 200, bossDef.color, 0.5, 6, 'ring');
+      spawnRingFx(e.x, e.y, 120, bossDef.stroke, 0.38, 4, 'ring');
       spawnParticles(e.x, e.y, 16, '#C9A06B', 90, 260, 3, 6, { decorative: true });
       addTrauma(0.45);
     } else {
@@ -7596,7 +7654,7 @@
       if (state.time > 120) e.speed = Math.round(e.speed * 1.34);
     }
 
-    recordMonsterSeen(type);
+    recordMonsterSeen(type === 'boss' ? BOSS_BY_ID[e.bossId].codexId : type);
     // Immediately trim live particles whenever enemy density crosses into a tighter tier (FINISH2-ORDER #3)
     enforceParticleCap();
     return e;
@@ -7619,18 +7677,23 @@
     state.codexBanner.queue.push(text);
   }
 
-  function recordMonsterSeen(type) {
-    if (!ENEMY_DEFS[type]) return;
-    var persisted = profile.codex.monsters[type] && profile.codex.monsters[type].seen;
-    if (!persisted && !state.runCodex.seen[type]) {
-      state.runCodex.seen[type] = true;
-      enqueueCodexUnlock(ENEMY_DEFS[type].name);
+  function getMonsterCodexDef(id) {
+    return id === BOSS_BY_ID.loom_spider.codexId ? BOSS_BY_ID.loom_spider : ENEMY_DEFS[id];
+  }
+
+  function recordMonsterSeen(id) {
+    var def = getMonsterCodexDef(id);
+    if (!def) return;
+    var persisted = profile.codex.monsters[id] && profile.codex.monsters[id].seen;
+    if (!persisted && !state.runCodex.seen[id]) {
+      state.runCodex.seen[id] = true;
+      enqueueCodexUnlock(def.name);
     }
   }
 
-  function recordMonsterKill(type) {
-    if (!ENEMY_DEFS[type]) return;
-    state.runCodex.kills[type] = (state.runCodex.kills[type] || 0) + 1;
+  function recordMonsterKill(id) {
+    if (!getMonsterCodexDef(id)) return;
+    state.runCodex.kills[id] = (state.runCodex.kills[id] || 0) + 1;
   }
 
   function recordBuffObtained(id, isFromRunPick) {
@@ -7910,7 +7973,11 @@
       queueEnemySpawn('boss', ptB.x, ptB.y, ptB.edgeX, ptB.edgeY, false, true);
       AudioEngine.playSfx('bossWarn', 1);
       addTrauma(0.55);
-      showBanner('警告 · 虚空巨像降临', state.runIndex === 1 ? '首局弱化 · ' + bossFormName(state.bossForm.formId) + ' · 击杀即胜' : bossFormName(state.bossForm.formId) + ' · 两阶段强敌 · 击杀即胜', '#FF3D68', 1.5);
+      var boss = describeBoss(state.bossId, state.bossForm.formId);
+      var entranceTip = boss.formName
+        ? (state.runIndex === 1 ? '首局弱化 · ' + boss.formName : boss.formName + ' · 两阶段强敌')
+        : boss.counterTip;
+      showBanner('警告 · ' + boss.name + '降临', entranceTip + ' · 击杀即胜', BOSS_BY_ID[boss.bossId].color, 1.5);
       return;
     }
 
@@ -8342,13 +8409,16 @@
       // ROUND 5.10: the warning names the rolled form + its counterplay line
       var formSub = state.bossForm.formId === 'charge' ? '它会蓄力冲锋，盯住预警' :
         (state.bossForm.formId === 'barrage' ? '它会放射弹幕，贴缝穿行' : '留意脚下冲击环');
+      var warningBoss = describeBoss(state.bossId, state.bossForm.formId);
+      if (!warningBoss.formName) formSub = warningBoss.counterTip;
       var bossTeachSub = '3 秒后入场 · ' + formSub;
       if (state.forcedRunIndex === null && profile.teach && !profile.teach.boss) {
         bossTeachSub = '3 秒后入场 · 最后一只，打死通关！';
         profile.teach.boss = true;
         saveProfile(profile);
       }
-      showBanner('警告 · 虚空巨像（' + bossFormName(state.bossForm.formId) + '）即将降临', bossTeachSub, '#FF3D68', 1.4);
+      var warningName = warningBoss.name + (warningBoss.formName ? '（' + warningBoss.formName + '）' : '');
+      showBanner('警告 · ' + warningName + '即将降临', bossTeachSub, BOSS_BY_ID[warningBoss.bossId].color, 1.4);
     }
 
     // Teaching encirclement at t≈35s on Run 1 (§4); ROUND 5.6b: also on
@@ -10178,9 +10248,10 @@
 
     // Enemy killed!
     var ex = e.x, ey = e.y, etype = e.type, ecolor = e.color, exp = e.xp, wasMini = e.isMini, emaxHp = e.maxHp;
+    var defeatedBoss = etype === 'boss' ? BOSS_BY_ID[e.bossId] : null;
     enemyPool.freeAt(idx);
     state.kills++;
-    recordMonsterKill(etype);
+    recordMonsterKill(defeatedBoss ? defeatedBoss.codexId : etype);
     onResonanceEnemyKilled();
     state.hudDirty = true;
 
@@ -10200,9 +10271,9 @@
     } else if (etype === 'boss') {
       addTrauma(0.85);
       state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
-      spawnRingFx(ex, ey, 165, '#FF3D68', 0.48, 7, 'ring');
-      spawnRingFx(ex, ey, 108, '#FFD23C', 0.36, 5, 'ring');
-      triggerEdgePulse('#FF3D68', 0.60, 440);
+      spawnRingFx(ex, ey, 165, defeatedBoss.color, 0.48, 7, 'ring');
+      spawnRingFx(ex, ey, 108, defeatedBoss.id === 'colossus' ? '#FFD23C' : defeatedBoss.stroke, 0.36, 5, 'ring');
+      triggerEdgePulse(defeatedBoss.color, 0.60, 440);
       AudioEngine.playSfx('explosion', 2);
       // 20 XP crystal shower + immediate victory (§3)
       for (var bg = 0; bg < 20; bg++) {
@@ -12314,6 +12385,72 @@
     }
   }
 
+  function enterBossPhase2(e) {
+    e.bossPhase = 2;
+    var bossDef = BOSS_BY_ID[e.bossId];
+    var title = '巨像暴走 · 二阶段';
+    var sub = e.bossForm === 'charge' ? '连环冲锋启动' : (e.bossForm === 'barrage' ? '双环弹幕启动' :
+      (state.runIndex === 1 ? '冲锋突袭启动' : '冲锋 + 环形洋红弹幕'));
+    if (e.spider) {
+      e.spider.bands = null;
+      e.spider.nextWeave = bossDef.phase2WeaveDelay;
+      title = '织隙蛛 · 二阶段';
+      sub = '双线交织 · 向斜角走';
+    }
+    addTrauma(0.40);
+    spawnRingFx(e.x, e.y, 140, bossDef.phase2Color, 0.42, 6, 'ring');
+    showBanner(title, sub, bossDef.phase2Color, 1.5);
+    // 5.11 phase change: extend the existing wall-clock slow-mo window.
+    var now = performance.now();
+    var juice = state.juice;
+    var deadline = now + 250;
+    juice.slowMoStartMs = now;
+    if (juice.slowMoExpiresAtMs > now) {
+      juice.slowMoExpiresAtMs = Math.max(juice.slowMoExpiresAtMs, deadline);
+      juice.slowMoScale = Math.min(juice.slowMoScale, 0.3);
+    } else {
+      juice.slowMoExpiresAtMs = deadline;
+      juice.slowMoScale = 0.3;
+    }
+    juice.slowMoTimer = Math.max(0, (juice.slowMoExpiresAtMs - now) / 1000);
+    state.bossEvent.phase2SlowMo++;
+  }
+
+  function updateSpiderWeave(e, dt, p) {
+    var spider = e.spider;
+    spider.nextWeave -= dt;
+    if (spider.bands) {
+      spider.bands.remaining -= dt;
+      return;
+    }
+    if (spider.nextWeave > 1e-9) return;
+
+    var cfg = BOSS_BY_ID[e.bossId];
+    var crossed = e.bossPhase === 2;
+    spider.bands = {
+      x: crossed || !spider.nextHorizontal ? p.x : null,
+      y: crossed || spider.nextHorizontal ? p.y : null,
+      halfWidth: e.radius * 0.5,
+      remaining: cfg.weaveDuration
+    };
+    if (!crossed) spider.nextHorizontal = !spider.nextHorizontal;
+    spider.nextWeave += cfg.bandIntervalByTier[Math.min(3, state.runIndex) - 1];
+    AudioEngine.playSfx('loomPluck', 1);
+  }
+
+  function strikeSpiderBands(e, p) {
+    var bands = e.spider.bands;
+    if (!bands || bands.remaining > 1e-9) return;
+    e.spider.bands = null;
+    state.bossEvent.bandStrikes++;
+    var reach = bands.halfWidth + p.radius;
+    if ((bands.x !== null && Math.abs(p.x - bands.x) <= reach) ||
+        (bands.y !== null && Math.abs(p.y - bands.y) <= reach)) {
+      state.bossEvent.bandHits++;
+      hurtPlayer(BOSS_BY_ID[e.bossId].bandDamageByTier[Math.min(3, state.runIndex) - 1]);
+    }
+  }
+
   function updateEnemies(dt) {
     var p = state.player;
     var st = state.stats;
@@ -12467,37 +12604,20 @@
         // Unbalanced / stunned: halts voluntary movement and AI actions (ROUND4 §1.2)
         moveX = 0;
         moveY = 0;
-      } else if (e.type === 'boss') {
-        // Boss 2-phase logic (§3) + ROUND 5.10 forms. The phase skeleton
-        // (transition at 70% HP) and the shared base stat table are
-        // form-independent; only the signature-mechanic wiring differs.
-        // 'summon' below is the pre-5.10 boss, unchanged.
-        var bForm = e.bossForm || 'summon';
+      } else if (e.spider) {
         if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
-          e.bossPhase = 2;
-          addTrauma(0.40);
-          spawnRingFx(e.x, e.y, 140, '#FF2EF5', 0.42, 6, 'ring');
-          // ROUND 5.11 (ruling C, B): the phase turn becomes a MOMENT —
-          // banner presence 1.1s -> 1.5s (act banners already show 1.6s)
-          // plus a short slow-mo through the existing juice time-dilation
-          // pipeline at the exact sanctioned celebration values (0.25s at
-          // 0.30x — the awakening precedent; inside the section-11.92
-          // sensory budget, no new system, no hitstop stacking). The
-          // window is wall-clock based and consumes no simRng.
-          showBanner('巨像暴走 · 二阶段', bForm === 'charge' ? '连环冲锋启动' : (bForm === 'barrage' ? '双环弹幕启动' : (state.runIndex === 1 ? '冲锋突袭启动' : '冲锋 + 环形洋红弹幕')), '#FF2EF5', 1.5);
-          var phaseNowMs = performance.now();
-          var phaseSlowDeadline = phaseNowMs + 250;
-          state.juice.slowMoStartMs = phaseNowMs;
-          if (state.juice.slowMoExpiresAtMs > phaseNowMs) {
-            state.juice.slowMoExpiresAtMs = Math.max(state.juice.slowMoExpiresAtMs, phaseSlowDeadline);
-            state.juice.slowMoScale = Math.min(state.juice.slowMoScale, 0.3);
-          } else {
-            state.juice.slowMoExpiresAtMs = phaseSlowDeadline;
-            state.juice.slowMoScale = 0.3;
-          }
-          state.juice.slowMoTimer = Math.max(0, (state.juice.slowMoExpiresAtMs - phaseNowMs) / 1000);
-          state.bossEvent.phase2SlowMo = (state.bossEvent.phase2SlowMo || 0) + 1;
+          enterBossPhase2(e);
+        } else {
+          updateSpiderWeave(e, dt, p);
         }
+        if (!e.spider.bands) {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.type === 'boss') {
+        // Colossus form mechanics.
+        var bForm = e.bossForm || 'summon';
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
 
         if (e.aiState === 1) {
           // Telegraphing charge (0.7s; the charge form's chained second
@@ -13099,6 +13219,11 @@
       if (!isUnbalanced && !e.burrowed && pDist < hitDist - 1.5) {
         var cDmg = (behavior === 'charger' && e.aiState === 2) ? (ENEMY_DEFS.charger.dashDmg || 16) : e.dmg;
         hurtPlayer(Math.round(cDmg * auraMul));
+      }
+      if (e.spider && !isUnbalanced && state.phase === 'playing') {
+        // The player's giant contact can cross the threshold during this enemy update.
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+        else strikeSpiderBands(e, p);
       }
     }
   }
@@ -14089,6 +14214,64 @@
         k: '#090706', S: '#3C363B', D: '#221E24', L: '#FF2EF5', E: '#FFE3FD'
       }, 4, true);
 
+      // Loom Spider: 26x20, with open gaps between the legs and one white eye.
+      var spiderTorso = [
+        '.......kkkkkkkkkkkk.......',
+        '.....kkSSSSSSSSSSSSkk.....',
+        '....kSSSSSSSSSSSSSSSSk....',
+        '...kSkSSSKKKKKKKKSSSkSk...',
+        '..kSSkSSSLSSSSSSLSSSkSSk..',
+        '.kSk.kSSLLLLLLLLLLSSk.kSk.',
+        'kSk..kSSSSSSSSSSSSSSk..kSk',
+        'kS..kkSSSKKKKKKKKSSSkk..Sk',
+        'k...kSSSSSSSSSSSSSSSSk...k',
+        '...kSkSSSSSSSSSSSSSSkSk...',
+        '.kkSk..kSSSSSSSSSSk..kSkk.',
+        'kSSk..kSSSSSSSSSSSSk..kSSk',
+        'k....kSkSSKKKKKKSSkSk....k',
+        '....kSk.kkSSELSSkk.kSk....',
+        '...kSk....kSSSSk....kSk...'
+      ];
+      var spiderCrossTorso = spiderTorso.slice();
+      spiderCrossTorso.splice(2, 7,
+        '....kSSSSSSSLLSSSSSSSk....',
+        '...kSkSSSKKKLLKKKSSSkSk...',
+        '..kSSkSSSLSSLLSSLSSSkSSk..',
+        '.kSk.kSSLLLLLLLLLLSSk.kSk.',
+        'kSk..kSSSSSSLLSSSSSSk..kSk',
+        'kS..kkSSSKKKLLKKKSSSkk..Sk',
+        'k...kSSSSSSSLLSSSSSSSk...k'
+      );
+      var spiderPalette = { k: '#20243A', K: '#323C57', S: '#465777', L: '#BAF4FF', E: '#FFFFFF' };
+      cache.enemy_loom_spider = bakeMatrix(spiderTorso.concat([
+        '...kk....kSSkkSSk....kk...',
+        '........kSSk..kSSk........',
+        '........kLk....kLk........',
+        '.........k......k.........',
+        '..........................'
+      ]), spiderPalette, 4, true);
+      cache.enemy_loom_spider_weave = bakeMatrix(spiderTorso.concat([
+        '...kk....kSk..kSk....kk...',
+        '........kSk....kSk........',
+        '.......kSLk....kLSk.......',
+        '......kLk........kLk......',
+        '......kk..........kk......'
+      ]), spiderPalette, 4, true);
+      cache.enemy_loom_spider_p2 = bakeMatrix(spiderCrossTorso.concat([
+        '...kk...kSSk..kSSk...kk...',
+        '.......kSSk....kSSk.......',
+        '......kSLk......kLSk......',
+        '.....kLk..........kLk.....',
+        '.....kk............kk.....'
+      ]), spiderPalette, 4, true);
+      cache.enemy_loom_spider_p2_weave = bakeMatrix(spiderCrossTorso.concat([
+        '...kk..kkSSk..kSSkk..kk...',
+        '.....kkSSk......kSSkk.....',
+        '....kSSLk........kLSSk....',
+        '...kLkk............kkLk...',
+        '..kkk................kkk..'
+      ]), spiderPalette, 4, true);
+
       // --- ROUND 5.5 NEW ENEMIES (original matrices, family-color discipline) ---
       // 10) Shieldbearer (壳甲卫): squat steel-blue tortoise-knight; the pale
       // shield face fills the front so the block direction reads at a glance.
@@ -15008,8 +15191,9 @@
     // 8) Enemies
     renderEnemies(c);
 
-    // 8a) ROUND 5.12a: miner telegraphs render ABOVE the enemy layer
+    // 8a) Ground strike warnings stay above the enemy layer.
     renderGroundHazards(c);
+    renderSpiderBands(c, vfxLvRender);
 
     // 8b) Stage C Barracks Robot Minions (ent_minion)
     if (minionPool.count > 0) {
@@ -15823,6 +16007,46 @@
     }
   }
 
+  function renderSpiderBand(c, vertical, center, halfWidth, showFill) {
+    var start = center - halfWidth;
+    var end = center + halfWidth;
+    var length = vertical ? H : W;
+    c.save();
+    if (vertical) {
+      // Work along the band in local coordinates for either orientation.
+      c.transform(0, 1, 1, 0, 0, 0);
+    }
+    if (showFill) {
+      c.fillStyle = 'rgba(119, 205, 229, 0.13)';
+      c.fillRect(0, start, length, 2 * halfWidth);
+    }
+    c.beginPath();
+    c.moveTo(0, start); c.lineTo(length, start);
+    c.moveTo(0, end); c.lineTo(length, end);
+    for (var tick = 18; tick < length; tick += 36) {
+      c.moveTo(tick, start); c.lineTo(tick, start + 8);
+      c.moveTo(tick, end); c.lineTo(tick, end - 8);
+    }
+    c.strokeStyle = '#20243A';
+    c.lineWidth = 6;
+    c.stroke();
+    c.strokeStyle = BOSS_BY_ID.loom_spider.stroke;
+    c.lineWidth = 2;
+    c.stroke();
+    c.restore();
+  }
+
+  function renderSpiderBands(c, vfxLevel) {
+    if (state.bossId !== 'loom_spider' || state.phase === 'won' || state.phase === 'dead') return;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var spider = enemyPool.items[i].spider;
+      if (!spider || !spider.bands) continue;
+      var bands = spider.bands;
+      if (bands.y !== null) renderSpiderBand(c, false, bands.y, bands.halfWidth, vfxLevel !== 'off');
+      if (bands.x !== null) renderSpiderBand(c, true, bands.x, bands.halfWidth, vfxLevel !== 'off');
+    }
+  }
+
   function renderEnemies(c) {
     var p = state.player;
     // ROUND 5.11 (ruling C, B): while the boss is alive the visual
@@ -15841,7 +16065,12 @@
       // Pick pre-baked pixel sprite matching assets-ref/*.webp
       var spKey = 'enemy_chaser';
       if (e.type === 'boss') {
-        spKey = e.bossPhase === 2 ? 'enemy_boss_p2' : 'enemy_boss';
+        var bossDef = BOSS_BY_ID[e.bossId];
+        if (e.spider && e.spider.bands) {
+          spKey = e.bossPhase === 2 ? bossDef.weaveSpriteKeyP2 : bossDef.weaveSpriteKey;
+        } else {
+          spKey = e.bossPhase === 2 ? bossDef.spriteKeyP2 : bossDef.spriteKey;
+        }
       } else if (e.isElite) {
         spKey = 'enemy_elite';
       } else if (e.type === 'splitter' && e.isMini) {
@@ -15926,7 +16155,9 @@
       // ROUND 5.11: boss emphasis — pulsing double ring (outer soft halo +
       // inner crisp ring), phase-tinted like the boss HP bar (15842).
       if (e.type === 'boss') {
-        var bossRingCol = e.bossPhase === 2 ? '255, 46, 245' : '255, 61, 104';
+        var bossRingCol = e.spider
+          ? (e.bossPhase === 2 ? '186, 244, 255' : '119, 205, 229')
+          : (e.bossPhase === 2 ? '255, 46, 245' : '255, 61, 104');
         var bossPulse = 0.55 + Math.sin(state.time * 4) * 0.18;
         c.strokeStyle = 'rgba(' + bossRingCol + ', ' + (bossPulse * 0.45).toFixed(2) + ')';
         c.lineWidth = 6;
@@ -16351,7 +16582,8 @@
     c.fill();
     c.stroke();
 
-    c.fillStyle = boss.bossPhase === 2 ? '#FF2EF5' : '#FF3D68';
+    var bossDef = BOSS_BY_ID[boss.bossId];
+    c.fillStyle = boss.bossPhase === 2 ? bossDef.phase2Color : bossDef.color;
     roundRect(c, bx + 2, by + 2, Math.max(0, (bw - 4) * ratio), bh - 4, 6);
     c.fill();
 
@@ -16359,7 +16591,8 @@
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = '#FFF6E8';
-    c.fillText('虚空巨像 ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W * 0.5, by + bh * 0.5);
+    var bossBarName = bossDef.name + (boss.spider ? (boss.bossPhase === 2 ? ' · 二阶段' : ' · 一阶段') : '');
+    c.fillText(bossBarName + ' ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W * 0.5, by + bh * 0.5);
     c.restore();
   }
 
@@ -16536,7 +16769,10 @@
         elBossBarWrap.classList.remove('hidden');
         elBossBarWrap.classList.toggle('phase2', bossEnt.bossPhase === 2);
         elBossFill.style.width = bPct.toFixed(1) + '%';
-        elBossLabel.textContent = '虚空巨像 · ' + bossFormName(bossEnt.bossForm || 'summon') + ' · ' + (bossEnt.bossPhase === 2 ? '二阶段' : '一阶段');
+        var boss = describeBoss(bossEnt.bossId, bossEnt.bossForm);
+        var bossDef = BOSS_BY_ID[boss.bossId];
+        elBossFill.style.background = bossEnt.spider ? (bossEnt.bossPhase === 2 ? bossDef.phase2Color : bossDef.color) : '';
+        elBossLabel.textContent = boss.label + ' · ' + (bossEnt.bossPhase === 2 ? '二阶段' : '一阶段');
         state.bossEvent.barVisible = true;
       } else {
         elBossBarWrap.classList.add('hidden');
@@ -16559,7 +16795,7 @@
 
   function updateRunBadge() {
     var r = state.forcedRunIndex !== null ? state.forcedRunIndex : state.runIndex;
-    var label = r === 1 ? '新手热身档（前5种怪 + 弱化巨像）' : (r === 2 ? '标准挑战档（完整巨像）' : '全阵容高压档（祭司/自爆/精英解锁）');
+    var label = r === 1 ? '新手热身档（前5种怪 + 终局首领）' : (r === 2 ? '标准挑战档（两阶段终局首领）' : '全阵容高压档（祭司/自爆/精英解锁）');
     elRunBadge.textContent = '第 ' + r + ' 局 · ' + label;
   }
 
@@ -16577,7 +16813,7 @@
     var d = profile.daily || { bestScore: 0, streak: 0, lastRewardDate: '', hardBestScore: 0 };
     var rewardTxt = d.lastRewardDate === info.dateStr ? '今日奖励已领' : '首局到结算领避障 +10s';
     elDailyInfo.textContent = '今日规则：' + info.ruleName + ' · ' + info.ruleDesc +
-      ' ｜ 今日 Boss：虚空巨像 · ' + info.bossFormName +
+      ' ｜ 今日 Boss：' + describeBoss(info.bossId, info.bossFormId).label +
       ' ｜ 今日难度：按你的进度 R' + info.tierRunIndex + ' 档' +
       ' ｜ 最高分 ' + (d.bestScore || 0) +
       ((d.hardBestScore || 0) > 0 ? ' ｜ 加码最高 ' + d.hardBestScore : '') +
@@ -16715,7 +16951,7 @@
     ctx.font = '700 40px sans-serif';
     ctx.fillStyle = '#F5E9D0';
     ctx.fillText('击杀 ' + snap.kills + ' · 存活 ' + formatClock(snap.time) + ' · Lv.' + snap.level, 360, 640);
-    ctx.fillText(snap.won ? (snap.bossKilled ? '★ 击溃虚空巨像！' : '★ 防线守稳 · 胜利') : '防线失守，再接再厉', 360, 706);
+    ctx.fillText(snap.won ? (snap.bossKilled ? '★ 击溃' + describeBoss(snap.bossId, snap.bossFormId).name + '！' : '★ 防线守稳 · 胜利') : '防线失守，再接再厉', 360, 706);
     if (top) {
       ctx.fillStyle = top.frame;
       ctx.font = '900 44px sans-serif';
@@ -16932,12 +17168,16 @@
       html += '<div class="codex-grid two-col">';
       for (var mi = 0; mi < MONSTER_IDS.length; mi++) {
         var mid = MONSTER_IDS[mi];
-        var mDef = ENEMY_DEFS[mid];
+        var mDef = getMonsterCodexDef(mid);
         var mEntry = summary.monsters[mid] || { seen: false, kills: 0 };
+        var mSprite = mEntry.seen && mDef.spriteKeyP2 ? mDef.spriteKeyP2 : (mDef.spriteKey || 'enemy_' + mid);
         var isCh1 = CHAPTER_1_MONSTERS.indexOf(mid) >= 0;
-        var mTag = !mEntry.seen ? '未遭遇' : (mid === 'boss' ? '首领' : (mid === 'elite' ? '精英' : (isCh1 ? '第1章' : '第2章')));
+        var mTag = !mEntry.seen ? '未遭遇' : (mid === 'boss' || mDef.codexId ? '首领' : (mid === 'elite' ? '精英' : (isCh1 ? '第1章' : '第2章')));
         var mName = mEntry.seen ? mDef.name : '???';
-        var mDesc = mEntry.seen ? ('登场 t=' + mDef.debut + 's · 血量 ' + mDef.hp) : '剪影 · 局内遭遇后点亮';
+        var mDesc = '剪影 · 局内遭遇后点亮';
+        if (mEntry.seen) {
+          mDesc = mDef.codexId ? '断纬 → 交织 · ' + mDef.counterTip : '登场 t=' + mDef.debut + 's · 血量 ' + mDef.hp;
+        }
         // ROUND 5.9: kill-count ladder frames — bronze 10 / silver 100 / gold 500
         var mFrame = mEntry.kills >= 500 ? 'gold' : (mEntry.kills >= 100 ? 'silver' : (mEntry.kills >= 10 ? 'bronze' : ''));
         var mStat = '击杀 ' + mEntry.kills +
@@ -16947,7 +17187,7 @@
             ' · 还差 ' + (10 - mEntry.kills) + ' 到铜框');
         html +=
           '<div class="codex-card' + (mEntry.seen ? '' : ' is-silhouette') + (mFrame ? ' kill-frame-' + mFrame : '') + '" data-codex-monster="' + mid + '" data-seen="' + (mEntry.seen ? 'true' : 'false') + '" data-kill-frame="' + mFrame + '" style="--fam-color:' + mDef.color + ';">' +
-            '<div class="codex-icon-box"><canvas class="codex-sprite-canvas" width="36" height="36" data-codex-sprite="enemy_' + mid + '"></canvas></div>' +
+            '<div class="codex-icon-box"><canvas class="codex-sprite-canvas" width="36" height="36" data-codex-sprite="' + mSprite + '"></canvas></div>' +
             '<div class="codex-card-info">' +
               '<div class="codex-card-head">' +
                 '<span class="codex-card-name">' + mName + '</span>' +
@@ -17702,6 +17942,7 @@
     state.daily.hard = false;
     state.daily.hardRuleId = '';
     state.daily.isHardBest = false;
+    state.daily.bossId = '';
     state.daily.bossFormId = '';
     if (pendingDaily && state.forcedRunIndex === null) {
       var dInfo = getDailyInfoFor(dailyTodayStr());
@@ -17712,6 +17953,7 @@
       state.daily.tier = dInfo.tierRunIndex;
       state.daily.hard = !!dailyHardSelected;
       state.daily.hardRuleId = state.daily.hard ? dInfo.hardRuleId : '';
+      state.daily.bossId = dInfo.bossId;
       state.daily.bossFormId = dInfo.bossFormId;
       pendingDaily = false; // cleared only on consumption (Codex 5.7 Medium)
     }
@@ -17844,42 +18086,36 @@
       }
     }
 
-    // ROUND 5.10: latch this run's boss form — the same consumption
-    // contract as the mutator above. Daily runs take the date-derived
-    // form; forced (harness) runs take the debug force or default to
-    // 'summon' (the pre-5.10 boss, so Golden / calibration see zero
-    // change); natural normal runs consume the settlement preview when
-    // present, else draw fresh excluding the previous run's form.
+    state.bossId = 'colossus';
     state.bossForm.formId = 'summon';
-    state.nextBossFormPreviewId = '';
+    state.nextBossPreview = null;
+    var briefPrevBossId = '';
     var briefPrevFormId = '';
+    var naturalBossDraw = !state.daily.active && state.forcedRunIndex === null && !isBossFormSuppressed();
     if (state.daily.active) {
-      state.bossForm.formId = state.daily.bossFormId || 'summon';
+      state.bossId = state.daily.bossId;
+      state.bossForm.formId = state.daily.bossFormId;
     } else if (state.forcedRunIndex !== null) {
-      state.bossForm.formId = debugForcedBossForm || 'summon';
-    } else if (!isBossFormSuppressed()) {
-      if (!profile.bossForm) profile.bossForm = { lastId: '', nextId: '' };
-      briefPrevFormId = profile.bossForm.lastId || '';
-      var formId = '';
-      // Consume the preview only when it is a real form AND differs from
-      // the previous run's form (same guard as the mutator, Codex 5.8
-      // Medium): an equal stored preview falls through to a fresh
-      // excluding draw.
-      if (profile.bossForm.nextId && isBossFormId(profile.bossForm.nextId) &&
-          profile.bossForm.nextId !== briefPrevFormId) formId = profile.bossForm.nextId;
-      if (!formId) formId = drawBossForm(briefPrevFormId);
-      state.bossForm.formId = formId;
-      profile.bossForm.lastId = formId;
-      profile.bossForm.nextId = '';
+      state.bossId = debugForcedBossId || 'colossus';
+      state.bossForm.formId = state.bossId === 'colossus' ? (debugForcedBossForm || 'summon') : '';
+    } else if (naturalBossDraw) {
+      briefPrevBossId = profile.boss.lastId;
+      briefPrevFormId = briefPrevBossId === 'colossus' ? profile.bossForm.lastId : '';
+      var pickedBoss = readNextBossPreview(profile) || drawBoss(briefPrevBossId, profile.bossForm.lastId);
+      state.bossId = pickedBoss.bossId;
+      state.bossForm.formId = pickedBoss.formId;
+      profile.boss.lastId = pickedBoss.bossId;
+      if (pickedBoss.bossId === 'colossus') profile.bossForm.lastId = pickedBoss.formId;
+      writeNextBossPreview(profile, null);
       saveProfile(profile);
     }
     // Opening briefing is armed here and presented by syncPresentationTimers
     // once combat is actually visible (never behind the onboarding layer).
-    // ROUND 5.10: daily runs also get the briefing (their rule + the
-    // date-derived boss form), so the form is known before the fight.
-    state.runBrief.pending = (!!state.runMutator.ruleId || state.daily.active) && state.forcedRunIndex === null;
+    state.runBrief.pending = (!!state.runMutator.ruleId || state.daily.active || naturalBossDraw) && state.forcedRunIndex === null;
     state.runBrief.mutId = state.runMutator.ruleId;
     state.runBrief.prevMutId = briefPrevMutId;
+    state.runBrief.bossId = state.bossId;
+    state.runBrief.prevBossId = briefPrevBossId;
     state.runBrief.formId = state.bossForm.formId;
     state.runBrief.prevFormId = briefPrevFormId;
     state.runBrief.daily = !!state.daily.active;
@@ -18181,6 +18417,8 @@
     state.bossEvent.summons = 0;
     state.bossEvent.charges = 0;
     state.bossEvent.rings = 0;
+    state.bossEvent.bandStrikes = 0;
+    state.bossEvent.bandHits = 0;
     state.bossEvent.barVisible = false;
     state.bossEvent.phase2SlowMo = 0; // ROUND 5.11
     state.director.bannerText = '';
@@ -18301,6 +18539,8 @@
       character: state.character,
       won: outcome === 'won',
       bossKilled: !!state.bossKilled,
+      bossId: state.bossId,
+      bossFormId: state.bossForm.formId,
       kills: state.kills,
       time: Math.floor(state.time),
       level: state.level,
@@ -18368,6 +18608,12 @@
     if (state.runSettled) return;
     state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
+    if (state.bossId === 'loom_spider') {
+      for (var si = 0; si < enemyPool.count; si++) {
+        var spider = enemyPool.items[si].spider;
+        if (spider) spider.bands = null;
+      }
+    }
     state.dodge.active = false;
     if (state.teachDash.phase === 'prompt') resolveTeachDashLesson('ended'); // ROUND 5.6b (Codex #5)
     clearSlowMo();
@@ -18538,17 +18784,10 @@
       state.nextMutatorPreviewId = drawMutatorRule(state.runMutator.ruleId, state.runIndex + 1);
       profile.mutator.nextId = state.nextMutatorPreviewId;
     }
-    // ROUND 5.10: pre-draw the NEXT normal run's boss form at the same
-    // settlement beat (excluding this run's form) and persist it — the
-    // settlement preview and the actual next run are one and the same
-    // draw. Same guards as the mutator: daily runs never pre-draw (their
-    // form is date-derived) and forced harness runs never pre-draw (a
-    // calibration run must not overwrite the player's saved preview).
-    state.nextBossFormPreviewId = '';
+    state.nextBossPreview = null;
     if (!state.daily.active && state.forcedRunIndex === null && !isBossFormSuppressed()) {
-      if (!profile.bossForm) profile.bossForm = { lastId: '', nextId: '' };
-      state.nextBossFormPreviewId = drawBossForm(state.bossForm.formId);
-      profile.bossForm.nextId = state.nextBossFormPreviewId;
+      state.nextBossPreview = drawBoss(state.bossId, profile.bossForm.lastId);
+      writeNextBossPreview(profile, state.nextBossPreview);
     }
     // ROUND 5.7 Codex B: award milestone titles from the flushed codex
     var newMilestones = checkCodexMilestones();
@@ -18566,7 +18805,7 @@
     elEndPanel.classList.toggle('end-dead', outcome === 'dead');
     elEndTitle.textContent = outcome === 'won' ? '防线守稳 · 胜利' : '防线失守';
     elEndSubtitle.textContent = outcome === 'won'
-      ? (state.time < MATCH_DURATION ? '提前击溃虚空巨像！' : '成功撑满 180 秒高密度潮汐！')
+      ? (state.time < MATCH_DURATION ? '提前击溃' + BOSS_BY_ID[state.bossId].name + '！' : '成功撑满 180 秒高密度潮汐！')
       : '调整构筑节奏，再来一局撕开包围网';
 
     elResTime.textContent = formatClock(state.time) + ' (' + Math.floor(state.time) + 's)';
@@ -18599,30 +18838,20 @@
           '</div>';
       }
     }
-    if (!state.daily.active && state.nextBossFormPreviewId) {
-      var nxtForm = BOSS_FORM_BY_ID[state.nextBossFormPreviewId];
-      if (nxtForm) {
-        html += '<div class="mutator-settle" data-boss-form-settle="true">' +
-          '<div class="mutator-settle-cur">本局 Boss：虚空巨像 · ' + bossFormName(state.bossForm.formId) + '</div>' +
-          '<div class="mutator-settle-next" data-next-boss-form="' + nxtForm.id + '">下一局 Boss 预告：虚空巨像 · ' + nxtForm.name +
-          ' <span class="mutator-settle-next-desc">' + nxtForm.desc + '</span></div>' +
-          '</div>';
-      }
-    } else if (state.bossForm && isBossFormId(state.bossForm.formId)) {
-      // No next-form preview exists outside natural normal runs (daily /
-      // forced / suppressed settlements pre-draw nothing), but the form
-      // this run actually fought is still named (Codex round-510 Medium).
-      html += '<div class="mutator-settle" data-boss-form-current="true">' +
-        '<div class="mutator-settle-cur">本局 Boss：虚空巨像 · ' + bossFormName(state.bossForm.formId) + '</div>' +
-        '</div>';
+    var curBoss = describeBoss(state.bossId, state.bossForm.formId);
+    var next = state.nextBossPreview;
+    html += '<div class="mutator-settle" ' + (next ? 'data-boss-form-settle' : 'data-boss-form-current') + '="true">' +
+      '<div class="mutator-settle-cur">本局 Boss：' + curBoss.label + '</div>';
+    if (next) {
+      var nextBoss = describeBoss(next.bossId, next.formId);
+      var formAttr = next.formId ? ' data-next-boss-form="' + next.formId + '"' : '';
+      html += '<div class="mutator-settle-next" data-next-boss-id="' + next.bossId + '"' + formAttr +
+        '>下一局 Boss 预告：' + nextBoss.label +
+        ' <span class="mutator-settle-next-desc">' + nextBoss.counterTip + '</span></div>';
     }
-    if (html) {
-      elEndMutatorSlot.innerHTML = html;
-      elEndMutatorSlot.classList.remove('hidden');
-    } else {
-      elEndMutatorSlot.innerHTML = '';
-      elEndMutatorSlot.classList.add('hidden');
-    }
+    html += '</div>';
+    elEndMutatorSlot.innerHTML = html;
+    elEndMutatorSlot.classList.remove('hidden');
   }
 
   // =========================================================================
@@ -19235,6 +19464,8 @@
   }
 
   window.__g03 = {
+    describeBoss: describeBoss,
+    readNextBossPreview: function () { return readNextBossPreview(profile); },
     selectCharacter: function (id) {
       return selectCharacterInternal(id);
     },
@@ -19398,15 +19629,19 @@
             warnedAt: state.bossEvent.warnedAt,
             spawned: state.director.bossSpawned,
             alive: !!be,
+            id: be ? be.bossId : state.bossId,
             hp: be ? Math.round(be.hp) : 0,
             maxHp: be ? Math.round(be.maxHp) : 0,
             phase: be ? be.bossPhase : 0,
-            form: be ? (be.bossForm || 'summon') : state.bossForm.formId,
+            form: be ? be.bossForm : state.bossForm.formId,
             entranceAt: state.bossEvent.entranceAt,
             entranceSlam: state.bossEvent.entranceSlam,
             summons: state.bossEvent.summons,
             charges: state.bossEvent.charges,
             rings: state.bossEvent.rings,
+            bandStrikes: state.bossEvent.bandStrikes,
+            bandHits: state.bossEvent.bandHits,
+            bands: be && be.spider && be.spider.bands ? Object.assign({}, be.spider.bands) : null,
             barVisible: state.bossEvent.barVisible,
             phase2SlowMo: state.bossEvent.phase2SlowMo || 0 // ROUND 5.11
           };
@@ -19506,6 +19741,8 @@
           hardBest: profile.daily ? (profile.daily.hardBestScore || 0) : 0,
           hardBestDate: profile.daily ? (profile.daily.hardBestDate || '') : '',
           bossKilled: !!state.bossKilled,
+          bossId: state.daily.bossId,
+          bossFormId: state.daily.bossFormId,
           best: profile.daily ? (profile.daily.bestScore || 0) : 0,
           streak: profile.daily ? (profile.daily.streak || 0) : 0,
           lastRewardDate: profile.daily ? (profile.daily.lastRewardDate || '') : '',
@@ -19530,15 +19767,18 @@
         },
         // ROUND 5.10: boss form draw / preview / force readout
         v510: {
-          bossForm: state.bossForm.formId || 'summon',
+          bossForm: state.bossForm.formId,
           nextBossForm: profile.bossForm ? (profile.bossForm.nextId || '') : '',
           lastBossForm: profile.bossForm ? (profile.bossForm.lastId || '') : '',
-          nextBossPreview: state.nextBossFormPreviewId || '',
+          nextBossPreview: state.nextBossPreview ? state.nextBossPreview.formId : '',
           briefForm: state.runBrief.formId || '',
           forcedBossForm: debugForcedBossForm || '',
           bossFormSuppressed: isBossFormSuppressed(),
           dailyBossForm: state.daily.active ? (state.daily.bossFormId || '') : ''
         },
+        runBrief: Object.assign({}, state.runBrief),
+        nextBossPreview: state.nextBossPreview ? Object.assign({}, state.nextBossPreview) : null,
+        lastSettlement: state.lastSettlement ? Object.assign({}, state.lastSettlement) : null,
         // ROUND 5.9: collection pacing readouts (smoke/audit)
         pacing: {
           poolSegment: state.poolSegment,
@@ -19821,12 +20061,19 @@
         var out = [];
         for (var i = 0; i < enemyPool.count; i++) {
           var e = enemyPool.items[i];
-          out.push({
+          var snap = {
             idx: i, type: e.type, baseType: e.baseType, x: Math.round(e.x), y: Math.round(e.y),
             hp: e.hp, maxHp: e.maxHp, aiState: e.aiState, burrowed: !!e.burrowed,
             isElite: !!e.isElite, eventElite: !!e.eventElite, radius: e.radius,
             shieldBlocks: e.shieldBlocks || 0, faceX: Number((e.faceX || 0).toFixed(2)), faceY: Number((e.faceY || 0).toFixed(2))
-          });
+          };
+          if (e.type === 'boss') {
+            snap.bossId = e.bossId;
+            snap.bossForm = e.bossForm;
+            snap.bossPhase = e.bossPhase;
+            snap.bands = e.spider && e.spider.bands ? Object.assign({}, e.spider.bands) : null;
+          }
+          out.push(snap);
         }
         return out;
       },
@@ -20332,7 +20579,11 @@
         saveProfile(profile);
         return profile.mutator.nextId;
       },
-      // ROUND 5.10 boss form hooks (smoke / calibration only)
+      setBossId: function (id) {
+        debugForcedBossId = isBossId(id) ? id : '';
+        return debugForcedBossId;
+      },
+      // Boss draw hooks (smoke / calibration only).
       setBossForm: function (id) {
         debugForcedBossForm = isBossFormId(id) ? id : '';
         return debugForcedBossForm;
@@ -20346,10 +20597,15 @@
         return debugBossFormSuppressed;
       },
       setNextBossForm: function (id) {
-        if (!profile.bossForm) profile.bossForm = { lastId: '', nextId: '' };
-        profile.bossForm.nextId = isBossFormId(id) ? id : '';
+        writeNextBossPreview(profile, isBossFormId(id) ? { bossId: 'colossus', formId: id } : null);
         saveProfile(profile);
         return profile.bossForm.nextId;
+      },
+      setNextBoss: function (bossId, formId) {
+        var preview = isBossPair(bossId, formId) ? { bossId: bossId, formId: formId } : null;
+        writeNextBossPreview(profile, preview);
+        saveProfile(profile);
+        return preview;
       },
       // ROUND 5.12a roster hooks (smoke/calibration): setRosterSeed pins the
       // roster of the NEXT forced run (null restores the full-roster default);

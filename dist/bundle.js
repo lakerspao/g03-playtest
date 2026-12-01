@@ -141,8 +141,8 @@
     { id: 'cm4', at: 65, title: '收藏大家', frame: '#3CF0B0', frameName: '翡翠框' },
     { id: 'cm5', at: 80, title: '传奇猎手', frame: '#FF3D68', frameName: '绯红框' },
     { id: 'cm6', at: 92, title: '潮汐君主', frame: '#7C5CFF', frameName: '紫晶框' },
-    // The full-completion tier follows the codex total (105 after F2).
-    { id: 'cm7', at: 105, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
+    // The full-completion tier follows the codex total (106 after F3).
+    { id: 'cm7', at: 106, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
   ];
 
   // =========================================================================
@@ -470,22 +470,32 @@
     if (!pool.length) pool = BOSS_FORMS;
     return pool[Math.floor(Math.random() * pool.length)].id;
   }
-  var BOSS_IDS = ['colossus', 'loom_spider'];
+  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail'];
   var BOSS_HP_BY_TIER = [1150, 820, 1300];
   var BOSS_BY_ID = {
     colossus: {
       id: 'colossus', name: '虚空巨像', codexId: 'boss',
-      spriteKey: 'enemy_boss', spriteKeyP2: 'enemy_boss_p2',
+      iconKey: 'enemy_boss', spriteKey: 'enemy_boss', spriteKeyP2: 'enemy_boss_p2',
       color: '#FF3D68', stroke: '#FFE26A', phase2Color: '#FF2EF5', hpByTier: BOSS_HP_BY_TIER
     },
     loom_spider: {
       id: 'loom_spider', name: '织隙蛛', codexId: 'loom_spider',
-      spriteKey: 'enemy_loom_spider', spriteKeyP2: 'enemy_loom_spider_p2',
+      iconKey: 'enemy_loom_spider', spriteKey: 'enemy_loom_spider', spriteKeyP2: 'enemy_loom_spider_p2',
       weaveSpriteKey: 'enemy_loom_spider_weave', weaveSpriteKeyP2: 'enemy_loom_spider_p2_weave',
       counterTip: '看到织线就横切，双线时走斜角',
+      codexDesc: '断纬 → 交织',
       color: '#77CDE5', stroke: '#BAF4FF', phase2Color: '#BAF4FF', hpByTier: BOSS_HP_BY_TIER,
       bandDamageByTier: [7, 7, 10], bandIntervalByTier: [6.4, 6.4, 5.0],
       firstWeaveDelay: 3.2, phase2WeaveDelay: 2.0, weaveDuration: 1.0
+    },
+    furnace_snail: {
+      id: 'furnace_snail', name: '锁炉螺', codexId: 'furnace_snail',
+      iconKey: 'enemy_furnace_snail', spriteKey: 'enemy_furnace_snail', spriteKeyP2: 'enemy_furnace_snail_p2',
+      counterTip: '炉响先退，露芯再打',
+      codexDesc: '扣炉 → 吹灰 → 敞炉 · 漏压时出圈可延长敞炉',
+      color: '#B56458', stroke: '#F6CA65', phase2Color: '#FFF1CB', hpByTier: BOSS_HP_BY_TIER,
+      ashDamageByTier: [7, 7, 10], ashRadius: 140, initialOpen: 2.0, latchDuration: 0.70,
+      closedDuration: 2.0, ashWindup: 0.70, openByPhase: [3.7, 2.3], leakBonus: 0.70, closedDamageMul: 0.80
     }
   };
 
@@ -499,6 +509,7 @@
       ? (isBossFormId(formId) ? BOSS_FORM_BY_ID[formId] : BOSS_FORM_BY_ID.summon) : null;
     return {
       bossId: boss.id, formId: form ? form.id : '', name: boss.name, formName: form ? form.name : '',
+      iconKey: boss.iconKey,
       label: form ? boss.name + ' · ' + form.name : boss.name,
       counterTip: form ? form.desc : boss.counterTip
     };
@@ -1537,6 +1548,9 @@
       eliteWarn:     [0.90, 0, 660, 0.01, 0.10, 0.24, 2, 1.5, 0, 0, 220, 0.09, 0.14, 0, 0, 0, 0.05, 0.85, 0.05],
       bossWarn:      [0.95, 0, 110, 0.03, 0.30, 0.45, 2, 1.8, -1.5, 0, 0, 0, 0, 0.25, 0, 0.1, 0.08, 0.85, 0.08, 0, -450],
       loomPluck:     [0.72, 0, 392, 0.002, 0.045, 0.15, 1, 1.6, -1.4, 0, 196, 0.024, 0, 0.02, 0, 0, 0.022, 0.68],
+      furnaceLatch:  [0.60, 0, 190, 0.002, 0.028, 0.09, 3, 1.8, -1.1, 0, 285, 0.015, 0, 0.08],
+      furnaceAsh:    [0.46, 0, 90, 0.018, 0.045, 0.17, 3, 1.2, -0.6, 0, 0, 0, 0, 0.78],
+      furnaceLeak:   [0.38, 0, 465, 0.002, 0.03, 0.10, 1, 1.7, 0, 0, 115, 0.025, 0, 0.05],
       chest:         [0.88, 0, 587, 0.01, 0.08, 0.30, 0, 1.0, 0, 0, 293, 0.06, 0.09, 0, 0, 0, 0.06, 0.85, 0.04],
       codexUnlock:   [0.72, 0, 740, 0.01, 0.06, 0.20, 0, 1.0, 0, 0, 220, 0.05, 0, 0, 0, 0, 0.04, 0.80, 0.03],
       dash:          [0.65, 0, 520, 0.005, 0.04, 0.14, 0, 0.7, 14.0, 0, 0, 0, 0, 0.22, 0, 0, 0.01, 0.70, 0.02],
@@ -2260,7 +2274,7 @@
       isMini: false, isElite: false, affix: '', shieldHp: 0,
       buffedByPriest: false,
       fuseActive: false, fuseTimer: 0,
-      bossId: '', bossForm: '', spider: null,
+      bossId: '', bossForm: '', spider: null, snail: null,
       bossPhase: 1, bossSummonTimer: 0, bossRingTimer: 0, bossChargeTimer: 0,
       // Status layer (ROUND4 §1.2)
       burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
@@ -2626,7 +2640,10 @@
   // =========================================================================
   // 6B. PERSISTENT PROFILE LAYER (g03_profile_v1 — strictly separate from run state)
   // =========================================================================
-  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss', 'shieldbearer', 'orbiter', 'blinker', 'broodmother', 'burrower', 'anchor', 'kiter', 'runner', 'miner', 'loom_spider'];
+  var MONSTER_IDS = ['chaser', 'dog', 'charger', 'spitter', 'splitter', 'priest', 'bomber', 'elite', 'boss', 'shieldbearer', 'orbiter', 'blinker', 'broodmother', 'burrower', 'anchor', 'kiter', 'runner', 'miner'];
+  for (var bossCodexIndex = 1; bossCodexIndex < BOSS_IDS.length; bossCodexIndex++) {
+    MONSTER_IDS.push(BOSS_BY_ID[BOSS_IDS[bossCodexIndex]].codexId);
+  }
   var CHAR_IDS = ['flame', 'gale', 'maul'];
   var adDebugTimeOffsetMs = 0;
 
@@ -2809,7 +2826,7 @@
     } else if (rawObj.boss && typeof rawObj.boss === 'object') {
       if (isBossId(rawObj.boss.lastId)) base.boss.lastId = rawObj.boss.lastId;
       if (isBossId(rawObj.boss.nextId)) base.boss.nextId = rawObj.boss.nextId;
-      if (base.boss.nextId === 'loom_spider' && rawObj.bossForm &&
+      if (base.boss.nextId && base.boss.nextId !== 'colossus' && rawObj.bossForm &&
           Object.prototype.hasOwnProperty.call(rawObj.bossForm, 'nextId') && rawObj.bossForm.nextId !== '') {
         base.boss.nextId = '';
       }
@@ -3577,6 +3594,15 @@
         ax += (dx / dist) * w;
         ay += (dy / dist) * w;
       }
+      var pulse = e.snail && e.snail.pulse;
+      if (pulse && e.unbalanceTimer <= 0 &&
+          Math.hypot(p.x - pulse.x, p.y - pulse.y) <= pulse.radius + p.radius + 24) {
+        var exitX = pulse.exitX - p.x;
+        var exitY = pulse.exitY - p.y;
+        var exitDist = Math.hypot(exitX, exitY) || 1;
+        ax += 3.2 * exitX / exitDist;
+        ay += 3.2 * exitY / exitDist;
+      }
       // Sidestep imminent charger/boss dash line
       if ((e.type === 'charger' || e.baseType === 'charger' || e.type === 'boss') && (e.aiState === 1 || e.aiState === 2)) {
         var relX = p.x - e.x;
@@ -3653,6 +3679,7 @@
     runBrief: { pending: false, mutId: '', prevMutId: '', expiresAtMs: 0, visible: false,
       bossId: '', formId: '', prevBossId: '', prevFormId: '', daily: false },
     bossId: 'colossus',
+    naturalBossDraw: false,
     bossForm: { formId: 'summon' },
     nextBossPreview: null,
     // ROUND 5.12a: this run's monster roster (null = full roster on the
@@ -3920,6 +3947,7 @@
       eliteEventDone: false, // ROUND 5.6: 1:30 elite event materialized
       eliteEventQueued: false, // ROUND 5.6: event elite warning queued, awaiting materialization
       bossWarned: false,  // ROUND 5.6: boss -3s pre-warning fired
+      pendingBossPoint: null,
       encirclementDone: false,
       encirclementCount: 0,
       encirclementTime: -1,
@@ -3981,6 +4009,11 @@
       rings: 0,
       bandStrikes: 0,
       bandHits: 0,
+      ashStrikes: 0,
+      ashHits: 0,
+      ashHpLost: 0,
+      ashSkips: 0,
+      pressureLeaks: 0,
       barVisible: false,
       phase2SlowMo: 0 // ROUND 5.11: phase-2 moment slow-mo engagements
     },
@@ -5786,7 +5819,7 @@
               bossLine += '（上局：' + describeBoss(rb.prevBossId, rb.prevFormId).label + '）';
             }
             elRunBriefBoss.textContent = bossLine;
-            elRunBriefBoss.style.whiteSpace = rb.bossId === 'loom_spider' || rb.prevBossId === 'loom_spider' ? 'normal' : '';
+            elRunBriefBoss.style.whiteSpace = !briefBoss.formId || (rb.prevBossId && !rb.prevFormId) ? 'normal' : '';
             elRunBriefBoss.classList.remove('hidden');
           }
           elRunBrief.classList.remove('hidden');
@@ -7458,6 +7491,7 @@
     e.bossId = '';
     e.bossForm = '';
     e.spider = null;
+    e.snail = null;
     e.broodTimer = 2.5;
     e.orbitR = 135;
     e.shieldBlocks = 0;
@@ -7536,6 +7570,8 @@
       e.ringEchoTimer = -1;
       if (e.bossId === 'loom_spider') {
         e.spider = { nextWeave: bossDef.firstWeaveDelay, nextHorizontal: true, bands: null };
+      } else if (e.bossId === 'furnace_snail') {
+        e.snail = { move: 'open', remaining: bossDef.initialOpen, pulse: null, paused: false, resetAt: state.time };
       }
       e.color = bossDef.color;
       e.stroke = bossDef.stroke;
@@ -7678,7 +7714,11 @@
   }
 
   function getMonsterCodexDef(id) {
-    return id === BOSS_BY_ID.loom_spider.codexId ? BOSS_BY_ID.loom_spider : ENEMY_DEFS[id];
+    for (var i = 1; i < BOSS_IDS.length; i++) {
+      var boss = BOSS_BY_ID[BOSS_IDS[i]];
+      if (boss.codexId === id) return boss;
+    }
+    return ENEMY_DEFS[id];
   }
 
   function recordMonsterSeen(id) {
@@ -7833,7 +7873,8 @@
       var mid = MONSTER_IDS[i];
       var pM = profile.codex.monsters[mid] || { seen: false, kills: 0 };
       var seen = !!(pM.seen || state.runCodex.seen[mid]);
-      var kills = pM.kills + (state.runCodex.kills[mid] || 0);
+      // Settlement transfers the run's kills into the profile before rendering.
+      var kills = pM.kills + (state.runSettled ? 0 : (state.runCodex.kills[mid] || 0));
       monsters[mid] = { seen: seen, kills: kills };
       if (seen) monstersSeen++;
     }
@@ -7970,7 +8011,9 @@
     if (type === 'boss') {
       state.director.bossSpawned = true;
       var ptB = pickEdgePoint(280, 0);
-      queueEnemySpawn('boss', ptB.x, ptB.y, ptB.edgeX, ptB.edgeY, false, true);
+      if (!queueEnemySpawn('boss', ptB.x, ptB.y, ptB.edgeX, ptB.edgeY, false, true)) {
+        state.director.pendingBossPoint = ptB;
+      }
       AudioEngine.playSfx('bossWarn', 1);
       addTrauma(0.55);
       var boss = describeBoss(state.bossId, state.bossForm.formId);
@@ -8446,6 +8489,10 @@
       sw.timer -= dt;
       if (sw.timer <= 0) {
         var spawnedEv = spawnEnemyImmediate(sw.type, sw.x, sw.y, { forceCap: sw.isBoss || sw.isElite, eventElite: sw.eventElite });
+        if (sw.isBoss && !spawnedEv) {
+          sw.timer = 0;
+          continue;
+        }
         if (sw.eventElite) {
           // ROUND 5.6 (Codex fix): the elite event completes only on actual
           // materialization; on pool exhaustion the queued flag clears so
@@ -8455,6 +8502,10 @@
         }
         spawnWarnPool.freeAt(w);
       }
+    }
+    var pendingBoss = state.director.pendingBossPoint;
+    if (pendingBoss && queueEnemySpawn('boss', pendingBoss.x, pendingBoss.y, pendingBoss.edgeX, pendingBoss.edgeY, false, true)) {
+      state.director.pendingBossPoint = null;
     }
 
     // Density-band pack spawning (§4) + Run-specific enemy-only knobs + Legacy density compensation (×1.10)
@@ -10135,6 +10186,42 @@
     }
   }
 
+  function removeDefeatedEnemy(idx, codexId) {
+    var e = enemyPool.items[idx];
+    enemyPool.freeAt(idx);
+    state.kills++;
+    recordMonsterKill(codexId);
+    onResonanceEnemyKilled();
+    state.hudDirty = true;
+
+    // Kill particles use the current enemy-count budget.
+    var killBudget = getParticleBudget();
+    spawnParticles(e.x, e.y, killBudget.killCount, e.color, 70, e.type === 'boss' ? 240 : 185, 3, e.type === 'boss' ? 6.5 : 5.5, { isKill: true });
+    AudioEngine.playSfx('kill', 2);
+    return killBudget;
+  }
+
+  function defeatBoss(idx) {
+    var e = enemyPool.items[idx];
+    var ex = e.x, ey = e.y;
+    var defeatedBoss = BOSS_BY_ID[e.bossId];
+    if (e.snail) e.snail.pulse = null;
+    removeDefeatedEnemy(idx, defeatedBoss.codexId);
+    addTrauma(0.85);
+    state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
+    spawnRingFx(ex, ey, 165, defeatedBoss.color, 0.48, 7, 'ring');
+    spawnRingFx(ex, ey, 108, defeatedBoss.id === 'colossus' ? '#FFD23C' : defeatedBoss.stroke, 0.36, 5, 'ring');
+    triggerEdgePulse(defeatedBoss.color, 0.60, 440);
+    AudioEngine.playSfx('explosion', 2);
+    // 20 XP crystal shower + immediate victory (§3)
+    for (var bg = 0; bg < 20; bg++) {
+      spawnGem(ex + (simRng() - 0.5) * 90, ey + (simRng() - 0.5) * 90, 1, 'xp');
+    }
+    state.bossKilled = true; // ROUND 5.7: daily score boss bonus
+    enterEndPhase('won');
+    return true;
+  }
+
   function damageEnemy(idx, amount, isCrit, kbX, kbY, meta) {
     if (idx < 0 || idx >= enemyPool.count) return false;
     var e = enemyPool.items[idx];
@@ -10213,6 +10300,7 @@
       AudioEngine.playSfx('wallHit', 3, { rand: fxRng() });
     }
 
+    finalAmt *= furnaceDamageMul(e);
     var rem = finalAmt;
     if (e.shieldHp > 0) {
       var absorbed = Math.min(e.shieldHp, rem);
@@ -10236,6 +10324,7 @@
     }
 
     if (e.hp > 0) {
+      if (e.snail && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
       AudioEngine.playSfx('hit', 3, { rand: fxRng() });
       if (state.resonances.res_execution && isCrit && wasUnbalanced && !isDerivedHit && !(meta && meta.isStatusTick)) {
         emitChainExecutionSplash(hitX, hitY, finalAmt * 0.50, targetId, weaponId);
@@ -10246,20 +10335,9 @@
       return false;
     }
 
-    // Enemy killed!
-    var ex = e.x, ey = e.y, etype = e.type, ecolor = e.color, exp = e.xp, wasMini = e.isMini, emaxHp = e.maxHp;
-    var defeatedBoss = etype === 'boss' ? BOSS_BY_ID[e.bossId] : null;
-    enemyPool.freeAt(idx);
-    state.kills++;
-    recordMonsterKill(defeatedBoss ? defeatedBoss.codexId : etype);
-    onResonanceEnemyKilled();
-    state.hudDirty = true;
-
-    // All kill particles (including Boss & Elite) strictly capped by enemy-count gradient killCount (8/5/3, §2.6 / FINISH2-ORDER #3).
-    // Boss & Elite ceremony uses non-particle rings / edge pulses governed by the VFX switch.
-    var killBudget = getParticleBudget();
-    spawnParticles(ex, ey, killBudget.killCount, ecolor, 70, etype === 'boss' ? 240 : 185, 3, etype === 'boss' ? 6.5 : 5.5, { isKill: true });
-    AudioEngine.playSfx('kill', 2);
+    if (e.type === 'boss') return defeatBoss(idx);
+    var ex = e.x, ey = e.y, etype = e.type, exp = e.xp, wasMini = e.isMini, emaxHp = e.maxHp;
+    var killBudget = removeDefeatedEnemy(idx, etype);
 
     // Tank-grade death shake + Boss/Elite non-particle ring/pulse ceremony (§7.1, §2.6)
     if (etype === 'charger') addTrauma(0.32);
@@ -10268,20 +10346,6 @@
       state.juice.hitstop = Math.max(state.juice.hitstop, 0.08);
       spawnRingFx(ex, ey, 92, '#FFD23C', 0.36, 5, 'ring');
       triggerEdgePulse('#FFD23C', 0.45, 360);
-    } else if (etype === 'boss') {
-      addTrauma(0.85);
-      state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
-      spawnRingFx(ex, ey, 165, defeatedBoss.color, 0.48, 7, 'ring');
-      spawnRingFx(ex, ey, 108, defeatedBoss.id === 'colossus' ? '#FFD23C' : defeatedBoss.stroke, 0.36, 5, 'ring');
-      triggerEdgePulse(defeatedBoss.color, 0.60, 440);
-      AudioEngine.playSfx('explosion', 2);
-      // 20 XP crystal shower + immediate victory (§3)
-      for (var bg = 0; bg < 20; bg++) {
-        spawnGem(ex + (simRng() - 0.5) * 90, ey + (simRng() - 0.5) * 90, 1, 'xp');
-      }
-      state.bossKilled = true; // ROUND 5.7: daily score boss bonus
-      enterEndPhase('won');
-      return true;
     }
 
     // Drops
@@ -10427,11 +10491,16 @@
           if (se.burrowed) continue; // ROUND 5.5 re-review: splash bypassed damageEnemy's burrowed guard
           var snx = sd > 0.1 ? sdx / sd : 1;
           var sny = sd > 0.1 ? sdy / sd : 0;
-          se.hp -= spDmg;
+          var splashDamage = spDmg * furnaceDamageMul(se);
+          se.hp -= splashDamage;
           se.flashTimer = ENEMY_HIT_FLASH_SEC;
           se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
           se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
-          spawnDmgNum(se.x, se.y - se.radius * 0.5, spDmg, false, se.id);
+          spawnDmgNum(se.x, se.y - se.radius * 0.5, splashDamage, false, se.id);
+          if (se.snail) {
+            if (se.hp <= 0) return defeatBoss(si);
+            if (se.bossPhase === 1 && se.hp <= se.maxHp * 0.70) enterBossPhase2(se);
+          }
           if (se.hp <= 0) {
             // Avoid deep recursive stack: drop gem & free cleanly
             var sx2 = se.x, sy2 = se.y, sc2 = se.color, sxp = se.xp, st2 = se.type;
@@ -10484,9 +10553,11 @@
       remDmg -= absorbed;
       spawnRingFx(state.player.x, state.player.y, state.player.radius + 18, '#FF7AB0', 0.22, 3, 'ring');
     }
+    var hpBefore = state.player.hp;
     if (remDmg > 0) {
       state.player.hp = Math.max(0, state.player.hp - remDmg);
     }
+    var hpLost = hpBefore - state.player.hp;
     if ((state.player.shield > 0) !== hadShield || isBloodfuryActive() !== wasBloodfury) {
       recalcStats(0);
     }
@@ -10505,7 +10576,7 @@
     if (state.player.hp <= 0) {
       if ((state.buffs.rb_second || 0) > 0 && !state.rareFx.secondHeartUsed) {
         triggerSecondHeartRevive();
-        return;
+        return hpLost;
       }
       if (canOfferRevive()) {
         openRevivePrompt();
@@ -10513,6 +10584,7 @@
         enterEndPhase('dead');
       }
     }
+    return hpLost;
   }
 
   // Rare rule rb_second (第二心脏): revive once per run at 50% HP + 2s invuln, strictly independent of ad revive (ROUND5 §2.1)
@@ -10520,6 +10592,7 @@
     // ROUND 5.6b (Codex re-check #5): second-heart revive is still a death —
     // end an active lesson like the other two revive/death paths do.
     if (state.teachDash.phase === 'prompt') resolveTeachDashLesson('ended');
+    cancelFurnacePulses();
     state.rareFx.secondHeartUsed = true;
     var p = state.player;
     p.hp = Math.max(1, Math.ceil(p.maxHp * 0.50));
@@ -10538,6 +10611,7 @@
   }
 
   function openRevivePrompt() {
+    cancelFurnacePulses();
     // ROUND 5.6b (Codex #5): the teaching moment ends with the player's
     // death — a revived run resumes without the lesson (no stale dash window
     // or slow-mo carried into the altered encounter).
@@ -11803,6 +11877,68 @@
     }
   }
 
+  function tapTargetSpeed(dist, vmax) {
+    if (dist >= TAP_CTRL.slowRadius) return vmax;
+    var ramp = (dist - TAP_CTRL.arriveRadius) / (TAP_CTRL.slowRadius - TAP_CTRL.arriveRadius);
+    var speed = vmax * clamp(ramp, 0.12, 1);
+    if (dist < TAP_CTRL.microRadius) speed *= TAP_CTRL.microFactor;
+    return speed;
+  }
+
+  function steerPlayerVelocity(p, desiredVx, desiredVy, hasCommand, dt) {
+    // Steering velocity smoothing via vendor/spring.js (pmndrs/maath damp)
+    // bounded by physical accel (4000) / brake (6000) / reverse (x1.5 = 9000)
+    var curSpeedSq = p.vx * p.vx + p.vy * p.vy;
+    var desSpeedSq = desiredVx * desiredVx + desiredVy * desiredVy;
+    var dot = p.vx * desiredVx + p.vy * desiredVy;
+    var isReversing = (curSpeedSq > 16 && desSpeedSq > 16 && dot < 0);
+    var isBraking = (!hasCommand || desSpeedSq < curSpeedSq * 0.96);
+
+    var maxRate = isReversing
+      ? (TAP_CTRL.brake * TAP_CTRL.reverseMul)
+      : (isBraking ? TAP_CTRL.brake : TAP_CTRL.accel);
+    var smoothTime = isReversing ? 0.022 : (isBraking ? 0.030 : 0.045);
+
+    if (isReversing && p.__damp) {
+      if ((p.__damp.velocity_vx || 0) * (desiredVx - p.vx) < 0) p.__damp.velocity_vx = 0;
+      if ((p.__damp.velocity_vy || 0) * (desiredVy - p.vy) < 0) p.__damp.velocity_vy = 0;
+    }
+
+    var prevVx = p.vx;
+    var prevVy = p.vy;
+    if (window.SPRING && window.SPRING.damp) {
+      window.SPRING.damp(p, 'vx', desiredVx, smoothTime, dt);
+      window.SPRING.damp(p, 'vy', desiredVy, smoothTime, dt);
+    } else {
+      p.vx = desiredVx;
+      p.vy = desiredVy;
+    }
+
+    var dvx = p.vx - prevVx;
+    var dvy = p.vy - prevVy;
+    var dvLen = Math.hypot(dvx, dvy);
+    var maxDv = maxRate * dt;
+    if (dvLen > maxDv && dvLen > 0.0001) {
+      var scale = maxDv / dvLen;
+      p.vx = prevVx + dvx * scale;
+      p.vy = prevVy + dvy * scale;
+      if (p.__damp) {
+        p.__damp.velocity_vx = clamp(p.__damp.velocity_vx || 0, -maxRate, maxRate);
+        p.__damp.velocity_vy = clamp(p.__damp.velocity_vy || 0, -maxRate, maxRate);
+      }
+    }
+
+    if (!hasCommand && Math.hypot(p.vx, p.vy) < 4) {
+      p.vx = 0;
+      p.vy = 0;
+      if (p.__damp) {
+        p.__damp.velocity_vx = 0;
+        p.__damp.velocity_vy = 0;
+      }
+    }
+    return isReversing;
+  }
+
   function updatePlayerMovement(dt) {
     var p = state.player;
     var inp = state.input;
@@ -11973,14 +12109,7 @@
       } else {
         var nx = dx / dist;
         var ny = dy / dist;
-        var desiredSpeed = vmax;
-        if (dist < TAP_CTRL.slowRadius) {
-          var ramp = (dist - TAP_CTRL.arriveRadius) / (TAP_CTRL.slowRadius - TAP_CTRL.arriveRadius);
-          desiredSpeed = vmax * clamp(ramp, 0.12, 1);
-          if (dist < TAP_CTRL.microRadius) {
-            desiredSpeed *= TAP_CTRL.microFactor;
-          }
-        }
+        var desiredSpeed = tapTargetSpeed(dist, vmax);
         desiredVx = nx * desiredSpeed;
         desiredVy = ny * desiredSpeed;
         hasCommand = true;
@@ -12026,56 +12155,7 @@
       }
     }
 
-    // Steering velocity smoothing via vendor/spring.js (pmndrs/maath damp)
-    // bounded by physical accel (4000) / brake (6000) / reverse (x1.5 = 9000)
-    var curSpeedSq = p.vx * p.vx + p.vy * p.vy;
-    var desSpeedSq = desiredVx * desiredVx + desiredVy * desiredVy;
-    var dot = p.vx * desiredVx + p.vy * desiredVy;
-    var isReversing = (curSpeedSq > 16 && desSpeedSq > 16 && dot < 0);
-    var isBraking = (!hasCommand || desSpeedSq < curSpeedSq * 0.96);
-
-    var maxRate = isReversing
-      ? (TAP_CTRL.brake * TAP_CTRL.reverseMul)
-      : (isBraking ? TAP_CTRL.brake : TAP_CTRL.accel);
-    var smoothTime = isReversing ? 0.022 : (isBraking ? 0.030 : 0.045);
-
-    if (isReversing && p.__damp) {
-      if ((p.__damp.velocity_vx || 0) * (desiredVx - p.vx) < 0) p.__damp.velocity_vx = 0;
-      if ((p.__damp.velocity_vy || 0) * (desiredVy - p.vy) < 0) p.__damp.velocity_vy = 0;
-    }
-
-    var prevVx = p.vx;
-    var prevVy = p.vy;
-    if (window.SPRING && window.SPRING.damp) {
-      window.SPRING.damp(p, 'vx', desiredVx, smoothTime, dt);
-      window.SPRING.damp(p, 'vy', desiredVy, smoothTime, dt);
-    } else {
-      p.vx = desiredVx;
-      p.vy = desiredVy;
-    }
-
-    var dvx = p.vx - prevVx;
-    var dvy = p.vy - prevVy;
-    var dvLen = Math.hypot(dvx, dvy);
-    var maxDv = maxRate * dt;
-    if (dvLen > maxDv && dvLen > 0.0001) {
-      var scale = maxDv / dvLen;
-      p.vx = prevVx + dvx * scale;
-      p.vy = prevVy + dvy * scale;
-      if (p.__damp) {
-        p.__damp.velocity_vx = clamp(p.__damp.velocity_vx || 0, -maxRate, maxRate);
-        p.__damp.velocity_vy = clamp(p.__damp.velocity_vy || 0, -maxRate, maxRate);
-      }
-    }
-
-    if (!hasCommand && Math.hypot(p.vx, p.vy) < 4) {
-      p.vx = 0;
-      p.vy = 0;
-      if (p.__damp) {
-        p.__damp.velocity_vx = 0;
-        p.__damp.velocity_vy = 0;
-      }
-    }
+    var isReversing = steerPlayerVelocity(p, desiredVx, desiredVy, hasCommand, dt);
 
     // Smooth facing angle via vendor/spring.js dampAngle while moving
     if (hasCommand) {
@@ -12314,6 +12394,7 @@
 
     // 9) Update Enemies (AI, flanking, separation, giant contact, player collision)
     updateEnemies(dt);
+    resolveFurnacePulses();
 
     // 9b) ROUND 5.12a: miner ground-strike telegraphs tick & detonate
     updateGroundHazards(dt);
@@ -12396,6 +12477,11 @@
       e.spider.nextWeave = bossDef.phase2WeaveDelay;
       title = '织隙蛛 · 二阶段';
       sub = '双线交织 · 向斜角走';
+    } else if (e.snail) {
+      openFurnace(e, bossDef.initialOpen);
+      e.snail.resetAt = state.time;
+      title = '炉体漏压';
+      sub = '出圈后趁亮芯回攻';
     }
     addTrauma(0.40);
     spawnRingFx(e.x, e.y, 140, bossDef.phase2Color, 0.42, 6, 'ring');
@@ -12448,6 +12534,113 @@
         (bands.y !== null && Math.abs(p.y - bands.y) <= reach)) {
       state.bossEvent.bandHits++;
       hurtPlayer(BOSS_BY_ID[e.bossId].bandDamageByTier[Math.min(3, state.runIndex) - 1]);
+    }
+  }
+
+  function furnaceIsClosed(e) {
+    return e.snail && e.unbalanceTimer <= 0 && !e.snail.paused &&
+      (e.snail.move === 'closed' || e.snail.move === 'ash');
+  }
+
+  function furnaceDamageMul(e) {
+    return furnaceIsClosed(e) ? BOSS_BY_ID[e.bossId].closedDamageMul : 1;
+  }
+
+  function openFurnace(e, duration) {
+    e.snail.move = 'open';
+    e.snail.remaining = duration;
+    e.snail.pulse = null;
+    state.hudDirty = true;
+  }
+
+  // Test actual point targets with the regular steering, including arrival
+  // braking and the player's current velocity. Each ray ends at a legal edge.
+  function findFurnaceExit(p, x, y, radius, duration) {
+    var pad = p.radius + 4;
+    var reach = radius + p.radius;
+    var vmax = getEffectiveVmax();
+    var away = Math.atan2(p.y - y, p.x - x);
+    var frameCount = Math.round(duration / FIXED_DT);
+    for (var i = 0; i < 24; i++) {
+      var angle = away + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12;
+      var dx = Math.cos(angle), dy = Math.sin(angle);
+      var edgeX = Math.abs(dx) < 1e-9 ? Infinity : ((dx > 0 ? W - pad : pad) - p.x) / dx;
+      var edgeY = Math.abs(dy) < 1e-9 ? Infinity : ((dy > 0 ? H - pad : pad) - p.y) / dy;
+      var edgeDistance = Math.min(edgeX, edgeY);
+      if (edgeDistance <= TAP_CTRL.stopTapRadius || !isFinite(edgeDistance)) continue;
+      var tx = p.x + dx * edgeDistance, ty = p.y + dy * edgeDistance;
+      var probe = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, __damp: Object.assign({}, p.__damp) };
+      for (var frame = 0; frame < frameCount; frame++) {
+        var rx = tx - probe.x, ry = ty - probe.y;
+        var dist = Math.hypot(rx, ry);
+        if (dist <= TAP_CTRL.arriveRadius) break;
+        var speed = tapTargetSpeed(dist, vmax);
+        steerPlayerVelocity(probe, (rx / dist) * speed, (ry / dist) * speed, true, FIXED_DT);
+        probe.x = clamp(probe.x + probe.vx * FIXED_DT, pad, W - pad);
+        probe.y = clamp(probe.y + probe.vy * FIXED_DT, pad, H - pad);
+      }
+      if (Math.hypot(probe.x - x, probe.y - y) > reach + 1e-9) return { x: tx, y: ty };
+    }
+    return null;
+  }
+
+  function updateFurnace(e, dt, p) {
+    var snail = e.snail;
+    if (snail.resetAt === state.time) return;
+    snail.remaining = Math.max(0, snail.remaining - dt);
+    if (snail.remaining > 1e-9) return;
+    var cfg = BOSS_BY_ID[e.bossId];
+    if (snail.move === 'open') {
+      snail.move = 'latch';
+      snail.remaining = cfg.latchDuration;
+      AudioEngine.playSfx('furnaceLatch', 1);
+    } else if (snail.move === 'latch') {
+      snail.move = 'closed';
+      snail.remaining = cfg.closedDuration - cfg.ashWindup;
+    } else if (snail.move === 'closed') {
+      var exit = findFurnaceExit(p, e.x, e.y, cfg.ashRadius, cfg.ashWindup);
+      if (!exit) {
+        state.bossEvent.ashSkips++;
+        openFurnace(e, cfg.openByPhase[e.bossPhase - 1]);
+        return;
+      }
+      snail.move = 'ash';
+      snail.remaining = cfg.ashWindup;
+      snail.pulse = { uid: e.id, x: e.x, y: e.y, radius: cfg.ashRadius, exitX: exit.x, exitY: exit.y };
+    }
+    state.hudDirty = true;
+  }
+
+  function resolveFurnacePulses() {
+    if (state.bossId !== 'furnace_snail') return;
+    var p = state.player;
+    for (var i = 0; i < enemyPool.count && state.phase === 'playing'; i++) {
+      var e = enemyPool.items[i];
+      var snail = e.snail;
+      var pulse = snail && snail.pulse;
+      if (!pulse || pulse.uid !== e.id || e.hp <= 0 || snail.paused || e.unbalanceTimer > 0 || snail.remaining > 1e-9) continue;
+      var cfg = BOSS_BY_ID[e.bossId];
+      var hit = Math.hypot(p.x - pulse.x, p.y - pulse.y) <= pulse.radius + p.radius + 1e-9;
+      var leak = e.bossPhase === 2 && !hit;
+      openFurnace(e, cfg.openByPhase[e.bossPhase - 1] + (leak ? cfg.leakBonus : 0));
+      AudioEngine.playSfx('furnaceAsh', 1);
+      state.bossEvent.ashStrikes++;
+      if (leak) {
+        state.bossEvent.pressureLeaks++;
+        AudioEngine.playSfx('furnaceLeak', 1);
+      }
+      if (hit) {
+        state.bossEvent.ashHits++;
+        state.bossEvent.ashHpLost += hurtPlayer(cfg.ashDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      }
+    }
+  }
+
+  function cancelFurnacePulses() {
+    if (state.bossId !== 'furnace_snail') return;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.snail && e.snail.pulse) openFurnace(e, BOSS_BY_ID[e.bossId].openByPhase[e.bossPhase - 1]);
     }
   }
 
@@ -12521,6 +12714,12 @@
       if (e.unbalanceTimer > 0) {
         e.unbalanceTimer = Math.max(0, e.unbalanceTimer - dt);
         isUnbalanced = true;
+      }
+      if (e.snail) {
+        if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
+        if (e.snail.paused !== isUnbalanced) state.hudDirty = true;
+        e.snail.paused = isUnbalanced;
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
       }
 
       if (e.type === 'runner') {
@@ -12611,6 +12810,12 @@
           updateSpiderWeave(e, dt, p);
         }
         if (!e.spider.bands) {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.snail) {
+        if (state.phase === 'playing') updateFurnace(e, dt, p);
+        if (e.snail.move !== 'ash') {
           moveX = nx * spd;
           moveY = ny * spd;
         }
@@ -14272,6 +14477,75 @@
         '..kkk................kkk..'
       ]), spiderPalette, 4, true);
 
+      // Furnace Snail: spiral shell over a thin foot, with the core hanging
+      // in the opening. The second-phase crack breaks the spiral.
+      var furnaceShell = [
+        '........ddddddd.........',
+        '......ddsssssssdd.......',
+        '.....dssrrrrrrrssd......',
+        '....dsrrddddddrrrsd.....',
+        '...dsrrddssssddrrrsd....',
+        '...dsrddsrrrrsddrrsd....',
+        '..dsrrdsrrddrrsdrrrsd...',
+        '..dsrrdsrdllrrsdrrrsd...',
+        '..dsrrdsrdrrrdssrrrsd...',
+        '..dsrrdsrrddddsrrrrsd...',
+        '..dsrrddsssssrrrrrrsd...',
+        '...dsrrrddrrrrrrrrsd....',
+        '...dssrrrddddrrrrssd....',
+        '....ddlllddddrrlldd.....'
+      ];
+      var furnaceCrack = furnaceShell.slice();
+      furnaceCrack.splice(4, 9,
+        '...dsrrddssssddrrcrd....',
+        '...dsrddsrrrrsdrclsd....',
+        '..dsrrdsrrddrrsclrrsd...',
+        '..dsrrdsrdllrdclrrrsd...',
+        '..dsrrdsrdrrrclrrrrsd...',
+        '..dsrrdsrrddrcdrrrrsd...',
+        '..dsrrddssslcdrrrrrsd...',
+        '...dsrrrddlcdrrrrrsd....',
+        '...dssrrrdclrrrrlssd....'
+      );
+      var furnaceOpen = [
+        '....dllld...cc..dld.....',
+        '...dllld...cccc..dld....',
+        '...ddld...lccccl..dd....',
+        '.........llcccl.........',
+        '..........lll...........'
+      ];
+      var furnaceClosed = [
+        '......dlddddddldd.......',
+        '......dlllddlllld.......',
+        '......dlllddlllld.......',
+        '......dssrddrssrd.......',
+        '.......ddddddddd........'
+      ];
+      var furnaceOpenP2 = [
+        '...dld.....ccc..dld.....',
+        '..dlll....lcccc..dld....',
+        '..ddd....llcccc...dld...',
+        '.........lcccll....dd...',
+        '..........lll...........'
+      ];
+      var furnaceClosedP2 = [
+        '.....dlddddddldd........',
+        '.....dlllddllldld.......',
+        '.....dlllddllldlld......',
+        '.....dssrdddsllldd......',
+        '......ddddd.ddddd.......'
+      ];
+      var furnaceFoot = [
+        '....ddddddddddddddd.....',
+        '..ddbbbbbbbbbbbbbbbddd..',
+        '.dddddddddddddddddddddd.'
+      ];
+      var furnacePalette = { d: '#392933', r: '#B56458', s: '#D18A72', b: '#74525B', c: '#FFF1CB', l: '#F6CA65' };
+      cache.enemy_furnace_snail = bakeMatrix(furnaceShell.concat(furnaceOpen, furnaceFoot), furnacePalette, 4, true);
+      cache.enemy_furnace_snail_closed = bakeMatrix(furnaceShell.concat(furnaceClosed, furnaceFoot), furnacePalette, 4, true);
+      cache.enemy_furnace_snail_p2 = bakeMatrix(furnaceCrack.concat(furnaceOpenP2, furnaceFoot), furnacePalette, 4, true);
+      cache.enemy_furnace_snail_p2_closed = bakeMatrix(furnaceCrack.concat(furnaceClosedP2, furnaceFoot), furnacePalette, 4, true);
+
       // --- ROUND 5.5 NEW ENEMIES (original matrices, family-color discipline) ---
       // 10) Shieldbearer (壳甲卫): squat steel-blue tortoise-knight; the pale
       // shield face fills the front so the block direction reads at a glance.
@@ -15194,6 +15468,7 @@
     // 8a) Ground strike warnings stay above the enemy layer.
     renderGroundHazards(c);
     renderSpiderBands(c, vfxLvRender);
+    renderFurnacePulses(c);
 
     // 8b) Stage C Barracks Robot Minions (ent_minion)
     if (minionPool.count > 0) {
@@ -16047,6 +16322,45 @@
     }
   }
 
+  function renderFurnacePulses(c) {
+    if (state.bossId !== 'furnace_snail' || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.furnace_snail;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var snail = enemyPool.items[i].snail;
+      var pulse = snail && snail.pulse;
+      if (!pulse) continue;
+      c.save();
+      c.translate(pulse.x, pulse.y);
+      c.beginPath();
+      for (var tooth = 0; tooth < 96; tooth++) {
+        var angle = tooth * Math.PI * 2 / 96;
+        var r = pulse.radius - (tooth % 2 ? 7 : 0);
+        var x = Math.cos(angle) * r, y = Math.sin(angle) * r;
+        if (tooth === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.closePath();
+      c.strokeStyle = '#392933';
+      c.lineWidth = 7;
+      c.stroke();
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = 3;
+      c.stroke();
+
+      var tickR = pulse.radius - 10 - (1 - snail.remaining / cfg.ashWindup) * 35;
+      c.beginPath();
+      for (var tick = 0; tick < 16; tick++) {
+        var tickAngle = tick * Math.PI * 2 / 16;
+        var tx = Math.cos(tickAngle), ty = Math.sin(tickAngle);
+        c.moveTo(tx * tickR, ty * tickR);
+        c.lineTo(tx * (tickR - 10), ty * (tickR - 10));
+      }
+      c.strokeStyle = cfg.phase2Color;
+      c.stroke();
+      c.restore();
+    }
+  }
+
   function renderEnemies(c) {
     var p = state.player;
     // ROUND 5.11 (ruling C, B): while the boss is alive the visual
@@ -16070,6 +16384,7 @@
           spKey = e.bossPhase === 2 ? bossDef.weaveSpriteKeyP2 : bossDef.weaveSpriteKey;
         } else {
           spKey = e.bossPhase === 2 ? bossDef.spriteKeyP2 : bossDef.spriteKey;
+          if (furnaceIsClosed(e)) spKey += '_closed';
         }
       } else if (e.isElite) {
         spKey = 'enemy_elite';
@@ -16152,19 +16467,33 @@
       }
       if (deemph) c.globalAlpha = 1;
 
+      var furnace = e.snail;
+      var leakOpen = furnace && e.bossPhase === 2 && furnace.move === 'open' && furnace.remaining > bossDef.openByPhase[1];
+      if (furnace && e.unbalanceTimer <= 0 && !furnace.paused &&
+          (furnace.move === 'latch' || furnace.move === 'ash' || leakOpen)) {
+        var latchSpread = leakOpen ? 1.35 : (furnace.move === 'latch'
+          ? furnace.remaining / bossDef.latchDuration : 1 - furnace.remaining / bossDef.ashWindup);
+        var latchGap = latchSpread * dw * 0.15 + dw * 0.06;
+        var latchY = drawY + dh * 0.22;
+        c.fillStyle = '#392933';
+        c.fillRect(drawX - latchGap - 5, latchY - 2, 10, 11);
+        c.fillRect(drawX + latchGap - 5, latchY - 2, 10, 11);
+        c.fillStyle = bossDef.stroke;
+        c.fillRect(drawX - latchGap - 3, latchY, 6, 7);
+        c.fillRect(drawX + latchGap - 3, latchY, 6, 7);
+      }
+
       // ROUND 5.11: boss emphasis — pulsing double ring (outer soft halo +
       // inner crisp ring), phase-tinted like the boss HP bar (15842).
       if (e.type === 'boss') {
-        var bossRingCol = e.spider
-          ? (e.bossPhase === 2 ? '186, 244, 255' : '119, 205, 229')
-          : (e.bossPhase === 2 ? '255, 46, 245' : '255, 61, 104');
+        var bossRingCol = e.bossPhase === 2 ? bossDef.phase2Color : bossDef.color;
         var bossPulse = 0.55 + Math.sin(state.time * 4) * 0.18;
-        c.strokeStyle = 'rgba(' + bossRingCol + ', ' + (bossPulse * 0.45).toFixed(2) + ')';
+        c.strokeStyle = bossRingCol + Math.round(bossPulse * 0.45 * 255).toString(16).padStart(2, '0');
         c.lineWidth = 6;
         c.beginPath();
         c.arc(drawX, drawY, r + 11, 0, Math.PI * 2);
         c.stroke();
-        c.strokeStyle = 'rgba(' + bossRingCol + ', ' + bossPulse.toFixed(2) + ')';
+        c.strokeStyle = bossRingCol + Math.round(bossPulse * 255).toString(16).padStart(2, '0');
         c.lineWidth = 2;
         c.beginPath();
         c.arc(drawX, drawY, r + 7, 0, Math.PI * 2);
@@ -16559,6 +16888,12 @@
     c.restore();
   }
 
+  function furnaceBarLabel(e) {
+    if (e.unbalanceTimer > 0 || e.snail.paused || e.snail.move === 'open') return ' · 炉芯敞开';
+    if (e.snail.move === 'latch') return ' · 扣炉';
+    return e.snail.move === 'ash' ? ' · 吹灰' : ' · 合壳';
+  }
+
   function renderBossBar(c) {
     var boss = null;
     for (var i = 0; i < enemyPool.count; i++) {
@@ -16591,7 +16926,8 @@
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = '#FFF6E8';
-    var bossBarName = bossDef.name + (boss.spider ? (boss.bossPhase === 2 ? ' · 二阶段' : ' · 一阶段') : '');
+    var bossBarName = bossDef.name + (boss.bossId !== 'colossus' ? (boss.bossPhase === 2 ? ' · 二阶段' : ' · 一阶段') : '');
+    if (boss.snail) bossBarName += furnaceBarLabel(boss);
     c.fillText(bossBarName + ' ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W * 0.5, by + bh * 0.5);
     c.restore();
   }
@@ -16771,8 +17107,9 @@
         elBossFill.style.width = bPct.toFixed(1) + '%';
         var boss = describeBoss(bossEnt.bossId, bossEnt.bossForm);
         var bossDef = BOSS_BY_ID[boss.bossId];
-        elBossFill.style.background = bossEnt.spider ? (bossEnt.bossPhase === 2 ? bossDef.phase2Color : bossDef.color) : '';
-        elBossLabel.textContent = boss.label + ' · ' + (bossEnt.bossPhase === 2 ? '二阶段' : '一阶段');
+        elBossFill.style.background = boss.bossId !== 'colossus' ? (bossEnt.bossPhase === 2 ? bossDef.phase2Color : bossDef.color) : '';
+        elBossLabel.textContent = boss.label + ' · ' + (bossEnt.bossPhase === 2 ? '二阶段' : '一阶段') +
+          (bossEnt.snail ? furnaceBarLabel(bossEnt) : '');
         state.bossEvent.barVisible = true;
       } else {
         elBossBarWrap.classList.add('hidden');
@@ -17176,7 +17513,7 @@
         var mName = mEntry.seen ? mDef.name : '???';
         var mDesc = '剪影 · 局内遭遇后点亮';
         if (mEntry.seen) {
-          mDesc = mDef.codexId ? '断纬 → 交织 · ' + mDef.counterTip : '登场 t=' + mDef.debut + 's · 血量 ' + mDef.hp;
+          mDesc = mDef.codexDesc ? mDef.codexDesc + ' · ' + mDef.counterTip : '登场 t=' + mDef.debut + 's · 血量 ' + mDef.hp;
         }
         // ROUND 5.9: kill-count ladder frames — bronze 10 / silver 100 / gold 500
         var mFrame = mEntry.kills >= 500 ? 'gold' : (mEntry.kills >= 100 ? 'silver' : (mEntry.kills >= 10 ? 'bronze' : ''));
@@ -17611,7 +17948,23 @@
     }
   }
 
+  var elStartBossPreview = null;
+  function updateStartBossPreview() {
+    if (!elStartBtn || !elStartBtn.parentNode) return;
+    var next = readNextBossPreview(profile);
+    if (!elStartBossPreview) {
+      if (!next) return;
+      elStartBossPreview = document.createElement('div');
+      elStartBossPreview.id = 'start-boss-preview';
+      elStartBossPreview.className = 'daily-info';
+      elStartBtn.parentNode.insertBefore(elStartBossPreview, elStartBtn.nextSibling);
+    }
+    elStartBossPreview.classList.toggle('hidden', !next);
+    elStartBossPreview.textContent = next ? '下一局 Boss 预告：' + describeBoss(next.bossId, next.formId).label : '';
+  }
+
   function updateStartLegacyUi() {
+    updateStartBossPreview();
     if (!elStartLegacyPill) return;
     if (profile.legacy && profile.legacy.kind === 'weapon' && WEAPON_BY_ID[profile.legacy.id]) {
       var wDef = WEAPON_BY_ID[profile.legacy.id];
@@ -17793,6 +18146,7 @@
   function clearRunStateOnly() {
     enemyPool.clear();
     spawnWarnPool.clear();
+    state.director.pendingBossPoint = null;
     pBulletPool.clear();
     fireZonePool.clear();
     lightningArcPool.clear();
@@ -18092,6 +18446,7 @@
     var briefPrevBossId = '';
     var briefPrevFormId = '';
     var naturalBossDraw = !state.daily.active && state.forcedRunIndex === null && !isBossFormSuppressed();
+    state.naturalBossDraw = naturalBossDraw;
     if (state.daily.active) {
       state.bossId = state.daily.bossId;
       state.bossForm.formId = state.daily.bossFormId;
@@ -18419,6 +18774,11 @@
     state.bossEvent.rings = 0;
     state.bossEvent.bandStrikes = 0;
     state.bossEvent.bandHits = 0;
+    state.bossEvent.ashStrikes = 0;
+    state.bossEvent.ashHits = 0;
+    state.bossEvent.ashHpLost = 0;
+    state.bossEvent.ashSkips = 0;
+    state.bossEvent.pressureLeaks = 0;
     state.bossEvent.barVisible = false;
     state.bossEvent.phase2SlowMo = 0; // ROUND 5.11
     state.director.bannerText = '';
@@ -18608,6 +18968,8 @@
     if (state.runSettled) return;
     state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
+    cancelFurnacePulses();
+    state.director.pendingBossPoint = null;
     if (state.bossId === 'loom_spider') {
       for (var si = 0; si < enemyPool.count; si++) {
         var spider = enemyPool.items[si].spider;
@@ -18785,7 +19147,7 @@
       profile.mutator.nextId = state.nextMutatorPreviewId;
     }
     state.nextBossPreview = null;
-    if (!state.daily.active && state.forcedRunIndex === null && !isBossFormSuppressed()) {
+    if (state.naturalBossDraw) {
       state.nextBossPreview = drawBoss(state.bossId, profile.bossForm.lastId);
       writeNextBossPreview(profile, state.nextBossPreview);
     }
@@ -18805,7 +19167,7 @@
     elEndPanel.classList.toggle('end-dead', outcome === 'dead');
     elEndTitle.textContent = outcome === 'won' ? '防线守稳 · 胜利' : '防线失守';
     elEndSubtitle.textContent = outcome === 'won'
-      ? (state.time < MATCH_DURATION ? '提前击溃' + BOSS_BY_ID[state.bossId].name + '！' : '成功撑满 180 秒高密度潮汐！')
+      ? (state.bossKilled ? '提前击溃' + BOSS_BY_ID[state.bossId].name + '！' : '成功撑满 180 秒高密度潮汐！')
       : '调整构筑节奏，再来一局撕开包围网';
 
     elResTime.textContent = formatClock(state.time) + ' (' + Math.floor(state.time) + 's)';
@@ -18841,7 +19203,7 @@
     var curBoss = describeBoss(state.bossId, state.bossForm.formId);
     var next = state.nextBossPreview;
     html += '<div class="mutator-settle" ' + (next ? 'data-boss-form-settle' : 'data-boss-form-current') + '="true">' +
-      '<div class="mutator-settle-cur">本局 Boss：' + curBoss.label + '</div>';
+      '<div class="mutator-settle-cur">' + (state.bossEvent.entranceAt < 0 ? '本局目标：' : '本局 Boss：') + curBoss.label + '</div>';
     if (next) {
       var nextBoss = describeBoss(next.bossId, next.formId);
       var formAttr = next.formId ? ' data-next-boss-form="' + next.formId + '"' : '';
@@ -19642,6 +20004,15 @@
             bandStrikes: state.bossEvent.bandStrikes,
             bandHits: state.bossEvent.bandHits,
             bands: be && be.spider && be.spider.bands ? Object.assign({}, be.spider.bands) : null,
+            move: be && be.snail ? be.snail.move : '',
+            moveRemaining: be && be.snail ? Math.max(0, be.snail.remaining) : 0,
+            shellClosed: !!(be && furnaceIsClosed(be)),
+            pulse: be && be.snail && be.snail.pulse ? Object.assign({ remaining: be.snail.remaining }, be.snail.pulse) : null,
+            ashStrikes: state.bossEvent.ashStrikes,
+            ashHits: state.bossEvent.ashHits,
+            ashHpLost: state.bossEvent.ashHpLost,
+            ashSkips: state.bossEvent.ashSkips,
+            pressureLeaks: state.bossEvent.pressureLeaks,
             barVisible: state.bossEvent.barVisible,
             phase2SlowMo: state.bossEvent.phase2SlowMo || 0 // ROUND 5.11
           };
@@ -20057,6 +20428,21 @@
         // (dirX, dirY) is the hit's travel direction, scaled to knockback 120.
         return damageEnemy(idx, amount, false, (dirX || 0) * 120, (dirY || 0) * 120);
       },
+      moveEnemy: function (idx, x, y) {
+        var e = enemyPool.items[idx];
+        if (idx < 0 || idx >= enemyPool.count || !e || !isFinite(x) || !isFinite(y)) return false;
+        e.x = x;
+        e.y = y;
+        return true;
+      },
+      placePlayer: function (x, y) {
+        clearTargetAndStopOnly(false);
+        state.player.x = clampTargetX(x);
+        state.player.y = clampTargetY(y);
+      },
+      queueSpawn: function (type, x, y) {
+        return queueEnemySpawn(type, x, y, x, y, type === 'elite', false);
+      },
       enemySnapshot: function () {
         var out = [];
         for (var i = 0; i < enemyPool.count; i++) {
@@ -20072,6 +20458,12 @@
             snap.bossForm = e.bossForm;
             snap.bossPhase = e.bossPhase;
             snap.bands = e.spider && e.spider.bands ? Object.assign({}, e.spider.bands) : null;
+            if (e.snail) {
+              snap.move = e.snail.move;
+              snap.moveRemaining = e.snail.remaining;
+              snap.shellClosed = !!furnaceIsClosed(e);
+              snap.pulse = e.snail.pulse ? Object.assign({ remaining: e.snail.remaining }, e.snail.pulse) : null;
+            }
           }
           out.push(snap);
         }
@@ -20599,12 +20991,14 @@
       setNextBossForm: function (id) {
         writeNextBossPreview(profile, isBossFormId(id) ? { bossId: 'colossus', formId: id } : null);
         saveProfile(profile);
+        updateStartBossPreview();
         return profile.bossForm.nextId;
       },
       setNextBoss: function (bossId, formId) {
         var preview = isBossPair(bossId, formId) ? { bossId: bossId, formId: formId } : null;
         writeNextBossPreview(profile, preview);
         saveProfile(profile);
+        updateStartBossPreview();
         return preview;
       },
       // ROUND 5.12a roster hooks (smoke/calibration): setRosterSeed pins the
@@ -20703,6 +21097,7 @@
       clearEnemies: function () {
         enemyPool.clear();
         spawnWarnPool.clear();
+        state.director.pendingBossPoint = null;
         return true;
       },
       setDirectorPaused: function (flag) {

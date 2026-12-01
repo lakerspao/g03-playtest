@@ -476,7 +476,7 @@
     if (!pool.length) pool = BOSS_FORMS;
     return pool[Math.floor(Math.random() * pool.length)].id;
   }
-  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail', 'step_owl'];
+  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail', 'step_owl', 'shade_lizard'];
   var BOSS_HP_BY_TIER = [1150, 820, 1300];
   var BOSS_BY_ID = {
     colossus: {
@@ -513,6 +513,20 @@
       beatDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
       firstListenDelay: 3.2, restartDelay: 2.0,
       windup: 1.0, sampleWindow: 0.20, gap: 0.45, stepBudget: 24
+    },
+    shade_lizard: {
+      id: 'shade_lizard', name: '照壁蜥', codexId: 'shade_lizard',
+      iconKey: 'enemy_shade_lizard', spriteKey: 'enemy_shade_lizard', spriteKeyP2: 'enemy_shade_lizard_p2',
+      codexSpriteKey: 'enemy_shade_lizard',
+      counterTip: '沿屏绕到影里，双眼齐亮时找重影',
+      codexDesc: '2:40 终局登场 · 开眼 → 返照。鳞屏后可避落照。二阶段躲进两片阴影的交叠处。',
+      color: '#C78352', stroke: '#FFF0B7', phase2Color: '#F28B52', hpByTier: BOSS_HP_BY_TIER,
+      gazeDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      firstGazeDelay: 3.2, restartDelay: 2.0,
+      windupByPhase: [1.20, 1.40],
+      screenHalfLen: 52, screenOffset: 64, minEyeDist: 148,
+      altBack: 96, altSide: 56, candidateRadii: [72, 104],
+      safetyMargin: 6, readBuffer: 0.25, verifySpeedCap: 368
     }
   };
 
@@ -1566,6 +1580,7 @@
       bossWarn:      [0.95, 0, 110, 0.03, 0.30, 0.45, 2, 1.8, -1.5, 0, 0, 0, 0, 0.25, 0, 0.1, 0.08, 0.85, 0.08, 0, -450],
       loomPluck:     [0.72, 0, 392, 0.002, 0.045, 0.15, 1, 1.6, -1.4, 0, 196, 0.024, 0, 0.02, 0, 0, 0.022, 0.68],
       owlWhistle:    [0.54, 0, 610, 0.012, 0.038, 0.115, 0, 1.7, -1.6, -0.4, 0, 0, 0, 0.04, 13, 0, 0.008, 0.8],
+      lizardScrape:  [0.56, 0, 265, 0.008, 0.035, 0.11, 3, 1.6, 2.4, 0, 0, 0, 0, 0.42, 0, 0.08, 0.012, 0.72, 0.02, 0, 900],
       furnaceLatch:  [0.60, 0, 190, 0.002, 0.028, 0.09, 3, 1.8, -1.1, 0, 285, 0.015, 0, 0.08],
       furnaceAsh:    [0.46, 0, 90, 0.018, 0.045, 0.17, 3, 1.2, -0.6, 0, 0, 0, 0, 0.78],
       furnaceLeak:   [0.38, 0, 465, 0.002, 0.03, 0.10, 1, 1.7, 0, 0, 115, 0.025, 0, 0.05],
@@ -2292,7 +2307,7 @@
       isMini: false, isElite: false, affix: '', shieldHp: 0,
       buffedByPriest: false,
       fuseActive: false, fuseTimer: 0,
-      bossId: '', bossForm: '', spider: null, snail: null, owl: null,
+      bossId: '', bossForm: '', spider: null, snail: null, owl: null, lizard: null,
       bossPhase: 1, bossSummonTimer: 0, bossRingTimer: 0, bossChargeTimer: 0,
       // Status layer (ROUND4 §1.2)
       burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
@@ -4038,6 +4053,14 @@
       owlHits: 0,
       owlHpLost: 0,
       owlCancels: 0,
+      lizardCasts: 0,
+      lizardStrikes: 0,
+      lizardHits: 0,
+      lizardHpLost: 0,
+      lizardFallbacks: 0,
+      lizardSkips: 0,
+      lizardCancels: 0,
+      lizardLastCancelReason: '',
       barVisible: false,
       phase2SlowMo: 0 // ROUND 5.11: phase-2 moment slow-mo engagements
     },
@@ -4254,7 +4277,12 @@
       if (dailyMods.pickupMul) pickup *= dailyMods.pickupMul;
     }
 
+    var prevPlayerRadius = state.player.radius;
     state.player.radius = Number((BASE_PLAYER.radius * Math.pow(1.22, giantStacks)).toFixed(2));
+    if (Math.abs(state.player.radius - prevPlayerRadius) > 1e-6 &&
+        (state.phase === 'playing' || state.phase === 'draft')) {
+      onLizardPlayerRadiusChanged();
+    }
 
     var st = state.stats;
     st.damage = Number(dmg.toFixed(2));
@@ -4499,6 +4527,10 @@
     } else if (statusType === 'unbalance') {
       enemy.unbalanceTimer = Math.max(enemy.unbalanceTimer, duration);
       if (enemy.owl) cancelOwlGroup(enemy);
+      if (enemy.lizard) {
+        cancelLizardGaze(enemy, 'unbalance');
+        enemy.lizard.nextGroup = Math.max(enemy.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
+      }
     }
   }
 
@@ -7518,6 +7550,7 @@
     e.spider = null;
     e.snail = null;
     e.owl = null;
+    e.lizard = null;
     e.broodTimer = 2.5;
     e.orbitR = 135;
     e.shieldBlocks = 0;
@@ -7601,6 +7634,9 @@
       } else if (e.bossId === 'step_owl') {
         e.owl = { move: 'idle', beat: 0, remaining: 0, distance: 0, samples: 0,
           nextGroup: bossDef.firstListenDelay, resetAt: state.time };
+      } else if (e.bossId === 'shade_lizard') {
+        e.lizard = { move: 'idle', remaining: 0, duration: 0, nextGroup: bossDef.firstGazeDelay,
+          resetAt: state.time, cast: null, flashTimer: 0, lastCancelReason: '' };
       }
       e.color = bossDef.color;
       e.stroke = bossDef.stroke;
@@ -10236,6 +10272,7 @@
     var defeatedBoss = BOSS_BY_ID[e.bossId];
     if (e.snail) e.snail.pulse = null;
     if (e.owl) cancelOwlGroup(e);
+    if (e.lizard) cancelLizardGaze(e, 'defeat');
     removeDefeatedEnemy(idx, defeatedBoss.codexId);
     addTrauma(0.85);
     state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
@@ -10355,6 +10392,10 @@
 
     if (e.hp > 0) {
       if ((e.snail || e.owl) && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+      if (e.lizard && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+        if (e.unbalanceTimer <= 0) enterBossPhase2(e);
+        else cancelLizardGaze(e, 'phase2');
+      }
       AudioEngine.playSfx('hit', 3, { rand: fxRng() });
       if (state.resonances.res_execution && isCrit && wasUnbalanced && !isDerivedHit && !(meta && meta.isStatusTick)) {
         emitChainExecutionSplash(hitX, hitY, finalAmt * 0.50, targetId, weaponId);
@@ -10527,9 +10568,12 @@
           se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
           se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
           spawnDmgNum(se.x, se.y - se.radius * 0.5, splashDamage, false, se.id);
-          if (se.snail || se.owl) {
+          if (se.snail || se.owl || se.lizard) {
             if (se.hp <= 0) return defeatBoss(si);
-            if (se.bossPhase === 1 && se.hp <= se.maxHp * 0.70) enterBossPhase2(se);
+            if (se.bossPhase === 1 && se.hp <= se.maxHp * 0.70) {
+              if (!se.lizard || se.unbalanceTimer <= 0) enterBossPhase2(se);
+              else cancelLizardGaze(se, 'phase2');
+            }
           }
           if (se.hp <= 0) {
             // Avoid deep recursive stack: drop gem & free cleanly
@@ -10624,6 +10668,11 @@
     if (state.teachDash.phase === 'prompt') resolveTeachDashLesson('ended');
     cancelFurnacePulses();
     cancelOwlGroup(findStepOwl());
+    var lizSecond = findShadeLizard();
+    if (lizSecond) {
+      cancelLizardGaze(lizSecond, 'revive');
+      lizSecond.lizard.nextGroup = Math.max(lizSecond.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
+    }
     state.rareFx.secondHeartUsed = true;
     var p = state.player;
     p.hp = Math.max(1, Math.ceil(p.maxHp * 0.50));
@@ -10644,6 +10693,11 @@
   function openRevivePrompt() {
     cancelFurnacePulses();
     cancelOwlGroup(findStepOwl());
+    var lizPrompt = findShadeLizard();
+    if (lizPrompt) {
+      cancelLizardGaze(lizPrompt, 'revive');
+      lizPrompt.lizard.nextGroup = Math.max(lizPrompt.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
+    }
     // ROUND 5.6b (Codex #5): the teaching moment ends with the player's
     // death — a revived run resumes without the lesson (no stale dash window
     // or slow-mo carried into the altered encounter).
@@ -12436,9 +12490,13 @@
     }
 
     // 9) Update Enemies (AI, flanking, separation, giant contact, player collision)
+    var lizardEnemy = findShadeLizard();
+    var lizardId = lizardEnemy && lizardEnemy.id;
+    var secondHeartBefore = !!state.rareFx.secondHeartUsed;
     updateEnemies(dt);
     resolveFurnacePulses();
     resolveOwlBeat(owlEnemy, owlId);
+    resolveShadeLizardGaze(lizardEnemy, lizardId, secondHeartBefore);
 
     // 9b) ROUND 5.12a: miner ground-strike telegraphs tick & detonate
     updateGroundHazards(dt);
@@ -12532,6 +12590,12 @@
       e.owl.resetAt = state.time;
       title = '双听';
       sub = '停两拍，中间换位';
+    } else if (e.lizard) {
+      cancelLizardGaze(e, 'phase2');
+      e.lizard.nextGroup = bossDef.restartDelay;
+      e.lizard.resetAt = state.time;
+      title = '双眼返照';
+      sub = '走进两影重叠处';
     }
     addTrauma(0.40);
     spawnRingFx(e.x, e.y, 140, bossDef.phase2Color, 0.42, 6, 'ring');
@@ -12765,6 +12829,483 @@
     }
   }
 
+  var SHADE_LIZARD_DIRS = [
+    [0, -1],
+    [Math.SQRT1_2, -Math.SQRT1_2],
+    [1, 0],
+    [Math.SQRT1_2, Math.SQRT1_2],
+    [0, 1],
+    [-Math.SQRT1_2, Math.SQRT1_2],
+    [-1, 0],
+    [-Math.SQRT1_2, -Math.SQRT1_2]
+  ];
+
+  function findShadeLizard() {
+    if (state.bossId !== 'shade_lizard' || state.bossEvent.entranceAt < 0) return null;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      if (enemyPool.items[i].lizard) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function inShadeArena(pt) {
+    return pt.x >= 0 && pt.x <= W && pt.y >= 0 && pt.y <= H;
+  }
+
+  function buildShadeSource(O, A, B) {
+    var cx = (A.x + B.x) * 0.5, cy = (A.y + B.y) * 0.5;
+    var ux = B.x - A.x, uy = B.y - A.y;
+    var uLen = Math.hypot(ux, uy);
+    if (uLen < 1e-6) return null;
+    var nsx = -uy / uLen, nsy = ux / uLen;
+    var dotS = nsx * (cx - O.x) + nsy * (cy - O.y);
+    if (Math.abs(dotS) < 1e-6) return null;
+    if (dotS < 0) { nsx = -nsx; nsy = -nsy; }
+
+    var rax = A.x - O.x, ray = A.y - O.y;
+    var raLen = Math.hypot(rax, ray);
+    if (raLen < 1e-6) return null;
+    var nax = -ray / raLen, nay = rax / raLen;
+    if (nax * (B.x - A.x) + nay * (B.y - A.y) < 0) { nax = -nax; nay = -nay; }
+
+    var rbx = B.x - O.x, rby = B.y - O.y;
+    var rbLen = Math.hypot(rbx, rby);
+    if (rbLen < 1e-6) return null;
+    var nbx = -rby / rbLen, nby = rbx / rbLen;
+    if (nbx * (A.x - B.x) + nby * (A.y - B.y) < 0) { nbx = -nbx; nby = -nby; }
+
+    return {
+      x: O.x,
+      y: O.y,
+      planes: [
+        { nx: nsx, ny: nsy, d: nsx * cx + nsy * cy },
+        { nx: nax, ny: nay, d: nax * A.x + nay * A.y },
+        { nx: nbx, ny: nby, d: nbx * B.x + nby * B.y }
+      ]
+    };
+  }
+
+  function shadeSourceClearance(src, px, py) {
+    var pls = src.planes;
+    var d0 = pls[0].nx * px + pls[0].ny * py - pls[0].d;
+    var d1 = pls[1].nx * px + pls[1].ny * py - pls[1].d;
+    var d2 = pls[2].nx * px + pls[2].ny * py - pls[2].d;
+    return Math.min(d0, d1, d2);
+  }
+
+  function shadeSourcesMinClearance(sources, px, py) {
+    var best = Infinity;
+    for (var i = 0; i < sources.length; i++) {
+      var c = shadeSourceClearance(sources[i], px, py);
+      if (c < best) best = c;
+    }
+    return best;
+  }
+
+  function shadeLizardOcclusionCount(cast, px, py, radius) {
+    if (!cast || !cast.sources) return 0;
+    var count = 0;
+    for (var i = 0; i < cast.sources.length; i++) {
+      if (shadeSourceClearance(cast.sources[i], px, py) >= radius - 1e-9) count++;
+    }
+    return count;
+  }
+
+  function clipPolyHalfPlane(poly, nx, ny, rhs) {
+    if (!poly || poly.length === 0) return [];
+    var out = [];
+    var n = poly.length;
+    var prev = poly[n - 1];
+    var prevVal = nx * prev.x + ny * prev.y - rhs;
+    for (var i = 0; i < n; i++) {
+      var cur = poly[i];
+      var curVal = nx * cur.x + ny * cur.y - rhs;
+      var curIn = curVal >= -1e-9;
+      var prevIn = prevVal >= -1e-9;
+      if (curIn !== prevIn) {
+        var denom = prevVal - curVal;
+        var t = Math.abs(denom) > 1e-12 ? prevVal / denom : 0;
+        out.push({ x: prev.x + (cur.x - prev.x) * t, y: prev.y + (cur.y - prev.y) * t });
+      }
+      if (curIn) out.push(cur);
+      prev = cur;
+      prevVal = curVal;
+    }
+    return out;
+  }
+
+  function clipPolyBySource(rect, src, offset) {
+    var poly = rect;
+    for (var i = 0; i < src.planes.length && poly.length > 0; i++) {
+      var pl = src.planes[i];
+      poly = clipPolyHalfPlane(poly, pl.nx, pl.ny, pl.d + offset);
+    }
+    return poly;
+  }
+
+  function shadeStepBlocked(prevX, prevY, curX, curY, e, bossContactR, hazards, allowBossStationary) {
+    var moved = Math.hypot(curX - prevX, curY - prevY) > 1e-6;
+    var prevBossD = Math.hypot(prevX - e.x, prevY - e.y);
+    var curBossD = Math.hypot(curX - e.x, curY - e.y);
+    if (prevBossD >= bossContactR) {
+      if (curBossD < bossContactR - 1e-6) return true;
+    } else if ((!allowBossStationary || moved) && curBossD <= prevBossD + 1e-4) {
+      return true;
+    }
+    for (var hk = 0; hk < hazards.length; hk++) {
+      var hz = hazards[hk];
+      var prevHzD = Math.hypot(prevX - hz.x, prevY - hz.y);
+      var curHzD = Math.hypot(curX - hz.x, curY - hz.y);
+      if (prevHzD > hz.reach + 1e-6) {
+        if (curHzD <= hz.reach + 1e-6) return true;
+      } else if (curHzD <= prevHzD + 1e-4) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function verifyShadeSpotReachable(e, p, sources, S, duration, cfg) {
+    var pad = p.radius + 4;
+    if (S.x < pad - 1e-9 || S.x > W - pad + 1e-9 || S.y < pad - 1e-9 || S.y > H - pad + 1e-9) return null;
+    var reqClear = p.radius + cfg.safetyMargin;
+    if (shadeSourcesMinClearance(sources, S.x, S.y) < reqClear - 1e-9) return null;
+
+    var bossContactR = e.radius + p.radius - 1.5;
+    if (Math.hypot(S.x - e.x, S.y - e.y) < bossContactR + 1e-6) return null;
+
+    var hazards = [];
+    for (var hi = 0; hi < hazardPool.count; hi++) {
+      var hz = hazardPool.items[hi];
+      var reach = hz.r + p.radius * 0.5;
+      if (Math.hypot(S.x - hz.x, S.y - hz.y) <= reach + 1e-6) return null;
+      hazards.push({ x: hz.x, y: hz.y, reach: reach });
+    }
+
+    var vmax = Math.min(getEffectiveVmax(), cfg.verifySpeedCap);
+    var totalFrames = Math.round(duration / FIXED_DT);
+    var readFrames = Math.round(cfg.readBuffer / FIXED_DT);
+    var probe = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, __damp: Object.assign({}, p.__damp) };
+
+    var inp = state.input;
+    var k = inp.keys;
+    var kx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    var ky = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
+    var readTargetActive = inp.targetActive && kx === 0 && ky === 0;
+    var readTx = inp.targetX, readTy = inp.targetY, readPointerDown = inp.pointerDown;
+    var dashRem = state.dash.dashing ? state.dash.timer : 0;
+    var dashDirX = state.dash.dirX, dashDirY = state.dash.dirY;
+    var dashSpeed = DASH_CONFIG.distance / DASH_CONFIG.duration;
+
+    for (var rf = 0; rf < readFrames; rf++) {
+      var prevRx = probe.x, prevRy = probe.y;
+      if (dashRem > 0) {
+        var stepDt = Math.min(FIXED_DT, dashRem);
+        probe.vx = dashDirX * dashSpeed;
+        probe.vy = dashDirY * dashSpeed;
+        probe.__damp.velocity_vx = 0;
+        probe.__damp.velocity_vy = 0;
+        probe.x = clamp(probe.x + probe.vx * stepDt, pad, W - pad);
+        probe.y = clamp(probe.y + probe.vy * stepDt, pad, H - pad);
+        dashRem -= FIXED_DT;
+        if (dashRem <= 0) {
+          if (kx === 0 && ky === 0 && !readTargetActive) { probe.vx = 0; probe.vy = 0; }
+          else { probe.vx = dashDirX * vmax; probe.vy = dashDirY * vmax; }
+        }
+      } else {
+        var rvx = 0, rvy = 0, rHas = false;
+        var arrivedStop = false;
+        if (kx !== 0 || ky !== 0) {
+          var kLen = Math.hypot(kx, ky) || 1;
+          rvx = (kx / kLen) * vmax;
+          rvy = (ky / kLen) * vmax;
+          rHas = true;
+        } else if (readTargetActive) {
+          var rdx = readTx - probe.x, rdy = readTy - probe.y;
+          var rDist = Math.hypot(rdx, rdy);
+          if (rDist <= TAP_CTRL.arriveRadius) {
+            if (!readPointerDown) {
+              readTargetActive = false;
+              probe.vx = 0; probe.vy = 0;
+              probe.__damp.velocity_vx = 0; probe.__damp.velocity_vy = 0;
+              arrivedStop = true;
+            }
+          } else {
+            var rSpd = tapTargetSpeed(rDist, vmax);
+            rvx = (rdx / rDist) * rSpd;
+            rvy = (rdy / rDist) * rSpd;
+            rHas = true;
+          }
+        }
+        if (!arrivedStop) {
+          steerPlayerVelocity(probe, rvx, rvy, rHas, FIXED_DT);
+          if (Math.hypot(probe.vx * FIXED_DT, probe.vy * FIXED_DT) > 0.001) {
+            probe.x = clamp(probe.x + probe.vx * FIXED_DT, pad, W - pad);
+            probe.y = clamp(probe.y + probe.vy * FIXED_DT, pad, H - pad);
+          }
+        }
+      }
+      if (shadeStepBlocked(prevRx, prevRy, probe.x, probe.y, e, bossContactR, hazards, true)) return null;
+    }
+
+    var tx = clamp(S.x, pad, W - pad);
+    var ty = clamp(S.y, pad, H - pad);
+    var tapDist = Math.hypot(tx - probe.x, ty - probe.y);
+    var tapUsed = tapDist > TAP_CTRL.stopTapRadius;
+    if (!tapUsed) {
+      probe.vx = 0; probe.vy = 0;
+      probe.__damp.velocity_vx = 0; probe.__damp.velocity_vy = 0;
+    } else {
+      var moving = true;
+      for (var mf = readFrames; mf < totalFrames && moving; mf++) {
+        var prevMx = probe.x, prevMy = probe.y;
+        var mdx = tx - probe.x, mdy = ty - probe.y;
+        var mDist = Math.hypot(mdx, mdy);
+        if (mDist <= TAP_CTRL.arriveRadius) {
+          probe.vx = 0; probe.vy = 0;
+          probe.__damp.velocity_vx = 0; probe.__damp.velocity_vy = 0;
+          moving = false;
+          break;
+        }
+        var mSpd = tapTargetSpeed(mDist, vmax);
+        steerPlayerVelocity(probe, (mdx / mDist) * mSpd, (mdy / mDist) * mSpd, true, FIXED_DT);
+        if (Math.hypot(probe.vx * FIXED_DT, probe.vy * FIXED_DT) > 0.001) {
+          probe.x = clamp(probe.x + probe.vx * FIXED_DT, pad, W - pad);
+          probe.y = clamp(probe.y + probe.vy * FIXED_DT, pad, H - pad);
+        }
+        if (shadeStepBlocked(prevMx, prevMy, probe.x, probe.y, e, bossContactR, hazards, false)) return null;
+      }
+    }
+
+    if (Math.hypot(probe.x - e.x, probe.y - e.y) < bossContactR - 1e-6) return null;
+    for (var hl = 0; hl < hazards.length; hl++) {
+      if (Math.hypot(probe.x - hazards[hl].x, probe.y - hazards[hl].y) <= hazards[hl].reach + 1e-6) return null;
+    }
+    if (shadeSourcesMinClearance(sources, probe.x, probe.y) < reqClear - 1e-9) return null;
+    return { tap: tapUsed ? { x: tx, y: ty } : null, arrived: { x: probe.x, y: probe.y } };
+  }
+
+  function findShadeLizardCandidate(e, p, dual, duration, cfg) {
+    var O0 = { x: e.x, y: e.y };
+    if (!inShadeArena(O0)) return null;
+    var pad = p.radius + 4;
+    var arenaRect = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }];
+    var playRect = [{ x: pad, y: pad }, { x: W - pad, y: pad }, { x: W - pad, y: H - pad }, { x: pad, y: H - pad }];
+    var fallbackInShade = null;
+
+    for (var ri = 0; ri < cfg.candidateRadii.length; ri++) {
+      var ringR = cfg.candidateRadii[ri];
+      for (var di = 0; di < SHADE_LIZARD_DIRS.length; di++) {
+        var dir = SHADE_LIZARD_DIRS[di];
+        var S = { x: p.x + ringR * dir[0], y: p.y + ringR * dir[1] };
+        if (S.x < pad - 1e-9 || S.x > W - pad + 1e-9 || S.y < pad - 1e-9 || S.y > H - pad + 1e-9) continue;
+        var dx = S.x - O0.x, dy = S.y - O0.y;
+        var distOS = Math.hypot(dx, dy);
+        if (distOS < cfg.minEyeDist - 1e-9) continue;
+        var nx = dx / distOS, ny = dy / distOS;
+        var tx = -ny, ty = nx;
+        var C = { x: S.x - cfg.screenOffset * nx, y: S.y - cfg.screenOffset * ny };
+        var A = { x: C.x - cfg.screenHalfLen * tx, y: C.y - cfg.screenHalfLen * ty };
+        var B = { x: C.x + cfg.screenHalfLen * tx, y: C.y + cfg.screenHalfLen * ty };
+        if (!inShadeArena(A) || !inShadeArena(B)) continue;
+        var src0 = buildShadeSource(O0, A, B);
+        if (!src0) continue;
+
+        var sides = dual ? [1, -1] : [0];
+        for (var si = 0; si < sides.length; si++) {
+          var side = sides[si];
+          var sources = [src0];
+          var altEye = null;
+          if (dual) {
+            altEye = {
+              x: C.x - cfg.altBack * nx + side * cfg.altSide * tx,
+              y: C.y - cfg.altBack * ny + side * cfg.altSide * ty
+            };
+            if (!inShadeArena(altEye)) continue;
+            var src1 = buildShadeSource(altEye, A, B);
+            if (!src1) continue;
+            sources = [src0, src1];
+          }
+          var reach = verifyShadeSpotReachable(e, p, sources, S, duration, cfg);
+          if (!reach) continue;
+
+          var startLit = shadeSourcesMinClearance(sources, p.x, p.y) < p.radius - 1e-9;
+          var buildCast = function () {
+            var enriched = sources.map(function (src) {
+              return {
+                x: src.x, y: src.y, planes: src.planes,
+                rawPoly: clipPolyBySource(arenaRect, src, 0),
+                safePoly: clipPolyBySource(playRect, src, p.radius)
+              };
+            });
+            var safePoly = enriched[0].safePoly;
+            if (enriched.length > 1) safePoly = clipPolyBySource(safePoly, enriched[1], p.radius);
+            return {
+              uid: e.id,
+              phase: e.bossPhase,
+              dual: dual,
+              fallback: false,
+              duration: duration,
+              radius: p.radius,
+              startLit: startLit,
+              eye: { x: O0.x, y: O0.y },
+              altEye: altEye,
+              screen: { cx: C.x, cy: C.y, ax: A.x, ay: A.y, bx: B.x, by: B.y, nx: nx, ny: ny, tx: tx, ty: ty },
+              spot: { x: S.x, y: S.y, ring: ringR, dir: di },
+              tap: reach.tap,
+              sources: enriched,
+              safePoly: safePoly
+            };
+          };
+          if (startLit) return buildCast();
+          if (!fallbackInShade) fallbackInShade = buildCast();
+        }
+      }
+    }
+    return fallbackInShade;
+  }
+
+  function selectShadeLizardCast(e, p) {
+    var cfg = BOSS_BY_ID.shade_lizard;
+    if (e.bossPhase === 2) {
+      var dualCast = findShadeLizardCandidate(e, p, true, cfg.windupByPhase[1], cfg);
+      if (dualCast) return dualCast;
+      var singleCast = findShadeLizardCandidate(e, p, false, cfg.windupByPhase[0], cfg);
+      if (singleCast) {
+        singleCast.fallback = true;
+        return singleCast;
+      }
+      return null;
+    }
+    return findShadeLizardCandidate(e, p, false, cfg.windupByPhase[0], cfg);
+  }
+
+  function cancelLizardGaze(e, reason) {
+    var liz = e && e.lizard;
+    if (!liz || liz.move === 'idle') return;
+    state.bossEvent.lizardCancels++;
+    state.bossEvent.lizardLastCancelReason = reason || '';
+    liz.lastCancelReason = reason || '';
+    liz.move = 'idle';
+    liz.remaining = 0;
+    liz.duration = 0;
+    liz.cast = null;
+    state.hudDirty = true;
+  }
+
+  function onLizardPlayerRadiusChanged() {
+    var lizEnt = findShadeLizard();
+    if (!lizEnt || !lizEnt.lizard) return;
+    cancelLizardGaze(lizEnt, 'radius');
+    lizEnt.lizard.nextGroup = Math.max(lizEnt.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
+  }
+
+  function updateShadeLizard(e, dt, p) {
+    var liz = e.lizard;
+    if (liz.resetAt === state.time) return;
+    var cfg = BOSS_BY_ID.shade_lizard;
+    liz.nextGroup -= dt;
+    if (liz.move === 'idle') {
+      if (liz.nextGroup > 1e-9) return;
+      liz.nextGroup = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+      var cast = selectShadeLizardCast(e, p);
+      if (!cast) {
+        state.bossEvent.lizardSkips++;
+        return;
+      }
+      liz.cast = cast;
+      liz.move = 'gaze';
+      liz.duration = cast.duration;
+      liz.remaining = cast.duration;
+      state.bossEvent.lizardCasts++;
+      if (cast.fallback) state.bossEvent.lizardFallbacks++;
+      state.hudDirty = true;
+      AudioEngine.playSfx('lizardScrape', 1);
+    } else {
+      liz.remaining = Math.max(0, liz.remaining - dt);
+    }
+  }
+
+  function resolveShadeLizardGaze(e, id, secondHeartBefore) {
+    if (!e || state.phase !== 'playing' || e.id !== id || e.hp <= 0 || !e.lizard) return;
+    if (!!state.rareFx.secondHeartUsed !== !!secondHeartBefore) return;
+    var liz = e.lizard;
+    var cast = liz.cast;
+    if (liz.move !== 'gaze' || !cast || cast.uid !== e.id || liz.remaining > 1e-9 ||
+        e.unbalanceTimer > 0 || findShadeLizard() !== e) return;
+    if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+      enterBossPhase2(e);
+      return;
+    }
+    var p = state.player;
+    if (Math.abs(p.radius - cast.radius) > 1e-6) {
+      cancelLizardGaze(e, 'radius');
+      liz.nextGroup = Math.max(liz.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
+      return;
+    }
+    var cfg = BOSS_BY_ID.shade_lizard;
+    var shaded = shadeLizardOcclusionCount(cast, p.x, p.y, p.radius);
+    var hit = shaded < cast.sources.length;
+    var eye = cast.eye, altEye = cast.altEye;
+    // Consume the gaze before damage can end the run or trigger a revive.
+    liz.move = 'idle';
+    liz.remaining = 0;
+    liz.duration = 0;
+    liz.cast = null;
+    liz.flashTimer = 0.18;
+    state.hudDirty = true;
+    spawnRingFx(eye.x, eye.y, 76, cfg.stroke, 0.22, 4, 'ring');
+    if (altEye) spawnRingFx(altEye.x, altEye.y, 64, cfg.phase2Color, 0.22, 4, 'ring');
+    state.bossEvent.lizardStrikes++;
+    if (hit) {
+      state.bossEvent.lizardHits++;
+      state.bossEvent.lizardHpLost += hurtPlayer(cfg.gazeDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+    }
+  }
+
+  function snapshotShadeLizard(e) {
+    var liz = e && e.lizard;
+    if (!liz) return null;
+    var cast = liz.cast;
+    var p = state.player;
+    var remFrames = liz.move === 'gaze' ? Math.max(0, Math.round(liz.remaining / FIXED_DT)) : 0;
+    return {
+      move: liz.move,
+      phase: cast ? cast.phase : e.bossPhase,
+      remaining: liz.remaining,
+      remainingFrames: remFrames,
+      duration: liz.duration,
+      nextGroup: liz.nextGroup,
+      dual: !!(cast && cast.dual),
+      fallback: !!(cast && cast.fallback),
+      lastCancelReason: liz.lastCancelReason || '',
+      shadedSources: cast ? shadeLizardOcclusionCount(cast, p.x, p.y, p.radius) : 0,
+      requiredSources: cast ? cast.sources.length : 0,
+      cast: cast ? {
+        uid: cast.uid,
+        phase: cast.phase,
+        dual: cast.dual,
+        fallback: cast.fallback,
+        duration: cast.duration,
+        radius: cast.radius,
+        startLit: cast.startLit,
+        eye: { x: cast.eye.x, y: cast.eye.y },
+        altEye: cast.altEye ? { x: cast.altEye.x, y: cast.altEye.y } : null,
+        screen: Object.assign({}, cast.screen),
+        spot: Object.assign({}, cast.spot),
+        tap: cast.tap ? { x: cast.tap.x, y: cast.tap.y } : null,
+        safePoly: cast.safePoly.map(function (pt) { return { x: pt.x, y: pt.y }; }),
+        sources: cast.sources.map(function (src) {
+          return {
+            x: src.x, y: src.y,
+            planes: src.planes.map(function (pl) { return { nx: pl.nx, ny: pl.ny, d: pl.d }; }),
+            safePoly: src.safePoly.map(function (pt) { return { x: pt.x, y: pt.y }; })
+          };
+        })
+      } : null
+    };
+  }
+
   function updateEnemies(dt) {
     var p = state.player;
     var st = state.stats;
@@ -12845,6 +13386,10 @@
       if (e.owl) {
         if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
         if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+      }
+      if (e.lizard) {
+        if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
+        if (e.lizard.flashTimer > 0) e.lizard.flashTimer = Math.max(0, e.lizard.flashTimer - dt);
       }
 
       if (e.type === 'runner') {
@@ -12947,6 +13492,16 @@
       } else if (e.owl) {
         if (state.phase === 'playing') updateStepOwl(e, dt);
         if (e.owl.move !== 'listen') {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.lizard) {
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') {
+          enterBossPhase2(e);
+        } else if (state.phase === 'playing') {
+          updateShadeLizard(e, dt, p);
+        }
+        if (e.lizard.move !== 'gaze') {
           moveX = nx * spd;
           moveY = ny * spd;
         }
@@ -14755,6 +15310,87 @@
       cache.enemy_step_owl_p2 = bakeMatrix(owlEarsP2.concat(owlFace, owlWings, owlFeetP2), owlPalette, 4, true);
       cache.enemy_step_owl_p2_listen = bakeMatrix(owlListeningEarsP2.concat(owlFace, owlFoldedWings, owlFeetP2), owlPalette, 4, true);
 
+      // Shade Lizard: 27x20, low belly, high 3-plate spine (flipped into 2 copper-red
+      // protrusions in P2), stepped long tail, open gaps between 4 feet, lifted square
+      // ivory brow-eye in the gaze pose.
+      var lizardTopP1 = [
+        '...........................',
+        '...........................',
+        '...........................',
+        '.......dddd.dddd.dddd......',
+        '......dhhhhdhhhhdhhhhd.....',
+        '......dssssdssssdssssd.....',
+        '.....ddssssdssssdssssdd....',
+        '..ddddsssssssssssssssdd....',
+        '.dhhhsssssssssssssssssdd...',
+        'dhseedsssssssssssssssssdd..',
+        'dssssdssssssssssssssssssdd.',
+        'dssssdsssssssssssssssssssd.',
+        '.ddddssuuuuuuuuuuuuussddssd'
+      ];
+      var lizardTopP1Gaze = [
+        '...........................',
+        '...........................',
+        '...........................',
+        '..dddd.dddd.dddd.dddd......',
+        '.dhhhddhhhhdhhhhdhhhhd.....',
+        'dhdeeedssssdssssdssssd.....',
+        'dheeeedssssdssssdssssdd....',
+        'dhdeeedssssssssssssssdd....',
+        '.dssssdsssssssssssssssdd...',
+        '..ddddsssssssssssssssssdd..',
+        '....ddssssssssssssssssssdd.',
+        '....ddsssssssssssssssssssd.',
+        '....dssuuuuuuuuuuuuussddssd'
+      ];
+      var lizardTopP2 = [
+        '......ddddd.....ddddd......',
+        '.....dwwwwwd...dwwwwwd.....',
+        '.....drrrrrd...drrrrrd.....',
+        '.....drrerrd...drrerrd.....',
+        '.....drrrrrdd.ddrrrrrd.....',
+        '.....ddrrrrrdddrrrrrdd.....',
+        '.....ddssssdrrrdssssdd.....',
+        '..ddddsssssssssssssssdd....',
+        '.dhhhsssssssssssssssssdd...',
+        'dhseedsssssssssssssssssdd..',
+        'dssssdssssssssssssssssssdd.',
+        'dssssdsssssssssssssssssssd.',
+        '.ddddssuuuuuuuuuuuuussddssd'
+      ];
+      var lizardTopP2Gaze = [
+        '......ddddd.....ddddd......',
+        '.....dwwwwwd...dwwwwwd.....',
+        '.....drrrrrd...drrrrrd.....',
+        '..dddddrrerrd.ddrrerrd.....',
+        '.dhhhddrrrrrdd.drrrrrd.....',
+        'dhdeeedrrrrrdddrrrrrdd.....',
+        'dheeeedssssdrrrdssssdd.....',
+        'dhdeeedssssssssssssssdd....',
+        '.dssssdsssssssssssssssdd...',
+        '..ddddsssssssssssssssssdd..',
+        '....ddssssssssssssssssssdd.',
+        '....ddsssssssssssssssssssd.',
+        '....dssuuuuuuuuuuuuussddssd'
+      ];
+      var lizardLower = [
+        '....dssuuuuuuuuuuuuussd.dsd',
+        '....ddduuuuuuuuuuuuuudd.dsd',
+        '....dssddssddddssddssd...dd',
+        '....dsd..dsd..dsd..dsd.....',
+        '...ddsd..dsd..dsd..dsdd....',
+        '...ddd...ddd..ddd...ddd....',
+        '...........................'
+      ];
+      var lizardPalette = {
+        d: '#302522', s: '#C78352', h: '#DDA06B', u: '#8A5438',
+        e: '#FFF0B7', r: '#F28B52', w: '#FFBE85'
+      };
+      cache.enemy_shade_lizard = bakeMatrix(lizardTopP1.concat(lizardLower), lizardPalette, 4, true);
+      cache.enemy_shade_lizard_gaze = bakeMatrix(lizardTopP1Gaze.concat(lizardLower), lizardPalette, 4, true);
+      cache.enemy_shade_lizard_p2 = bakeMatrix(lizardTopP2.concat(lizardLower), lizardPalette, 4, true);
+      cache.enemy_shade_lizard_p2_gaze = bakeMatrix(lizardTopP2Gaze.concat(lizardLower), lizardPalette, 4, true);
+
       // --- ROUND 5.5 NEW ENEMIES (original matrices, family-color discipline) ---
       // 10) Shieldbearer (壳甲卫): squat steel-blue tortoise-knight; the pale
       // shield face fills the front so the block direction reads at a glance.
@@ -15678,6 +16314,7 @@
     renderGroundHazards(c);
     renderSpiderBands(c, vfxLvRender);
     renderFurnacePulses(c);
+    renderShadeLizardGround(c, vfxLvRender);
 
     // 8b) Stage C Barracks Robot Minions (ent_minion)
     if (minionPool.count > 0) {
@@ -15726,6 +16363,7 @@
     // 9) Player + Build-on-body (Giant rings, Dominant family aura, Orbit blades)
     renderPlayer(c);
     renderOwlWarning(c);
+    renderLizardFeedback(c);
 
     // 9b) Stage C Companion Drone (w_sidekick 跟屁虫) & Boomerang Scythes (w_reaper 割草机)
     if (state.weapons.w_sidekick && state.weapons.w_sidekick.stacks > 0) {
@@ -16571,6 +17209,204 @@
     }
   }
 
+  function traceShadePoly(c, poly) {
+    if (!poly || poly.length < 3) return false;
+    c.beginPath();
+    c.moveTo(poly[0].x, poly[0].y);
+    for (var i = 1; i < poly.length; i++) c.lineTo(poly[i].x, poly[i].y);
+    c.closePath();
+    return true;
+  }
+
+  function drawShadeShieldGlyph(c, x, y, mode) {
+    c.save();
+    c.translate(Math.round(x), Math.round(y));
+    c.beginPath();
+    c.moveTo(-7, -7);
+    c.lineTo(7, -7);
+    c.lineTo(7, 1);
+    c.lineTo(0, 8);
+    c.lineTo(-7, 1);
+    c.closePath();
+    c.fillStyle = mode === 'solid' ? '#FFF0B7' : '#2A1F1C';
+    c.fill();
+    if (mode === 'half') {
+      c.save();
+      c.clip();
+      c.fillStyle = '#FFF0B7';
+      c.fillRect(-8, -8, 8, 18);
+      c.fillStyle = '#302522';
+      c.fillRect(-1, -8, 2, 18);
+      c.restore();
+    }
+    c.strokeStyle = '#302522';
+    c.lineWidth = 4;
+    c.stroke();
+    c.strokeStyle = mode === 'hollow' ? '#F28B52' : '#FFF0B7';
+    c.lineWidth = 1.6;
+    c.stroke();
+    c.restore();
+  }
+
+  function renderShadeLizardGround(c, vfxLevel) {
+    if (state.bossId !== 'shade_lizard' || state.phase !== 'playing') return;
+    var e = findShadeLizard();
+    var liz = e && e.lizard;
+    var cast = liz && liz.move === 'gaze' ? liz.cast : null;
+    if (!cast) return;
+    var cfg = BOSS_BY_ID.shade_lizard;
+
+    c.save();
+    // 1) Optional soft shadow & overlap fills (suppressed when VFX is off)
+    if (vfxLevel !== 'off') {
+      for (var fi = 0; fi < cast.sources.length; fi++) {
+        if (traceShadePoly(c, cast.sources[fi].rawPoly)) {
+          c.fillStyle = cast.dual ? 'rgba(28, 22, 20, 0.16)' : 'rgba(28, 22, 20, 0.24)';
+          c.fill();
+        }
+      }
+      if (traceShadePoly(c, cast.safePoly)) {
+        c.fillStyle = 'rgba(255, 240, 183, 0.13)';
+        c.fill();
+      }
+    }
+
+    // 2) P2 single-shadow contours in dashed line
+    if (cast.dual) {
+      c.setLineDash([7, 6]);
+      for (var di = 0; di < cast.sources.length; di++) {
+        if (traceShadePoly(c, cast.sources[di].safePoly)) {
+          c.strokeStyle = '#302522';
+          c.lineWidth = 4.5;
+          c.stroke();
+          c.strokeStyle = '#D9B084';
+          c.lineWidth = 2;
+          c.stroke();
+        }
+      }
+      c.setLineDash([]);
+    }
+
+    // 3) Safe player-center boundary (solid light edge) + sparse inward amber ticks outside
+    if (traceShadePoly(c, cast.safePoly)) {
+      c.strokeStyle = '#302522';
+      c.lineWidth = 5;
+      c.stroke();
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = 2.5;
+      c.stroke();
+
+      var pad = cast.radius + 4;
+      var poly = cast.safePoly;
+      c.beginPath();
+      for (var ei = 0; ei < poly.length; ei++) {
+        var p0 = poly[ei];
+        var p1 = poly[(ei + 1) % poly.length];
+        var onBorder =
+          (Math.abs(p0.x - pad) < 0.5 && Math.abs(p1.x - pad) < 0.5) ||
+          (Math.abs(p0.x - (W - pad)) < 0.5 && Math.abs(p1.x - (W - pad)) < 0.5) ||
+          (Math.abs(p0.y - pad) < 0.5 && Math.abs(p1.y - pad) < 0.5) ||
+          (Math.abs(p0.y - (H - pad)) < 0.5 && Math.abs(p1.y - (H - pad)) < 0.5);
+        if (onBorder) continue;
+        var ex = p1.x - p0.x, ey = p1.y - p0.y;
+        var eLen = Math.hypot(ex, ey);
+        if (eLen < 20) continue;
+        // Outward normal from clockwise polygon (into the lit region)
+        var onx = ey / eLen, ony = -ex / eLen;
+        for (var dist = 22; dist < eLen - 12; dist += 46) {
+          var mx = p0.x + (ex / eLen) * dist;
+          var my = p0.y + (ey / eLen) * dist;
+          c.moveTo(mx + onx * 12, my + ony * 12);
+          c.lineTo(mx + onx * 2, my + ony * 2);
+        }
+      }
+      c.strokeStyle = '#302522';
+      c.lineWidth = 5;
+      c.stroke();
+      c.strokeStyle = cfg.phase2Color;
+      c.lineWidth = 2.5;
+      c.stroke();
+
+      // Small shield glyph inside safe zone
+      drawShadeShieldGlyph(c, cast.spot.x, cast.spot.y, 'solid');
+    }
+
+    // 4) Fixed brow-eye light marker O0
+    var ox = Math.round(cast.eye.x), oy = Math.round(cast.eye.y);
+    c.fillStyle = '#302522';
+    c.fillRect(ox - 8, oy - 8, 16, 16);
+    c.fillStyle = cfg.stroke;
+    c.fillRect(ox - 5, oy - 5, 10, 10);
+    c.strokeStyle = '#302522';
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(ox - 13, oy); c.lineTo(ox - 9, oy);
+    c.moveTo(ox + 9, oy); c.lineTo(ox + 13, oy);
+    c.moveTo(ox, oy - 13); c.lineTo(ox, oy - 9);
+    c.moveTo(ox, oy + 9); c.lineTo(ox, oy + 13);
+    c.stroke();
+    c.strokeStyle = cfg.stroke;
+    c.lineWidth = 2;
+    c.stroke();
+
+    // 5) P2 Mirror-eye marker O1: hollow diamond with double ticks
+    if (cast.dual && cast.altEye) {
+      var ax = Math.round(cast.altEye.x), ay = Math.round(cast.altEye.y);
+      c.beginPath();
+      c.moveTo(ax, ay - 11);
+      c.lineTo(ax + 11, ay);
+      c.lineTo(ax, ay + 11);
+      c.lineTo(ax - 11, ay);
+      c.closePath();
+      c.strokeStyle = '#302522';
+      c.lineWidth = 5;
+      c.stroke();
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = 2.2;
+      c.stroke();
+      c.beginPath();
+      c.moveTo(ax - 16, ay - 3); c.lineTo(ax - 12, ay - 3);
+      c.moveTo(ax - 16, ay + 3); c.lineTo(ax - 12, ay + 3);
+      c.moveTo(ax + 12, ay - 3); c.lineTo(ax + 16, ay - 3);
+      c.moveTo(ax + 12, ay + 3); c.lineTo(ax + 16, ay + 3);
+      c.strokeStyle = '#302522';
+      c.lineWidth = 4;
+      c.stroke();
+      c.strokeStyle = cfg.phase2Color;
+      c.lineWidth = 2;
+      c.stroke();
+    }
+
+    // 6) Floating scale screen: ground shadow layer + elevated thick plate layer
+    var sc = cast.screen;
+    var ang = Math.atan2(sc.ty, sc.tx);
+    // Ground projection shadow
+    c.save();
+    c.translate(sc.cx, sc.cy + 9);
+    c.rotate(ang);
+    c.fillStyle = 'rgba(24, 18, 16, 0.55)';
+    c.fillRect(-cfg.screenHalfLen, -4, cfg.screenHalfLen * 2, 8);
+    c.restore();
+    // Elevated floating scale plate (clear gap above ground shadow)
+    c.save();
+    c.translate(sc.cx, sc.cy - 5);
+    c.rotate(ang);
+    c.fillStyle = '#302522';
+    c.fillRect(-cfg.screenHalfLen - 2, -7, cfg.screenHalfLen * 2 + 4, 14);
+    c.fillStyle = cast.phase === 2 ? cfg.phase2Color : cfg.color;
+    c.fillRect(-cfg.screenHalfLen, -5, cfg.screenHalfLen * 2, 10);
+    // Three-scale seams
+    c.fillStyle = '#302522';
+    c.fillRect(-18, -5, 2, 10);
+    c.fillRect(16, -5, 2, 10);
+    // Sunlit ivory rim facing O0 (+local y is -n, toward O0)
+    c.fillStyle = cfg.stroke;
+    c.fillRect(-cfg.screenHalfLen, 2, cfg.screenHalfLen * 2, 3);
+    c.restore();
+
+    c.restore();
+  }
+
   function renderEnemies(c) {
     var p = state.player;
     // ROUND 5.11 (ruling C, B): while the boss is alive the visual
@@ -16596,6 +17432,7 @@
           spKey = e.bossPhase === 2 ? bossDef.spriteKeyP2 : bossDef.spriteKey;
           if (furnaceIsClosed(e)) spKey += '_closed';
           if (e.owl && e.owl.move === 'listen') spKey += '_listen';
+          if (e.lizard && e.lizard.move === 'gaze') spKey += '_gaze';
         }
       } else if (e.isElite) {
         spKey = 'enemy_elite';
@@ -17145,6 +17982,97 @@
     c.restore();
   }
 
+  function renderLizardFeedback(c) {
+    var e = findShadeLizard();
+    var liz = e && e.lizard;
+    var cast = liz && liz.move === 'gaze' ? liz.cast : null;
+    if (!cast || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.shade_lizard;
+    c.save();
+    // Overhead outlined "!" above the lizard
+    c.font = "800 21px 'Baloo 2',sans-serif";
+    c.textAlign = 'center';
+    c.fillStyle = cfg.stroke;
+    c.strokeStyle = '#302522';
+    c.lineWidth = 4;
+    var headX = clamp(Math.round(e.x), 14, W - 14);
+    var headY = Math.max(96, Math.round(e.y - e.radius - 12));
+    c.strokeText('!', headX, headY);
+    c.fillText('!', headX, headY);
+
+    // Player foot-side shield: hollow -> half-lit (P2 1/2) -> solid (fully shaded)
+    var p = state.player;
+    var shaded = shadeLizardOcclusionCount(cast, p.x, p.y, p.radius);
+    var mode = shaded >= cast.sources.length ? 'solid' : (shaded > 0 ? 'half' : 'hollow');
+    var sx = clamp(Math.round(p.x), 14, W - 14);
+    var sy = Math.min(H - 22, Math.round(p.y + p.radius + 14));
+    drawShadeShieldGlyph(c, sx, sy, mode);
+    c.restore();
+  }
+
+  function lizardGazeText(liz) {
+    return liz && liz.cast && liz.cast.dual ? '进重影' : '进屏后阴影';
+  }
+
+  function lizardCountdownFill(liz, cell) {
+    if (!liz || liz.move !== 'gaze' || liz.duration <= 0) return 0;
+    return clamp(4 * liz.remaining / liz.duration - cell, 0, 1);
+  }
+
+  function renderLizardBar(c, boss, x, y) {
+    var liz = boss.lizard;
+    if (!liz || liz.move !== 'gaze' || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.shade_lizard;
+    var fillCol = liz.cast && liz.cast.dual ? cfg.phase2Color : cfg.stroke;
+    for (var i = 0; i < 4; i++) {
+      c.fillStyle = '#4A362F';
+      c.fillRect(x + 13 * i, y, 10, 8);
+      c.fillStyle = fillCol;
+      c.fillRect(x + 13 * i, y, Math.round(10 * lizardCountdownFill(liz, i)), 8);
+    }
+    c.textAlign = 'left';
+    c.font = 'bold 14px sans-serif';
+    c.strokeStyle = '#302522';
+    c.fillStyle = cfg.stroke;
+    c.lineWidth = 3;
+    var text = lizardGazeText(liz);
+    c.strokeText(text, x + 56, y + 4);
+    c.fillText(text, x + 56, y + 4);
+  }
+
+  var lizardHudRow = null;
+  var lizardHudCountdown = [], lizardHudText = null;
+  function updateLizardHud(boss) {
+    var liz = boss && boss.lizard;
+    if (!liz || liz.move !== 'gaze' || state.phase !== 'playing') {
+      if (lizardHudRow) lizardHudRow.style.display = 'none';
+      return;
+    }
+    if (!lizardHudRow) {
+      if (!elBossBarWrap.parentNode) return;
+      lizardHudRow = document.createElement('div');
+      lizardHudRow.id = 'boss-lizard-tell';
+      lizardHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
+        'font:bold 12px/1.25 sans-serif;color:#FFF0B7;background:#302522;border-radius:4px;text-align:center';
+      for (var i = 0; i < 4; i++) {
+        var cell = document.createElement('span');
+        cell.style.cssText = 'width:9px;height:7px;flex:none;border:1px solid #C78352';
+        lizardHudRow.appendChild(cell);
+        lizardHudCountdown.push(cell);
+      }
+      lizardHudText = document.createElement('span');
+      lizardHudRow.appendChild(lizardHudText);
+      elBossBarWrap.parentNode.insertBefore(lizardHudRow, elBossBarWrap.nextSibling);
+    }
+    lizardHudRow.style.display = 'flex';
+    var fillCol = liz.cast && liz.cast.dual ? '#F28B52' : '#FFF0B7';
+    for (var k = 0; k < lizardHudCountdown.length; k++) {
+      var pct = Math.round(100 * lizardCountdownFill(liz, k));
+      lizardHudCountdown[k].style.background = 'linear-gradient(to right,' + fillCol + ' ' + pct + '%,#4A362F ' + pct + '%)';
+    }
+    lizardHudText.textContent = lizardGazeText(liz);
+  }
+
   function owlBeatText(owl) {
     if (owl.move === 'gap') return '换位';
     var text = owlIsSampling(owl) ? '收步' : '落拍前停步';
@@ -17257,6 +18185,7 @@
     if (boss.snail) bossBarName += furnaceBarLabel(boss);
     c.fillText(bossBarName + ' ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W * 0.5, by + bh * 0.5);
     renderOwlBar(c, boss, bx + 8, by + bh + 7);
+    renderLizardBar(c, boss, bx + 8, by + bh + 7);
     c.restore();
   }
 
@@ -17444,6 +18373,7 @@
         state.bossEvent.barVisible = false;
       }
       updateOwlHud(bossEnt);
+      updateLizardHud(bossEnt);
     }
 
     updateDashUi();
@@ -19112,6 +20042,14 @@
     state.bossEvent.owlHits = 0;
     state.bossEvent.owlHpLost = 0;
     state.bossEvent.owlCancels = 0;
+    state.bossEvent.lizardCasts = 0;
+    state.bossEvent.lizardStrikes = 0;
+    state.bossEvent.lizardHits = 0;
+    state.bossEvent.lizardHpLost = 0;
+    state.bossEvent.lizardFallbacks = 0;
+    state.bossEvent.lizardSkips = 0;
+    state.bossEvent.lizardCancels = 0;
+    state.bossEvent.lizardLastCancelReason = '';
     state.bossEvent.barVisible = false;
     state.bossEvent.phase2SlowMo = 0; // ROUND 5.11
     state.director.bannerText = '';
@@ -19303,6 +20241,7 @@
     state.phase = outcome; // 'won' | 'dead'
     cancelFurnacePulses();
     cancelOwlGroup(findStepOwl());
+    cancelLizardGaze(findShadeLizard(), 'end');
     state.director.pendingBossPoint = null;
     if (state.bossId === 'loom_spider') {
       for (var si = 0; si < enemyPool.count; si++) {
@@ -20352,6 +21291,15 @@
             owlHits: state.bossEvent.owlHits,
             owlHpLost: state.bossEvent.owlHpLost,
             owlCancels: state.bossEvent.owlCancels,
+            lizard: be && be.lizard ? snapshotShadeLizard(be) : null,
+            lizardCasts: state.bossEvent.lizardCasts,
+            lizardStrikes: state.bossEvent.lizardStrikes,
+            lizardHits: state.bossEvent.lizardHits,
+            lizardHpLost: state.bossEvent.lizardHpLost,
+            lizardFallbacks: state.bossEvent.lizardFallbacks,
+            lizardSkips: state.bossEvent.lizardSkips,
+            lizardCancels: state.bossEvent.lizardCancels,
+            lizardLastCancelReason: state.bossEvent.lizardLastCancelReason,
             barVisible: state.bossEvent.barVisible,
             phase2SlowMo: state.bossEvent.phase2SlowMo || 0 // ROUND 5.11
           };
@@ -20804,6 +21752,7 @@
               snap.pulse = e.snail.pulse ? Object.assign({ remaining: e.snail.remaining }, e.snail.pulse) : null;
             }
             if (e.owl) snap.owl = Object.assign({}, e.owl);
+            if (e.lizard) snap.lizard = snapshotShadeLizard(e);
           }
           out.push(snap);
         }

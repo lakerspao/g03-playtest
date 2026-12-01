@@ -141,8 +141,8 @@
     { id: 'cm4', at: 65, title: '收藏大家', frame: '#3CF0B0', frameName: '翡翠框' },
     { id: 'cm5', at: 80, title: '传奇猎手', frame: '#FF3D68', frameName: '绯红框' },
     { id: 'cm6', at: 92, title: '潮汐君主', frame: '#7C5CFF', frameName: '紫晶框' },
-    // The full-completion tier follows the codex total (106 after F3).
-    { id: 'cm7', at: 106, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
+    // The full-completion threshold is set after the collection is registered.
+    { id: 'cm7', at: 0, title: '兽潮编年史', frame: '#FFE9A8', frameName: '编年史框' }
   ];
 
   // =========================================================================
@@ -233,7 +233,7 @@
     var h = hashDateSeed('g03-daily-tasks-' + dateStr);
     while (out.length < 3 && pool.length > 0) {
       h = (Math.imul(h, 1103515245) + 12345) >>> 0;
-      out.push(pool.splice(h % pool.length, 1)[0]);
+      out.push(pool.splice(dateHashIndex(h, pool.length), 1)[0]);
     }
     return out;
   }
@@ -270,6 +270,12 @@
     }
     return (h >>> 0) || 1;
   }
+  function dateHashIndex(hash, length) {
+    // MurmurHash3's 32-bit finalizer avalanches even the bits used by small pools.
+    hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+    hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+    return ((hash ^ (hash >>> 16)) >>> 0) % length;
+  }
   // ROUND 5.7b: the personal daily tier — the highest R tier this
   // account has unlocked, in normal-mode runIndex semantics (lifetime
   // runs started + 1, clamped to the R1..R3 ladder). Daily runs never
@@ -289,15 +295,15 @@
       if (DAILY_RULES[hi].id !== dayRuleId) pool.push(DAILY_RULES[hi]);
     }
     var hseed = hashDateSeed('g03-daily-hard-' + dateStr);
-    return pool[hseed % pool.length];
+    return pool[dateHashIndex(hseed, pool.length)];
   }
   function getDailyInfoFor(dateStr) {
     var seed = hashDateSeed('g03-daily-' + dateStr);
-    var rule = DAILY_RULES[seed % DAILY_RULES.length];
+    var rule = DAILY_RULES[dateHashIndex(seed, DAILY_RULES.length)];
     var hardRule = getDailyHardRuleFor(dateStr, rule.id);
-    var bossId = BOSS_IDS[(hashDateSeed('g03-daily-boss-id-' + dateStr) >>> 16) % BOSS_IDS.length];
+    var bossId = BOSS_IDS[dateHashIndex(hashDateSeed('g03-daily-boss-id-' + dateStr), BOSS_IDS.length)];
     var bossFormId = bossId === 'colossus'
-      ? BOSS_FORMS[hashDateSeed('g03-daily-boss-' + dateStr) % BOSS_FORMS.length].id : '';
+      ? BOSS_FORMS[dateHashIndex(hashDateSeed('g03-daily-boss-' + dateStr), BOSS_FORMS.length)].id : '';
     return {
       dateStr: dateStr, seed: seed, ruleId: rule.id, ruleName: rule.name, ruleDesc: rule.desc,
       tierRunIndex: getDailyTierRunIndex(),
@@ -470,7 +476,7 @@
     if (!pool.length) pool = BOSS_FORMS;
     return pool[Math.floor(Math.random() * pool.length)].id;
   }
-  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail'];
+  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail', 'step_owl'];
   var BOSS_HP_BY_TIER = [1150, 820, 1300];
   var BOSS_BY_ID = {
     colossus: {
@@ -496,6 +502,17 @@
       color: '#B56458', stroke: '#F6CA65', phase2Color: '#FFF1CB', hpByTier: BOSS_HP_BY_TIER,
       ashDamageByTier: [7, 7, 10], ashRadius: 140, initialOpen: 2.0, latchDuration: 0.70,
       closedDuration: 2.0, ashWindup: 0.70, openByPhase: [3.7, 2.3], leakBonus: 0.70, closedDamageMul: 0.80
+    },
+    step_owl: {
+      id: 'step_owl', name: '听步鸮', codexId: 'step_owl',
+      iconKey: 'enemy_step_owl', spriteKey: 'enemy_step_owl', spriteKeyP2: 'enemy_step_owl_p2',
+      codexSpriteKey: 'enemy_step_owl',
+      counterTip: '听步时点脚下，落拍再走',
+      codexDesc: '2:40 终局登场 · 听步 → 双听 · 耳羽合拢时先停步，二阶段两次落拍。',
+      color: '#655480', stroke: '#CF9CF5', phase2Color: '#F2DFEA', hpByTier: BOSS_HP_BY_TIER,
+      beatDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      firstListenDelay: 3.2, restartDelay: 2.0,
+      windup: 1.0, sampleWindow: 0.20, gap: 0.45, stepBudget: 24
     }
   };
 
@@ -1548,6 +1565,7 @@
       eliteWarn:     [0.90, 0, 660, 0.01, 0.10, 0.24, 2, 1.5, 0, 0, 220, 0.09, 0.14, 0, 0, 0, 0.05, 0.85, 0.05],
       bossWarn:      [0.95, 0, 110, 0.03, 0.30, 0.45, 2, 1.8, -1.5, 0, 0, 0, 0, 0.25, 0, 0.1, 0.08, 0.85, 0.08, 0, -450],
       loomPluck:     [0.72, 0, 392, 0.002, 0.045, 0.15, 1, 1.6, -1.4, 0, 196, 0.024, 0, 0.02, 0, 0, 0.022, 0.68],
+      owlWhistle:    [0.54, 0, 610, 0.012, 0.038, 0.115, 0, 1.7, -1.6, -0.4, 0, 0, 0, 0.04, 13, 0, 0.008, 0.8],
       furnaceLatch:  [0.60, 0, 190, 0.002, 0.028, 0.09, 3, 1.8, -1.1, 0, 285, 0.015, 0, 0.08],
       furnaceAsh:    [0.46, 0, 90, 0.018, 0.045, 0.17, 3, 1.2, -0.6, 0, 0, 0, 0, 0.78],
       furnaceLeak:   [0.38, 0, 465, 0.002, 0.03, 0.10, 1, 1.7, 0, 0, 115, 0.025, 0, 0.05],
@@ -2274,7 +2292,7 @@
       isMini: false, isElite: false, affix: '', shieldHp: 0,
       buffedByPriest: false,
       fuseActive: false, fuseTimer: 0,
-      bossId: '', bossForm: '', spider: null, snail: null,
+      bossId: '', bossForm: '', spider: null, snail: null, owl: null,
       bossPhase: 1, bossSummonTimer: 0, bossRingTimer: 0, bossChargeTimer: 0,
       // Status layer (ROUND4 §1.2)
       burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
@@ -2644,6 +2662,8 @@
   for (var bossCodexIndex = 1; bossCodexIndex < BOSS_IDS.length; bossCodexIndex++) {
     MONSTER_IDS.push(BOSS_BY_ID[BOSS_IDS[bossCodexIndex]].codexId);
   }
+  CODEX_MILESTONE_BY_ID.cm7.at = MONSTER_IDS.length + WEAPONS.length + REGULAR_BUFFS_COUNT +
+    RARE_BUFFS.length + AFFIXES.length + FAMILY_ORDER.length + RESONANCES.length;
   var CHAR_IDS = ['flame', 'gale', 'maul'];
   var adDebugTimeOffsetMs = 0;
 
@@ -4014,6 +4034,10 @@
       ashHpLost: 0,
       ashSkips: 0,
       pressureLeaks: 0,
+      owlStrikes: 0,
+      owlHits: 0,
+      owlHpLost: 0,
+      owlCancels: 0,
       barVisible: false,
       phase2SlowMo: 0 // ROUND 5.11: phase-2 moment slow-mo engagements
     },
@@ -4474,6 +4498,7 @@
       enemy.markTimer = Math.max(enemy.markTimer, duration);
     } else if (statusType === 'unbalance') {
       enemy.unbalanceTimer = Math.max(enemy.unbalanceTimer, duration);
+      if (enemy.owl) cancelOwlGroup(enemy);
     }
   }
 
@@ -7492,6 +7517,7 @@
     e.bossForm = '';
     e.spider = null;
     e.snail = null;
+    e.owl = null;
     e.broodTimer = 2.5;
     e.orbitR = 135;
     e.shieldBlocks = 0;
@@ -7572,6 +7598,9 @@
         e.spider = { nextWeave: bossDef.firstWeaveDelay, nextHorizontal: true, bands: null };
       } else if (e.bossId === 'furnace_snail') {
         e.snail = { move: 'open', remaining: bossDef.initialOpen, pulse: null, paused: false, resetAt: state.time };
+      } else if (e.bossId === 'step_owl') {
+        e.owl = { move: 'idle', beat: 0, remaining: 0, distance: 0, samples: 0,
+          nextGroup: bossDef.firstListenDelay, resetAt: state.time };
       }
       e.color = bossDef.color;
       e.stroke = bossDef.stroke;
@@ -10206,6 +10235,7 @@
     var ex = e.x, ey = e.y;
     var defeatedBoss = BOSS_BY_ID[e.bossId];
     if (e.snail) e.snail.pulse = null;
+    if (e.owl) cancelOwlGroup(e);
     removeDefeatedEnemy(idx, defeatedBoss.codexId);
     addTrauma(0.85);
     state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
@@ -10324,7 +10354,7 @@
     }
 
     if (e.hp > 0) {
-      if (e.snail && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+      if ((e.snail || e.owl) && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
       AudioEngine.playSfx('hit', 3, { rand: fxRng() });
       if (state.resonances.res_execution && isCrit && wasUnbalanced && !isDerivedHit && !(meta && meta.isStatusTick)) {
         emitChainExecutionSplash(hitX, hitY, finalAmt * 0.50, targetId, weaponId);
@@ -10497,7 +10527,7 @@
           se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
           se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
           spawnDmgNum(se.x, se.y - se.radius * 0.5, splashDamage, false, se.id);
-          if (se.snail) {
+          if (se.snail || se.owl) {
             if (se.hp <= 0) return defeatBoss(si);
             if (se.bossPhase === 1 && se.hp <= se.maxHp * 0.70) enterBossPhase2(se);
           }
@@ -10593,6 +10623,7 @@
     // end an active lesson like the other two revive/death paths do.
     if (state.teachDash.phase === 'prompt') resolveTeachDashLesson('ended');
     cancelFurnacePulses();
+    cancelOwlGroup(findStepOwl());
     state.rareFx.secondHeartUsed = true;
     var p = state.player;
     p.hp = Math.max(1, Math.ceil(p.maxHp * 0.50));
@@ -10612,6 +10643,7 @@
 
   function openRevivePrompt() {
     cancelFurnacePulses();
+    cancelOwlGroup(findStepOwl());
     // ROUND 5.6b (Codex #5): the teaching moment ends with the player's
     // death — a revived run resumes without the lesson (no stale dash window
     // or slow-mo carried into the altered encounter).
@@ -12274,7 +12306,18 @@
     }
 
     // 1) Player movement (Tap-to-move Arrive + spring steering + WASD)
+    var owlEnemy = findStepOwl();
+    var stepOwl = owlEnemy && owlEnemy.owl;
+    var owlId = owlEnemy && owlEnemy.id;
+    var sampleFootstep = stepOwl && owlIsSampling(stepOwl);
+    if (sampleFootstep) {
+      var beforeX = p.x, beforeY = p.y;
+    }
     updatePlayerMovement(dt);
+    if (sampleFootstep && owlEnemy.id === owlId && owlEnemy.owl === stepOwl && stepOwl.move === 'listen') {
+      stepOwl.distance += Math.hypot(p.x - beforeX, p.y - beforeY);
+      stepOwl.samples++;
+    }
 
     // 2) Spawn director
     updateDirector(dt);
@@ -12395,6 +12438,7 @@
     // 9) Update Enemies (AI, flanking, separation, giant contact, player collision)
     updateEnemies(dt);
     resolveFurnacePulses();
+    resolveOwlBeat(owlEnemy, owlId);
 
     // 9b) ROUND 5.12a: miner ground-strike telegraphs tick & detonate
     updateGroundHazards(dt);
@@ -12482,6 +12526,12 @@
       e.snail.resetAt = state.time;
       title = '炉体漏压';
       sub = '出圈后趁亮芯回攻';
+    } else if (e.owl) {
+      cancelOwlGroup(e);
+      e.owl.nextGroup = bossDef.restartDelay;
+      e.owl.resetAt = state.time;
+      title = '双听';
+      sub = '停两拍，中间换位';
     }
     addTrauma(0.40);
     spawnRingFx(e.x, e.y, 140, bossDef.phase2Color, 0.42, 6, 'ring');
@@ -12644,6 +12694,77 @@
     }
   }
 
+  function findStepOwl() {
+    if (state.bossId !== 'step_owl' || state.bossEvent.entranceAt < 0) return null;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      if (enemyPool.items[i].owl) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function owlIsSampling(owl) {
+    return owl.move === 'listen' && owl.remaining <= BOSS_BY_ID.step_owl.sampleWindow + 1e-9;
+  }
+
+  function owlExceededBudget(owl) {
+    return owl.distance > BOSS_BY_ID.step_owl.stepBudget + 1e-9;
+  }
+
+  function setOwlBeat(owl, move, beat, remaining) {
+    owl.move = move;
+    owl.beat = beat;
+    owl.remaining = remaining;
+    owl.distance = 0;
+    owl.samples = 0;
+    state.hudDirty = true;
+    if (move === 'listen') AudioEngine.playSfx('owlWhistle', 1);
+  }
+
+  function cancelOwlGroup(e) {
+    var owl = e && e.owl;
+    if (!owl || owl.move === 'idle') return;
+    state.bossEvent.owlCancels++;
+    owl.nextGroup = Math.max(owl.nextGroup, BOSS_BY_ID.step_owl.restartDelay);
+    setOwlBeat(owl, 'idle', 0, 0);
+  }
+
+  function updateStepOwl(e, dt) {
+    var owl = e.owl;
+    if (owl.resetAt === state.time) return;
+    var cfg = BOSS_BY_ID.step_owl;
+    owl.nextGroup -= dt;
+    if (owl.move === 'idle') {
+      if (owl.nextGroup > 1e-9) return;
+      owl.nextGroup = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+      setOwlBeat(owl, 'listen', 1, cfg.windup);
+    } else {
+      var wasSampling = owlIsSampling(owl);
+      owl.remaining = Math.max(0, owl.remaining - dt);
+      if (owl.move === 'gap' && owl.remaining <= 1e-9) setOwlBeat(owl, 'listen', 2, cfg.windup);
+      if (wasSampling !== owlIsSampling(owl)) state.hudDirty = true;
+    }
+  }
+
+  function resolveOwlBeat(e, id) {
+    if (!e || state.phase !== 'playing' || e.id !== id || e.hp <= 0 || !e.owl) return;
+    var owl = e.owl;
+    if (owl.move !== 'listen' || owl.remaining > 1e-9 || e.unbalanceTimer > 0 || findStepOwl() !== e) return;
+    if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+      enterBossPhase2(e);
+      return;
+    }
+    var cfg = BOSS_BY_ID.step_owl;
+    var hit = owlExceededBudget(owl);
+    // Consume the beat before damage can end the run or trigger a revive.
+    if (e.bossPhase === 2 && owl.beat === 1) setOwlBeat(owl, 'gap', 2, cfg.gap);
+    else setOwlBeat(owl, 'idle', 0, 0);
+    state.bossEvent.owlStrikes++;
+    if (hit) {
+      state.bossEvent.owlHits++;
+      state.bossEvent.owlHpLost += hurtPlayer(cfg.beatDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+    }
+  }
+
   function updateEnemies(dt) {
     var p = state.player;
     var st = state.stats;
@@ -12720,6 +12841,10 @@
         if (e.snail.paused !== isUnbalanced) state.hudDirty = true;
         e.snail.paused = isUnbalanced;
         if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+      }
+      if (e.owl) {
+        if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
       }
 
       if (e.type === 'runner') {
@@ -12816,6 +12941,12 @@
       } else if (e.snail) {
         if (state.phase === 'playing') updateFurnace(e, dt, p);
         if (e.snail.move !== 'ash') {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.owl) {
+        if (state.phase === 'playing') updateStepOwl(e, dt);
+        if (e.owl.move !== 'listen') {
           moveX = nx * spd;
           moveY = ny * spd;
         }
@@ -14546,6 +14677,84 @@
       cache.enemy_furnace_snail_p2 = bakeMatrix(furnaceCrack.concat(furnaceOpenP2, furnaceFoot), furnacePalette, 4, true);
       cache.enemy_furnace_snail_p2_closed = bakeMatrix(furnaceCrack.concat(furnaceClosedP2, furnaceFoot), furnacePalette, 4, true);
 
+      // Step Owl. Folded wings and inward ear tufts signal the listening pose.
+      var owlEars = [
+        '........................',
+        '..dd................dd..',
+        '..dld..............dld..',
+        '..dsld...dddddd...dlsd..',
+        '...dssdddssssssdddssd...',
+        '...dsllssssssssssllsd...'
+      ];
+      var owlEarsP2 = [
+        '.dd..................dd.',
+        '.dld................dld.',
+        '.dsl.dd..........dd.lsd.',
+        '..dsl.dlddddddddld.lsd..',
+        '..ddssdlssssssssldssdd..',
+        '...dsllssssssssssllsd...'
+      ];
+      var owlListeningEars = [
+        '........................',
+        '....dd............dd....',
+        '....dld..........dld....',
+        '.....dld.dddddd.dld.....',
+        '....ddlsdssssssdsldd....',
+        '...dssllssssssssllssd...'
+      ];
+      var owlListeningEarsP2 = [
+        '...dd..............dd...',
+        '...dld....dddd....dld...',
+        '....dld..dlddld..dld....',
+        '....ddlddlsssslddldd....',
+        '....ddlsdssssssdsldd....',
+        '...dssllssssssssllssd...'
+      ];
+      var owlFace = [
+        '..dssllllllllllllllssd..',
+        '..dsllffeeeddeeeffllsd..',
+        '..dsffeeeffddffeeeffsd..',
+        '..dslfedfeebbeefdeflsd..',
+        '..dslfedfeelleefdeflsd..',
+        '..dsllfefffddfffefllsd..',
+        '..ddssllffsddsffllssdd..'
+      ];
+      var owlWings = [
+        '.dlsdssssssddssssssdsld.',
+        '.dlssdsfsssddsssfsdssld.',
+        '.dlsssdsfssddssfsdsssld.',
+        '.ddlsdsfsfsddsfsfsdsldd.',
+        '..dsldsssssddsssssdlsd..',
+        '...ddldsssd..dsssdldd...',
+        '....ddldsd....dsdldd....'
+      ];
+      var owlFoldedWings = [
+        '...dsdsssss..sssssdsd...',
+        '...dlsdssssddssssdsld...',
+        '...dlssdsfsddsfsdssld...',
+        '...ddsldsssddsssdlsdd...',
+        '....ddsldssddssdlsdd....',
+        '.....ddslds..sdlsdd.....',
+        '......ddld....dldd......'
+      ];
+      var owlFeet = [
+        '.....dsddd....dddsd.....',
+        '.....dd.dld..dld.dd.....',
+        '........ddd..ddd........',
+        '........................'
+      ];
+      var owlFeetP2 = [
+        '.....dsdll....lldsd.....',
+        '.....dd.dld..dld.dd.....',
+        '........ddd..ddd........',
+        '........................'
+      ];
+      var owlPalette = { d: '#262035', s: '#655480', f: '#F2DFEA', e: '#DEC1E4', l: '#CF9CF5', b: '#FFE8A5' };
+      cache.enemy_step_owl = bakeMatrix(owlEars.concat(owlFace, owlWings, owlFeet), owlPalette, 4, true);
+      cache.enemy_step_owl_listen = bakeMatrix(owlListeningEars.concat(owlFace, owlFoldedWings, owlFeet), owlPalette, 4, true);
+      cache.enemy_step_owl_p2 = bakeMatrix(owlEarsP2.concat(owlFace, owlWings, owlFeetP2), owlPalette, 4, true);
+      cache.enemy_step_owl_p2_listen = bakeMatrix(owlListeningEarsP2.concat(owlFace, owlFoldedWings, owlFeetP2), owlPalette, 4, true);
+
       // --- ROUND 5.5 NEW ENEMIES (original matrices, family-color discipline) ---
       // 10) Shieldbearer (壳甲卫): squat steel-blue tortoise-knight; the pale
       // shield face fills the front so the block direction reads at a glance.
@@ -15516,6 +15725,7 @@
 
     // 9) Player + Build-on-body (Giant rings, Dominant family aura, Orbit blades)
     renderPlayer(c);
+    renderOwlWarning(c);
 
     // 9b) Stage C Companion Drone (w_sidekick 跟屁虫) & Boomerang Scythes (w_reaper 割草机)
     if (state.weapons.w_sidekick && state.weapons.w_sidekick.stacks > 0) {
@@ -16385,6 +16595,7 @@
         } else {
           spKey = e.bossPhase === 2 ? bossDef.spriteKeyP2 : bossDef.spriteKey;
           if (furnaceIsClosed(e)) spKey += '_closed';
+          if (e.owl && e.owl.move === 'listen') spKey += '_listen';
         }
       } else if (e.isElite) {
         spKey = 'enemy_elite';
@@ -16894,6 +17105,122 @@
     return e.snail.move === 'ash' ? ' · 吹灰' : ' · 合壳';
   }
 
+  function renderOwlWarning(c) {
+    var e = findStepOwl();
+    if (!e || e.owl.move !== 'listen' || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.step_owl;
+    c.save();
+    c.font = "800 21px 'Baloo 2',sans-serif";
+    c.textAlign = 'center';
+    c.fillStyle = cfg.phase2Color;
+    c.strokeStyle = '#100D18';
+    c.lineWidth = 4;
+    var headX = clamp(Math.round(e.x), 14, W - 14);
+    var headY = Math.max(96, Math.round(e.y - e.radius - 12));
+    c.strokeText('!', headX, headY);
+    c.fillText('!', headX, headY);
+    if (owlIsSampling(e.owl)) {
+      var p = state.player;
+      var side = p.x < W / 2 ? 1 : -1;
+      var x = Math.round(p.x + side * (p.radius + 9));
+      var y = Math.min(H - 45, Math.round(p.y + p.radius * 0.40));
+      if (owlExceededBudget(e.owl)) {
+        c.fillStyle = '#FFD3A3';
+        c.strokeText('!', x + 5 * side, y + 6);
+        c.fillText('!', x + 5 * side, y + 6);
+      } else {
+        var used = 2 * e.owl.distance / cfg.stepBudget;
+        for (var i = 0; i < 2; i++) {
+          var tickX = x + 9 * side * i - 3;
+          c.fillStyle = '#100D18';
+          c.fillRect(tickX - 2, y - 9, 10, 13);
+          c.fillStyle = '#5C4678';
+          c.fillRect(tickX, y - 7, 6, 9);
+          c.fillStyle = cfg.phase2Color;
+          var budgetHeight = Math.round(9 * clamp(i + 1 - used, 0, 1));
+          c.fillRect(tickX, y + 2 - budgetHeight, 6, budgetHeight);
+        }
+      }
+    }
+    c.restore();
+  }
+
+  function owlBeatText(owl) {
+    if (owl.move === 'gap') return '换位';
+    var text = owlIsSampling(owl) ? '收步' : '落拍前停步';
+    if (state.dodge.active || state.dodge.freeBonusTimer > 0) text += ' · 避障会继续走';
+    return text;
+  }
+
+  function owlCountdownFill(owl, cell) {
+    return owl.move === 'listen' ? clamp(4 * owl.remaining / BOSS_BY_ID.step_owl.windup - cell, 0, 1) : 0;
+  }
+
+  function renderOwlBar(c, boss, x, y) {
+    var owl = boss.owl;
+    if (!owl || owl.move === 'idle' || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.step_owl;
+    if (boss.bossPhase === 2) {
+      c.fillStyle = owl.beat === 1 ? cfg.phase2Color : '#655480';
+      c.fillRect(x, y, 9, 8);
+      c.fillStyle = cfg.phase2Color;
+      c.fillRect(x + 13, y, 9, 8);
+      x += 29;
+    }
+    for (var i = 0; i < 4; i++) {
+      c.fillStyle = '#382B4B';
+      c.fillRect(x + 13 * i, y, 10, 8);
+      c.fillStyle = cfg.stroke;
+      c.fillRect(x + 13 * i, y, Math.round(10 * owlCountdownFill(owl, i)), 8);
+    }
+    c.textAlign = 'left';
+    c.font = 'bold 14px sans-serif';
+    c.strokeStyle = '#100D18';
+    c.fillStyle = cfg.phase2Color;
+    c.lineWidth = 3;
+    var text = owlBeatText(owl);
+    c.strokeText(text, x + 56, y + 4);
+    c.fillText(text, x + 56, y + 4);
+  }
+
+  var owlHudRow = null;
+  var owlHudPips = [], owlHudCountdown = [], owlHudText = null;
+  function updateOwlHud(boss) {
+    var owl = boss && boss.owl;
+    if (!owl || owl.move === 'idle' || state.phase !== 'playing') {
+      if (owlHudRow) owlHudRow.style.display = 'none';
+      return;
+    }
+    if (!owlHudRow) {
+      if (!elBossBarWrap.parentNode) return;
+      owlHudRow = document.createElement('div');
+      owlHudRow.id = 'boss-owl-tell';
+      owlHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
+        'font:bold 12px/1.25 sans-serif;color:#F2DFEA;background:#262035;border-radius:4px;text-align:center';
+      for (var i = 0; i < 6; i++) {
+        var cell = document.createElement('span');
+        cell.style.cssText = 'width:9px;height:7px;flex:none;border:1px solid #655480';
+        owlHudRow.appendChild(cell);
+        if (i < 2) owlHudPips.push(cell);
+        else owlHudCountdown.push(cell);
+      }
+      owlHudPips[1].style.marginRight = '4px';
+      owlHudText = document.createElement('span');
+      owlHudRow.appendChild(owlHudText);
+      elBossBarWrap.parentNode.insertBefore(owlHudRow, elBossBarWrap.nextSibling);
+    }
+    owlHudRow.style.display = 'flex';
+    for (var j = 0; j < owlHudPips.length; j++) {
+      owlHudPips[j].style.display = boss.bossPhase === 2 ? '' : 'none';
+      owlHudPips[j].style.background = j + 1 < owl.beat ? '#382B4B' : '#F2DFEA';
+    }
+    for (var k = 0; k < owlHudCountdown.length; k++) {
+      var pct = Math.round(100 * owlCountdownFill(owl, k));
+      owlHudCountdown[k].style.background = 'linear-gradient(to right,#CF9CF5 ' + pct + '%,#382B4B ' + pct + '%)';
+    }
+    owlHudText.textContent = owlBeatText(owl);
+  }
+
   function renderBossBar(c) {
     var boss = null;
     for (var i = 0; i < enemyPool.count; i++) {
@@ -16929,6 +17256,7 @@
     var bossBarName = bossDef.name + (boss.bossId !== 'colossus' ? (boss.bossPhase === 2 ? ' · 二阶段' : ' · 一阶段') : '');
     if (boss.snail) bossBarName += furnaceBarLabel(boss);
     c.fillText(bossBarName + ' ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W * 0.5, by + bh * 0.5);
+    renderOwlBar(c, boss, bx + 8, by + bh + 7);
     c.restore();
   }
 
@@ -17115,6 +17443,7 @@
         elBossBarWrap.classList.add('hidden');
         state.bossEvent.barVisible = false;
       }
+      updateOwlHud(bossEnt);
     }
 
     updateDashUi();
@@ -17296,7 +17625,7 @@
     }
     ctx.fillStyle = '#C9B892';
     ctx.font = '700 34px sans-serif';
-    var line = SHARE_CARD_LINES[hashDateSeed(snap.dateStr + snap.mode) % SHARE_CARD_LINES.length];
+    var line = SHARE_CARD_LINES[dateHashIndex(hashDateSeed(snap.dateStr + snap.mode), SHARE_CARD_LINES.length)];
     ctx.fillText(line, 360, 884);
     return cv.toDataURL('image/png');
   }
@@ -17507,7 +17836,7 @@
         var mid = MONSTER_IDS[mi];
         var mDef = getMonsterCodexDef(mid);
         var mEntry = summary.monsters[mid] || { seen: false, kills: 0 };
-        var mSprite = mEntry.seen && mDef.spriteKeyP2 ? mDef.spriteKeyP2 : (mDef.spriteKey || 'enemy_' + mid);
+        var mSprite = mDef.codexSpriteKey || (mEntry.seen && mDef.spriteKeyP2 ? mDef.spriteKeyP2 : (mDef.spriteKey || 'enemy_' + mid));
         var isCh1 = CHAPTER_1_MONSTERS.indexOf(mid) >= 0;
         var mTag = !mEntry.seen ? '未遭遇' : (mid === 'boss' || mDef.codexId ? '首领' : (mid === 'elite' ? '精英' : (isCh1 ? '第1章' : '第2章')));
         var mName = mEntry.seen ? mDef.name : '???';
@@ -18779,6 +19108,10 @@
     state.bossEvent.ashHpLost = 0;
     state.bossEvent.ashSkips = 0;
     state.bossEvent.pressureLeaks = 0;
+    state.bossEvent.owlStrikes = 0;
+    state.bossEvent.owlHits = 0;
+    state.bossEvent.owlHpLost = 0;
+    state.bossEvent.owlCancels = 0;
     state.bossEvent.barVisible = false;
     state.bossEvent.phase2SlowMo = 0; // ROUND 5.11
     state.director.bannerText = '';
@@ -18969,6 +19302,7 @@
     state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
     cancelFurnacePulses();
+    cancelOwlGroup(findStepOwl());
     state.director.pendingBossPoint = null;
     if (state.bossId === 'loom_spider') {
       for (var si = 0; si < enemyPool.count; si++) {
@@ -20013,6 +20347,11 @@
             ashHpLost: state.bossEvent.ashHpLost,
             ashSkips: state.bossEvent.ashSkips,
             pressureLeaks: state.bossEvent.pressureLeaks,
+            owl: be && be.owl ? Object.assign({}, be.owl) : null,
+            owlStrikes: state.bossEvent.owlStrikes,
+            owlHits: state.bossEvent.owlHits,
+            owlHpLost: state.bossEvent.owlHpLost,
+            owlCancels: state.bossEvent.owlCancels,
             barVisible: state.bossEvent.barVisible,
             phase2SlowMo: state.bossEvent.phase2SlowMo || 0 // ROUND 5.11
           };
@@ -20464,6 +20803,7 @@
               snap.shellClosed = !!furnaceIsClosed(e);
               snap.pulse = e.snail.pulse ? Object.assign({ remaining: e.snail.remaining }, e.snail.pulse) : null;
             }
+            if (e.owl) snap.owl = Object.assign({}, e.owl);
           }
           out.push(snap);
         }

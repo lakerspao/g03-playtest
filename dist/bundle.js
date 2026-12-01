@@ -476,7 +476,7 @@
     if (!pool.length) pool = BOSS_FORMS;
     return pool[Math.floor(Math.random() * pool.length)].id;
   }
-  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail', 'step_owl', 'shade_lizard'];
+  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail', 'step_owl', 'shade_lizard', 'wind_antelope'];
   var BOSS_HP_BY_TIER = [1150, 820, 1300];
   var BOSS_BY_ID = {
     colossus: {
@@ -527,6 +527,23 @@
       screenHalfLen: 52, screenOffset: 64, minEyeDist: 148,
       altBack: 96, altSide: 56, candidateRadii: [72, 104],
       safetyMargin: 6, readBuffer: 0.25, verifySpeedCap: 368
+    },
+    wind_antelope: {
+      id: 'wind_antelope', name: '折风羚', codexId: 'wind_antelope',
+      iconKey: 'enemy_wind_antelope', spriteKey: 'enemy_wind_antelope', spriteKeyP2: 'enemy_wind_antelope_p2',
+      codexSpriteKey: 'enemy_wind_antelope',
+      counterTip: '朝白箭方向走，针进开口就安全',
+      codexDesc: '2:40 终局登场 · 顺旗 → 折旗。蹄落前把朝向针对准白箭，走着或停住都可以。二阶段白箭转到起手朝向的横侧。',
+      color: '#5E948C', stroke: '#FFF1CD', phase2Color: '#F6CA65', hpByTier: BOSS_HP_BY_TIER,
+      stampDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      firstStampDelay: 3.2, restartDelay: 2.0,
+      windupByPhase: [1.0, 1.2],
+      toleranceDeg: 35,
+      cosTol: Math.cos(35 * Math.PI / 180),
+      cosVerify: Math.cos(30 * Math.PI / 180),
+      candidateRadii: [80, 112],
+      candidateAngles: [0, 22.5 * Math.PI / 180, -22.5 * Math.PI / 180],
+      readBuffer: 0.25, verifySpeedCap: 357
     }
   };
 
@@ -1581,6 +1598,7 @@
       loomPluck:     [0.72, 0, 392, 0.002, 0.045, 0.15, 1, 1.6, -1.4, 0, 196, 0.024, 0, 0.02, 0, 0, 0.022, 0.68],
       owlWhistle:    [0.54, 0, 610, 0.012, 0.038, 0.115, 0, 1.7, -1.6, -0.4, 0, 0, 0, 0.04, 13, 0, 0.008, 0.8],
       lizardScrape:  [0.56, 0, 265, 0.008, 0.035, 0.11, 3, 1.6, 2.4, 0, 0, 0, 0, 0.42, 0, 0.08, 0.012, 0.72, 0.02, 0, 900],
+      antelopeSnap:  [0.64, 0, 320, 0.002, 0.024, 0.095, 3, 2.2, -3.5, 0, 140, 0.018, 0, 0.55, 0, 0, 0.01, 0.65, 0.015, 0, 1100],
       furnaceLatch:  [0.60, 0, 190, 0.002, 0.028, 0.09, 3, 1.8, -1.1, 0, 285, 0.015, 0, 0.08],
       furnaceAsh:    [0.46, 0, 90, 0.018, 0.045, 0.17, 3, 1.2, -0.6, 0, 0, 0, 0, 0.78],
       furnaceLeak:   [0.38, 0, 465, 0.002, 0.03, 0.10, 1, 1.7, 0, 0, 115, 0.025, 0, 0.05],
@@ -2307,7 +2325,7 @@
       isMini: false, isElite: false, affix: '', shieldHp: 0,
       buffedByPriest: false,
       fuseActive: false, fuseTimer: 0,
-      bossId: '', bossForm: '', spider: null, snail: null, owl: null, lizard: null,
+      bossId: '', bossForm: '', spider: null, snail: null, owl: null, lizard: null, antelope: null,
       bossPhase: 1, bossSummonTimer: 0, bossRingTimer: 0, bossChargeTimer: 0,
       // Status layer (ROUND4 §1.2)
       burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
@@ -4061,6 +4079,14 @@
       lizardSkips: 0,
       lizardCancels: 0,
       lizardLastCancelReason: '',
+      antelopeCasts: 0,
+      antelopeStrikes: 0,
+      antelopeHits: 0,
+      antelopeHpLost: 0,
+      antelopeSingleP2: 0,
+      antelopeSkips: 0,
+      antelopeCancels: 0,
+      antelopeLastCancelReason: '',
       barVisible: false,
       phase2SlowMo: 0 // ROUND 5.11: phase-2 moment slow-mo engagements
     },
@@ -4282,6 +4308,7 @@
     if (Math.abs(state.player.radius - prevPlayerRadius) > 1e-6 &&
         (state.phase === 'playing' || state.phase === 'draft')) {
       onLizardPlayerRadiusChanged();
+      onAntelopePlayerRadiusChanged();
     }
 
     var st = state.stats;
@@ -4530,6 +4557,10 @@
       if (enemy.lizard) {
         cancelLizardGaze(enemy, 'unbalance');
         enemy.lizard.nextGroup = Math.max(enemy.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
+      }
+      if (enemy.antelope) {
+        cancelAntelopeStamp(enemy, 'unbalance');
+        enemy.antelope.nextGroup = Math.max(enemy.antelope.nextGroup, BOSS_BY_ID.wind_antelope.restartDelay);
       }
     }
   }
@@ -7551,6 +7582,7 @@
     e.snail = null;
     e.owl = null;
     e.lizard = null;
+    e.antelope = null;
     e.broodTimer = 2.5;
     e.orbitR = 135;
     e.shieldBlocks = 0;
@@ -7637,6 +7669,9 @@
       } else if (e.bossId === 'shade_lizard') {
         e.lizard = { move: 'idle', remaining: 0, duration: 0, nextGroup: bossDef.firstGazeDelay,
           resetAt: state.time, cast: null, flashTimer: 0, lastCancelReason: '' };
+      } else if (e.bossId === 'wind_antelope') {
+        e.antelope = { move: 'idle', remaining: 0, duration: 0, nextGroup: bossDef.firstStampDelay,
+          cursor: 0, resetAt: state.time, cast: null, flashTimer: 0, lastCancelReason: '' };
       }
       e.color = bossDef.color;
       e.stroke = bossDef.stroke;
@@ -10273,6 +10308,7 @@
     if (e.snail) e.snail.pulse = null;
     if (e.owl) cancelOwlGroup(e);
     if (e.lizard) cancelLizardGaze(e, 'defeat');
+    if (e.antelope) cancelAntelopeStamp(e, 'defeat');
     removeDefeatedEnemy(idx, defeatedBoss.codexId);
     addTrauma(0.85);
     state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
@@ -10395,6 +10431,10 @@
       if (e.lizard && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
         if (e.unbalanceTimer <= 0) enterBossPhase2(e);
         else cancelLizardGaze(e, 'phase2');
+      }
+      if (e.antelope && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+        if (e.unbalanceTimer <= 0) enterBossPhase2(e);
+        else cancelAntelopeStamp(e, 'phase2');
       }
       AudioEngine.playSfx('hit', 3, { rand: fxRng() });
       if (state.resonances.res_execution && isCrit && wasUnbalanced && !isDerivedHit && !(meta && meta.isStatusTick)) {
@@ -10568,11 +10608,12 @@
           se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
           se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
           spawnDmgNum(se.x, se.y - se.radius * 0.5, splashDamage, false, se.id);
-          if (se.snail || se.owl || se.lizard) {
+          if (se.snail || se.owl || se.lizard || se.antelope) {
             if (se.hp <= 0) return defeatBoss(si);
             if (se.bossPhase === 1 && se.hp <= se.maxHp * 0.70) {
-              if (!se.lizard || se.unbalanceTimer <= 0) enterBossPhase2(se);
-              else cancelLizardGaze(se, 'phase2');
+              if ((!se.lizard && !se.antelope) || se.unbalanceTimer <= 0) enterBossPhase2(se);
+              else if (se.lizard) cancelLizardGaze(se, 'phase2');
+              else if (se.antelope) cancelAntelopeStamp(se, 'phase2');
             }
           }
           if (se.hp <= 0) {
@@ -10673,6 +10714,11 @@
       cancelLizardGaze(lizSecond, 'revive');
       lizSecond.lizard.nextGroup = Math.max(lizSecond.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
     }
+    var antSecond = findWindAntelope();
+    if (antSecond) {
+      cancelAntelopeStamp(antSecond, 'revive');
+      antSecond.antelope.nextGroup = Math.max(antSecond.antelope.nextGroup, BOSS_BY_ID.wind_antelope.restartDelay);
+    }
     state.rareFx.secondHeartUsed = true;
     var p = state.player;
     p.hp = Math.max(1, Math.ceil(p.maxHp * 0.50));
@@ -10697,6 +10743,11 @@
     if (lizPrompt) {
       cancelLizardGaze(lizPrompt, 'revive');
       lizPrompt.lizard.nextGroup = Math.max(lizPrompt.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
+    }
+    var antPrompt = findWindAntelope();
+    if (antPrompt) {
+      cancelAntelopeStamp(antPrompt, 'revive');
+      antPrompt.antelope.nextGroup = Math.max(antPrompt.antelope.nextGroup, BOSS_BY_ID.wind_antelope.restartDelay);
     }
     // ROUND 5.6b (Codex #5): the teaching moment ends with the player's
     // death — a revived run resumes without the lesson (no stale dash window
@@ -12492,11 +12543,14 @@
     // 9) Update Enemies (AI, flanking, separation, giant contact, player collision)
     var lizardEnemy = findShadeLizard();
     var lizardId = lizardEnemy && lizardEnemy.id;
+    var antelopeEnemy = findWindAntelope();
+    var antelopeId = antelopeEnemy && antelopeEnemy.id;
     var secondHeartBefore = !!state.rareFx.secondHeartUsed;
     updateEnemies(dt);
     resolveFurnacePulses();
     resolveOwlBeat(owlEnemy, owlId);
     resolveShadeLizardGaze(lizardEnemy, lizardId, secondHeartBefore);
+    resolveWindAntelopeStamp(antelopeEnemy, antelopeId, secondHeartBefore);
 
     // 9b) ROUND 5.12a: miner ground-strike telegraphs tick & detonate
     updateGroundHazards(dt);
@@ -12596,6 +12650,12 @@
       e.lizard.resetAt = state.time;
       title = '双眼返照';
       sub = '走进两影重叠处';
+    } else if (e.antelope) {
+      cancelAntelopeStamp(e, 'phase2');
+      e.antelope.nextGroup = bossDef.restartDelay;
+      e.antelope.resetAt = state.time;
+      title = '折旗';
+      sub = '改朝白箭走';
     }
     addTrauma(0.40);
     spawnRingFx(e.x, e.y, 140, bossDef.phase2Color, 0.42, 6, 'ring');
@@ -13306,6 +13366,390 @@
     };
   }
 
+  var ANTELOPE_DIRS = [
+    { key: 'N', label: '↑', x: 0, y: -1, angle: -Math.PI * 0.5 },
+    { key: 'E', label: '→', x: 1, y: 0, angle: 0 },
+    { key: 'S', label: '↓', x: 0, y: 1, angle: Math.PI * 0.5 },
+    { key: 'W', label: '←', x: -1, y: 0, angle: Math.PI }
+  ];
+
+  function findWindAntelope() {
+    if (state.bossId !== 'wind_antelope' || state.bossEvent.entranceAt < 0) return null;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      if (enemyPool.items[i].antelope) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function windAntelopePlayerFace(p) {
+    var fl = Math.hypot(p.faceX, p.faceY);
+    if (fl > 1e-6) return { x: p.faceX / fl, y: p.faceY / fl };
+    return { x: 0, y: -1 };
+  }
+
+  function windAntelopeIsAligned(cast, p) {
+    if (!cast || !cast.arrows || !cast.arrows.length) return false;
+    var f = windAntelopePlayerFace(p);
+    var cosTol = BOSS_BY_ID.wind_antelope.cosTol;
+    for (var i = 0; i < cast.arrows.length; i++) {
+      var a = cast.arrows[i];
+      if (f.x * a.x + f.y * a.y >= cosTol - 1e-9) return true;
+    }
+    return false;
+  }
+
+  function simulateAntelopeReadBuffer(p, cfg) {
+    var pad = p.radius + 4;
+    var vmax = Math.min(getEffectiveVmax(), cfg.verifySpeedCap);
+    var readFrames = Math.round(cfg.readBuffer / FIXED_DT);
+    var probe = {
+      x: p.x, y: p.y, vx: p.vx, vy: p.vy,
+      faceAngle: p.faceAngle, faceX: p.faceX, faceY: p.faceY,
+      __damp: Object.assign({}, p.__damp)
+    };
+    var inp = state.input;
+    var k = inp.keys;
+    var kx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    var ky = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
+    var readTargetActive = inp.targetActive && kx === 0 && ky === 0;
+    var readTx = inp.targetX, readTy = inp.targetY, readPointerDown = inp.pointerDown;
+    var dashRem = state.dash.dashing ? state.dash.timer : 0;
+    var dashDirX = state.dash.dirX, dashDirY = state.dash.dirY;
+    var dashSpeed = DASH_CONFIG.distance / DASH_CONFIG.duration;
+
+    for (var rf = 0; rf < readFrames; rf++) {
+      if (dashRem > 0) {
+        var stepDt = Math.min(FIXED_DT, dashRem);
+        probe.vx = dashDirX * dashSpeed;
+        probe.vy = dashDirY * dashSpeed;
+        probe.__damp.velocity_vx = 0;
+        probe.__damp.velocity_vy = 0;
+        probe.x = clamp(probe.x + probe.vx * stepDt, pad, W - pad);
+        probe.y = clamp(probe.y + probe.vy * stepDt, pad, H - pad);
+        dashRem -= FIXED_DT;
+        if (dashRem <= 0) {
+          if (kx === 0 && ky === 0 && !readTargetActive) { probe.vx = 0; probe.vy = 0; }
+          else { probe.vx = dashDirX * vmax; probe.vy = dashDirY * vmax; }
+        }
+        continue;
+      }
+      var rvx = 0, rvy = 0, rHas = false;
+      if (kx !== 0 || ky !== 0) {
+        var kLen = Math.hypot(kx, ky) || 1;
+        rvx = (kx / kLen) * vmax;
+        rvy = (ky / kLen) * vmax;
+        rHas = true;
+      } else if (readTargetActive) {
+        var rdx = readTx - probe.x, rdy = readTy - probe.y;
+        var rDist = Math.hypot(rdx, rdy);
+        if (rDist <= TAP_CTRL.arriveRadius) {
+          if (!readPointerDown) {
+            readTargetActive = false;
+            probe.vx = 0; probe.vy = 0;
+            probe.__damp.velocity_vx = 0; probe.__damp.velocity_vy = 0;
+            continue;
+          }
+        } else {
+          var rSpd = tapTargetSpeed(rDist, vmax);
+          rvx = (rdx / rDist) * rSpd;
+          rvy = (rdy / rDist) * rSpd;
+          rHas = true;
+        }
+      }
+      var rRev = steerPlayerVelocity(probe, rvx, rvy, rHas, FIXED_DT);
+      if (rHas) {
+        var rAng = Math.atan2(rvy, rvx);
+        if (window.SPRING && window.SPRING.dampAngle) {
+          window.SPRING.dampAngle(probe, 'faceAngle', rAng, rRev ? 0.022 : 0.045, FIXED_DT);
+        } else {
+          probe.faceAngle = rAng;
+        }
+        probe.faceX = Math.cos(probe.faceAngle);
+        probe.faceY = Math.sin(probe.faceAngle);
+      }
+      if (Math.hypot(probe.vx * FIXED_DT, probe.vy * FIXED_DT) > 0.001) {
+        probe.x = clamp(probe.x + probe.vx * FIXED_DT, pad, W - pad);
+        probe.y = clamp(probe.y + probe.vy * FIXED_DT, pad, H - pad);
+      }
+    }
+    return probe;
+  }
+
+  function verifyAntelopeDirReachable(e, p, postRead, hazards, dir, duration, cfg) {
+    var pad = p.radius + 4;
+    var bossContactR = e.radius + p.radius - 1.5;
+    var vmax = Math.min(getEffectiveVmax(), cfg.verifySpeedCap);
+    var totalFrames = Math.round(duration / FIXED_DT);
+    var readFrames = Math.round(cfg.readBuffer / FIXED_DT);
+
+    for (var ri = 0; ri < cfg.candidateRadii.length; ri++) {
+      var distCand = cfg.candidateRadii[ri];
+      for (var ai = 0; ai < cfg.candidateAngles.length; ai++) {
+        var candAng = dir.angle + cfg.candidateAngles[ai];
+        var tx = clamp(p.x + Math.cos(candAng) * distCand, pad, W - pad);
+        var ty = clamp(p.y + Math.sin(candAng) * distCand, pad, H - pad);
+        var sim = {
+          x: postRead.x, y: postRead.y, vx: postRead.vx, vy: postRead.vy,
+          faceAngle: postRead.faceAngle, faceX: postRead.faceX, faceY: postRead.faceY,
+          __damp: Object.assign({}, postRead.__damp)
+        };
+        var tapDx = tx - sim.x, tapDy = ty - sim.y;
+        var tapDist = Math.hypot(tapDx, tapDy);
+        var tapUsed = tapDist > TAP_CTRL.stopTapRadius;
+        var alignedOnce = false;
+        var blocked = false;
+
+        if (!tapUsed) {
+          sim.vx = 0; sim.vy = 0;
+          sim.__damp.velocity_vx = 0; sim.__damp.velocity_vy = 0;
+          if (sim.faceX * dir.x + sim.faceY * dir.y >= cfg.cosVerify - 1e-9) alignedOnce = true;
+        } else {
+          var snapAng = Math.atan2(tapDy, tapDx);
+          sim.faceAngle = snapAng;
+          sim.faceX = Math.cos(snapAng);
+          sim.faceY = Math.sin(snapAng);
+          sim.__damp.velocity_faceAngle = 0;
+          if (sim.faceX * dir.x + sim.faceY * dir.y >= cfg.cosVerify - 1e-9) alignedOnce = true;
+
+          for (var mf = readFrames; mf < totalFrames; mf++) {
+            var prevBossD = Math.hypot(sim.x - e.x, sim.y - e.y);
+            var prevHzD = null;
+            if (hazards.length > 0) {
+              prevHzD = [];
+              for (var hj = 0; hj < hazards.length; hj++) {
+                prevHzD.push(Math.hypot(sim.x - hazards[hj].x, sim.y - hazards[hj].y));
+              }
+            }
+            var mdx = tx - sim.x, mdy = ty - sim.y;
+            var mDist = Math.hypot(mdx, mdy);
+            if (mDist <= TAP_CTRL.arriveRadius) {
+              sim.vx = 0; sim.vy = 0;
+              sim.__damp.velocity_vx = 0; sim.__damp.velocity_vy = 0;
+              break;
+            }
+            var mSpd = tapTargetSpeed(mDist, vmax);
+            var desVx = (mdx / mDist) * mSpd;
+            var desVy = (mdy / mDist) * mSpd;
+            var mRev = steerPlayerVelocity(sim, desVx, desVy, true, FIXED_DT);
+            var mAng = Math.atan2(desVy, desVx);
+            if (window.SPRING && window.SPRING.dampAngle) {
+              window.SPRING.dampAngle(sim, 'faceAngle', mAng, mRev ? 0.022 : 0.045, FIXED_DT);
+            } else {
+              sim.faceAngle = mAng;
+            }
+            sim.faceX = Math.cos(sim.faceAngle);
+            sim.faceY = Math.sin(sim.faceAngle);
+            if (Math.hypot(sim.vx * FIXED_DT, sim.vy * FIXED_DT) > 0.001) {
+              sim.x = clamp(sim.x + sim.vx * FIXED_DT, pad, W - pad);
+              sim.y = clamp(sim.y + sim.vy * FIXED_DT, pad, H - pad);
+            }
+            var curBossD = Math.hypot(sim.x - e.x, sim.y - e.y);
+            if (prevBossD >= bossContactR) {
+              if (curBossD < bossContactR - 1e-6) { blocked = true; break; }
+            } else if (curBossD <= prevBossD + 1e-4) {
+              blocked = true; break;
+            }
+            if (prevHzD) {
+              for (var hk = 0; hk < hazards.length; hk++) {
+                var curHzD = Math.hypot(sim.x - hazards[hk].x, sim.y - hazards[hk].y);
+                if (prevHzD[hk] >= hazards[hk].reach) {
+                  if (curHzD < hazards[hk].reach - 1e-6) { blocked = true; break; }
+                } else if (curHzD <= prevHzD[hk] + 1e-4) {
+                  blocked = true; break;
+                }
+              }
+              if (blocked) break;
+            }
+            if (sim.faceX * dir.x + sim.faceY * dir.y >= cfg.cosVerify - 1e-9) alignedOnce = true;
+          }
+        }
+
+        if (blocked) continue;
+        if (Math.hypot(sim.x - e.x, sim.y - e.y) < bossContactR - 1e-6) continue;
+        var hzHit = false;
+        for (var hl = 0; hl < hazards.length; hl++) {
+          if (Math.hypot(sim.x - hazards[hl].x, sim.y - hazards[hl].y) <= hazards[hl].reach + 1e-6) {
+            hzHit = true; break;
+          }
+        }
+        if (hzHit) continue;
+        if (!alignedOnce) continue;
+        if (sim.faceX * dir.x + sim.faceY * dir.y < cfg.cosVerify - 1e-9) continue;
+        return { tap: tapUsed ? { x: tx, y: ty } : null, arrived: { x: sim.x, y: sim.y } };
+      }
+    }
+    return null;
+  }
+
+  function selectWindAntelopeCast(e, p) {
+    var cfg = BOSS_BY_ID.wind_antelope;
+    var ant = e.antelope;
+    var f = windAntelopePlayerFace(p);
+    var postRead = simulateAntelopeReadBuffer(p, cfg);
+    var hazards = [];
+    for (var hi = 0; hi < hazardPool.count; hi++) {
+      var hz = hazardPool.items[hi];
+      hazards.push({ x: hz.x, y: hz.y, reach: hz.r + p.radius * 0.5 });
+    }
+    if (e.bossPhase === 2) {
+      var durP2 = cfg.windupByPhase[1];
+      var oldAxis = Math.abs(f.x) >= Math.abs(f.y) ? 'H' : 'V';
+      // Check perpendicular axis in fixed N, E, S, W order
+      var perpIndices = oldAxis === 'H' ? [0, 2] : [1, 3];
+      var arrows = [];
+      for (var pi = 0; pi < perpIndices.length; pi++) {
+        var d2 = ANTELOPE_DIRS[perpIndices[pi]];
+        var reach2 = verifyAntelopeDirReachable(e, p, postRead, hazards, d2, durP2, cfg);
+        if (reach2) {
+          arrows.push({ key: d2.key, label: d2.label, x: d2.x, y: d2.y, angle: d2.angle, tap: reach2.tap });
+        }
+      }
+      if (!arrows.length) return null;
+      return {
+        uid: e.id, phase: 2, duration: durP2, radius: p.radius,
+        oldAxis: oldAxis, startFace: { x: f.x, y: f.y }, arrows: arrows
+      };
+    }
+    var durP1 = cfg.windupByPhase[0];
+    for (var k = 0; k < 4; k++) {
+      var dirIdx = (ant.cursor + k) % 4;
+      var d1 = ANTELOPE_DIRS[dirIdx];
+      var reach1 = verifyAntelopeDirReachable(e, p, postRead, hazards, d1, durP1, cfg);
+      if (reach1) {
+        ant.cursor = (dirIdx + 1) % 4;
+        return {
+          uid: e.id, phase: 1, duration: durP1, radius: p.radius,
+          oldAxis: '', startFace: { x: f.x, y: f.y },
+          arrows: [{ key: d1.key, label: d1.label, x: d1.x, y: d1.y, angle: d1.angle, tap: reach1.tap }]
+        };
+      }
+    }
+    return null;
+  }
+
+  function cancelAntelopeStamp(e, reason) {
+    var ant = e && e.antelope;
+    if (!ant || ant.move === 'idle') return;
+    state.bossEvent.antelopeCancels++;
+    state.bossEvent.antelopeLastCancelReason = reason || '';
+    ant.lastCancelReason = reason || '';
+    ant.move = 'idle';
+    ant.remaining = 0;
+    ant.duration = 0;
+    ant.cast = null;
+    state.hudDirty = true;
+  }
+
+  function onAntelopePlayerRadiusChanged() {
+    var antEnt = findWindAntelope();
+    if (!antEnt || !antEnt.antelope) return;
+    cancelAntelopeStamp(antEnt, 'radius');
+    antEnt.antelope.nextGroup = Math.max(antEnt.antelope.nextGroup, BOSS_BY_ID.wind_antelope.restartDelay);
+  }
+
+  function updateWindAntelope(e, dt, p) {
+    var ant = e.antelope;
+    if (ant.resetAt === state.time) return;
+    var cfg = BOSS_BY_ID.wind_antelope;
+    ant.nextGroup -= dt;
+    if (ant.move === 'idle') {
+      if (ant.nextGroup > 1e-9) return;
+      ant.nextGroup = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+      var cast = selectWindAntelopeCast(e, p);
+      if (!cast) {
+        state.bossEvent.antelopeSkips++;
+        return;
+      }
+      ant.cast = cast;
+      ant.move = 'stamp';
+      ant.duration = cast.duration;
+      ant.remaining = cast.duration;
+      state.bossEvent.antelopeCasts++;
+      if (cast.phase === 2 && cast.arrows.length === 1) state.bossEvent.antelopeSingleP2++;
+      state.hudDirty = true;
+      AudioEngine.playSfx('antelopeSnap', 1);
+    } else {
+      ant.remaining = Math.max(0, ant.remaining - dt);
+    }
+  }
+
+  function resolveWindAntelopeStamp(e, id, secondHeartBefore) {
+    if (!e || state.phase !== 'playing' || e.id !== id || e.hp <= 0 || !e.antelope) return;
+    if (!!state.rareFx.secondHeartUsed !== !!secondHeartBefore) return;
+    var ant = e.antelope;
+    var cast = ant.cast;
+    if (ant.move !== 'stamp' || !cast || cast.uid !== e.id || ant.remaining > 1e-9 ||
+        e.unbalanceTimer > 0 || findWindAntelope() !== e) return;
+    if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+      enterBossPhase2(e);
+      return;
+    }
+    var p = state.player;
+    if (Math.abs(p.radius - cast.radius) > 1e-6) {
+      cancelAntelopeStamp(e, 'radius');
+      ant.nextGroup = Math.max(ant.nextGroup, BOSS_BY_ID.wind_antelope.restartDelay);
+      return;
+    }
+    var cfg = BOSS_BY_ID.wind_antelope;
+    var hit = !windAntelopeIsAligned(cast, p);
+    // Consume the stamp before damage can end the run or trigger a revive.
+    ant.move = 'idle';
+    ant.remaining = 0;
+    ant.duration = 0;
+    ant.cast = null;
+    ant.flashTimer = 0.18;
+    state.hudDirty = true;
+    spawnRingFx(e.x, e.y, 92, cfg.stroke, 0.22, 4, 'ring');
+    if (cast.phase === 2) spawnRingFx(e.x, e.y, 68, cfg.phase2Color, 0.22, 3, 'ring');
+    state.bossEvent.antelopeStrikes++;
+    if (hit) {
+      state.bossEvent.antelopeHits++;
+      state.bossEvent.antelopeHpLost += hurtPlayer(cfg.stampDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+    }
+  }
+
+  function snapshotWindAntelope(e) {
+    var ant = e && e.antelope;
+    if (!ant) return null;
+    var cast = ant.cast;
+    var p = state.player;
+    var f = windAntelopePlayerFace(p);
+    var cfg = BOSS_BY_ID.wind_antelope;
+    var remFrames = ant.move === 'stamp' ? Math.max(0, Math.round(ant.remaining / FIXED_DT)) : 0;
+    return {
+      move: ant.move,
+      phase: cast ? cast.phase : e.bossPhase,
+      remaining: ant.remaining,
+      remainingFrames: remFrames,
+      duration: ant.duration,
+      nextGroup: ant.nextGroup,
+      cursor: ant.cursor,
+      oldAxis: cast ? cast.oldAxis : '',
+      aligned: cast ? windAntelopeIsAligned(cast, p) : false,
+      face: { x: Number(f.x.toFixed(4)), y: Number(f.y.toFixed(4)) },
+      compass: cast ? antelopeCompassCenter(p) : null,
+      arrows: cast ? cast.arrows.map(function (a) {
+        return {
+          key: a.key, label: a.label, x: a.x, y: a.y, angle: a.angle,
+          matched: (f.x * a.x + f.y * a.y) >= cfg.cosTol - 1e-9,
+          tap: a.tap ? { x: a.tap.x, y: a.tap.y } : null
+        };
+      }) : [],
+      lastCancelReason: ant.lastCancelReason || '',
+      cast: cast ? {
+        uid: cast.uid,
+        phase: cast.phase,
+        duration: cast.duration,
+        radius: cast.radius,
+        oldAxis: cast.oldAxis,
+        startFace: { x: cast.startFace.x, y: cast.startFace.y },
+        arrows: cast.arrows.map(function (a) {
+          return { key: a.key, label: a.label, x: a.x, y: a.y, angle: a.angle, tap: a.tap ? { x: a.tap.x, y: a.tap.y } : null };
+        })
+      } : null
+    };
+  }
+
   function updateEnemies(dt) {
     var p = state.player;
     var st = state.stats;
@@ -13390,6 +13834,10 @@
       if (e.lizard) {
         if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
         if (e.lizard.flashTimer > 0) e.lizard.flashTimer = Math.max(0, e.lizard.flashTimer - dt);
+      }
+      if (e.antelope) {
+        if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
+        if (e.antelope.flashTimer > 0) e.antelope.flashTimer = Math.max(0, e.antelope.flashTimer - dt);
       }
 
       if (e.type === 'runner') {
@@ -13502,6 +13950,16 @@
           updateShadeLizard(e, dt, p);
         }
         if (e.lizard.move !== 'gaze') {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.antelope) {
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') {
+          enterBossPhase2(e);
+        } else if (state.phase === 'playing') {
+          updateWindAntelope(e, dt, p);
+        }
+        if (e.antelope.move !== 'stamp') {
           moveX = nx * spd;
           moveY = ny * spd;
         }
@@ -15391,6 +15849,89 @@
       cache.enemy_shade_lizard_p2 = bakeMatrix(lizardTopP2.concat(lizardLower), lizardPalette, 4, true);
       cache.enemy_shade_lizard_p2_gaze = bakeMatrix(lizardTopP2Gaze.concat(lizardLower), lizardPalette, 4, true);
 
+      // Wind Antelope: 25x23, high shoulder, slender legs with open gaps between 4 hooves,
+      // tall twin pale-bone horns carrying pennant flags; stamp raises the foreleg and spreads
+      // both horn flags; phase two adds outward-angled bright gold forks near the horn tips.
+      var antelopeTopP1 = [
+        '......dd....dd...........',
+        '.....dbbd..dbbd..........',
+        '.....dbbd..dbbd..........',
+        '.....dbbddd.dbbddd.......',
+        '......dbbwbd.dbbwbd......',
+        '......dbbbbd.dbbbbd......',
+        '......dbbd...dbbd........',
+        '.....ddbbddddbbdd........',
+        '....dhhhhhsshhhhd........'
+      ];
+      var antelopeTopP1Stamp = [
+        '......dd....dd...........',
+        '.....dbbd..dbbd..........',
+        '.....dbbdddddbbdddd......',
+        '.....dbbwwbbdbbwwwbd.....',
+        '......dbbbbddbbbbbbd.....',
+        '......dbbdd..dbbbddd.....',
+        '......dbbd...dbbd........',
+        '.....ddbbddddbbdd........',
+        '....dhhhhhsshhhhd........'
+      ];
+      var antelopeTopP2 = [
+        '...dd.dd....dd.dd........',
+        '..dggdbbd..dbbdggd.......',
+        '...dddbbd..dbbddgd.......',
+        '.....dbbddd.dbbddd.......',
+        '......dbbwbd.dbbwbd......',
+        '......dbbgbd.dbbgbd......',
+        '......dbbd...dbbd........',
+        '.....ddbbddddbbdd........',
+        '....dhhhhhsshhhhd........'
+      ];
+      var antelopeTopP2Stamp = [
+        '...dd.dd....dd.dd........',
+        '..dggdbbd..dbbdggd.......',
+        '...dddbbdddddbbdddd......',
+        '.....dbbwwbbdbbwwwbd.....',
+        '......dbbgbddbbbgbbd.....',
+        '......dbbdd..dbbbddd.....',
+        '......dbbd...dbbd........',
+        '.....ddbbddddbbdd........',
+        '....dhhhhhsshhhhd........'
+      ];
+      var antelopeBody = [
+        '..dddssshhhhdddd.........',
+        '.dhhdwdsshhhhhhddd.......',
+        'dhhssssshhhhhhhhhhd......',
+        'dssssdshhssssssssssdd..dd',
+        '.dddd..dsssssssssssssddbd',
+        '.......dssssuuuuuusssddd.',
+        '.......duuuuuuuuuuuuud...'
+      ];
+      var antelopeLegsIdle = [
+        '.......dssddsuudddssdd...',
+        '.......dsd..dud..dsd.dd..',
+        '.......dsd..dud..dsd.dsd.',
+        '.......dsd..dud..dsd.dsd.',
+        '.......dbd..dbd..dbd.dbd.',
+        '.......ddd..ddd..ddd.ddd.',
+        '.........................'
+      ];
+      var antelopeLegsStamp = [
+        '....ddddssddsuudddssdd...',
+        '...dbddssdd.dud..dsd.dd..',
+        '...ddd.ddd..dud..dsd.dsd.',
+        '............dud..dsd.dsd.',
+        '............dbd..dbd.dbd.',
+        '............ddd..ddd.ddd.',
+        '.........................'
+      ];
+      var antelopePalette = {
+        d: '#23343A', s: '#5E948C', h: '#84B7AF', u: '#3B6260',
+        b: '#FFF1CD', g: '#F6CA65', w: '#FFFFFF'
+      };
+      cache.enemy_wind_antelope = bakeMatrix(antelopeTopP1.concat(antelopeBody, antelopeLegsIdle), antelopePalette, 4, true);
+      cache.enemy_wind_antelope_stamp = bakeMatrix(antelopeTopP1Stamp.concat(antelopeBody, antelopeLegsStamp), antelopePalette, 4, true);
+      cache.enemy_wind_antelope_p2 = bakeMatrix(antelopeTopP2.concat(antelopeBody, antelopeLegsIdle), antelopePalette, 4, true);
+      cache.enemy_wind_antelope_p2_stamp = bakeMatrix(antelopeTopP2Stamp.concat(antelopeBody, antelopeLegsStamp), antelopePalette, 4, true);
+
       // --- ROUND 5.5 NEW ENEMIES (original matrices, family-color discipline) ---
       // 10) Shieldbearer (壳甲卫): squat steel-blue tortoise-knight; the pale
       // shield face fills the front so the block direction reads at a glance.
@@ -16364,6 +16905,7 @@
     renderPlayer(c);
     renderOwlWarning(c);
     renderLizardFeedback(c);
+    renderAntelopeFeedback(c);
 
     // 9b) Stage C Companion Drone (w_sidekick 跟屁虫) & Boomerang Scythes (w_reaper 割草机)
     if (state.weapons.w_sidekick && state.weapons.w_sidekick.stacks > 0) {
@@ -17433,6 +17975,7 @@
           if (furnaceIsClosed(e)) spKey += '_closed';
           if (e.owl && e.owl.move === 'listen') spKey += '_listen';
           if (e.lizard && e.lizard.move === 'gaze') spKey += '_gaze';
+          if (e.antelope && e.antelope.move === 'stamp') spKey += '_stamp';
         }
       } else if (e.isElite) {
         spKey = 'enemy_elite';
@@ -18073,6 +18616,254 @@
     lizardHudText.textContent = lizardGazeText(liz);
   }
 
+  function antelopeCompassCenter(p) {
+    var compR = 22;
+    var cx = clamp(p.x, compR + 12, W - compR - 12);
+    var cy = p.y + p.radius + compR + 10;
+    if (cy + compR + 10 > H) cy = p.y - p.radius - compR - 10;
+    cy = clamp(cy, compR + 12, H - compR - 12);
+    return { x: Math.round(cx), y: Math.round(cy), r: compR };
+  }
+
+  function renderAntelopeFeedback(c) {
+    var e = findWindAntelope();
+    var ant = e && e.antelope;
+    var cast = ant && ant.move === 'stamp' ? ant.cast : null;
+    if (!cast || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.wind_antelope;
+    c.save();
+
+    // Overhead outlined "!" above the antelope
+    c.font = "800 21px 'Baloo 2',sans-serif";
+    c.textAlign = 'center';
+    c.fillStyle = cfg.stroke;
+    c.strokeStyle = '#23343A';
+    c.lineWidth = 4;
+    var headX = clamp(Math.round(e.x), 14, W - 14);
+    var headY = Math.max(96, Math.round(e.y - e.radius - 12));
+    c.strokeText('!', headX, headY);
+    c.fillText('!', headX, headY);
+
+    // Player foot-side mini compass (world-direction flag arrow(s) + player facing needle)
+    var p = state.player;
+    var f = windAntelopePlayerFace(p);
+    var comp = antelopeCompassCenter(p);
+    var cx = comp.x, cy = comp.y, compR = comp.r;
+    var tolRad = cfg.toleranceDeg * Math.PI / 180;
+    var anyAligned = false;
+
+    // Dark dial backing
+    c.fillStyle = 'rgba(35, 52, 58, 0.90)';
+    c.beginPath();
+    c.arc(cx, cy, compR, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = '#5E948C';
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    // P2 old-axis short muted grey tick + X mark
+    if (cast.phase === 2 && cast.oldAxis) {
+      var ox = cast.oldAxis === 'H' ? 1 : 0;
+      var oy = cast.oldAxis === 'H' ? 0 : 1;
+      c.strokeStyle = '#23343A';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(cx - ox * (compR - 5), cy - oy * (compR - 5));
+      c.lineTo(cx + ox * (compR - 5), cy + oy * (compR - 5));
+      c.stroke();
+      c.strokeStyle = '#8A9BA0';
+      c.lineWidth = 2;
+      c.stroke();
+      // Small X marks on old axis ends
+      for (var sgn = -1; sgn <= 1; sgn += 2) {
+        var xx = cx + ox * sgn * (compR - 1);
+        var xy = cy + oy * sgn * (compR - 1);
+        c.strokeStyle = '#23343A';
+        c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(xx - 3.5, xy - 3.5); c.lineTo(xx + 3.5, xy + 3.5);
+        c.moveTo(xx + 3.5, xy - 3.5); c.lineTo(xx - 3.5, xy + 3.5);
+        c.stroke();
+        c.strokeStyle = '#9BAEB3';
+        c.lineWidth = 1.8;
+        c.stroke();
+      }
+    }
+
+    // Target white flag arrow(s) and ±35° openings in world coordinates
+    for (var ai = 0; ai < cast.arrows.length; ai++) {
+      var arr = cast.arrows[ai];
+      var matched = (f.x * arr.x + f.y * arr.y) >= cfg.cosTol - 1e-9;
+      if (matched) anyAligned = true;
+      var a0 = arr.angle - tolRad;
+      var a1 = arr.angle + tolRad;
+
+      // Opening rim backing
+      c.beginPath();
+      c.arc(cx, cy, compR, a0, a1);
+      c.strokeStyle = '#23343A';
+      c.lineWidth = 7;
+      c.stroke();
+      // Opening rim: hollow when unmatched, solid bright band when matched
+      c.beginPath();
+      c.arc(cx, cy, compR, a0, a1);
+      c.strokeStyle = matched ? (cast.phase === 2 ? cfg.phase2Color : cfg.stroke) : cfg.stroke;
+      c.lineWidth = matched ? 5 : 2;
+      c.stroke();
+      if (!matched) {
+        c.beginPath();
+        c.arc(cx, cy, compR, a0 + 0.08, a1 - 0.08);
+        c.strokeStyle = '#23343A';
+        c.lineWidth = 2.2;
+        c.stroke();
+      }
+
+      // Double white boundary ticks at ±35°
+      c.strokeStyle = '#23343A';
+      c.lineWidth = 4.5;
+      c.beginPath();
+      c.moveTo(cx + Math.cos(a0) * (compR - 5), cy + Math.sin(a0) * (compR - 5));
+      c.lineTo(cx + Math.cos(a0) * (compR + 4), cy + Math.sin(a0) * (compR + 4));
+      c.moveTo(cx + Math.cos(a1) * (compR - 5), cy + Math.sin(a1) * (compR - 5));
+      c.lineTo(cx + Math.cos(a1) * (compR + 4), cy + Math.sin(a1) * (compR + 4));
+      c.stroke();
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = 2;
+      c.stroke();
+
+      // Outward world-direction white flag arrowhead (hollow until aligned, then solid)
+      var tipX = cx + arr.x * (compR + 11);
+      var tipY = cy + arr.y * (compR + 11);
+      var baseX = cx + arr.x * (compR + 1);
+      var baseY = cy + arr.y * (compR + 1);
+      var px = -arr.y, py = arr.x;
+      c.beginPath();
+      c.moveTo(tipX, tipY);
+      c.lineTo(baseX + px * 6.5, baseY + py * 6.5);
+      c.lineTo(baseX - px * 6.5, baseY - py * 6.5);
+      c.closePath();
+      c.fillStyle = matched ? cfg.stroke : '#23343A';
+      c.fill();
+      c.strokeStyle = '#23343A';
+      c.lineWidth = 4;
+      c.stroke();
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = 2;
+      c.stroke();
+      if (matched) {
+        c.fillStyle = cfg.stroke;
+        c.fill();
+      }
+    }
+
+    // Thick player facing needle
+    var nLen = compR - 3;
+    c.beginPath();
+    c.moveTo(cx, cy);
+    c.lineTo(cx + f.x * nLen, cy + f.y * nLen);
+    c.strokeStyle = '#23343A';
+    c.lineWidth = 6.5;
+    c.lineCap = 'round';
+    c.stroke();
+    c.strokeStyle = anyAligned ? '#6DF798' : cfg.phase2Color;
+    c.lineWidth = 3.2;
+    c.stroke();
+    // Center pivot
+    c.fillStyle = '#23343A';
+    c.beginPath();
+    c.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = cfg.stroke;
+    c.beginPath();
+    c.arc(cx, cy, 2.5, 0, Math.PI * 2);
+    c.fill();
+
+    // Checkmark badge when aligned
+    if (anyAligned) {
+      var bx = cx + compR - 2, by = cy - compR + 2;
+      c.fillStyle = '#23343A';
+      c.beginPath();
+      c.arc(bx, by, 7.5, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#6DF798';
+      c.lineWidth = 2.2;
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(bx - 3.5, by + 0.2);
+      c.lineTo(bx - 0.8, by + 3.0);
+      c.lineTo(bx + 4.0, by - 2.8);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function antelopeStampText(ant) {
+    var cast = ant && ant.cast;
+    if (!cast) return '朝白箭走';
+    var glyphs = '';
+    for (var i = 0; i < cast.arrows.length; i++) glyphs += cast.arrows[i].label;
+    return glyphs + (cast.phase === 2 ? ' 改朝白箭走' : ' 朝白箭走');
+  }
+
+  function antelopeCountdownFill(ant, cell) {
+    if (!ant || ant.move !== 'stamp' || ant.duration <= 0) return 0;
+    return clamp(4 * ant.remaining / ant.duration - cell, 0, 1);
+  }
+
+  function renderAntelopeBar(c, boss, x, y) {
+    var ant = boss.antelope;
+    if (!ant || ant.move !== 'stamp' || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.wind_antelope;
+    var fillCol = ant.cast && ant.cast.phase === 2 ? cfg.phase2Color : cfg.stroke;
+    for (var i = 0; i < 4; i++) {
+      c.fillStyle = '#2E474C';
+      c.fillRect(x + 13 * i, y, 10, 8);
+      c.fillStyle = fillCol;
+      c.fillRect(x + 13 * i, y, Math.round(10 * antelopeCountdownFill(ant, i)), 8);
+    }
+    c.textAlign = 'left';
+    c.font = 'bold 14px sans-serif';
+    c.strokeStyle = '#23343A';
+    c.fillStyle = cfg.stroke;
+    c.lineWidth = 3;
+    var text = antelopeStampText(ant);
+    c.strokeText(text, x + 56, y + 4);
+    c.fillText(text, x + 56, y + 4);
+  }
+
+  var antelopeHudRow = null;
+  var antelopeHudCountdown = [], antelopeHudText = null;
+  function updateAntelopeHud(boss) {
+    var ant = boss && boss.antelope;
+    if (!ant || ant.move !== 'stamp' || state.phase !== 'playing') {
+      if (antelopeHudRow) antelopeHudRow.style.display = 'none';
+      return;
+    }
+    if (!antelopeHudRow) {
+      if (!elBossBarWrap.parentNode) return;
+      antelopeHudRow = document.createElement('div');
+      antelopeHudRow.id = 'boss-antelope-tell';
+      antelopeHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
+        'font:bold 12px/1.25 sans-serif;color:#FFF1CD;background:#23343A;border-radius:4px;text-align:center';
+      for (var i = 0; i < 4; i++) {
+        var cell = document.createElement('span');
+        cell.style.cssText = 'width:9px;height:7px;flex:none;border:1px solid #5E948C';
+        antelopeHudRow.appendChild(cell);
+        antelopeHudCountdown.push(cell);
+      }
+      antelopeHudText = document.createElement('span');
+      antelopeHudRow.appendChild(antelopeHudText);
+      elBossBarWrap.parentNode.insertBefore(antelopeHudRow, elBossBarWrap.nextSibling);
+    }
+    antelopeHudRow.style.display = 'flex';
+    var fillCol = ant.cast && ant.cast.phase === 2 ? '#F6CA65' : '#FFF1CD';
+    for (var k = 0; k < antelopeHudCountdown.length; k++) {
+      var pct = Math.round(100 * antelopeCountdownFill(ant, k));
+      antelopeHudCountdown[k].style.background = 'linear-gradient(to right,' + fillCol + ' ' + pct + '%,#2E474C ' + pct + '%)';
+    }
+    antelopeHudText.textContent = antelopeStampText(ant);
+  }
+
   function owlBeatText(owl) {
     if (owl.move === 'gap') return '换位';
     var text = owlIsSampling(owl) ? '收步' : '落拍前停步';
@@ -18186,6 +18977,7 @@
     c.fillText(bossBarName + ' ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W * 0.5, by + bh * 0.5);
     renderOwlBar(c, boss, bx + 8, by + bh + 7);
     renderLizardBar(c, boss, bx + 8, by + bh + 7);
+    renderAntelopeBar(c, boss, bx + 8, by + bh + 7);
     c.restore();
   }
 
@@ -18374,6 +19166,7 @@
       }
       updateOwlHud(bossEnt);
       updateLizardHud(bossEnt);
+      updateAntelopeHud(bossEnt);
     }
 
     updateDashUi();
@@ -20050,6 +20843,14 @@
     state.bossEvent.lizardSkips = 0;
     state.bossEvent.lizardCancels = 0;
     state.bossEvent.lizardLastCancelReason = '';
+    state.bossEvent.antelopeCasts = 0;
+    state.bossEvent.antelopeStrikes = 0;
+    state.bossEvent.antelopeHits = 0;
+    state.bossEvent.antelopeHpLost = 0;
+    state.bossEvent.antelopeSingleP2 = 0;
+    state.bossEvent.antelopeSkips = 0;
+    state.bossEvent.antelopeCancels = 0;
+    state.bossEvent.antelopeLastCancelReason = '';
     state.bossEvent.barVisible = false;
     state.bossEvent.phase2SlowMo = 0; // ROUND 5.11
     state.director.bannerText = '';
@@ -20242,6 +21043,7 @@
     cancelFurnacePulses();
     cancelOwlGroup(findStepOwl());
     cancelLizardGaze(findShadeLizard(), 'end');
+    cancelAntelopeStamp(findWindAntelope(), 'end');
     state.director.pendingBossPoint = null;
     if (state.bossId === 'loom_spider') {
       for (var si = 0; si < enemyPool.count; si++) {
@@ -21300,6 +22102,15 @@
             lizardSkips: state.bossEvent.lizardSkips,
             lizardCancels: state.bossEvent.lizardCancels,
             lizardLastCancelReason: state.bossEvent.lizardLastCancelReason,
+            antelope: be && be.antelope ? snapshotWindAntelope(be) : null,
+            antelopeCasts: state.bossEvent.antelopeCasts,
+            antelopeStrikes: state.bossEvent.antelopeStrikes,
+            antelopeHits: state.bossEvent.antelopeHits,
+            antelopeHpLost: state.bossEvent.antelopeHpLost,
+            antelopeSingleP2: state.bossEvent.antelopeSingleP2,
+            antelopeSkips: state.bossEvent.antelopeSkips,
+            antelopeCancels: state.bossEvent.antelopeCancels,
+            antelopeLastCancelReason: state.bossEvent.antelopeLastCancelReason,
             barVisible: state.bossEvent.barVisible,
             phase2SlowMo: state.bossEvent.phase2SlowMo || 0 // ROUND 5.11
           };
@@ -21753,6 +22564,7 @@
             }
             if (e.owl) snap.owl = Object.assign({}, e.owl);
             if (e.lizard) snap.lizard = snapshotShadeLizard(e);
+            if (e.antelope) snap.antelope = snapshotWindAntelope(e);
           }
           out.push(snap);
         }

@@ -1193,33 +1193,6 @@
       text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000;
     }
 
-    /* Boss named HP bar (ROUND 5.6): slim, top HUD stack, only while boss lives */
-    #boss-bar-wrap {
-      height: 13px;
-      border-color: #5c1220;
-      box-shadow: 0 2px 0 #5c1220;
-    }
-
-    #boss-bar-wrap.hidden {
-      display: none !important;
-    }
-
-    #boss-fill {
-      width: 100%;
-      background: #ff3d68;
-      box-shadow: inset 0 3px 0 rgba(255, 190, 205, 0.4);
-    }
-
-    #boss-bar-wrap.phase2 #boss-fill {
-      background: #ff2ef5;
-    }
-
-    #boss-label {
-      font-family: var(--font-display);
-      font-size: 11px;
-      letter-spacing: 1px;
-    }
-
     /* HUD Buff Stack Bar */
     #hud-buffs {
       display: flex;
@@ -3087,10 +3060,6 @@
       <div class="bar-wrap" id="xp-bar-wrap">
         <div class="bar-fill" id="xp-fill"></div>
         <div class="bar-label" id="xp-label">晶片 0 / 16</div>
-      </div>
-      <div class="bar-wrap hidden" id="boss-bar-wrap">
-        <div class="bar-fill" id="boss-fill"></div>
-        <div class="bar-label" id="boss-label">虚空巨像</div>
       </div>
       <!-- ROUND 5.8: resident act marker (left) + run mutator marker (right) -->
       <div class="run-chips">

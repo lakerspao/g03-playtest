@@ -304,12 +304,16 @@
     var bossId = BOSS_IDS[dateHashIndex(hashDateSeed('g03-daily-boss-id-' + dateStr), BOSS_IDS.length)];
     var bossFormId = bossId === 'colossus'
       ? BOSS_FORMS[dateHashIndex(hashDateSeed('g03-daily-boss-' + dateStr), BOSS_FORMS.length)].id : '';
+    var tierRun = getDailyTierRunIndex();
+    var dailyElitePlan = buildElitePlan(hashDateSeed('g03-daily-elite-' + dateStr), tierRun, [], 'daily');
     return {
       dateStr: dateStr, seed: seed, ruleId: rule.id, ruleName: rule.name, ruleDesc: rule.desc,
-      tierRunIndex: getDailyTierRunIndex(),
+      tierRunIndex: tierRun,
       hardRuleId: hardRule.id, hardRuleName: hardRule.name, hardRuleDesc: hardRule.desc,
       hardScoreMul: DAILY_HARD_SCORE_MUL,
-      bossId: bossId, bossFormId: bossFormId, bossFormName: describeBoss(bossId, bossFormId).formName
+      bossId: bossId, bossFormId: bossFormId, bossFormName: describeBoss(bossId, bossFormId).formName,
+      eliteEventId: dailyElitePlan.eventId,
+      eliteNaturalId: dailyElitePlan.naturalId
     };
   }
   // ROUND 5.7b: combine two rule mod sets for the hard stack — every
@@ -476,7 +480,7 @@
     if (!pool.length) pool = BOSS_FORMS;
     return pool[Math.floor(Math.random() * pool.length)].id;
   }
-  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail', 'step_owl', 'shade_lizard', 'wind_antelope'];
+  var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail', 'step_owl', 'shade_lizard', 'wind_antelope', 'sundial_mantis', 'tide_whale', 'siphon_jelly', 'mirror_kirin'];
   var BOSS_HP_BY_TIER = [1150, 820, 1300];
   var BOSS_BY_ID = {
     colossus: {
@@ -544,6 +548,64 @@
       candidateRadii: [80, 112],
       candidateAngles: [0, 22.5 * Math.PI / 180, -22.5 * Math.PI / 180],
       readBuffer: 0.25, verifySpeedCap: 357
+    },
+    sundial_mantis: {
+      id: 'sundial_mantis', name: '旋晷螳', codexId: 'sundial_mantis',
+      iconKey: 'enemy_sundial_mantis', spriteKey: 'enemy_sundial_mantis', spriteKeyP2: 'enemy_sundial_mantis_p2',
+      codexSpriteKey: 'enemy_sundial_mantis',
+      counterTip: '见亮线先退过起针，起扫后贴近轴心绕行',
+      codexDesc: '2:40 终局登场 · 单针扫晷 → 双针剪晷。镰针绕锁轴匀速扫过全场，离轴越近越易绕行。二阶段双镰对向同扫，留出两道未扫空隙。',
+      color: '#C8A84B', stroke: '#FFF2A0', phase2Color: '#FF8A3D', hpByTier: BOSS_HP_BY_TIER,
+      sweepDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      firstSweepDelay: 3.2, restartDelay: 2.0,
+      windupByNeedleCount: [1.0, 1.1], arcByNeedleCount: [5 * Math.PI / 6, 2 * Math.PI / 3],
+      sweepDuration: 1.2, bladeLength: 1200, bladeHalfWidth: 10,
+      readBuffer: 0.25, safetyMargin: 6, verifySpeedCap: 357,
+      candidateDistances: [80, 120, 160], candidateAngles: [Math.PI / 12, Math.PI / 6, Math.PI / 4]
+    },
+    tide_whale: {
+      id: 'tide_whale', name: '鼓潮鲸', codexId: 'tide_whale',
+      iconKey: 'enemy_tide_whale', spriteKey: 'enemy_tide_whale', spriteKeyP2: 'enemy_tide_whale_p2',
+      codexSpriteKey: 'enemy_tide_whale',
+      counterTip: '顶风远离沸岸，二阶段留居中线防反吹',
+      codexDesc: '2:40 终局登场 · 长汐推岸 → 倒汐换岸。鼓鳃掀起全场定向潮风并将顺风岸化作沸岸，需顶风控距。二阶段中段倒吸反吹，原上风岸瞬间翻为新沸岸。',
+      color: '#3A668C', stroke: '#2EE6C8', phase2Color: '#FF7E47', hpByTier: BOSS_HP_BY_TIER,
+      shoreDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      firstCastDelay: 3.2, restartDelay: 2.0,
+      windupDuration: 1.0, gustDurationByPhase: [1.5, 1.05], flipDuration: 0.8,
+      windSpeedByPhase: [155, 165],
+      shoreDepthEast: 96, shoreDepthSouth: 116, shoreDepthWest: 96, shoreDepthNorth: 136,
+      readBuffer: 0.25, safetyMargin: 6, verifySpeedCap: 357,
+      candidateAngles: [0, 25 * Math.PI / 180, -25 * Math.PI / 180]
+    },
+    siphon_jelly: {
+      id: 'siphon_jelly', name: '汲潮母', codexId: 'siphon_jelly',
+      iconKey: 'enemy_siphon_jelly', spriteKey: 'enemy_siphon_jelly', spriteKeyP2: 'enemy_siphon_jelly_p2',
+      codexSpriteKey: 'enemy_siphon_jelly',
+      counterTip: '主动撞碎流向 Boss 的潮核，二阶段先截①号再切②号',
+      codexDesc: '2:40 终局登场 · 单脉截流 → 双脉汇流。沿轨滑向本体的潮核会引爆全场，以身撞碎即可断流（子弹不打核）。二阶段双轨错时汇流，先截①号再切②号。',
+      color: '#5D4FA8', stroke: '#7BFFDF', phase2Color: '#FF6B9D', hpByTier: BOSS_HP_BY_TIER,
+      blastDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      firstCastDelay: 3.2, restartDelay: 2.0, windupDuration: 0.70, stagger: 0.60,
+      orbSpeed: 115, orbRadius: 22, vortexRadius: 44, anchorDistance: 230, minRail: 170,
+      readBuffer: 0.25, safetyMargin: 6, verifySpeedCap: 357, interceptSamples: [0.40, 0.80, 1.20],
+      resultDuration: 0.40
+    },
+    mirror_kirin: {
+      id: 'mirror_kirin', name: '映界麒', codexId: 'mirror_kirin',
+      iconKey: 'enemy_mirror_kirin', spriteKey: 'enemy_mirror_kirin', spriteKeyP2: 'enemy_mirror_kirin_p2',
+      codexSpriteKey: 'enemy_mirror_kirin',
+      counterTip: '护住对侧镜影出印，二阶段双身同离勿贪短边',
+      codexDesc: '2:40 终局登场 · 单镜照影 → 双界合印。竖直镜轴在场对侧投映玩家对称镜影，需远程引导镜影脱离银紫镜印。二阶段同落现世与镜界双印，切忌贪短边，需侧切令双身同步脱印。',
+      color: '#6D82B8', stroke: '#B68CFF', phase2Color: '#FFB84D', hpByTier: BOSS_HP_BY_TIER,
+      sealDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      firstCastDelay: 3.2, restartDelay: 2.0,
+      windupByPhase: [1.10, 1.30], radiusByPhase: [86, 78],
+      realOffset: 34, mirOffset: 64, edgeMargin: 44,
+      readBuffer: 0.25, safetyMargin: 6, verifySpeedCap: 357,
+      candidateDistances: [112, 140, 168],
+      candidateAngleOffsets: [0, 25 * Math.PI / 180, -25 * Math.PI / 180],
+      resultDuration: 0.40
     }
   };
 
@@ -584,6 +646,354 @@
   function writeNextBossPreview(data, preview) {
     data.boss.nextId = preview ? preview.bossId : '';
     data.bossForm.nextId = preview ? preview.formId : '';
+  }
+
+  // =========================================================================
+  // SIGNATURE ELITES (ELITES-DESIGN.md)
+  // Independent plan stream ((seed >>> 0) ^ 0xE117E5EE), 0 simRng consumption.
+  // Joins the elite pool alongside the existing template elite (''); forced runs
+  // keep legacy template elites by default so Golden & legacy baselines stay
+  // byte-identical unless debug.setEliteIds / debug.setEliteSeed is set.
+  // =========================================================================
+  var ELITE_IDS = ['ricochet_scorpion', 'rampart_mammoth', 'domino_toad', 'mirage_fox', 'boomerang_bat', 'mire_slug', 'aegis_bell', 'prism_eye'];
+  var ELITE_BY_ID = {
+    ricochet_scorpion: {
+      id: 'ricochet_scorpion',
+      name: '折壁蝎',
+      codexId: 'elite_ricochet_scorpion',
+      spriteKey: 'enemy_elite_ricochet_scorpion',
+      aimSpriteKey: 'enemy_elite_ricochet_scorpion_aim',
+      codexSpriteKey: 'enemy_elite_ricochet_scorpion',
+      color: '#4B8B9E',
+      stroke: '#A8FF3E',
+      counterTip: '避开墙边亮起的反射虚线',
+      codexDesc: '折壁蛰 · 瞄准最近场壁射出单次折返晶针，避开亮起的反射虚线而非只盯本体。',
+      hp: 135,
+      speed: 74,
+      dmg: 10,
+      skillDamageByTier: [10, 10, 13],
+      radius: 22,
+      eventRadius: 26,
+      xp: 6,
+      kbRes: 0.25,
+      firstCastDelay: 2.4,
+      castInterval: 5.2,
+      windupDuration: 0.85,
+      needleRadius: 8,
+      needleSpeed: 340,
+      minWallDistE: 60,
+      minWallDistP: 70,
+      preferMinDist: 180,
+      preferMaxDist: 300,
+      readBuffer: 0.25,
+      safetyMargin: 6,
+      verifySpeedCap: 357,
+      restartDelay: 2.0,
+      bounceFlashDur: 0.26
+    },
+    rampart_mammoth: {
+      id: 'rampart_mammoth',
+      name: '筑栅犸',
+      codexId: 'elite_rampart_mammoth',
+      spriteKey: 'enemy_elite_rampart_mammoth',
+      aimSpriteKey: 'enemy_elite_rampart_mammoth_stomp',
+      codexSpriteKey: 'enemy_elite_rampart_mammoth',
+      color: '#8A7B6E',
+      stroke: '#FFE396',
+      counterTip: '避开桩线，绕栅端或击碎骨栅',
+      codexDesc: '起栅 · 顿足在前方立起持续 4.5 秒的可击碎骨栅，阻挡移动与非穿透子弹，可绕端越过或集火打穿。',
+      hp: 165,
+      speed: 54,
+      dmg: 11,
+      skillDamageByTier: [9, 9, 12],
+      barricadeHpByTier: [60, 90, 90],
+      radius: 26,
+      eventRadius: 30,
+      xp: 6,
+      kbRes: 0.25,
+      firstCastDelay: 2.6,
+      castInterval: 6.8,
+      windupDuration: 0.90,
+      duration: 4.5,
+      castRange: 260,
+      lead: 56,
+      halfLength: 80,
+      halfWidth: 9,
+      endGap: 96,
+      readBuffer: 0.25,
+      safetyMargin: 6,
+      verifySpeedCap: 357,
+      restartDelay: 2.0
+    },
+    domino_toad: {
+      id: 'domino_toad',
+      name: '叠鼓蟾',
+      codexId: 'elite_domino_toad',
+      spriteKey: 'enemy_elite_domino_toad',
+      aimSpriteKey: 'enemy_elite_domino_toad_hop',
+      codexSpriteKey: 'enemy_elite_domino_toad',
+      color: '#6B8C4E',
+      stroke: '#FFA826',
+      counterTip: '横切三叠鼓，或逆步踏入已爆的①号垫',
+      codexDesc: '三叠鼓 · 沿直线铺出 ①→②→③ 三格序次震波并连跳砸落；① 号爆裂后即变净地，切忌直线后退连吃。',
+      hp: 150,
+      speed: 64,
+      dmg: 10,
+      skillDamageByTier: [10, 10, 13],
+      radius: 24,
+      eventRadius: 28,
+      xp: 6,
+      kbRes: 0.25,
+      firstCastDelay: 2.2,
+      castInterval: 5.8,
+      castRange: 250,
+      padRadius: 54,
+      lead: 56,
+      spacing: 78,
+      beatFrames: [51, 75, 99], // 0.85 / 1.25 / 1.65 s at 60 Hz
+      hopFrames: 15,
+      recoveryFrames: 15,
+      hopHeight: 28,
+      readBuffer: 0.25,
+      safetyMargin: 6,
+      verifySpeedCap: 357,
+      restartDelay: 2.0
+    },
+    mirage_fox: {
+      id: 'mirage_fox',
+      name: '蜕影狐',
+      codexId: 'elite_mirage_fox',
+      spriteKey: 'enemy_elite_mirage_fox',
+      codexSpriteKey: 'enemy_elite_mirage_fox',
+      color: '#7D52A8',
+      stroke: '#FFD23C',
+      counterTip: '扫碎虚影，或集火胸带金核的真身',
+      codexDesc: '三蜕 · 分化 1 真身与 2 枚 1 血虚影合围；打碎虚影可消爆，集火胸带金核的真身可令全影崩解失衡。',
+      hp: 125,
+      speed: 92,
+      dmg: 9,
+      skillDamageByTier: [9, 9, 12],
+      radius: 21,
+      eventRadius: 25,
+      xp: 6,
+      kbRes: 0.25,
+      firstCastDelay: 2.6,
+      castInterval: 7.2,
+      windupFrames: 36,      // 0.60 s
+      graceFrames: 33,       // 0.55 s after materialization
+      warningFrame: 135,    // 2.25 s after materialization
+      splitFrames: 192,     // 3.20 s after materialization
+      splitRadius: 96,
+      minPlayerGap: 64,
+      imageRadius: 17,
+      imageSpeed: 40,
+      burstRadius: 48,
+      breakFraction: 0.18,
+      breakStun: 0.60,
+      readBuffer: 0.25,
+      safetyMargin: 6,
+      verifySpeedCap: 357,
+      restartDelay: 2.0
+    },
+    boomerang_bat: {
+      id: 'boomerang_bat',
+      name: '回镰蝠',
+      codexId: 'elite_boomerang_bat',
+      spriteKey: 'enemy_elite_boomerang_bat',
+      aimSpriteKey: 'enemy_elite_boomerang_bat_throw',
+      codexSpriteKey: 'enemy_elite_boomerang_bat',
+      color: '#8E2E52',
+      stroke: '#FF7350',
+      outline: '#1A1B2E',
+      boneColor: '#FFF4D6',
+      counterTip: '切入弧环空心或绕至反侧避开去返双段',
+      codexDesc: '回镰 · 沿弧形去返双轨掷出旋转骨镰，顶端停顿后折回本体；切入弧环空心或绕至反侧即可一次避开双段。',
+      hp: 130,
+      speed: 82,
+      flightSpeed: 55,
+      dmg: 9,
+      skillDamageByTier: [10, 10, 13],
+      radius: 22,
+      eventRadius: 26,
+      xp: 6,
+      kbRes: 0.25,
+      firstCastDelay: 2.4,
+      castInterval: 5.6,
+      windupFrames: 51,      // 0.85 s at 60 Hz
+      outboundFrames: 39,    // 0.65 s
+      apexFrames: 9,         // 0.15 s
+      returnFrames: 39,      // 0.65 s
+      preferMinDist: 170,
+      preferMaxDist: 260,
+      apexDist: 230,
+      minApexDist: 60,
+      outBend: 92,           // peak curve bow (+92 px); Bezier ctrl = 2 * outBend
+      retBend: 44,           // peak curve bow (-44 px); eye width = 92 + 44 = 136 px
+      scytheRadius: 15,
+      readBuffer: 0.25,
+      safetyMargin: 6,
+      verifySpeedCap: 357,
+      restartDelay: 2.0
+    },
+    mire_slug: {
+      id: 'mire_slug',
+      name: '蚀迹蛞',
+      codexId: 'elite_mire_slug',
+      spriteKey: 'enemy_elite_mire_slug',
+      aimSpriteKey: 'enemy_elite_mire_slug_surge',
+      codexSpriteKey: 'enemy_elite_mire_slug',
+      color: '#66B832',
+      stroke: '#B6FF3B',
+      outline: '#16241C',
+      bubbleColor: '#ECFFB8',
+      counterTip: '勿尾随酸液尾沼，改走前侧翼并平移风筝心',
+      codexDesc: '蚀迹铺沼 · 鼓腺加速横切并在身后留下持续 3.8 秒的酸液尾沼；切忌尾随追击，应改走前侧翼。',
+      hp: 145,
+      speed: 68,
+      surgeSpeedMul: 1.35,
+      dmg: 10,
+      skillDamageByTier: [10, 10, 12],
+      radius: 23,
+      eventRadius: 27,
+      xp: 6,
+      kbRes: 0.25,
+      firstCastDelay: 2.0,
+      castInterval: 5.8,
+      windupFrames: 42,        // 0.70 s stationary gland-swell telegraph
+      surgeFrames: 135,        // 2.25 s accelerated cutting surge
+      dropIntervalFrames: 27,  // 0.45 s between tail acid pools
+      arcDeflectRad: 28 * Math.PI / 180, // ±28° cutting arc deflection
+      poolRadius: 30,
+      poolFormFrames: 33,      // 0.55 s forming phase (zero damage)
+      poolActiveFrames: 228,   // 3.80 s active phase
+      poolEvapFrames: 21,      // 0.35 s owner-death evaporation (zero damage immediately)
+      maxPoolsPerOwner: 5,     // max 5 alive per slug, FIFO eviction
+      readBuffer: 0.25,
+      safetyMargin: 6,
+      verifySpeedCap: 357,
+      restartDelay: 2.0
+    },
+    aegis_bell: {
+      id: 'aegis_bell',
+      name: '庇甲钟',
+      codexId: 'elite_aegis_bell',
+      spriteKey: 'enemy_elite_aegis_bell',
+      aimSpriteKey: 'enemy_elite_aegis_bell_chant',
+      codexSpriteKey: 'enemy_elite_aegis_bell',
+      color: '#C98F3E',
+      stroke: '#FFF6CC',
+      outline: '#231E26',
+      vulnColor: '#6EEBFF',
+      counterTip: '绕开盾怪切易伤战钟，打断可震晕护卫',
+      codexDesc: '金钟庇众 · 引导金线为至多 3 名附近小怪施加大幅减伤，期间本体易伤 +25%；打断或击溃战钟可震晕受庇小怪。',
+      hp: 145,
+      speed: 60,
+      channelSpeedMul: 0.65,
+      dmg: 9,
+      radius: 23,
+      eventRadius: 27,
+      xp: 6,
+      kbRes: 0.25,
+      firstCastDelay: 2.2,
+      castInterval: 6.2,
+      recheckDelay: 1.0,
+      windupFrames: 45,       // 0.75 s at 60 Hz
+      channelFrames: 210,     // 3.50 s at 60 Hz
+      scanRange: 190,
+      breakRange: 260,
+      maxLinks: 3,
+      linkedDmgMul: 0.35,
+      vulnDmgMul: 1.25,
+      breakStunDuration: 0.60,
+      restartDelay: 2.0
+    },
+    prism_eye: {
+      id: 'prism_eye',
+      name: '焦瞳灵',
+      codexId: 'elite_prism_eye',
+      spriteKey: 'enemy_elite_prism_eye',
+      aimSpriteKey: 'enemy_elite_prism_eye_lock',
+      codexSpriteKey: 'enemy_elite_prism_eye',
+      color: '#5D7FA3',
+      stroke: '#FFC436',
+      outline: '#1B1E33',
+      lockColor: '#FFE066',
+      counterTip: '诱偏追踪线，锁死瞬间横移',
+      codexDesc: '焦瞳狙光 · 先以细金线追踪 0.70 秒，再定格锁死 0.45 秒后瞬发贯穿光束；诱偏追踪线后在锁死瞬间横移即破。',
+      hp: 125,
+      speed: 78,
+      dmg: 9,
+      skillDamageByTier: [10, 10, 13],
+      radius: 21,
+      eventRadius: 25,
+      xp: 6,
+      kbRes: 0.25,
+      preferMinDist: 210,
+      preferMaxDist: 310,
+      firstCastDelay: 2.4,
+      castInterval: 5.4,
+      trackDuration: 0.70,
+      lockDuration: 0.45,
+      turnRate: 2.8,
+      halfWidth: 8,
+      afterglowDuration: 0.18,
+      restartDelay: 2.0
+    }
+  };
+  var debugForcedEliteIds = null; // null = default; { eventId, naturalId } = pinned for forced runs
+  var debugEliteSeed = null;      // null = default; uint32 = seeded plan for forced runs
+
+  function isEliteId(id) {
+    return typeof id === 'string' && Object.prototype.hasOwnProperty.call(ELITE_BY_ID, id);
+  }
+
+  function describeElite(id) {
+    if (isEliteId(id)) {
+      var def = ELITE_BY_ID[id];
+      return {
+        eliteId: def.id, name: def.name, codexId: def.codexId,
+        color: def.color, stroke: def.stroke, counterTip: def.counterTip,
+        spriteKey: def.spriteKey
+      };
+    }
+    return {
+      eliteId: '', name: '精英首领', codexId: 'elite',
+      color: '#FFD23C', stroke: '#FFF6D0', counterTip: '击败必掉金色宝箱（额外三选一）',
+      spriteKey: 'enemy_elite'
+    };
+  }
+
+  function buildElitePlan(seed, runIndex, excludeIds, mode) {
+    var s32 = (seed >>> 0) || 1;
+    var rng = createMulberry32(s32 ^ 0xE117E5EE);
+    var excluded = {};
+    if (Array.isArray(excludeIds)) {
+      for (var ei = 0; ei < excludeIds.length; ei++) {
+        if (isEliteId(excludeIds[ei])) excluded[excludeIds[ei]] = true;
+      }
+    }
+    // Signature elites join the elite pool alongside the existing template elite ('').
+    var pool = [''];
+    for (var i = 0; i < ELITE_IDS.length; i++) {
+      if (!excluded[ELITE_IDS[i]]) pool.push(ELITE_IDS[i]);
+    }
+    for (var j = pool.length - 1; j > 0; j--) {
+      var k = Math.floor(rng() * (j + 1));
+      var tmp = pool[j]; pool[j] = pool[k]; pool[k] = tmp;
+    }
+    var count = (runIndex >= 3) ? 2 : 1;
+    var eventId = pool[0] || '';
+    var naturalId = count >= 2 ? (pool.length > 1 ? (pool[1] || '') : '') : '';
+    var ids = [];
+    if (eventId) ids.push(eventId);
+    if (naturalId && ids.indexOf(naturalId) < 0) ids.push(naturalId);
+    return {
+      seed: s32,
+      mode: mode || 'natural',
+      eventId: eventId,
+      naturalId: naturalId,
+      ids: ids
+    };
   }
 
   // =========================================================================
@@ -1598,6 +2008,25 @@
       loomPluck:     [0.72, 0, 392, 0.002, 0.045, 0.15, 1, 1.6, -1.4, 0, 196, 0.024, 0, 0.02, 0, 0, 0.022, 0.68],
       owlWhistle:    [0.54, 0, 610, 0.012, 0.038, 0.115, 0, 1.7, -1.6, -0.4, 0, 0, 0, 0.04, 13, 0, 0.008, 0.8],
       lizardScrape:  [0.56, 0, 265, 0.008, 0.035, 0.11, 3, 1.6, 2.4, 0, 0, 0, 0, 0.42, 0, 0.08, 0.012, 0.72, 0.02, 0, 900],
+      sundialTick:  [0.66, 0, 820, 0.002, 0.032, 0.11, 3, 1.7, -1.4, 0, 205, 0.014, 0, 0.46, 0, 0, 0.02, 0.67, 0.022, 0, 1500],
+      sundialSweep: [0.55, 0, 230, 0.025, 0.08, 0.16, 2, 1.6, -2.1, -0.3, 0, 0, 0, 0.85, 0, 0, 0.025, 0.61, 0.03, 0, 700],
+      whaleBellow:  [0.70, 0, 132, 0.04, 0.14, 0.24, 2, 1.5, -0.8, 0, 0, 0, 0, 0.18, 0, 0, 0.02, 0.78, 0.05, 0, -520],
+      whaleInhale:  [0.66, 0, 185, 0.03, 0.12, 0.22, 0, 1.4, 2.2, 0.3, 45, 0.06, 0, 0.24, 0, 0, 0.02, 0.74, 0.04, 0, 900],
+      siphonHum:    [0.63, 0, 286, 0.035, 0.21, 0.25, 0, 1.3, 1.1, 0, 82, 0.11, 0, 0.27, 0, 0, 0.035, 0.75, 0.055],
+      siphonSnap:   [0.55, 0, 818, 0.005, 0.032, 0.17, 2, 2.2, -2.8, 0, 368, 0.025, 0, 0.12, 0, 0, 0.025, 0.61, 0.037],
+      kirinChime:   [0.62, 0, 932, 0.004, 0.065, 0.22, 0, 1.4, 0.6, 0, 310, 0.032, 0, 0.02, 0, 0, 0.04, 0.72, 0.03],
+      kirinResolve: [0.56, 0, 622, 0.003, 0.04, 0.16, 1, 1.7, -2.2, 0, 208, 0.02, 0, 0.08, 0, 0, 0.02, 0.65, 0.025],
+      eliteRicochet:[0.68, 0, 1040, 0.002, 0.032, 0.14, 1, 1.5, 4.2, 0, 310, 0.022, 0, 0.06, 0, 0, 0.025, 0.72, 0.02],
+      eliteRampart: [0.76, 0, 96, 0.004, 0.08, 0.21, 3, 1.55, -0.9, -2.1, 0, 0, 0, 0.26, 0, 0, 0.025, 0.72, 0.035],
+      eliteDomino1: [0.66, 0, 103, 0.003, 0.027, 0.14, 0, 2.1, -1.05, 0, 0, 0, 0, 0.12, 0, 0, 0, 0.8, 0.025],
+      eliteDomino2: [0.66, 0, 145, 0.003, 0.027, 0.14, 0, 2.1, -1.05, 0, 0, 0, 0, 0.1, 0, 0, 0, 0.8, 0.025],
+      eliteDomino3: [0.7, 0, 205, 0.003, 0.027, 0.14, 0, 2.1, -1.05, 0, 0, 0, 0, 0.08, 0, 0, 0, 0.8, 0.025],
+      eliteMirage: [0.52, 0, 880, 0.004, 0.055, 0.31, 0, 1.8, -0.12, 0, 440, 0.047, 0.16, 0.12, 0, 0, 0.035, 0.74, 0.045],
+      eliteBoomerang:[0.64, 0, 360, 0.014, 0.085, 0.24, 0, 1.5, 4.2, -1.6, 0, 0, 0.085, 0.26, 9, 0, 0.02, 0.74, 0.04],
+      eliteAcid:     [0.58, 0, 520, 0.015, 0.14, 0.26, 3, 2.2, -3.5, 1.8, 0, 0, 0.04, 1.2, 12, 0.15, 0.02, 0.68, 0.06],
+      eliteBell:     [0.74, 0, 220, 0.004, 0.14, 0.42, 0, 1.35, -0.4, 0, 110, 0.035, 0, 0.06, 14, 0, 0.04, 0.72, 0.05],
+      elitePrismTrack: [0.57, 0, 310, 0.075, 0.46, 0.16, 0, 1.4, 1.05, 0.11, 0, 0, 0, 0.03, 0, 0, 0.035, 0.78, 0.04],
+      elitePrismLock:  [0.72, 0, 1260, 0.002, 0.017, 0.073, 2, 1.8, -4.5, 0, 420, 0.011, 0, 0.21, 0, 0, 0.008, 0.68],
       antelopeSnap:  [0.64, 0, 320, 0.002, 0.024, 0.095, 3, 2.2, -3.5, 0, 140, 0.018, 0, 0.55, 0, 0, 0.01, 0.65, 0.015, 0, 1100],
       furnaceLatch:  [0.60, 0, 190, 0.002, 0.028, 0.09, 3, 1.8, -1.1, 0, 285, 0.015, 0, 0.08],
       furnaceAsh:    [0.46, 0, 90, 0.018, 0.045, 0.17, 3, 1.2, -0.6, 0, 0, 0, 0, 0.78],
@@ -2314,6 +2743,8 @@
   var enemyPool = createPool(220, function () {
     return {
       id: 0, type: 'chaser', baseType: 'chaser',
+      get isMirage() { return this.type === 'mirage'; },
+      ownerId: 0,
       x: 0, y: 0, vx: 0, vy: 0,
       hp: 10, maxHp: 10, speed: 52, speedMul: 1, dmg: 8, radius: 12, xp: 1, kbRes: 1,
       flankPhase: 0, flankDir: 1,
@@ -2322,10 +2753,11 @@
       aiState: 0, aiTimer: 0, aiCooldown: 0,
       dashDirX: 0, dashDirY: 0,
       // Special flags
-      isMini: false, isElite: false, affix: '', shieldHp: 0,
+      isMini: false, isElite: false, eliteId: '', eliteState: null, affix: '', shieldHp: 0,
       buffedByPriest: false,
+      aegisLinked: false,
       fuseActive: false, fuseTimer: 0,
-      bossId: '', bossForm: '', spider: null, snail: null, owl: null, lizard: null, antelope: null,
+      bossId: '', bossForm: '', spider: null, snail: null, owl: null, lizard: null, antelope: null, sundial: null, whale: null, siphon: null, kirin: null,
       bossPhase: 1, bossSummonTimer: 0, bossRingTimer: 0, bossChargeTimer: 0,
       // Status layer (ROUND4 §1.2)
       burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
@@ -2344,7 +2776,7 @@
     return {
       x: 0, y: 0, edgeX: 0, edgeY: 0,
       type: 'chaser', timer: 0, duration: 0.38,
-      isElite: false, isBoss: false, color: '#FF5A3C'
+      isElite: false, isBoss: false, eventElite: false, eliteId: '', color: '#FF5A3C'
     };
   });
 
@@ -2393,7 +2825,9 @@
   var eBulletPool = createPool(180, function () {
     return {
       x: 0, y: 0, vx: 0, vy: 0,
-      damage: 8, radius: 6, life: 3.5
+      damage: 8, radius: 6, life: 3.5,
+      kind: 'orb', ownerId: 0, bounceLeft: 0,
+      bx: 0, by: 0, rvx: 0, rvy: 0, bounced: false
     };
   });
 
@@ -2538,9 +2972,6 @@
   var elHpLabel = document.getElementById('hp-label');
   var elXpFill = document.getElementById('xp-fill');
   var elXpLabel = document.getElementById('xp-label');
-  var elBossBarWrap = document.getElementById('boss-bar-wrap');
-  var elBossFill = document.getElementById('boss-fill');
-  var elBossLabel = document.getElementById('boss-label');
   var elHudBuffs = document.getElementById('hud-buffs');
   var elDodgeBtn = document.getElementById('dodge-btn');
   var elActionCluster = document.getElementById('action-cluster');
@@ -2695,6 +3126,9 @@
   for (var bossCodexIndex = 1; bossCodexIndex < BOSS_IDS.length; bossCodexIndex++) {
     MONSTER_IDS.push(BOSS_BY_ID[BOSS_IDS[bossCodexIndex]].codexId);
   }
+  for (var eliteCodexIndex = 0; eliteCodexIndex < ELITE_IDS.length; eliteCodexIndex++) {
+    MONSTER_IDS.push(ELITE_BY_ID[ELITE_IDS[eliteCodexIndex]].codexId);
+  }
   CODEX_MILESTONE_BY_ID.cm7.at = MONSTER_IDS.length + WEAPONS.length + REGULAR_BUFFS_COUNT +
     RARE_BUFFS.length + AFFIXES.length + FAMILY_ORDER.length + RESONANCES.length;
   var CHAR_IDS = ['flame', 'gale', 'maul'];
@@ -2776,6 +3210,8 @@
       // Identity rotates each normal run. Form history tracks Colossus runs.
       boss: { lastId: '', nextId: '' },
       bossForm: { lastId: '', nextId: '' },
+      // Signature elite rotation history (max 2 valid ELITE_IDS entries).
+      elite: { lastIds: [] },
       // ROUND 5.9: collection pacing state — clears/r3Chars count NORMAL
       // mode wins only; segAnnounced = highest segment whose opening has
       // been presented at settlement (announcements never repeat).
@@ -2885,6 +3321,14 @@
       }
     }
     if (!readNextBossPreview(base)) writeNextBossPreview(base, null);
+    if (rawObj.elite && typeof rawObj.elite === 'object' && Array.isArray(rawObj.elite.lastIds)) {
+      for (var eli = 0; eli < rawObj.elite.lastIds.length && base.elite.lastIds.length < 2; eli++) {
+        var elLast = rawObj.elite.lastIds[eli];
+        if (isEliteId(elLast) && base.elite.lastIds.indexOf(elLast) === -1) {
+          base.elite.lastIds.push(elLast);
+        }
+      }
+    }
     if (Array.isArray(rawObj.codexMilestones)) {
       for (var cmx = 0; cmx < rawObj.codexMilestones.length; cmx++) {
         var cmId = rawObj.codexMilestones[cmx];
@@ -3712,7 +4156,7 @@
     daily: { active: false, dateStr: '', ruleId: '', seed: 0, score: 0, scoreBase: 0, rewardSec: -1, rewardState: '', isBest: false,
       // ROUND 5.7b: personal tier + opt-in hard layer for this run
       tier: 0, hard: false, hardRuleId: '', isHardBest: false,
-      bossId: '', bossFormId: '' },
+      bossId: '', bossFormId: '', eliteEventId: '', eliteNaturalId: '' },
     // ROUND 5.9: collection pacing snapshot for this run. poolSegment =
     // highest pool segment available to this run's drafts (3 = full pool;
     // forced/calibration/Golden runs always snapshot 3). pacingFx = the
@@ -3741,6 +4185,26 @@
     // calibration profiles; read via __g03 state()/debug.monsterEvents()).
     roster: null,
     rosterSeed: 0,
+    elitePlan: null,
+    rampartFx: { casts: 0, rises: 0, hits: 0, hpLost: 0, skips: 0, broken: 0, cancels: 0, bossFreezes: 0 },
+    dominoFx: { casts: 0, beats: 0, hits: 0, hpLost: 0, skips: 0, cancels: 0, bossFreezes: 0 },
+    mirageFx: null,
+    boomerangFx: null,
+    mireFx: null,
+    aegisFx: null,
+    prismFx: null,
+    eliteFx: {
+      ricochetCasts: 0,
+      ricochetShots: 0,
+      ricochetBounces: 0,
+      ricochetHits: 0,
+      ricochetHpLost: 0,
+      ricochetSkips: 0,
+      ricochetCancels: 0,
+      ricochetLastCancelReason: '',
+      bossCourtesyFreezes: 0,
+      bounceFlashes: []
+    },
     monsterFx: { runnerSpawned: 0, runnerKilled: 0, runnerEscaped: 0, minerStrikes: 0, minerHits: 0 },
     bossKilled: false,
     lastSettlement: null, // ROUND 5.7: snapshot for the share card (both modes)
@@ -4001,6 +4465,7 @@
       eliteEventQueued: false, // ROUND 5.6: event elite warning queued, awaiting materialization
       bossWarned: false,  // ROUND 5.6: boss -3s pre-warning fired
       pendingBossPoint: null,
+      pendingNaturalElite: null,
       encirclementDone: false,
       encirclementCount: 0,
       encirclementTime: -1,
@@ -4087,7 +4552,40 @@
       antelopeSkips: 0,
       antelopeCancels: 0,
       antelopeLastCancelReason: '',
+      sundialCasts: 0,
+      sundialSweeps: 0,
+      sundialHits: 0,
+      sundialHpLost: 0,
+      sundialFallbacks: 0,
+      sundialSkips: 0,
+      sundialCancels: 0,
+      sundialLastCancelReason: '',
+      whaleCasts: 0,
+      whaleGusts: 0,
+      whaleHits: 0,
+      whaleHpLost: 0,
+      whaleSkips: 0,
+      whaleCancels: 0,
+      whaleLastCancelReason: '',
+      siphonCasts: 0,
+      siphonIntercepts: 0,
+      siphonClears: 0,
+      siphonBlasts: 0,
+      siphonHpLost: 0,
+      siphonFallbacks: 0,
+      siphonSkips: 0,
+      siphonCancels: 0,
+      siphonLastCancelReason: '',
+      kirinCasts: 0,
+      kirinClears: 0,
+      kirinHits: 0,
+      kirinHpLost: 0,
+      kirinFallbacks: 0,
+      kirinSkips: 0,
+      kirinCancels: 0,
+      kirinLastCancelReason: '',
       barVisible: false,
+      barLabel: '',
       phase2SlowMo: 0 // ROUND 5.11: phase-2 moment slow-mo engagements
     },
 
@@ -4309,6 +4807,10 @@
         (state.phase === 'playing' || state.phase === 'draft')) {
       onLizardPlayerRadiusChanged();
       onAntelopePlayerRadiusChanged();
+      interruptSundialSweep(findSundialMantis(), 'radius');
+      interruptTideWhale(findTideWhale(), 'radius');
+      interruptSiphonJelly(findSiphonJelly(), 'radius');
+      interruptMirrorKirin(findMirrorKirin(), 'radius');
     }
 
     var st = state.stats;
@@ -4553,11 +5055,18 @@
       enemy.markTimer = Math.max(enemy.markTimer, duration);
     } else if (statusType === 'unbalance') {
       enemy.unbalanceTimer = Math.max(enemy.unbalanceTimer, duration);
+      if (enemy.eliteId === 'domino_toad' || enemy.eliteId === 'prism_eye') cancelSignatureEliteCast(enemy, 'unbalance');
+      if (enemy.eliteId === 'mirage_fox') breakMirageCast(enemy);
+      if (enemy.eliteId === 'aegis_bell' && enemy.eliteState && enemy.eliteState.channeling) breakAegisChannel(enemy, 'unbalance');
       if (enemy.owl) cancelOwlGroup(enemy);
       if (enemy.lizard) {
         cancelLizardGaze(enemy, 'unbalance');
         enemy.lizard.nextGroup = Math.max(enemy.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
       }
+      if (enemy.sundial) interruptSundialSweep(enemy, 'unbalance');
+      if (enemy.whale) interruptTideWhale(enemy, 'unbalance');
+      if (enemy.siphon) interruptSiphonJelly(enemy, 'unbalance');
+      if (enemy.kirin) interruptMirrorKirin(enemy, 'unbalance');
       if (enemy.antelope) {
         cancelAntelopeStamp(enemy, 'unbalance');
         enemy.antelope.nextGroup = Math.max(enemy.antelope.nextGroup, BOSS_BY_ID.wind_antelope.restartDelay);
@@ -6626,6 +7135,7 @@
             d.pulseTimer -= dt;
             for (var vi = 0; vi < enemyPool.count; vi++) {
               var ve = enemyPool.items[vi];
+              if (isBoomerangWindupPinned(ve) || isMireWindupPinned(ve)) continue;
               var vdx = d.x - ve.x;
               var vdy = d.y - ve.y;
               var vDist = Math.hypot(vdx, vdy);
@@ -6954,7 +7464,7 @@
       p.vy += pny * 240;
     }
 
-    // Damages ENEMIES ONLY
+    damageRampartsInRadius(bx, by, radius, baseDmg);
     var beforeDmg = state.weaponFx.dmgByWeapon.w_bombtower || 0;
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
@@ -7053,6 +7563,7 @@
       }
     }
 
+    damageRampartsInRadius(mx, my, rad, baseDmg);
     // Damage enemies within radius 52
     for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
       var e = enemyPool.items[ei];
@@ -7431,7 +7942,44 @@
     return { x: bestX, y: bestY, edgeX: bestEdgeX, edgeY: bestEdgeY, side: 0 };
   }
 
-  function queueEnemySpawn(type, x, y, edgeX, edgeY, isElite, isBoss, eventElite) {
+
+  function pickBossLandingPoint(minDistFromPlayer) {
+    var px = state.player.x;
+    var py = state.player.y;
+    var xMin = W * 0.2;
+    var xMax = W * 0.8;
+    var yMin = 240;
+    var yMax = 400;
+    var bestX = W * 0.5, bestY = 320, bestDist = -1;
+
+    for (var tries = 0; tries < 24; tries++) {
+      var x = xMin + simRng() * (xMax - xMin);
+      var y = yMin + simRng() * (yMax - yMin);
+      var d = Math.hypot(x - px, y - py);
+      if (d >= minDistFromPlayer) {
+        return { x: x, y: y, edgeX: x, edgeY: y, side: -1 };
+      }
+      if (d > bestDist) {
+        bestDist = d;
+        bestX = x;
+        bestY = y;
+      }
+    }
+    var corners = [[xMin, yMin], [xMax, yMin], [xMin, yMax], [xMax, yMax]];
+    var cStart = Math.floor(simRng() * 4);
+    for (var ci = 0; ci < 4; ci++) {
+      var cp = corners[(cStart + ci) % 4];
+      var cd = Math.hypot(cp[0] - px, cp[1] - py);
+      if (cd > bestDist) {
+        bestDist = cd;
+        bestX = cp[0];
+        bestY = cp[1];
+      }
+    }
+    return { x: bestX, y: bestY, edgeX: bestX, edgeY: bestY, side: -1 };
+  }
+
+  function queueEnemySpawn(type, x, y, edgeX, edgeY, isElite, isBoss, eventElite, eliteId) {
     if (enemyPool.count + spawnWarnPool.count >= MAX_ENEMIES && !isBoss && !isElite) return false;
     var sw = spawnWarnPool.alloc();
     if (!sw) return false;
@@ -7446,7 +7994,8 @@
     sw.isElite = !!isElite;
     sw.isBoss = !!isBoss;
     sw.eventElite = !!eventElite; // ROUND 5.6: 1:30 elite-event marker
-    sw.color = isBoss ? BOSS_BY_ID[state.bossId].color : (isElite ? '#FFD23C' : def.color);
+    sw.eliteId = (isElite && isEliteId(eliteId)) ? eliteId : '';
+    sw.color = isBoss ? BOSS_BY_ID[state.bossId].color : (isElite ? (sw.eliteId ? ELITE_BY_ID[sw.eliteId].stroke : '#FFD23C') : def.color);
     state.fx.spawnFx++;
     return true;
   }
@@ -7533,6 +8082,8 @@
     e.vy = 0;
     e.isMini = !!opts.isMini;
     e.isElite = (type === 'elite');
+    e.eliteId = '';
+    e.eliteState = null;
     e.eventElite = false; // ROUND 5.6: reset on every spawn (pool reuse); elite branch re-sets it
     e.affix = '';
     e.shieldHp = 0;
@@ -7583,6 +8134,10 @@
     e.owl = null;
     e.lizard = null;
     e.antelope = null;
+    e.sundial = null;
+    e.whale = null;
+    e.siphon = null;
+    e.kirin = null;
     e.broodTimer = 2.5;
     e.orbitR = 135;
     e.shieldBlocks = 0;
@@ -7597,6 +8152,27 @@
       e.kbRes = 1.1;
       e.color = '#6DF798';
       e.stroke = '#0D4722';
+    } else if (type === 'elite' && opts.eliteId && isEliteId(opts.eliteId)) {
+      var eDef = ELITE_BY_ID[opts.eliteId];
+      e.eliteId = eDef.id;
+      e.baseType = 'elite';
+      e.affix = '';
+      e.hp = eDef.hp;
+      e.eventElite = !!opts.eventElite;
+      if (e.eventElite) {
+        var evMulSig = state.runIndex === 1 ? 1.0 : (state.runIndex === 2 ? 1.7 : 1.3);
+        e.hp = Math.round(e.hp * evMulSig);
+      }
+      e.maxHp = e.hp;
+      e.shieldHp = 0;
+      e.speed = eDef.speed;
+      e.dmg = eDef.dmg;
+      e.radius = e.eventElite ? eDef.eventRadius : eDef.radius;
+      e.xp = eDef.xp;
+      e.kbRes = eDef.kbRes;
+      e.color = eDef.color;
+      e.stroke = eDef.stroke;
+      e.eliteState = createSignatureEliteState(eDef.id);
     } else if (type === 'elite') {
       var baseChoices = ['charger', 'spitter', 'chaser', 'shieldbearer', 'orbiter']; // ROUND 5.5: +2 elite bases
       var bt = opts.baseType || baseChoices[Math.floor(simRng() * baseChoices.length)];
@@ -7672,6 +8248,14 @@
       } else if (e.bossId === 'wind_antelope') {
         e.antelope = { move: 'idle', remaining: 0, duration: 0, nextGroup: bossDef.firstStampDelay,
           cursor: 0, resetAt: state.time, cast: null, flashTimer: 0, lastCancelReason: '' };
+      } else if (e.bossId === 'sundial_mantis') {
+        e.sundial = { nextCast: bossDef.firstSweepDelay, nextDir: 1, resetAt: state.time, cast: null };
+      } else if (e.bossId === 'tide_whale') {
+        e.whale = { nextCast: bossDef.firstCastDelay, nextDirIdx: 0, resetAt: state.time, cast: null };
+      } else if (e.bossId === 'siphon_jelly') {
+        e.siphon = { nextCast: bossDef.firstCastDelay, sideSign: 1, resetAt: state.time, cast: null, result: null };
+      } else if (e.bossId === 'mirror_kirin') {
+        e.kirin = { nextCast: bossDef.firstCastDelay, nextOffsetIdx: 0, resetAt: state.time, cast: null, result: null };
       }
       e.color = bossDef.color;
       e.stroke = bossDef.stroke;
@@ -7790,7 +8374,22 @@
       if (state.time > 120) e.speed = Math.round(e.speed * 1.34);
     }
 
-    recordMonsterSeen(type === 'boss' ? BOSS_BY_ID[e.bossId].codexId : type);
+    // Named elites retain the late-spawn contact and speed from their
+    // implementation tree. The mainline steps above still govern the roster
+    // and the template elite, and the Run 1 step matches both trees.
+    if (e.eliteId && state.time > 120) {
+      var signatureDef = ELITE_BY_ID[e.eliteId];
+      if (state.runIndex >= 3) {
+        e.dmg = Math.round(signatureDef.dmg * 1.4);
+        e.speed = Math.round(signatureDef.speed * 1.12);
+      } else if (state.runIndex === 2) {
+        e.dmg = Math.round(signatureDef.dmg * (state.time > 160 ? 1.4 : 1.25));
+        e.speed = Math.round(signatureDef.speed * 1.16);
+      }
+    }
+
+    recordMonsterSeen(type === 'boss' ? BOSS_BY_ID[e.bossId].codexId :
+      (type === 'elite' && e.eliteId && ELITE_BY_ID[e.eliteId] ? ELITE_BY_ID[e.eliteId].codexId : type));
     // Immediately trim live particles whenever enemy density crosses into a tighter tier (FINISH2-ORDER #3)
     enforceParticleCap();
     return e;
@@ -7817,6 +8416,10 @@
     for (var i = 1; i < BOSS_IDS.length; i++) {
       var boss = BOSS_BY_ID[BOSS_IDS[i]];
       if (boss.codexId === id) return boss;
+    }
+    for (var j = 0; j < ELITE_IDS.length; j++) {
+      var el = ELITE_BY_ID[ELITE_IDS[j]];
+      if (el.codexId === id) return el;
     }
     return ENEMY_DEFS[id];
   }
@@ -8043,7 +8646,17 @@
     }
     var ch2 = true;
     for (var c2 = 0; c2 < CHAPTER_2_MONSTERS.length; c2++) {
-      if (!monsters[CHAPTER_2_MONSTERS[c2]].seen) { ch2 = false; break; }
+      var c2Id = CHAPTER_2_MONSTERS[c2];
+      if (c2Id === 'elite') {
+        var anyEliteSeen = !!(monsters.elite && monsters.elite.seen);
+        if (!anyEliteSeen) {
+          for (var eiC2 = 0; eiC2 < ELITE_IDS.length; eiC2++) {
+            var sigCid = ELITE_BY_ID[ELITE_IDS[eiC2]].codexId;
+            if (monsters[sigCid] && monsters[sigCid].seen) { anyEliteSeen = true; break; }
+          }
+        }
+        if (!anyEliteSeen) { ch2 = false; break; }
+      } else if (!monsters[c2Id].seen) { ch2 = false; break; }
     }
 
     return {
@@ -8101,16 +8714,24 @@
     if (type === 'elite') {
       state.director.eliteSpawned = true;
       var ptE = pickEdgePoint(260);
-      queueEnemySpawn('elite', ptE.x, ptE.y, ptE.edgeX, ptE.edgeY, true, false);
+      var natEliteId = (state.elitePlan && isEliteId(state.elitePlan.naturalId)) ? state.elitePlan.naturalId : '';
+      if (!queueEnemySpawn('elite', ptE.x, ptE.y, ptE.edgeX, ptE.edgeY, true, false, false, natEliteId)) {
+        state.director.pendingNaturalElite = { x: ptE.x, y: ptE.y, edgeX: ptE.edgeX, edgeY: ptE.edgeY, eliteId: natEliteId };
+      }
       AudioEngine.playSfx('eliteWarn', 1);
       addTrauma(0.35);
-      showBanner('精英首领入场', '击败必掉金色宝箱（额外三选一）', '#FFD23C', 1.3);
+      if (natEliteId) {
+        var natDef = ELITE_BY_ID[natEliteId];
+        showBanner('精英首领 · ' + natDef.name, natDef.counterTip + ' · 必掉金箱', '#FFD23C', 1.3);
+      } else {
+        showBanner('精英首领入场', '击败必掉金色宝箱（额外三选一）', '#FFD23C', 1.3);
+      }
       return;
     }
 
     if (type === 'boss') {
       state.director.bossSpawned = true;
-      var ptB = pickEdgePoint(280, 0);
+      var ptB = pickBossLandingPoint(280);
       if (!queueEnemySpawn('boss', ptB.x, ptB.y, ptB.edgeX, ptB.edgeY, false, true)) {
         state.director.pendingBossPoint = ptB;
       }
@@ -8501,7 +9122,8 @@
   function triggerEliteEvent() {
     if (state.director.eliteEventDone || state.director.eliteEventQueued) return;
     var ptE = pickEdgePoint(260);
-    if (!queueEnemySpawn('elite', ptE.x, ptE.y, ptE.edgeX, ptE.edgeY, true, false, true)) {
+    var evEliteId = (state.elitePlan && isEliteId(state.elitePlan.eventId)) ? state.elitePlan.eventId : '';
+    if (!queueEnemySpawn('elite', ptE.x, ptE.y, ptE.edgeX, ptE.edgeY, true, false, true, evEliteId)) {
       return; // spawn-warning pool full this frame — updateDirector retries next frame
     }
     // Codex 5.6 finding: the event counts as DONE only when the elite
@@ -8511,7 +9133,12 @@
     state.director.eliteEventQueued = true;
     AudioEngine.playSfx('eliteWarn', 1);
     addTrauma(0.35);
-    showBanner('精英事件 · 强化精英现身', '击败必掉金色宝箱（额外三选一）', '#FF9A3C', 1.3);
+    if (evEliteId) {
+      var evDef = ELITE_BY_ID[evEliteId];
+      showBanner('精英事件 · ' + evDef.name + '现身', evDef.counterTip + ' · 必掉金箱', '#FF9A3C', 1.3);
+    } else {
+      showBanner('精英事件 · 强化精英现身', '击败必掉金色宝箱（额外三选一）', '#FF9A3C', 1.3);
+    }
   }
 
   function updateDirector(dt) {
@@ -8588,8 +9215,8 @@
       var sw = spawnWarnPool.items[w];
       sw.timer -= dt;
       if (sw.timer <= 0) {
-        var spawnedEv = spawnEnemyImmediate(sw.type, sw.x, sw.y, { forceCap: sw.isBoss || sw.isElite, eventElite: sw.eventElite });
-        if (sw.isBoss && !spawnedEv) {
+        var spawnedEv = spawnEnemyImmediate(sw.type, sw.x, sw.y, { forceCap: sw.isBoss || sw.isElite, eventElite: sw.eventElite, eliteId: sw.eliteId });
+        if ((sw.isBoss || (sw.isElite && !sw.eventElite && sw.eliteId)) && !spawnedEv) {
           sw.timer = 0;
           continue;
         }
@@ -8602,6 +9229,10 @@
         }
         spawnWarnPool.freeAt(w);
       }
+    }
+    var pendingNatElite = state.director.pendingNaturalElite;
+    if (pendingNatElite && queueEnemySpawn('elite', pendingNatElite.x, pendingNatElite.y, pendingNatElite.edgeX, pendingNatElite.edgeY, true, false, false, pendingNatElite.eliteId)) {
+      state.director.pendingNaturalElite = null;
     }
     var pendingBoss = state.director.pendingBossPoint;
     if (pendingBoss && queueEnemySpawn('boss', pendingBoss.x, pendingBoss.y, pendingBoss.edgeX, pendingBoss.edgeY, false, true)) {
@@ -8998,6 +9629,7 @@
     var p = state.player;
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
+      if (e.isMirage) continue;
       var rank = getEnemyStrengthRank(e);
       var dx = e.x - p.x;
       var dy = e.y - p.y;
@@ -9378,6 +10010,7 @@
       var eIdx = findEnemyIndexById(curTargetId);
       if (eIdx < 0) break;
       var e = enemyPool.items[eIdx];
+      var countsForVolt = !e.isMirage;
       var tx = e.x;
       var ty = e.y;
       hitIds[e.id] = true;
@@ -9391,7 +10024,7 @@
       var d = Math.hypot(dx, dy) || 1;
       var killed = damageEnemy(eIdx, jumpDmg, isCrit, (dx / d) * state.stats.knockback * 0.35, (dy / d) * state.stats.knockback * 0.35, { weaponId: 'w_jumpvolt' });
       if (killed) {
-        p.voltCharge = Math.min(5, p.voltCharge + 1);
+        if (countsForVolt) p.voltCharge = Math.min(5, p.voltCharge + 1);
       } else if (eIdx < enemyPool.count && enemyPool.items[eIdx].id === curTargetId) {
         applyEnemyStatus(enemyPool.items[eIdx], 'shock', 2.0, { weaponId: 'w_jumpvolt' });
       }
@@ -9921,11 +10554,12 @@
 
               if (wasBelow15) {
                 var execAmt = Math.max(sc.dmg, e.hp + e.shieldHp + 1);
-                damageEnemy(eIdx, execAmt, true, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' });
-                state.weaponFx.reaperExecutes++;
-                spawnRingFx(ex, ey, 34, '#78E870', 0.24, 4, 'ring');
-                spawnParticles(ex, ey, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
-                AudioEngine.playSfx('reaperExecute', 2);
+                if (damageEnemy(eIdx, execAmt, true, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' })) {
+                  state.weaponFx.reaperExecutes++;
+                  spawnRingFx(ex, ey, 34, '#78E870', 0.24, 4, 'ring');
+                  spawnParticles(ex, ey, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
+                  AudioEngine.playSfx('reaperExecute', 2);
+                }
               } else {
                 var isCrit = sc.critChance > 0 && simRng() < sc.critChance;
                 var hitDmg = isCrit ? sc.dmg * state.stats.critMul : sc.dmg;
@@ -9934,11 +10568,12 @@
                   var eAfter = enemyPool.items[eIdx];
                   if (eAfter.hp > 0 && eAfter.hp < eAfter.maxHp * 0.15) {
                     var finAmt = eAfter.hp + eAfter.shieldHp + 1;
-                    damageEnemy(eIdx, finAmt, true, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' });
-                    state.weaponFx.reaperExecutes++;
-                    spawnRingFx(ex, ey, 34, '#78E870', 0.24, 4, 'ring');
-                    spawnParticles(ex, ey, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
-                    AudioEngine.playSfx('reaperExecute', 2);
+                    if (damageEnemy(eIdx, finAmt, true, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' })) {
+                      state.weaponFx.reaperExecutes++;
+                      spawnRingFx(ex, ey, 34, '#78E870', 0.24, 4, 'ring');
+                      spawnParticles(ex, ey, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
+                      AudioEngine.playSfx('reaperExecute', 2);
+                    }
                   }
                 }
               }
@@ -10102,6 +10737,7 @@
     }
     addTrauma(isDemo ? 0.24 : 0.16);
     AudioEngine.playSfx('giantStomp', 2);
+    damageRampartsInRadius(p.x, p.y, stompR, stompDmg);
     var stompHits = emitRadialKnockback(p.x, p.y, stompR, state.stats.knockback * 1.85, stompDmg, state.awakenings.giant ? { unbalanceDur: 0.6 } : null);
     // Resonance res_mountain (不动如山): +0.4 HP per enemy hit by stomp ripple (token bucket 4 HP/s, cap 4, rolling 1s <= 4)
     if (state.resonances.res_mountain && stompHits > 0) {
@@ -10137,6 +10773,21 @@
       halfArc * 2
     );
     AudioEngine.playSfx('slash', 2, isReturn ? { rate: 1.24 } : undefined);
+
+    for (var wi = eliteBarricades.length - 1; wi >= 0; wi--) {
+      var wall = eliteBarricades[wi];
+      var point = rampartClosestPoint(wall, p.x, p.y);
+      var dxWall = point.x - p.x, dyWall = point.y - p.y;
+      var angWall = Math.atan2(dyWall, dxWall) - baseAng;
+      var arc = halfArc + 0.18;
+      var lo = baseAng - arc, hi = baseAng + arc;
+      if ((Math.hypot(dxWall, dyWall) <= range &&
+          Math.abs(Math.atan2(Math.sin(angWall), Math.cos(angWall))) <= arc) ||
+          rampartSweep(wall, p.x, p.y, p.x + range * Math.cos(lo), p.y + range * Math.sin(lo), 0) !== Infinity ||
+          rampartSweep(wall, p.x, p.y, p.x + range * Math.cos(hi), p.y + range * Math.sin(hi), 0) !== Infinity) {
+        damageRampart(wall, dmg);
+      }
+    }
 
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
@@ -10288,7 +10939,10 @@
 
   function removeDefeatedEnemy(idx, codexId) {
     var e = enemyPool.items[idx];
+    var wasAegisLinked = e.aegisLinked;
+    e.aegisLinked = false;
     enemyPool.freeAt(idx);
+    if (wasAegisLinked) syncAegisLinks();
     state.kills++;
     recordMonsterKill(codexId);
     onResonanceEnemyKilled();
@@ -10309,6 +10963,10 @@
     if (e.owl) cancelOwlGroup(e);
     if (e.lizard) cancelLizardGaze(e, 'defeat');
     if (e.antelope) cancelAntelopeStamp(e, 'defeat');
+    if (e.sundial) cancelSundialSweep(e, 'defeat');
+    if (e.whale) cancelTideWhale(e, 'defeat');
+    if (e.siphon) cancelSiphonJelly(e, 'defeat');
+    if (e.kirin) cancelMirrorKirin(e, 'defeat');
     removeDefeatedEnemy(idx, defeatedBoss.codexId);
     addTrauma(0.85);
     state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
@@ -10374,6 +11032,7 @@
     if (state.awakenings.build && weaponId && WEAPON_BY_ID[weaponId] && WEAPON_BY_ID[weaponId].family === 'build' && !isDerivedHit) {
       finalAmt *= getBuildAwakeningDmgMul();
     }
+    if (e.isMirage) return damageMirage(idx, finalAmt);
 
     var targetId = e.id;
     var hitX = e.x;
@@ -10404,6 +11063,9 @@
     }
 
     finalAmt *= furnaceDamageMul(e);
+    if (e.aegisLinked) finalAmt *= 0.35;
+    if (e.eliteId === 'aegis_bell' && e.eliteState && e.eliteState.channeling) finalAmt *= 1.25;
+    if (e.aegisLinked) spawnParticles(e.x, e.y, 4, '#FFF6CC', 45, 125, 2, 3.5, { decorative: true });
     var rem = finalAmt;
     if (e.shieldHp > 0) {
       var absorbed = Math.min(e.shieldHp, rem);
@@ -10411,6 +11073,7 @@
       rem -= absorbed;
     }
     e.hp -= rem;
+    if (e.eliteId === 'mirage_fox') trackMirageDamage(e, rem);
     var overkill = e.hp < 0 ? (-e.hp) : 0;
 
     if (weaponId) {
@@ -10427,7 +11090,7 @@
     }
 
     if (e.hp > 0) {
-      if ((e.snail || e.owl) && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+      if ((e.snail || e.owl || e.sundial || e.whale || e.siphon || e.kirin) && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
       if (e.lizard && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
         if (e.unbalanceTimer <= 0) enterBossPhase2(e);
         else cancelLizardGaze(e, 'phase2');
@@ -10448,7 +11111,11 @@
 
     if (e.type === 'boss') return defeatBoss(idx);
     var ex = e.x, ey = e.y, etype = e.type, exp = e.xp, wasMini = e.isMini, emaxHp = e.maxHp;
-    var killBudget = removeDefeatedEnemy(idx, etype);
+    var killCodexId = (etype === 'elite' && e.eliteId && ELITE_BY_ID[e.eliteId]) ? ELITE_BY_ID[e.eliteId].codexId : etype;
+    if (e.eliteState) cancelSignatureEliteCast(e, 'defeat');
+    if (e.eliteId === 'rampart_mammoth') removeOwnedRampart(e.id);
+    if (e.eliteId === 'mire_slug') evaporateOwnedMirePools(e.id);
+    var killBudget = removeDefeatedEnemy(idx, killCodexId);
 
     // Tank-grade death shake + Boss/Elite non-particle ring/pulse ceremony (§7.1, §2.6)
     if (etype === 'charger') addTrauma(0.32);
@@ -10592,6 +11259,7 @@
       var spR = 48 + (state.stats.splash - 1) * 12;
       var spMul = 0.50 + (state.stats.splash - 1) * 0.25;
       var spDmg = state.stats.damage * spMul;
+      damageRampartsInRadius(ex, ey, spR, spDmg);
       spawnRingFx(ex, ey, spR, '#FF5A3C', 0.24, 4, 'ring');
       for (var si = enemyPool.count - 1; si >= 0; si--) {
         var se = enemyPool.items[si];
@@ -10600,15 +11268,23 @@
         var sd = Math.hypot(sdx, sdy);
         if (sd <= spR + se.radius) {
           if (se.burrowed) continue; // ROUND 5.5 re-review: splash bypassed damageEnemy's burrowed guard
+          if (se.isMirage) {
+            damageMirage(si, spDmg);
+            continue;
+          }
           var snx = sd > 0.1 ? sdx / sd : 1;
           var sny = sd > 0.1 ? sdy / sd : 0;
           var splashDamage = spDmg * furnaceDamageMul(se);
+          if (se.aegisLinked) splashDamage *= 0.35;
+          if (se.eliteId === 'aegis_bell' && se.eliteState && se.eliteState.channeling) splashDamage *= 1.25;
+          if (se.aegisLinked) spawnParticles(se.x, se.y, 3, '#FFF6CC', 40, 115, 2, 3.5, { decorative: true });
           se.hp -= splashDamage;
+          if (se.eliteId === 'mirage_fox') trackMirageDamage(se, splashDamage);
           se.flashTimer = ENEMY_HIT_FLASH_SEC;
           se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
           se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
           spawnDmgNum(se.x, se.y - se.radius * 0.5, splashDamage, false, se.id);
-          if (se.snail || se.owl || se.lizard || se.antelope) {
+          if (se.snail || se.owl || se.lizard || se.antelope || se.sundial || se.whale || se.siphon || se.kirin) {
             if (se.hp <= 0) return defeatBoss(si);
             if (se.bossPhase === 1 && se.hp <= se.maxHp * 0.70) {
               if ((!se.lizard && !se.antelope) || se.unbalanceTimer <= 0) enterBossPhase2(se);
@@ -10620,9 +11296,26 @@
             // Avoid deep recursive stack: drop gem & free cleanly
             var sx2 = se.x, sy2 = se.y, sc2 = se.color, sxp = se.xp, st2 = se.type;
             if (st2 !== 'boss') {
+              var splashCodexId = st2;
+              if (se.eliteId === 'rampart_mammoth') {
+                cancelSignatureEliteCast(se, 'defeat');
+                removeOwnedRampart(se.id);
+                splashCodexId = ELITE_BY_ID.rampart_mammoth.codexId;
+              } else if (se.eliteId === 'mire_slug') {
+                cancelSignatureEliteCast(se, 'defeat');
+                evaporateOwnedMirePools(se.id);
+                splashCodexId = ELITE_BY_ID.mire_slug.codexId;
+              } else if (se.eliteId === 'domino_toad' || se.eliteId === 'mirage_fox' || se.eliteId === 'boomerang_bat' ||
+                         se.eliteId === 'aegis_bell' || se.eliteId === 'prism_eye') {
+                cancelSignatureEliteCast(se, 'defeat');
+                splashCodexId = ELITE_BY_ID[se.eliteId].codexId;
+              }
+              var wasSplashLinked = se.aegisLinked;
+              se.aegisLinked = false;
               enemyPool.freeAt(si);
+              if (wasSplashLinked) syncAegisLinks();
               state.kills++;
-              recordMonsterKill(st2);
+              recordMonsterKill(splashCodexId);
               onResonanceEnemyKilled();
               spawnParticles(sx2, sy2, killBudget.killCount, sc2, 60, 160, 2.5, 5, { isKill: true });
               if (st2 === 'elite') spawnGem(sx2, sy2, 5, 'chest');
@@ -10715,6 +11408,11 @@
       lizSecond.lizard.nextGroup = Math.max(lizSecond.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
     }
     var antSecond = findWindAntelope();
+    interruptSundialSweep(findSundialMantis(), 'revive');
+    interruptTideWhale(findTideWhale(), 'revive');
+    interruptSiphonJelly(findSiphonJelly(), 'revive');
+    interruptMirrorKirin(findMirrorKirin(), 'revive');
+    interruptSignatureElites('revive');
     if (antSecond) {
       cancelAntelopeStamp(antSecond, 'revive');
       antSecond.antelope.nextGroup = Math.max(antSecond.antelope.nextGroup, BOSS_BY_ID.wind_antelope.restartDelay);
@@ -10745,6 +11443,11 @@
       lizPrompt.lizard.nextGroup = Math.max(lizPrompt.lizard.nextGroup, BOSS_BY_ID.shade_lizard.restartDelay);
     }
     var antPrompt = findWindAntelope();
+    interruptSundialSweep(findSundialMantis(), 'revive');
+    interruptTideWhale(findTideWhale(), 'revive');
+    interruptSiphonJelly(findSiphonJelly(), 'revive');
+    interruptMirrorKirin(findMirrorKirin(), 'revive');
+    interruptSignatureElites('revive');
     if (antPrompt) {
       cancelAntelopeStamp(antPrompt, 'revive');
       antPrompt.antelope.nextGroup = Math.max(antPrompt.antelope.nextGroup, BOSS_BY_ID.wind_antelope.restartDelay);
@@ -10771,14 +11474,18 @@
     state.dodge.freeBonusTimer = AD_REVIVE_FREE_DODGE_SEC; // 3s free auto-dodge (does NOT consume bank!)
 
     // Clear normal enemies within radius 120 (keep boss & elite)
+    var anyRevLinked = false;
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
       if (e.type === 'boss' || e.type === 'elite') continue;
       if (Math.hypot(e.x - p.x, e.y - p.y) <= 120 + e.radius) {
         spawnParticles(e.x, e.y, getParticleBudget().killCount, e.color, 60, 180, 3, 5, { isKill: true });
+        if (e.aegisLinked) anyRevLinked = true;
+        e.aegisLinked = false;
         enemyPool.freeAt(i);
       }
     }
+    if (anyRevLinked) syncAegisLinks();
     // Clear enemy bullets within radius 150 for fair wake-up
     for (var j = eBulletPool.count - 1; j >= 0; j--) {
       var b = eBulletPool.items[j];
@@ -12162,6 +12869,7 @@
           renderHudBuffs('dash_surge');
         }
         updateDashUi();
+        if (eliteBarricades.length) resolveRampartMovement(p, p.x, p.y);
       }
       return;
     }
@@ -12235,6 +12943,7 @@
         if (!inp.pointerDown && !dodgeActive) {
           // Arrive complete: clear target and stop cleanly
           clearTargetAndStopOnly(false);
+          if (eliteBarricades.length) resolveRampartMovement(p, p.x, p.y);
           return;
         }
         if (!inp.pointerDown) {
@@ -12307,10 +13016,14 @@
     }
 
     var movedDist = Math.hypot(p.vx * dt, p.vy * dt);
+    var beforeX = p.x, beforeY = p.y;
     if (movedDist > 0.001) {
       p.x = clamp(p.x + p.vx * dt, p.radius + 4, W - p.radius - 4);
       p.y = clamp(p.y + p.vy * dt, p.radius + 4, H - p.radius - 4);
+    }
+    if (eliteBarricades.length) resolveRampartMovement(p, beforeX, beforeY);
 
+    if (movedDist > 0.001) {
       // Speed trail when speed stacks >= 2 (§7.2, governed by unified VFX pipeline)
       var spdStacks = (state.buffs.light_frame || 0) + (state.buffs.mag_sprint || 0) + (state.buffs.gale_burst || 0);
       if (getParticleBudget().trailsEnabled && (spdStacks >= 2 || (state.character === 'gale' && spdStacks >= 1))) {
@@ -12411,6 +13124,7 @@
     }
 
     // 1) Player movement (Tap-to-move Arrive + spring steering + WASD)
+    if (eliteBarricades.length) updateRamparts(dt);
     var owlEnemy = findStepOwl();
     var stepOwl = owlEnemy && owlEnemy.owl;
     var owlId = owlEnemy && owlEnemy.id;
@@ -12418,7 +13132,20 @@
     if (sampleFootstep) {
       var beforeX = p.x, beforeY = p.y;
     }
+    var mantisStep = state.bossId === 'sundial_mantis' ? { x: p.x, y: p.y } : null;
+    var mantisSecondHeart = !!state.rareFx.secondHeartUsed;
+    var secondHeartAtMovement = !!state.rareFx.secondHeartUsed;
+    var siphonStep = state.bossId === 'siphon_jelly' ? { x: p.x, y: p.y } : null;
     updatePlayerMovement(dt);
+    if (siphonStep) {
+      siphonStep.endX = p.x;
+      siphonStep.endY = p.y;
+    }
+    applyTideWhaleWindDrift(dt);
+    if (mantisStep) {
+      mantisStep.endX = p.x;
+      mantisStep.endY = p.y;
+    }
     if (sampleFootstep && owlEnemy.id === owlId && owlEnemy.owl === stepOwl && stepOwl.move === 'listen') {
       stepOwl.distance += Math.hypot(p.x - beforeX, p.y - beforeY);
       stepOwl.samples++;
@@ -12469,8 +13196,11 @@
     for (var gi = 0; gi < enemyPool.count; gi++) {
       var ge = enemyPool.items[gi];
       ge.buffedByPriest = false;
+      ge.aegisLinked = false;
+      if (ge.isMirage && ge.burrowed) continue;
       gridInsert(gi, ge.x, ge.y);
     }
+    syncAegisLinks();
 
     // 6) Priest aura pass (radius 120 buffs nearby allies +30% speed/dmg, §3)
     for (var pi = 0; pi < enemyPool.count; pi++) {
@@ -12545,21 +13275,37 @@
     var lizardId = lizardEnemy && lizardEnemy.id;
     var antelopeEnemy = findWindAntelope();
     var antelopeId = antelopeEnemy && antelopeEnemy.id;
+    var mantis = mantisStep && findSundialMantis();
+    var mantisId = mantis && mantis.id;
+    var whale = state.bossId === 'tide_whale' ? findTideWhale() : null;
+    var whaleId = whale && whale.id;
+    var jelly = siphonStep && findSiphonJelly();
+    var jellyId = jelly && jelly.id;
+    var kirin = state.bossId === 'mirror_kirin' ? findMirrorKirin() : null;
+    var kirinId = kirin && kirin.id;
     var secondHeartBefore = !!state.rareFx.secondHeartUsed;
     updateEnemies(dt);
     resolveFurnacePulses();
     resolveOwlBeat(owlEnemy, owlId);
     resolveShadeLizardGaze(lizardEnemy, lizardId, secondHeartBefore);
     resolveWindAntelopeStamp(antelopeEnemy, antelopeId, secondHeartBefore);
+    if (mantis) resolveSundialSweep(mantis, mantisId, mantisStep, mantisSecondHeart);
+    if (whale) resolveTideWhale(whale, whaleId, secondHeartAtMovement);
+    if (jelly) resolveSiphonJelly(jelly, jellyId, siphonStep, secondHeartAtMovement);
+    if (kirin) resolveMirrorKirin(kirin, kirinId, secondHeartAtMovement);
 
     // 9b) ROUND 5.12a: miner ground-strike telegraphs tick & detonate
     updateGroundHazards(dt);
+    // 9c) Signature Elite #6 (蚀迹蛞): acid pool forming -> active -> evaporating lifecycle
+    updateAcidPools(dt);
 
     // 10) Update Player Bullets (spatial grid collision)
     updatePlayerBullets(dt);
+    sweepCollapsedMirages();
 
-    // 11) Update Enemy Bullets (Magenta only)
+    // 11) Update Enemy Bullets (Magenta orbs + Signature Elite ricochet needles)
     updateEnemyBullets(dt);
+    updateEliteBounceFlashes(dt);
 
     // 12) Update Gems (magnetized acceleration, no teleporting, §7.1)
     updateGems(dt);
@@ -12656,6 +13402,34 @@
       e.antelope.resetAt = state.time;
       title = '折旗';
       sub = '改朝白箭走';
+    } else if (e.sundial) {
+      cancelSundialSweep(e, 'phase2');
+      e.sundial.nextCast = e.unbalanceTimer > 0 || e.sundial.protectedAt === state.time
+        ? Math.max(e.sundial.nextCast, bossDef.restartDelay) : bossDef.restartDelay;
+      e.sundial.resetAt = state.time;
+      title = '双针剪晷';
+      sub = '贴枢穿隙';
+    } else if (e.whale) {
+      cancelTideWhale(e, 'phase2');
+      e.whale.nextCast = e.unbalanceTimer > 0 || e.whale.protectedAt === state.time
+        ? Math.max(e.whale.nextCast, bossDef.restartDelay) : bossDef.restartDelay;
+      e.whale.resetAt = state.time;
+      title = '倒汐换岸';
+      sub = '留居中线防反吹';
+    } else if (e.siphon) {
+      cancelSiphonJelly(e, 'phase2');
+      e.siphon.nextCast = e.unbalanceTimer > 0 || e.siphon.protectedAt === state.time
+        ? Math.max(e.siphon.nextCast, bossDef.restartDelay) : bossDef.restartDelay;
+      e.siphon.resetAt = state.time;
+      title = '双脉汇流';
+      sub = '先截①号再切②号';
+    } else if (e.kirin) {
+      cancelMirrorKirin(e, 'phase2');
+      e.kirin.nextCast = e.unbalanceTimer > 0 || e.kirin.protectedAt === state.time
+        ? Math.max(e.kirin.nextCast, bossDef.restartDelay) : bossDef.restartDelay;
+      e.kirin.resetAt = state.time;
+      title = '双界合印';
+      sub = '真身镜影同离印';
     }
     addTrauma(0.40);
     spawnRingFx(e.x, e.y, 140, bossDef.phase2Color, 0.42, 6, 'ring');
@@ -13373,6 +14147,1111 @@
     { key: 'W', label: '←', x: -1, y: 0, angle: Math.PI }
   ];
 
+  function findSundialMantis() {
+    if (state.bossId !== 'sundial_mantis' || state.bossEvent.entranceAt < 0) return null;
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].sundial) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function sundialSegmentT(ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay;
+    var lengthSq = dx * dx + dy * dy;
+    return lengthSq > 0 ? clamp(-(ax * dx + ay * dy) / lengthSq, 0, 1) : 0;
+  }
+
+  function sundialSegmentDistanceSq(ax, ay, bx, by) {
+    var t = sundialSegmentT(ax, ay, bx, by);
+    var x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+    return x * x + y * y;
+  }
+
+  function sundialRayTouches(ax, ay, bx, by, angle, length, reachSq) {
+    var x = Math.cos(angle), y = Math.sin(angle);
+    var alongA = ax * x + ay * y, acrossA = ay * x - ax * y;
+    var alongB = bx * x + by * y, acrossB = by * x - bx * y;
+    // Project both player endpoints onto the finite needle.
+    var da = alongA - clamp(alongA, 0, length), db = alongB - clamp(alongB, 0, length);
+    if (da * da + acrossA * acrossA <= reachSq || db * db + acrossB * acrossB <= reachSq) return true;
+    if (sundialSegmentDistanceSq(ax, ay, bx, by) <= reachSq ||
+        sundialSegmentDistanceSq(ax - x * length, ay - y * length, bx - x * length, by - y * length) <= reachSq) return true;
+    // A centerline crossing can occur even with all four endpoints clear.
+    if (acrossA * acrossB < 0) {
+      var crossing = alongA + (alongB - alongA) * (acrossA / (acrossA - acrossB));
+      return crossing >= 0 && crossing <= length;
+    }
+    return false;
+  }
+
+  function sundialInArc(x, y, angle, dir, arc, maxRadiusSq) {
+    var offset = dir * (Math.atan2(y, x) - angle);
+    var tau = 2 * Math.PI;
+    return x * x + y * y <= maxRadiusSq && ((offset % tau + tau) % tau) <= arc;
+  }
+
+  function sundialSweepTouches(cast, ax, ay, bx, by, from, to, reach) {
+    ax -= cast.originX;
+    ay -= cast.originY;
+    bx -= cast.originX;
+    by -= cast.originY;
+    var length = BOSS_BY_ID.sundial_mantis.bladeLength;
+    var reachSq = reach * reach;
+    var maxRadiusSq = (length + reach) * (length + reach);
+    var arc = Math.abs(to - from);
+    var t = sundialSegmentT(ax, ay, bx, by);
+    // The swept sector's boundary consists of two finite rays and a circular arc.
+    // The closest point to the curved boundary is radial unless a ray is nearer.
+    for (var i = 0; i < (cast.dual ? 2 : 1); i++) {
+      var start = from + i * Math.PI, end = to + i * Math.PI;
+      if (sundialRayTouches(ax, ay, bx, by, start, length, reachSq)) return true;
+      if (arc === 0) continue;
+      if (sundialRayTouches(ax, ay, bx, by, end, length, reachSq) ||
+          sundialInArc(ax, ay, start, cast.dir, arc, maxRadiusSq) ||
+          sundialInArc(bx, by, start, cast.dir, arc, maxRadiusSq) ||
+          sundialInArc(ax + (bx - ax) * t, ay + (by - ay) * t, start, cast.dir, arc, maxRadiusSq)) return true;
+    }
+    return false;
+  }
+
+  function moveSundialProbe(probe, pad, vmax, target, keys, holding) {
+    var vx = 0, vy = 0;
+    var hasCommand = !!keys;
+    if (keys) {
+      vx = keys.x * vmax;
+      vy = keys.y * vmax;
+    } else if (target) {
+      var dx = target.x - probe.x, dy = target.y - probe.y;
+      var dist = Math.hypot(dx, dy);
+      if (dist > TAP_CTRL.arriveRadius) {
+        var speed = tapTargetSpeed(dist, vmax);
+        vx = dx * speed / dist;
+        vy = dy * speed / dist;
+        hasCommand = true;
+      } else if (!holding) {
+        probe.vx = probe.vy = probe.__damp.velocity_vx = probe.__damp.velocity_vy = 0;
+        return false;
+      }
+    }
+    steerPlayerVelocity(probe, vx, vy, hasCommand, FIXED_DT);
+    if (Math.hypot(probe.vx, probe.vy) * FIXED_DT > 0.001) {
+      probe.x = clamp(probe.x + probe.vx * FIXED_DT, pad, W - pad);
+      probe.y = clamp(probe.y + probe.vy * FIXED_DT, pad, H - pad);
+    }
+    return !!target;
+  }
+
+  function sundialPathClear(ctx, x, y, probe) {
+    var ax = x - ctx.x, ay = y - ctx.y;
+    var bx = probe.x - ctx.x, by = probe.y - ctx.y;
+    if (ax * ax + ay * ay < ctx.contactSq) {
+      // An overlapping player may exit only along a strictly outward path.
+      if (ax * (bx - ax) + ay * (by - ay) < -1e-9 || bx * bx + by * by <= ax * ax + ay * ay) return false;
+    } else if (sundialSegmentDistanceSq(ax, ay, bx, by) < ctx.contactSq) {
+      return false;
+    }
+    return ctx.hazards.every(function (h) {
+      return sundialSegmentDistanceSq(x - h.x, y - h.y, probe.x - h.x, probe.y - h.y) > h.reachSq;
+    });
+  }
+
+  function sundialReadBuffer(p, ctx) {
+    var probe = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, __damp: Object.assign({}, p.__damp) };
+    var inp = state.input, k = inp.keys;
+    var kx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    var ky = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
+    var keyLength = Math.hypot(kx, ky);
+    var keys = keyLength ? { x: kx / keyLength, y: ky / keyLength } : null;
+    var target = inp.targetActive && !keys ? { x: inp.targetX, y: inp.targetY } : null;
+    var dash = state.dash;
+    var dashRemaining = dash.dashing ? dash.timer : 0;
+    var readVmax = ctx.readVmax || ctx.vmax;
+    for (var i = 0; i < ctx.readFrames; i++) {
+      var x = probe.x, y = probe.y;
+      var wasDashing = dashRemaining > 0;
+      if (wasDashing) {
+        var step = Math.min(FIXED_DT, dashRemaining);
+        var speed = DASH_CONFIG.distance / DASH_CONFIG.duration;
+        probe.x = clamp(x + dash.dirX * speed * step, ctx.pad, W - ctx.pad);
+        probe.y = clamp(y + dash.dirY * speed * step, ctx.pad, H - ctx.pad);
+        probe.__damp.velocity_vx = probe.__damp.velocity_vy = 0;
+        dashRemaining -= FIXED_DT;
+        speed = dashRemaining > 0 ? speed : (keys || target ? readVmax : 0);
+        probe.vx = dash.dirX * speed;
+        probe.vy = dash.dirY * speed;
+      } else if (!moveSundialProbe(probe, ctx.pad, readVmax, target, keys, inp.pointerDown)) {
+        target = null;
+      }
+      if (!sundialPathClear(ctx, x, y, probe) ||
+          (ctx.extraPathClear && !ctx.extraPathClear(x, y, probe, wasDashing))) return null;
+    }
+    return probe;
+  }
+
+  function sundialAngleAt(cast, frame) {
+    return cast.startAngle + cast.dir * cast.sweepArc *
+      (clamp(frame - cast.windupFrames, 0, cast.sweepFrames) / cast.sweepFrames);
+  }
+
+  function verifySundialRoute(cast, ctx, postRead, firstTarget, orbitRadius) {
+    var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+    var target = firstTarget;
+    var moves = [];
+    var totalFrames = cast.windupFrames + cast.sweepFrames;
+    for (var frame = ctx.readFrames; frame < totalFrames; frame++) {
+      if (orbitRadius && frame >= cast.windupFrames && (frame - cast.windupFrames) % 6 === 0) {
+        // Aim tangentially around the pivot, with radial correction towards the inner track.
+        var rx = probe.x - cast.originX, ry = probe.y - cast.originY;
+        var radius = Math.hypot(rx, ry) || 1;
+        var correction = clamp((orbitRadius - radius) / 28, -1.5, 1.5);
+        var dx = (rx * correction - ry * cast.dir) / radius;
+        var dy = (ry * correction + rx * cast.dir) / radius;
+        var look = TAP_CTRL.slowRadius / (Math.hypot(dx, dy) || 1);
+        target = { x: clamp(probe.x + dx * look, ctx.pad, W - ctx.pad),
+          y: clamp(probe.y + dy * look, ctx.pad, H - ctx.pad) };
+      }
+      if (frame === ctx.readFrames || (orbitRadius && frame >= cast.windupFrames && (frame - cast.windupFrames) % 6 === 0)) {
+        if (target && Math.hypot(target.x - probe.x, target.y - probe.y) <= TAP_CTRL.stopTapRadius) target = null;
+        moves.push({ frame: frame, x: target ? target.x : null, y: target ? target.y : null });
+        if (!target) probe.vx = probe.vy = probe.__damp.velocity_vx = probe.__damp.velocity_vy = 0;
+      }
+      var x = probe.x, y = probe.y;
+      if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, target, null, false)) target = null;
+      if (!sundialPathClear(ctx, x, y, probe)) return null;
+      // The exact opening needle is live at the end of the windup step.
+      if (frame + 1 >= cast.windupFrames &&
+          sundialSweepTouches(cast, frame < cast.windupFrames ? probe.x : x, frame < cast.windupFrames ? probe.y : y,
+            probe.x, probe.y, sundialAngleAt(cast, frame), sundialAngleAt(cast, frame + 1), ctx.reach)) return null;
+    }
+    if (Math.hypot(probe.x - ctx.x, probe.y - ctx.y) ** 2 < ctx.contactSq) return null;
+    return moves;
+  }
+
+  function selectSundialCast(e, p) {
+    var cfg = BOSS_BY_ID.sundial_mantis;
+    var contact = e.radius + p.radius - 1.5;
+    var ctx = { x: e.x, y: e.y, contactSq: contact * contact, pad: p.radius + 4,
+      vmax: Math.min(getEffectiveVmax(), cfg.verifySpeedCap), readFrames: Math.round(cfg.readBuffer / FIXED_DT),
+      reach: cfg.bladeHalfWidth + p.radius + cfg.safetyMargin, hazards: [] };
+    for (var hi = 0; hi < hazardPool.count; hi++) {
+      var h = hazardPool.items[hi], radius = h.r + p.radius * 0.5;
+      ctx.hazards.push({ x: h.x, y: h.y, reachSq: radius * radius });
+    }
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+
+    var dp = Math.hypot(p.x - e.x, p.y - e.y);
+    var bearing = Math.atan2(p.y - e.y, p.x - e.x);
+    var offset = clamp(120 / Math.max(1, dp), Math.PI / 18, 35 * Math.PI / 180);
+    var innerRadius = Math.max(95, dp - 90);
+    for (var mode = e.bossPhase - 1; mode >= 0; mode--) {
+      for (var side = 1; side >= -1; side -= 2) {
+        var dir = e.sundial.nextDir * side;
+        var start = bearing - dir * offset;
+        var cast = { uid: e.id, originX: e.x, originY: e.y, dir: dir, dual: mode === 1, radius: p.radius,
+          strikeConsumed: false,
+          startAngle: start, sweepArc: cfg.arcByNeedleCount[mode], frame: 0,
+          windupFrames: Math.round(cfg.windupByNeedleCount[mode] / FIXED_DT),
+          sweepFrames: Math.round(cfg.sweepDuration / FIXED_DT) };
+        for (var di = 0; di < cfg.candidateDistances.length; di++) {
+          for (var ai = 0; ai < cfg.candidateAngles.length; ai++) {
+            var angle = start - dir * cfg.candidateAngles[ai];
+            var dx = Math.cos(angle), dy = Math.sin(angle);
+            var projected = (p.x - e.x) * dx + (p.y - e.y) * dy;
+            var perpendicular = (p.y - e.y) * dx - (p.x - e.x) * dy;
+            var distance = cfg.candidateDistances[di];
+            // The farther circle/ray intersection keeps the tap on the safe side.
+            // If the ray is farther than this tap radius, aim at its nearest point.
+            var r = Math.max(0, projected + Math.sqrt(Math.max(0, distance * distance - perpendicular * perpendicular)));
+            var target = { x: clamp(e.x + dx * r, ctx.pad, W - ctx.pad), y: clamp(e.y + dy * r, ctx.pad, H - ctx.pad) };
+            cast.moves = verifySundialRoute(cast, ctx, postRead, target, 0);
+            if (cast.moves) return cast;
+          }
+        }
+        var innerTarget = { x: clamp(e.x + Math.cos(bearing) * innerRadius, ctx.pad, W - ctx.pad),
+          y: clamp(e.y + Math.sin(bearing) * innerRadius, ctx.pad, H - ctx.pad) };
+        cast.moves = verifySundialRoute(cast, ctx, postRead, innerTarget, innerRadius);
+        if (cast.moves) return cast;
+      }
+    }
+    return null;
+  }
+
+  function cancelSundialSweep(e, reason) {
+    if (!e || !e.sundial || !e.sundial.cast) return;
+    e.sundial.cast = null;
+    state.bossEvent.sundialCancels++;
+    state.bossEvent.sundialLastCancelReason = reason;
+    state.hudDirty = true;
+  }
+
+  function interruptSundialSweep(e, reason) {
+    if (!e) return;
+    cancelSundialSweep(e, reason);
+    e.sundial.nextCast = Math.max(e.sundial.nextCast, BOSS_BY_ID.sundial_mantis.restartDelay);
+    e.sundial.resetAt = e.sundial.protectedAt = state.time;
+  }
+
+  function updateSundialMantis(e, dt, p) {
+    var sundial = e.sundial;
+    if (sundial.resetAt === state.time) return;
+    sundial.nextCast -= dt;
+    if (sundial.cast) {
+      sundial.cast.frame++;
+      return;
+    }
+    if (sundial.nextCast > 1e-9) return;
+    var cfg = BOSS_BY_ID.sundial_mantis;
+    sundial.nextCast = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+    sundial.cast = selectSundialCast(e, p);
+    if (!sundial.cast) {
+      state.bossEvent.sundialSkips++;
+      return;
+    }
+    sundial.nextDir *= -1;
+    state.bossEvent.sundialCasts++;
+    if (e.bossPhase === 2 && !sundial.cast.dual) state.bossEvent.sundialFallbacks++;
+    state.hudDirty = true;
+    AudioEngine.playSfx('sundialTick', 1);
+  }
+
+  function resolveSundialSweep(e, id, step, secondHeartBefore) {
+    if (state.phase !== 'playing' || e.id !== id || e.hp <= 0 || e.unbalanceTimer > 0 || findSundialMantis() !== e ||
+        !!state.rareFx.secondHeartUsed !== secondHeartBefore) return;
+    var cast = e.sundial.cast;
+    if (!cast || cast.uid !== id || cast.frame < cast.windupFrames) return;
+    var p = state.player;
+    if (p.radius !== cast.radius) {
+      interruptSundialSweep(e, 'radius');
+      return;
+    }
+    var opening = cast.frame === cast.windupFrames;
+    if (opening) {
+      state.bossEvent.sundialSweeps++;
+      state.hudDirty = true;
+      AudioEngine.playSfx('sundialSweep', 1);
+    }
+    var cfg = BOSS_BY_ID.sundial_mantis;
+    if (!cast.strikeConsumed && sundialSweepTouches(cast, opening ? step.endX : step.x, opening ? step.endY : step.y,
+        step.endX, step.endY, sundialAngleAt(cast, cast.frame - 1), sundialAngleAt(cast, cast.frame),
+        cfg.bladeHalfWidth + p.radius)) {
+      cast.strikeConsumed = true;
+      state.bossEvent.sundialHits++;
+      state.bossEvent.sundialHpLost += hurtPlayer(cfg.sweepDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      state.hudDirty = true;
+    }
+    if (e.sundial.cast === cast && cast.frame >= cast.windupFrames + cast.sweepFrames) {
+      e.sundial.cast = null;
+      state.hudDirty = true;
+    }
+  }
+
+  function snapshotSundialMantis(e) {
+    if (!e || !e.sundial) return null;
+    var sundial = e.sundial;
+    var cast = sundial.cast;
+    var move = !cast ? 'idle' : (cast.frame < cast.windupFrames ? 'windup' : 'sweep');
+    return { move: move, nextCast: Math.max(0, sundial.nextCast), nextDir: sundial.nextDir,
+      cast: cast ? { phase: e.bossPhase, originX: cast.originX, originY: cast.originY,
+        startAngle: cast.startAngle, endAngle: cast.startAngle + cast.dir * cast.sweepArc,
+        prevAngle: sundialAngleAt(cast, cast.frame - 1), curAngle: sundialAngleAt(cast, cast.frame),
+        sweepArc: cast.sweepArc, dir: cast.dir, dual: cast.dual, frame: cast.frame,
+        windupFrames: cast.windupFrames, sweepFrames: cast.sweepFrames,
+        remainingFrames: (move === 'windup' ? cast.windupFrames : cast.windupFrames + cast.sweepFrames) - cast.frame,
+        strikeConsumed: !!cast.strikeConsumed,
+        moves: cast.moves.map(function (m) { return Object.assign({}, m); }) } : null };
+  }
+
+  var WHALE_DIRS = [
+    { key: 'E', label: '→', edge: 'east',  x: 1,  y: 0,  depth: 96,  line: W - 96 },
+    { key: 'S', label: '↓', edge: 'south', x: 0,  y: 1,  depth: 116, line: H - 116 },
+    { key: 'W', label: '←', edge: 'west',  x: -1, y: 0,  depth: 96,  line: 96 },
+    { key: 'N', label: '↑', edge: 'north', x: 0,  y: -1, depth: 136, line: 136 }
+  ];
+
+  function findSiphonJelly() {
+    if (state.bossId !== 'siphon_jelly' || state.bossEvent.entranceAt < 0) return null;
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].siphon) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function makeSiphonOrb(x, y, angle, launchFrame, cfg) {
+    var ax = clamp(x + Math.cos(angle) * cfg.anchorDistance, 44, W - 44);
+    var ay = clamp(y + Math.sin(angle) * cfg.anchorDistance, 150, H - 56);
+    var length = Math.hypot(ax - x, ay - y);
+    if (length < cfg.minRail || length > cfg.anchorDistance + 1e-9) return null;
+    return {
+      ax: ax, ay: ay, x: ax, y: ay, length: length, launchFrame: launchFrame,
+      angle: Math.atan2(ay - y, ax - x), intercepted: false,
+      arrivalFrame: launchFrame + (length - cfg.vortexRadius) / (cfg.orbSpeed * FIXED_DT)
+    };
+  }
+
+  function siphonOrbDistanceAt(orb, frame, cfg) {
+    return Math.max(cfg.vortexRadius, orb.length - Math.max(0, frame - orb.launchFrame) * cfg.orbSpeed * FIXED_DT);
+  }
+
+  function siphonOrbTouched(cast, orb, frame, x, y, endX, endY, reach, cfg) {
+    var start = Math.max(frame - 1, orb.launchFrame);
+    var end = Math.min(frame, orb.arrivalFrame);
+    if (start > end) return false;
+    // Clip the player's sweep to the part of this step when the orb is live.
+    var startFrac = start - (frame - 1), endFrac = end - (frame - 1);
+    var dx = endX - x, dy = endY - y;
+    var ux = (orb.ax - cast.originX) / orb.length, uy = (orb.ay - cast.originY) / orb.length;
+    var r0 = siphonOrbDistanceAt(orb, start, cfg), r1 = siphonOrbDistanceAt(orb, end, cfg);
+    return sundialSegmentDistanceSq(
+      x + dx * startFrac - (cast.originX + ux * r0), y + dy * startFrac - (cast.originY + uy * r0),
+      x + dx * endFrac - (cast.originX + ux * r1), y + dy * endFrac - (cast.originY + uy * r1)
+    ) <= reach * reach;
+  }
+
+  function siphonOrbitTap(probe, target, ctx, turn) {
+    var px = probe.x - ctx.x, py = probe.y - ctx.y;
+    var radius = Math.hypot(px, py);
+    if (!turn || sundialSegmentDistanceSq(px, py, target.x - ctx.x, target.y - ctx.y) >= ctx.contactSq + 2 * ctx.contact) {
+      return target;
+    }
+    var ux = radius ? px / radius : 1, uy = radius ? py / radius : 0;
+    var correction = clamp((ctx.contact + 22 - radius) / 22, -1.5, 2);
+    return {
+      x: clamp(probe.x + (ux * correction - uy * turn) * 95, ctx.pad, W - ctx.pad),
+      y: clamp(probe.y + (uy * correction + ux * turn) * 95, ctx.pad, H - ctx.pad)
+    };
+  }
+
+  function verifySiphonLeg(cast, orb, ctx, start, startFrame, cfg, firstOnly) {
+    var routes = [];
+    for (var i = 0; i < cfg.interceptSamples.length; i++) {
+      var aimFrame = orb.launchFrame + cfg.interceptSamples[i] / FIXED_DT;
+      if (aimFrame >= orb.arrivalFrame) continue;
+      var fraction = siphonOrbDistanceAt(orb, aimFrame, cfg) / orb.length;
+      var target = {
+        x: clamp(cast.originX + (orb.ax - cast.originX) * fraction, ctx.pad, W - ctx.pad),
+        y: clamp(cast.originY + (orb.ay - cast.originY) * fraction, ctx.pad, H - ctx.pad)
+      };
+      for (var turn of [0, 1, -1]) {
+        var probe = Object.assign({}, start, { __damp: Object.assign({}, start.__damp) });
+        var moves = [], tap = null;
+        for (var frame = startFrame; frame < Math.ceil(orb.arrivalFrame); frame++) {
+          if (frame === startFrame || (turn && (frame - startFrame) % 6 === 0)) {
+            var aim = siphonOrbitTap(probe, target, ctx, turn);
+            if (aim !== tap) {
+              tap = aim;
+              moves.push({ frame: frame, x: tap.x, y: tap.y });
+            }
+          }
+          var x = probe.x, y = probe.y;
+          if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, tap, null, false)) tap = null;
+          if (!sundialPathClear(ctx, x, y, probe)) break;
+          if (siphonOrbTouched(cast, orb, frame + 1, x, y, probe.x, probe.y, ctx.interceptReach, cfg)) {
+            routes.push({ frame: frame + 1, probe: probe, moves: moves });
+            if (firstOnly) return routes;
+            break;
+          }
+        }
+      }
+    }
+    return routes;
+  }
+
+  function selectSiphonCast(e, p) {
+    var cfg = BOSS_BY_ID.siphon_jelly;
+    var contact = e.radius + p.radius - 1.5 + cfg.safetyMargin;
+    var ctx = {
+      x: e.x, y: e.y, contact: contact, contactSq: contact * contact, pad: p.radius + 4,
+      vmax: Math.min(getEffectiveVmax(), cfg.verifySpeedCap), readFrames: Math.round(cfg.readBuffer / FIXED_DT),
+      interceptReach: cfg.orbRadius + p.radius - cfg.safetyMargin, hazards: []
+    };
+    for (var i = 0; i < hazardPool.count; i++) {
+      var mine = hazardPool.items[i], reach = mine.r + p.radius * 0.5 + cfg.safetyMargin;
+      ctx.hazards.push({ x: mine.x, y: mine.y, reachSq: reach * reach });
+    }
+    // Existing input is subject to the same swept safety checks as the new taps.
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+
+    var windupFrames = Math.round(cfg.windupDuration / FIXED_DT);
+    var secondFrame = windupFrames + Math.round(cfg.stagger / FIXED_DT);
+    var bearing = Math.atan2(p.y - e.y, p.x - e.x);
+    var side = e.siphon.sideSign, deg = Math.PI / 180;
+    var cast = { originX: e.x, originY: e.y, radius: p.radius, frame: 0, windupFrames: windupFrames,
+      orbs: [], intercepted: 0, strikeConsumed: false, moves: [] };
+    var single = null;
+    for (var offset of [side * 110, -side * 110, 180, side * 75, -side * 75]) {
+      var first = makeSiphonOrb(e.x, e.y, bearing + offset * deg, windupFrames, cfg);
+      if (!first) continue;
+      var innerFraction = cfg.vortexRadius / first.length;
+      var ix = e.x + (first.ax - e.x) * innerFraction, iy = e.y + (first.ay - e.y) * innerFraction;
+      // Clamping can rotate the rail. Keep the full first rail out of stationary reach.
+      if (sundialSegmentDistanceSq(first.ax - p.x, first.ay - p.y, ix - p.x, iy - p.y) <=
+          (cfg.orbRadius + p.radius) ** 2) continue;
+      var firstRoutes = verifySiphonLeg(cast, first, ctx, postRead, ctx.readFrames, cfg, e.bossPhase === 1);
+      if (!firstRoutes.length) continue;
+      if (!single) single = Object.assign({}, cast, { orbs: [first], moves: firstRoutes[0].moves });
+      if (e.bossPhase === 1) return single;
+      for (var secondOffset of [-side * 135, side * 135, 180, -side * 105, side * 105]) {
+        var second = makeSiphonOrb(e.x, e.y, first.angle + secondOffset * deg, secondFrame, cfg);
+        if (!second || Math.cos(first.angle - second.angle) > Math.cos(105 * deg) + 1e-9) continue;
+        for (var route of firstRoutes) {
+          var follow = verifySiphonLeg(cast, second, ctx, route.probe, route.frame, cfg, true)[0];
+          if (follow) return Object.assign(cast, { orbs: [first, second], moves: route.moves.concat(follow.moves) });
+        }
+      }
+    }
+    return single;
+  }
+
+  function cancelSiphonJelly(e, reason) {
+    if (!e || !e.siphon) return;
+    var siphon = e.siphon;
+    if (siphon.cast) {
+      state.bossEvent.siphonCancels++;
+      state.bossEvent.siphonLastCancelReason = reason;
+    }
+    if (siphon.cast || siphon.result) state.hudDirty = true;
+    siphon.cast = siphon.result = null;
+  }
+
+  function interruptSiphonJelly(e, reason) {
+    if (!e || !e.siphon) return;
+    cancelSiphonJelly(e, reason);
+    e.siphon.nextCast = Math.max(e.siphon.nextCast, BOSS_BY_ID.siphon_jelly.restartDelay);
+    e.siphon.resetAt = e.siphon.protectedAt = state.time;
+  }
+
+  function updateSiphonJelly(e, dt, p) {
+    var siphon = e.siphon;
+    if (siphon.resetAt === state.time) return;
+    if (siphon.result) {
+      siphon.result.remaining -= dt;
+      if (siphon.result.remaining <= 1e-9) {
+        siphon.result = null;
+        state.hudDirty = true;
+      }
+    }
+    siphon.nextCast -= dt;
+    if (siphon.cast) {
+      siphon.cast.frame++;
+      return;
+    }
+    if (siphon.nextCast > 1e-9) return;
+    var cfg = BOSS_BY_ID.siphon_jelly;
+    siphon.nextCast = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+    siphon.cast = selectSiphonCast(e, p);
+    if (!siphon.cast) {
+      state.bossEvent.siphonSkips++;
+      return;
+    }
+    siphon.sideSign = -siphon.sideSign;
+    state.bossEvent.siphonCasts++;
+    if (e.bossPhase === 2 && siphon.cast.orbs.length === 1) state.bossEvent.siphonFallbacks++;
+    AudioEngine.playSfx('siphonHum', 1);
+    state.hudDirty = true;
+  }
+
+  function resolveSiphonJelly(e, id, step, secondHeartBefore) {
+    if (state.phase !== 'playing' || e.id !== id || e.hp <= 0 || e.unbalanceTimer > 0 || !e.siphon ||
+        !!state.rareFx.secondHeartUsed !== secondHeartBefore || findSiphonJelly() !== e) return;
+    var cast = e.siphon.cast;
+    if (!cast || cast.strikeConsumed || cast.frame < cast.windupFrames) return;
+    var p = state.player, cfg = BOSS_BY_ID.siphon_jelly;
+    if (p.radius !== cast.radius) {
+      interruptSiphonJelly(e, 'radius');
+      return;
+    }
+
+    var arrived = false;
+    for (var orb of cast.orbs) {
+      if (orb.intercepted || cast.frame < orb.launchFrame) continue;
+      var fraction = siphonOrbDistanceAt(orb, cast.frame, cfg) / orb.length;
+      orb.x = cast.originX + (orb.ax - cast.originX) * fraction;
+      orb.y = cast.originY + (orb.ay - cast.originY) * fraction;
+      if (siphonOrbTouched(cast, orb, cast.frame, step.x, step.y, step.endX, step.endY, cfg.orbRadius + p.radius, cfg)) {
+        orb.intercepted = true;
+        cast.intercepted++;
+        state.bossEvent.siphonIntercepts++;
+        AudioEngine.playSfx('siphonSnap', 1);
+        spawnRingFx(orb.x, orb.y, 44, cfg.stroke, 0.22, 3, 'ring');
+        spawnParticles(orb.x, orb.y, 8, cfg.stroke, 100, 170, 2, 5);
+        state.hudDirty = true;
+      } else if (cast.frame >= orb.arrivalFrame) {
+        arrived = true;
+      }
+    }
+    if (!arrived && cast.intercepted < cast.orbs.length) return;
+    cast.strikeConsumed = true;
+    if (arrived) {
+      state.bossEvent.siphonBlasts++;
+      state.bossEvent.siphonHpLost += hurtPlayer(cfg.blastDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+    } else {
+      state.bossEvent.siphonClears++;
+    }
+    // hurtPlayer may have cancelled the group through revive or settlement.
+    if (e.siphon.cast === cast) {
+      e.siphon.cast = null;
+      e.siphon.result = { cast: cast, blasted: arrived, remaining: cfg.resultDuration };
+      state.hudDirty = true;
+    }
+  }
+
+  function snapshotSiphonJelly(e) {
+    if (!e || !e.siphon) return null;
+    var siphon = e.siphon, cast = siphon.cast;
+    return {
+      move: cast ? (cast.frame < cast.windupFrames ? 'warn' : 'flow') : 'idle',
+      nextCast: Math.max(0, siphon.nextCast), sideSign: siphon.sideSign,
+      result: siphon.result ? (siphon.result.blasted ? 'blast' : 'cut') : null,
+      cast: cast ? {
+        originX: cast.originX, originY: cast.originY, frame: cast.frame, windupFrames: cast.windupFrames,
+        dual: cast.orbs.length === 2, intercepted: cast.intercepted, strikeConsumed: cast.strikeConsumed,
+        orbs: cast.orbs.map(function (orb) {
+          return Object.assign({}, orb, { delay: Math.max(0, (orb.launchFrame - cast.frame) * FIXED_DT),
+            active: !orb.intercepted && cast.frame >= orb.launchFrame });
+        }),
+        moves: cast.moves.map(function (move) { return Object.assign({}, move); })
+      } : null
+    };
+  }
+
+  var KIRIN_DIRS = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: -1, y: 0 },
+    { x: 0, y: -1 }
+  ];
+
+  function findMirrorKirin() {
+    if (state.bossId !== 'mirror_kirin' || state.bossEvent.entranceAt < 0) return null;
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].kirin) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function kirinSafeState(cast, x, y, radius, margin) {
+    var mx = W - x, my = y;
+    var mirReach = cast.mirR + radius + margin;
+    var mirDx = mx - cast.mirX, mirDy = my - cast.mirY;
+    var mirSafe = (mirDx * mirDx + mirDy * mirDy) > mirReach * mirReach;
+    var realSafe = true;
+    if (cast.dual) {
+      var realReach = cast.realR + radius + margin;
+      var realDx = x - cast.realX, realDy = y - cast.realY;
+      realSafe = (realDx * realDx + realDy * realDy) > realReach * realReach;
+    }
+    return { mx: mx, my: my, realSafe: realSafe, mirSafe: mirSafe, bothSafe: realSafe && mirSafe };
+  }
+
+  function verifyKirinRoute(cast, ctx, postRead, target) {
+    var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+    var activeTarget = target ? {
+      x: clamp(target.x, ctx.pad, W - ctx.pad),
+      y: clamp(target.y, ctx.pad, H - ctx.pad)
+    } : null;
+    if (activeTarget && Math.hypot(activeTarget.x - probe.x, activeTarget.y - probe.y) <= TAP_CTRL.stopTapRadius) {
+      activeTarget = null;
+    }
+    if (!activeTarget) {
+      probe.vx = probe.vy = probe.__damp.velocity_vx = probe.__damp.velocity_vy = 0;
+    }
+    var moves = [{ frame: ctx.readFrames, x: activeTarget ? activeTarget.x : null, y: activeTarget ? activeTarget.y : null }];
+    for (var frame = ctx.readFrames; frame < cast.windupFrames; frame++) {
+      var x = probe.x, y = probe.y;
+      if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, activeTarget, null, false)) activeTarget = null;
+      if (!sundialPathClear(ctx, x, y, probe)) return null;
+    }
+    var ex = probe.x - ctx.x, ey = probe.y - ctx.y;
+    if (ex * ex + ey * ey < ctx.contactSq) return null;
+    if (!kirinSafeState(cast, probe.x, probe.y, ctx.radius, ctx.margin).bothSafe) return null;
+    return moves;
+  }
+
+  function selectKirinCast(e, p) {
+    var cfg = BOSS_BY_ID.mirror_kirin;
+    var contact = e.radius + p.radius - 1.5 + cfg.safetyMargin;
+    var ctx = {
+      x: e.x, y: e.y, contact: contact, contactSq: contact * contact,
+      pad: p.radius + 4, radius: p.radius, margin: cfg.safetyMargin,
+      vmax: Math.min(getEffectiveVmax(), cfg.verifySpeedCap),
+      readFrames: Math.round(cfg.readBuffer / FIXED_DT), hazards: []
+    };
+    for (var hi = 0; hi < hazardPool.count; hi++) {
+      var mine = hazardPool.items[hi], reach = mine.r + p.radius * 0.5 + cfg.safetyMargin;
+      ctx.hazards.push({ x: mine.x, y: mine.y, reachSq: reach * reach });
+    }
+    // Existing input is subject to the same swept Boss and mine safety checks during the 0.25s read buffer.
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+
+    var axisX = W * 0.5;
+    if (e.bossPhase === 2) {
+      var p2Windup = Math.round(cfg.windupByPhase[1] / FIXED_DT);
+      var p2R = cfg.radiusByPhase[1];
+      for (var step = 0; step < 4; step++) {
+        var offsetIdx = (e.kirin.nextOffsetIdx + step) % 4;
+        var u = KIRIN_DIRS[offsetIdx];
+        var realX = p.x + cfg.realOffset * u.x;
+        var realY = p.y + cfg.realOffset * u.y;
+        var mirX = W - (p.x - cfg.mirOffset * u.x);
+        var mirY = p.y - cfg.mirOffset * u.y;
+        if (realX < cfg.edgeMargin || realX > W - cfg.edgeMargin || realY < cfg.edgeMargin || realY > H - cfg.edgeMargin) continue;
+        if (mirX < cfg.edgeMargin || mirX > W - cfg.edgeMargin || mirY < cfg.edgeMargin || mirY > H - cfg.edgeMargin) continue;
+        var p2Cast = {
+          axisX: axisX, dual: true, offsetIdx: offsetIdx, radius: p.radius,
+          frame: 0, windupFrames: p2Windup,
+          realX: realX, realY: realY, realR: p2R,
+          mirX: mirX, mirY: mirY, mirR: p2R,
+          strikeConsumed: false, moves: null
+        };
+        var vBase = Math.atan2(u.x, -u.y);
+        for (var si = 0; si < 2; si++) {
+          var sideAngle = vBase + (si === 1 ? Math.PI : 0);
+          for (var ai = 0; ai < cfg.candidateAngleOffsets.length; ai++) {
+            var ang = sideAngle + cfg.candidateAngleOffsets[ai];
+            var dx = Math.cos(ang), dy = Math.sin(ang);
+            for (var di = 0; di < cfg.candidateDistances.length; di++) {
+              var dist = cfg.candidateDistances[di];
+              var moves = verifyKirinRoute(p2Cast, ctx, postRead, { x: postRead.x + dx * dist, y: postRead.y + dy * dist });
+              if (moves) {
+                p2Cast.moves = moves;
+                return p2Cast;
+              }
+            }
+          }
+        }
+        var holdMoves = verifyKirinRoute(p2Cast, ctx, postRead, null);
+        if (holdMoves) {
+          p2Cast.moves = holdMoves;
+          return p2Cast;
+        }
+      }
+    }
+
+    // P1 single mirror seal (also automatic P2 fallback if all four P2 directions are blocked).
+    var p1Cast = {
+      axisX: axisX, dual: false, offsetIdx: null, radius: p.radius,
+      frame: 0, windupFrames: Math.round(cfg.windupByPhase[0] / FIXED_DT),
+      realX: null, realY: null, realR: 0,
+      mirX: W - p.x, mirY: p.y, mirR: cfg.radiusByPhase[0],
+      strikeConsumed: false, moves: null
+    };
+    var baseAng = e.kirin.nextOffsetIdx * (Math.PI * 0.5);
+    var p1Angles = [0, Math.PI * 0.5, Math.PI, -Math.PI * 0.5, Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.75, -Math.PI * 0.25];
+    for (var pi = 0; pi < p1Angles.length; pi++) {
+      var pAng = baseAng + p1Angles[pi];
+      var pdx = Math.cos(pAng), pdy = Math.sin(pAng);
+      for (var pdi = 0; pdi < cfg.candidateDistances.length; pdi++) {
+        var pDist = cfg.candidateDistances[pdi];
+        var pMoves = verifyKirinRoute(p1Cast, ctx, postRead, { x: postRead.x + pdx * pDist, y: postRead.y + pdy * pDist });
+        if (pMoves) {
+          p1Cast.moves = pMoves;
+          return p1Cast;
+        }
+      }
+    }
+    var p1Hold = verifyKirinRoute(p1Cast, ctx, postRead, null);
+    if (p1Hold) {
+      p1Cast.moves = p1Hold;
+      return p1Cast;
+    }
+    return null;
+  }
+
+  function cancelMirrorKirin(e, reason) {
+    if (!e || !e.kirin) return;
+    var kirin = e.kirin;
+    if (kirin.cast) {
+      state.bossEvent.kirinCancels++;
+      state.bossEvent.kirinLastCancelReason = reason;
+    }
+    if (kirin.cast || kirin.result) state.hudDirty = true;
+    kirin.cast = kirin.result = null;
+  }
+
+  function interruptMirrorKirin(e, reason) {
+    if (!e || !e.kirin) return;
+    cancelMirrorKirin(e, reason);
+    e.kirin.nextCast = Math.max(e.kirin.nextCast, BOSS_BY_ID.mirror_kirin.restartDelay);
+    e.kirin.resetAt = e.kirin.protectedAt = state.time;
+  }
+
+  function updateMirrorKirin(e, dt, p) {
+    var kirin = e.kirin;
+    if (kirin.resetAt === state.time) return;
+    if (kirin.result) {
+      kirin.result.remaining -= dt;
+      if (kirin.result.remaining <= 1e-9) {
+        kirin.result = null;
+        state.hudDirty = true;
+      }
+    }
+    kirin.nextCast -= dt;
+    if (kirin.cast) {
+      kirin.cast.frame++;
+      state.hudDirty = true;
+      return;
+    }
+    if (kirin.nextCast > 1e-9) return;
+    var cfg = BOSS_BY_ID.mirror_kirin;
+    kirin.nextCast = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+    kirin.cast = selectKirinCast(e, p);
+    if (!kirin.cast) {
+      state.bossEvent.kirinSkips++;
+      return;
+    }
+    kirin.nextOffsetIdx = (kirin.nextOffsetIdx + 1) % 4;
+    state.bossEvent.kirinCasts++;
+    if (e.bossPhase === 2 && !kirin.cast.dual) state.bossEvent.kirinFallbacks++;
+    AudioEngine.playSfx('kirinChime', 1);
+    state.hudDirty = true;
+  }
+
+  function resolveMirrorKirin(e, id, secondHeartBefore) {
+    if (state.phase !== 'playing' || e.id !== id || e.hp <= 0 || e.unbalanceTimer > 0 || !e.kirin ||
+        !!state.rareFx.secondHeartUsed !== secondHeartBefore || findMirrorKirin() !== e) return;
+    var cast = e.kirin.cast;
+    if (!cast || cast.strikeConsumed) return;
+    var p = state.player, cfg = BOSS_BY_ID.mirror_kirin;
+    if (p.radius !== cast.radius) {
+      interruptMirrorKirin(e, 'radius');
+      return;
+    }
+    if (cast.frame < cast.windupFrames) return;
+    var safe = kirinSafeState(cast, p.x, p.y, p.radius, 0);
+    var hit = !safe.bothSafe;
+    // Clear the active cast before hurtPlayer so revive cannot replay an already-resolved seal.
+    cast.strikeConsumed = true;
+    e.kirin.cast = null;
+    state.hudDirty = true;
+    if (hit) {
+      state.bossEvent.kirinHits++;
+      state.bossEvent.kirinHpLost += hurtPlayer(cfg.sealDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+    } else {
+      state.bossEvent.kirinClears++;
+    }
+    AudioEngine.playSfx('kirinResolve', 1);
+    if (state.phase === 'playing' && e.hp > 0 && e.kirin && !!state.rareFx.secondHeartUsed === secondHeartBefore) {
+      e.kirin.result = { cast: cast, hit: hit, remaining: cfg.resultDuration };
+    }
+  }
+
+  function snapshotMirrorKirin(e) {
+    if (!e || !e.kirin) return null;
+    var kirin = e.kirin, cast = kirin.cast;
+    var p = state.player;
+    var safe = cast ? kirinSafeState(cast, p.x, p.y, p.radius, 0) : null;
+    return {
+      move: cast ? 'reflect' : 'idle',
+      nextCast: Math.max(0, kirin.nextCast),
+      nextOffsetIdx: kirin.nextOffsetIdx,
+      result: kirin.result ? (kirin.result.hit ? 'hit' : 'clear') : null,
+      cast: cast ? {
+        axisX: cast.axisX, dual: cast.dual, offsetIdx: cast.offsetIdx,
+        frame: cast.frame, windupFrames: cast.windupFrames,
+        remainingFrames: Math.max(0, cast.windupFrames - cast.frame),
+        remaining: Math.max(0, (cast.windupFrames - cast.frame) * FIXED_DT),
+        real: cast.dual ? { x: cast.realX, y: cast.realY, r: cast.realR } : null,
+        mir: { x: cast.mirX, y: cast.mirY, r: cast.mirR },
+        mx: safe.mx, my: safe.my,
+        realSafe: safe.realSafe, mirSafe: safe.mirSafe, bothSafe: safe.bothSafe,
+        strikeConsumed: cast.strikeConsumed,
+        moves: cast.moves.map(function (move) { return Object.assign({}, move); })
+      } : null
+    };
+  }
+
+  function findTideWhale() {
+    if (state.bossId !== 'tide_whale' || state.bossEvent.entranceAt < 0) return null;
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].whale) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function whaleShoreClearance(dirIdx, x, y, radius) {
+    if (dirIdx === 0) return (W - 96) - (x + radius);
+    if (dirIdx === 1) return (H - 116) - (y + radius);
+    if (dirIdx === 2) return (x - radius) - 96;
+    return (y - radius) - 136;
+  }
+
+  function whaleStageTotal(cast) {
+    if (!cast) return 0;
+    if (cast.stage === 'warn') return cast.windupFrames;
+    if (cast.stage === 'flip') return cast.flipFrames;
+    return cast.gustFrames;
+  }
+
+  function whaleAimTarget(probe, dirIdx, angleOffset, pad, midfield) {
+    var dir = WHALE_DIRS[dirIdx];
+    var ux = -dir.x, uy = -dir.y;
+    var ca = Math.cos(angleOffset), sa = Math.sin(angleOffset);
+    var rx = ux * ca - uy * sa, ry = ux * sa + uy * ca;
+    var tx, ty;
+    if (midfield) {
+      if (dir.x !== 0) {
+        tx = 270 - dir.x * 55;
+        ty = clamp(probe.y + ry * 180, pad + 110, H - pad - 110);
+      } else {
+        tx = clamp(probe.x + rx * 180, pad + 70, W - pad - 70);
+        ty = 490 - dir.y * 80;
+      }
+    } else {
+      tx = probe.x + rx * 240;
+      ty = probe.y + ry * 240;
+    }
+    return { x: clamp(tx, pad, W - pad), y: clamp(ty, pad, H - pad) };
+  }
+
+  function verifyWhaleRoute(cast, ctx, postRead, a1, mode1, a2) {
+    var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+    var target = null;
+    var moves = [];
+    var fGust1Start = cast.windupFrames;
+    var fGust1End = fGust1Start + cast.gustFrames;
+    var fFlipEnd = cast.dual ? fGust1End + cast.flipFrames : fGust1End;
+    var totalFrames = cast.dual ? fFlipEnd + cast.gustFrames : fGust1End;
+    var dir1 = WHALE_DIRS[cast.dirIdx];
+    var dir2Idx = (cast.dirIdx + 2) % 4;
+    var dir2 = WHALE_DIRS[dir2Idx];
+    var fFlipReact = fGust1End + ctx.readFrames;
+
+    for (var frame = ctx.readFrames; frame < totalFrames; frame++) {
+      var reaim = false;
+      if (frame < fGust1End) {
+        if ((frame - ctx.readFrames) % 12 === 0) {
+          target = whaleAimTarget(probe, cast.dirIdx, a1, ctx.pad, mode1 === 'mid');
+          reaim = true;
+        }
+      } else if (cast.dual && frame >= fFlipReact) {
+        if ((frame - fFlipReact) % 12 === 0) {
+          target = whaleAimTarget(probe, dir2Idx, a2, ctx.pad, false);
+          reaim = true;
+        }
+      }
+      if (reaim) {
+        if (target && Math.hypot(target.x - probe.x, target.y - probe.y) <= TAP_CTRL.stopTapRadius) target = null;
+        moves.push({ frame: frame, x: target ? target.x : null, y: target ? target.y : null });
+        if (!target) probe.vx = probe.vy = probe.__damp.velocity_vx = probe.__damp.velocity_vy = 0;
+      }
+      var x = probe.x, y = probe.y;
+      if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, target, null, false)) target = null;
+      if (frame >= fGust1Start && frame < fGust1End) {
+        probe.x = clamp(probe.x + dir1.x * cast.gustSpeed * FIXED_DT, ctx.pad, W - ctx.pad);
+        probe.y = clamp(probe.y + dir1.y * cast.gustSpeed * FIXED_DT, ctx.pad, H - ctx.pad);
+      } else if (cast.dual && frame >= fFlipEnd) {
+        probe.x = clamp(probe.x + dir2.x * cast.gustSpeed * FIXED_DT, ctx.pad, W - ctx.pad);
+        probe.y = clamp(probe.y + dir2.y * cast.gustSpeed * FIXED_DT, ctx.pad, H - ctx.pad);
+      }
+      if (!sundialPathClear(ctx, x, y, probe)) return null;
+      if (frame >= fGust1Start - 1 && frame < fGust1End) {
+        if (whaleShoreClearance(cast.dirIdx, probe.x, probe.y, ctx.radius) < ctx.margin) return null;
+      }
+      if (cast.dual && frame >= fFlipEnd - 1) {
+        if (whaleShoreClearance(dir2Idx, probe.x, probe.y, ctx.radius) < ctx.margin) return null;
+      }
+    }
+    var ex = probe.x - ctx.x, ey = probe.y - ctx.y;
+    if (ex * ex + ey * ey < ctx.contactSq) return null;
+    return moves;
+  }
+
+  function selectWhaleCast(e, p) {
+    var cfg = BOSS_BY_ID.tide_whale;
+    var contact = e.radius + p.radius - 1.5;
+    var ctx = {
+      x: e.x, y: e.y, contactSq: contact * contact, pad: p.radius + 4, radius: p.radius,
+      margin: cfg.safetyMargin, vmax: Math.min(getEffectiveVmax(), cfg.verifySpeedCap),
+      readFrames: Math.round(cfg.readBuffer / FIXED_DT), hazards: []
+    };
+    for (var hi = 0; hi < hazardPool.count; hi++) {
+      var h = hazardPool.items[hi], radius = h.r + p.radius * 0.5;
+      ctx.hazards.push({ x: h.x, y: h.y, reachSq: radius * radius });
+    }
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+
+    var dual = e.bossPhase === 2;
+    var modeList = dual ? ['mid', 'upwind'] : ['upwind', 'mid'];
+    var angles = cfg.candidateAngles;
+    for (var offset = 0; offset < 4; offset++) {
+      var dirIdx = (e.whale.nextDirIdx + offset) % 4;
+      var cast = {
+        uid: e.id, phase: e.bossPhase, dual: dual, dirIdx: dirIdx, initialDirIdx: dirIdx,
+        stage: 'warn', stageFrame: 0,
+        windupFrames: Math.round(cfg.windupDuration / FIXED_DT),
+        gustFrames: Math.round(cfg.gustDurationByPhase[dual ? 1 : 0] / FIXED_DT),
+        flipFrames: Math.round(cfg.flipDuration / FIXED_DT),
+        gustSpeed: cfg.windSpeedByPhase[dual ? 1 : 0],
+        radius: p.radius, strikeConsumed: false, moves: null
+      };
+      for (var mi = 0; mi < modeList.length; mi++) {
+        for (var ai = 0; ai < angles.length; ai++) {
+          if (!dual) {
+            cast.moves = verifyWhaleRoute(cast, ctx, postRead, angles[ai], modeList[mi], 0);
+            if (cast.moves) return cast;
+          } else {
+            for (var aj = 0; aj < angles.length; aj++) {
+              cast.moves = verifyWhaleRoute(cast, ctx, postRead, angles[ai], modeList[mi], angles[aj]);
+              if (cast.moves) return cast;
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function applyTideWhaleWindDrift(dt) {
+    if (state.phase !== 'playing' || state.dash.dashing) return;
+    var e = findTideWhale();
+    if (!e || e.hp <= 0 || e.unbalanceTimer > 0) return;
+    var cast = e.whale.cast;
+    if (!cast || (cast.stage !== 'gust1' && cast.stage !== 'gust2')) return;
+    var p = state.player;
+    if (p.radius !== cast.radius) {
+      interruptTideWhale(e, 'radius');
+      return;
+    }
+    var dir = WHALE_DIRS[cast.dirIdx];
+    var x = p.x, y = p.y;
+    p.x = clamp(p.x + dir.x * cast.gustSpeed * dt, p.radius + 4, W - p.radius - 4);
+    p.y = clamp(p.y + dir.y * cast.gustSpeed * dt, p.radius + 4, H - p.radius - 4);
+    if (eliteBarricades.length) resolveRampartMovement(p, x, y);
+  }
+
+  function cancelTideWhale(e, reason) {
+    if (!e || !e.whale || !e.whale.cast) return;
+    e.whale.cast = null;
+    state.bossEvent.whaleCancels++;
+    state.bossEvent.whaleLastCancelReason = reason;
+    state.hudDirty = true;
+  }
+
+  function interruptTideWhale(e, reason) {
+    if (!e || !e.whale) return;
+    cancelTideWhale(e, reason);
+    e.whale.nextCast = Math.max(e.whale.nextCast, BOSS_BY_ID.tide_whale.restartDelay);
+    e.whale.resetAt = e.whale.protectedAt = state.time;
+  }
+
+  function updateTideWhale(e, dt, p) {
+    var whale = e.whale;
+    if (whale.resetAt === state.time) return;
+    whale.nextCast -= dt;
+    if (whale.cast) {
+      whale.cast.stageFrame++;
+      return;
+    }
+    if (whale.nextCast > 1e-9) return;
+    var cfg = BOSS_BY_ID.tide_whale;
+    whale.nextCast = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+    whale.cast = selectWhaleCast(e, p);
+    if (!whale.cast) {
+      state.bossEvent.whaleSkips++;
+      return;
+    }
+    whale.nextDirIdx = (whale.cast.dirIdx + 1) % 4;
+    state.bossEvent.whaleCasts++;
+    state.hudDirty = true;
+    AudioEngine.playSfx('whaleBellow', 1);
+  }
+
+  function resolveTideWhale(e, id, secondHeartBefore) {
+    if (state.phase !== 'playing' || e.id !== id || e.hp <= 0 || e.unbalanceTimer > 0 || findTideWhale() !== e ||
+        !!state.rareFx.secondHeartUsed !== secondHeartBefore) return;
+    var cast = e.whale.cast;
+    if (!cast || cast.uid !== id) return;
+    var p = state.player;
+    if (p.radius !== cast.radius) {
+      interruptTideWhale(e, 'radius');
+      return;
+    }
+    var cfg = BOSS_BY_ID.tide_whale;
+    var tier = Math.min(3, state.runIndex) - 1;
+    var checkShore = function () {
+      if (!cast.strikeConsumed && whaleShoreClearance(cast.dirIdx, p.x, p.y, p.radius) <= 0) {
+        cast.strikeConsumed = true;
+        state.bossEvent.whaleHits++;
+        state.bossEvent.whaleHpLost += hurtPlayer(cfg.shoreDamageByTier[tier]) || 0;
+        state.hudDirty = true;
+      }
+    };
+    if (cast.stage === 'warn') {
+      if (cast.stageFrame < cast.windupFrames) return;
+      cast.stage = 'gust1';
+      cast.stageFrame = 0;
+      cast.strikeConsumed = false;
+      state.bossEvent.whaleGusts++;
+      state.hudDirty = true;
+      checkShore();
+      return;
+    }
+    if (cast.stage === 'gust1') {
+      checkShore();
+      if (e.whale.cast === cast && cast.stageFrame >= cast.gustFrames) {
+        if (cast.dual) {
+          cast.stage = 'flip';
+          cast.stageFrame = 0;
+          cast.dirIdx = (cast.dirIdx + 2) % 4;
+          cast.strikeConsumed = false;
+          state.hudDirty = true;
+          AudioEngine.playSfx('whaleInhale', 1);
+        } else {
+          e.whale.cast = null;
+          state.hudDirty = true;
+        }
+      }
+      return;
+    }
+    if (cast.stage === 'flip') {
+      if (cast.stageFrame < cast.flipFrames) return;
+      cast.stage = 'gust2';
+      cast.stageFrame = 0;
+      cast.strikeConsumed = false;
+      state.bossEvent.whaleGusts++;
+      state.hudDirty = true;
+      checkShore();
+      return;
+    }
+    if (cast.stage === 'gust2') {
+      checkShore();
+      if (e.whale.cast === cast && cast.stageFrame >= cast.gustFrames) {
+        e.whale.cast = null;
+        state.hudDirty = true;
+      }
+    }
+  }
+
+  function snapshotTideWhale(e) {
+    if (!e || !e.whale) return null;
+    var whale = e.whale;
+    var cast = whale.cast;
+    var dir = cast ? WHALE_DIRS[cast.dirIdx] : null;
+    var total = whaleStageTotal(cast);
+    var activeWind = cast && (cast.stage === 'gust1' || cast.stage === 'gust2');
+    return {
+      move: cast ? cast.stage : 'idle',
+      nextCast: Math.max(0, whale.nextCast),
+      nextDirIdx: whale.nextDirIdx,
+      cast: cast ? {
+        phase: cast.phase, dual: cast.dual, stage: cast.stage,
+        dirIdx: cast.dirIdx, initialDirIdx: cast.initialDirIdx,
+        dirKey: dir.key, dirX: dir.x, dirY: dir.y,
+        shoreEdge: dir.edge, shoreDepth: dir.depth, shoreLine: dir.line,
+        windSpeed: activeWind ? cast.gustSpeed : 0, gustSpeed: cast.gustSpeed,
+        stageFrame: cast.stageFrame, stageTotal: total,
+        windupFrames: cast.windupFrames, gustFrames: cast.gustFrames, flipFrames: cast.flipFrames,
+        remainingFrames: Math.max(0, total - cast.stageFrame),
+        strikeConsumed: !!cast.strikeConsumed,
+        moves: cast.moves.map(function (m) { return Object.assign({}, m); })
+      } : null
+    };
+  }
+
   function findWindAntelope() {
     if (state.bossId !== 'wind_antelope' || state.bossEvent.entranceAt < 0) return null;
     for (var i = enemyPool.count - 1; i >= 0; i--) {
@@ -13750,9 +15629,2111 @@
     };
   }
 
+  // =========================================================================
+  // SIGNATURE ELITE #1: 折壁蝎 (ricochet_scorpion) — Bank-Shot Ricochet
+  // 0 simRng consumption: fixed Left -> Right -> Top -> Bottom wall order,
+  // shortest valid E -> B -> P0 path, and shared 0.25s read-buffer + post-read
+  // swept collision/reachability verifier (no BOSS5 read-buffer blind spot).
+  // =========================================================================
+  var SCORPION_WALLS = ['left', 'right', 'top', 'bottom'];
+  var SCORPION_PLAY_MIN_X = 14;
+  var SCORPION_PLAY_MAX_X = W - 14;
+  var SCORPION_PLAY_MIN_Y = 76;
+  var SCORPION_PLAY_MAX_Y = H - 14;
+  var SCORPION_ESCAPE_DISTS = [72, 112, 152];
+  var SCORPION_ESCAPE_OFFSETS = [0, 25 * Math.PI / 180, -25 * Math.PI / 180];
+
+  function createSignatureEliteState(eliteId) {
+    if (isEliteId(eliteId)) {
+      return {
+        kind: eliteId,
+        nextCast: ELITE_BY_ID[eliteId].firstCastDelay,
+        cast: null,
+        channeling: false,
+        linkedIds: [],
+        curveSign: 1,
+        surgeCount: 0,
+        resetAt: state.time
+      };
+    }
+    return null;
+  }
+
+  function resetEliteFx() {
+    state.eliteFx.ricochetCasts = 0;
+    state.eliteFx.ricochetShots = 0;
+    state.eliteFx.ricochetBounces = 0;
+    state.eliteFx.ricochetHits = 0;
+    state.eliteFx.ricochetHpLost = 0;
+    state.eliteFx.ricochetSkips = 0;
+    state.eliteFx.ricochetCancels = 0;
+    state.eliteFx.ricochetLastCancelReason = '';
+    state.eliteFx.bossCourtesyFreezes = 0;
+    state.eliteFx.bounceFlashes.length = 0;
+    eliteBarricades.length = 0;
+    acidPools.length = 0;
+    nextAcidPoolId = 1;
+    nextRampartHitId = -2;
+    state.rampartFx = { casts: 0, rises: 0, hits: 0, hpLost: 0, skips: 0, broken: 0, cancels: 0, bossFreezes: 0 };
+    state.dominoFx = { casts: 0, beats: 0, hits: 0, hpLost: 0, skips: 0, cancels: 0, bossFreezes: 0 };
+    state.mirageFx = { casts: 0, splits: 0, warnings: 0, bursts: 0, hits: 0, burstHits: 0, hpLost: 0,
+      shatters: 0, breaks: 0, cancels: 0, skips: 0, warningSkips: 0, bossFreezes: 0 };
+    state.boomerangFx = {
+      casts: 0, throws: 0, apexes: 0, returns: 0,
+      hits: 0, outboundHits: 0, apexHits: 0, returnHits: 0,
+      hpLost: 0, skips: 0, cancels: 0, bossFreezes: 0
+    };
+    state.mireFx = {
+      casts: 0, surges: 0, poolsDropped: 0, poolsActivated: 0,
+      poolsExpired: 0, poolsEvaporated: 0, evictions: 0,
+      hits: 0, hpLost: 0, skips: 0, cancels: 0, bossFreezes: 0
+    };
+    state.aegisFx = {
+      casts: 0, channels: 0, linksFormed: 0, linksBroken: 0,
+      breaks: 0, mobsStunned: 0, skips: 0, cancels: 0, bossFreezes: 0,
+      lastBreakReason: ''
+    };
+    state.prismFx = { casts: 0, locks: 0, shots: 0, hits: 0, hpLost: 0, cancels: 0, bossFreezes: 0 };
+    miragesNeedCleanup = false;
+  }
+
+  function computeScorpionWallCandidates(ex, ey, px, py, cfg) {
+    var L = SCORPION_PLAY_MIN_X, R = SCORPION_PLAY_MAX_X;
+    var T = SCORPION_PLAY_MIN_Y, B = SCORPION_PLAY_MAX_Y;
+    var cands = [];
+    for (var wi = 0; wi < 4; wi++) {
+      var mpx = px, mpy = py;
+      var bx = 0, by = 0, denom = 0, t = -1;
+      if (wi === 0) {
+        mpx = 2 * L - px;
+        denom = mpx - ex;
+        if (Math.abs(denom) < 1e-6) continue;
+        t = (L - ex) / denom;
+        if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+        bx = L;
+        by = ey + t * (mpy - ey);
+        if (by < T - 1e-6 || by > B + 1e-6) continue;
+        by = clamp(by, T, B);
+      } else if (wi === 1) {
+        mpx = 2 * R - px;
+        denom = mpx - ex;
+        if (Math.abs(denom) < 1e-6) continue;
+        t = (R - ex) / denom;
+        if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+        bx = R;
+        by = ey + t * (mpy - ey);
+        if (by < T - 1e-6 || by > B + 1e-6) continue;
+        by = clamp(by, T, B);
+      } else if (wi === 2) {
+        mpy = 2 * T - py;
+        denom = mpy - ey;
+        if (Math.abs(denom) < 1e-6) continue;
+        t = (T - ey) / denom;
+        if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+        by = T;
+        bx = ex + t * (mpx - ex);
+        if (bx < L - 1e-6 || bx > R + 1e-6) continue;
+        bx = clamp(bx, L, R);
+      } else {
+        mpy = 2 * B - py;
+        denom = mpy - ey;
+        if (Math.abs(denom) < 1e-6) continue;
+        t = (B - ey) / denom;
+        if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+        by = B;
+        bx = ex + t * (mpx - ex);
+        if (bx < L - 1e-6 || bx > R + 1e-6) continue;
+        bx = clamp(bx, L, R);
+      }
+      var dEB = Math.hypot(bx - ex, by - ey);
+      var dBP = Math.hypot(px - bx, py - by);
+      if (dEB < cfg.minWallDistE - 1e-6 || dBP < cfg.minWallDistP - 1e-6) continue;
+      var inUx = (bx - ex) / dEB;
+      var inUy = (by - ey) / dEB;
+      var refUx = (px - bx) / dBP;
+      var refUy = (py - by) / dBP;
+      var sX = refUx > 1e-6 ? (R - bx) / refUx : (refUx < -1e-6 ? (L - bx) / refUx : Infinity);
+      var sY = refUy > 1e-6 ? (B - by) / refUy : (refUy < -1e-6 ? (T - by) / refUy : Infinity);
+      var sExit = Math.min(sX > 1e-3 ? sX : Infinity, sY > 1e-3 ? sY : Infinity);
+      if (!isFinite(sExit) || sExit < 1) continue;
+      cands.push({
+        wallIdx: wi,
+        wall: SCORPION_WALLS[wi],
+        startX: ex, startY: ey,
+        bx: bx, by: by,
+        endX: bx + refUx * sExit,
+        endY: by + refUy * sExit,
+        dEB: dEB, dBP: dBP, sExit: sExit,
+        totalDist: dEB + dBP,
+        inUx: inUx, inUy: inUy,
+        refUx: refUx, refUy: refUy
+      });
+    }
+    cands.sort(function (a, b) {
+      if (Math.abs(a.totalDist - b.totalDist) <= 1e-6) return a.wallIdx - b.wallIdx;
+      return a.totalDist - b.totalDist;
+    });
+    return cands;
+  }
+
+  function scorpionNeedlePosAt(cand, flightT, speed) {
+    var dist = Math.max(0, flightT * speed);
+    if (dist <= cand.dEB) {
+      return { x: cand.startX + cand.inUx * dist, y: cand.startY + cand.inUy * dist };
+    }
+    var rem = Math.min(cand.sExit, dist - cand.dEB);
+    return { x: cand.bx + cand.refUx * rem, y: cand.by + cand.refUy * rem };
+  }
+
+  function verifyScorpionRoute(cand, ctx, postRead, rawTarget, cfg) {
+    var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+    var target = rawTarget ? { x: clamp(rawTarget.x, ctx.pad, W - ctx.pad), y: clamp(rawTarget.y, ctx.pad, H - ctx.pad) } : null;
+    if (target && Math.hypot(target.x - probe.x, target.y - probe.y) <= TAP_CTRL.stopTapRadius) target = null;
+    var moves = [{ frame: ctx.readFrames, x: target ? target.x : null, y: target ? target.y : null }];
+    if (!target) probe.vx = probe.vy = probe.__damp.velocity_vx = probe.__damp.velocity_vy = 0;
+
+    var windupFrames = Math.round(cfg.windupDuration / FIXED_DT);
+    var leg1T = cand.dEB / cfg.needleSpeed;
+    var totalFlightT = (cand.dEB + cand.sExit) / cfg.needleSpeed;
+    var totalFrames = windupFrames + Math.ceil(totalFlightT / FIXED_DT) + 1;
+    var needleReach = ctx.radius + cfg.needleRadius - 2 + cfg.safetyMargin;
+    var needleReachSq = needleReach * needleReach;
+
+    for (var frame = ctx.readFrames; frame < totalFrames; frame++) {
+      var x = probe.x, y = probe.y;
+      if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, target, null, false)) target = null;
+      if (!sundialPathClear(ctx, x, y, probe)) return null;
+      if (frame >= windupFrames) {
+        var t0 = (frame - windupFrames) * FIXED_DT;
+        if (t0 < totalFlightT) {
+          var t1 = Math.min(totalFlightT, t0 + FIXED_DT);
+          if (t0 < leg1T && t1 > leg1T) {
+            var alpha = (leg1T - t0) / FIXED_DT;
+            var midPx = x + (probe.x - x) * alpha;
+            var midPy = y + (probe.y - y) * alpha;
+            var n0 = scorpionNeedlePosAt(cand, t0, cfg.needleSpeed);
+            if (sundialSegmentDistanceSq(n0.x - x, n0.y - y, cand.bx - midPx, cand.by - midPy) <= needleReachSq) return null;
+            var n1 = scorpionNeedlePosAt(cand, t1, cfg.needleSpeed);
+            if (sundialSegmentDistanceSq(cand.bx - midPx, cand.by - midPy, n1.x - probe.x, n1.y - probe.y) <= needleReachSq) return null;
+          } else {
+            var na = scorpionNeedlePosAt(cand, t0, cfg.needleSpeed);
+            var nb = scorpionNeedlePosAt(cand, t1, cfg.needleSpeed);
+            if (sundialSegmentDistanceSq(na.x - x, na.y - y, nb.x - probe.x, nb.y - probe.y) <= needleReachSq) return null;
+          }
+        }
+      }
+    }
+    if (Math.hypot(probe.x - ctx.x, probe.y - ctx.y) ** 2 < ctx.contactSq) return null;
+    return moves;
+  }
+
+  function selectScorpionCast(e, p) {
+    var cfg = ELITE_BY_ID.ricochet_scorpion;
+    if (e.x < SCORPION_PLAY_MIN_X - 1e-6 || e.x > SCORPION_PLAY_MAX_X + 1e-6 ||
+        e.y < SCORPION_PLAY_MIN_Y - 1e-6 || e.y > SCORPION_PLAY_MAX_Y + 1e-6) {
+      return null;
+    }
+    var contact = e.radius + p.radius - 1.5 + cfg.safetyMargin;
+    var ctx = {
+      x: e.x, y: e.y, contact: contact, contactSq: contact * contact,
+      pad: p.radius + 4, radius: p.radius, safetyMargin: cfg.safetyMargin,
+      vmax: Math.min(getEffectiveVmax(), cfg.verifySpeedCap),
+      readFrames: Math.round(cfg.readBuffer / FIXED_DT),
+      hazards: []
+    };
+    for (var hi = 0; hi < hazardPool.count; hi++) {
+      var mine = hazardPool.items[hi];
+      var reach = mine.r + p.radius * 0.5 + cfg.safetyMargin;
+      ctx.hazards.push({ x: mine.x, y: mine.y, reachSq: reach * reach });
+    }
+    // Check swept elite contact and warned mines on EVERY frame of the 0.25s read buffer.
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+
+    var ex = clamp(e.x, SCORPION_PLAY_MIN_X, SCORPION_PLAY_MAX_X);
+    var ey = clamp(e.y, SCORPION_PLAY_MIN_Y, SCORPION_PLAY_MAX_Y);
+    var px = clamp(p.x, SCORPION_PLAY_MIN_X, SCORPION_PLAY_MAX_X);
+    var py = clamp(p.y, SCORPION_PLAY_MIN_Y, SCORPION_PLAY_MAX_Y);
+    var cands = computeScorpionWallCandidates(ex, ey, px, py, cfg);
+    if (!cands.length) return null;
+
+    var windupFrames = Math.round(cfg.windupDuration / FIXED_DT);
+    for (var ci = 0; ci < cands.length; ci++) {
+      var cand = cands[ci];
+      var perpBase = Math.atan2(cand.refUx, -cand.refUy);
+      var verifiedMoves = null;
+      for (var si = 0; si < 2 && !verifiedMoves; si++) {
+        var sideAngle = perpBase + (si === 1 ? Math.PI : 0);
+        for (var ai = 0; ai < SCORPION_ESCAPE_OFFSETS.length && !verifiedMoves; ai++) {
+          var ang = sideAngle + SCORPION_ESCAPE_OFFSETS[ai];
+          var dx = Math.cos(ang), dy = Math.sin(ang);
+          for (var di = 0; di < SCORPION_ESCAPE_DISTS.length && !verifiedMoves; di++) {
+            var dist = SCORPION_ESCAPE_DISTS[di];
+            verifiedMoves = verifyScorpionRoute(cand, ctx, postRead, { x: postRead.x + dx * dist, y: postRead.y + dy * dist }, cfg);
+          }
+        }
+      }
+      if (!verifiedMoves) {
+        verifiedMoves = verifyScorpionRoute(cand, ctx, postRead, null, cfg);
+      }
+      if (verifiedMoves) {
+        return {
+          uid: e.id,
+          wall: cand.wall,
+          wallIdx: cand.wallIdx,
+          frame: 0,
+          windupFrames: windupFrames,
+          startX: cand.startX, startY: cand.startY,
+          bx: cand.bx, by: cand.by,
+          endX: cand.endX, endY: cand.endY,
+          dEB: cand.dEB, dBP: cand.dBP, sExit: cand.sExit,
+          totalDist: cand.totalDist,
+          inUx: cand.inUx, inUy: cand.inUy,
+          refUx: cand.refUx, refUy: cand.refUy,
+          inVx: cand.inUx * cfg.needleSpeed,
+          inVy: cand.inUy * cfg.needleSpeed,
+          refVx: cand.refUx * cfg.needleSpeed,
+          refVy: cand.refUy * cfg.needleSpeed,
+          moves: verifiedMoves
+        };
+      }
+    }
+    return null;
+  }
+
+  function spawnRicochetNeedle(e, cast) {
+    var cfg = ELITE_BY_ID.ricochet_scorpion;
+    var b = eBulletPool.alloc();
+    if (!b) {
+      // Evict the oldest ordinary orb so a telegraphed signature needle never drops.
+      for (var bi = 0; bi < eBulletPool.count; bi++) {
+        if (eBulletPool.items[bi].kind !== 'ricochet') {
+          eBulletPool.freeAt(bi);
+          b = eBulletPool.alloc();
+          break;
+        }
+      }
+    }
+    if (!b) return null;
+    b.x = cast.startX;
+    b.y = cast.startY;
+    b.vx = cast.inVx;
+    b.vy = cast.inVy;
+    b.damage = cfg.skillDamageByTier[Math.min(3, state.runIndex) - 1];
+    b.radius = cfg.needleRadius;
+    b.life = 5.0;
+    b.kind = 'ricochet';
+    b.ownerId = e.id;
+    b.bounceLeft = 1;
+    b.bx = cast.bx;
+    b.by = cast.by;
+    b.rvx = cast.refVx;
+    b.rvy = cast.refVy;
+    b.bounced = false;
+    state.eliteFx.ricochetShots++;
+    return b;
+  }
+
+  function cancelScorpionCast(e, reason) {
+    if (!e || !e.eliteState || e.eliteState.kind !== 'ricochet_scorpion') return;
+    if (e.eliteState.cast) {
+      state.eliteFx.ricochetCancels++;
+      state.eliteFx.ricochetLastCancelReason = reason || '';
+      e.eliteState.cast = null;
+    }
+  }
+
+  function cancelSignatureEliteCast(e, reason) {
+    if (e.eliteId === 'rampart_mammoth') {
+      if (e.eliteState.cast) state.rampartFx.cancels++;
+      e.eliteState.cast = null;
+    } else if (e.eliteId === 'domino_toad') {
+      if (e.eliteState.cast) state.dominoFx.cancels++;
+      e.eliteState.cast = null;
+    } else if (e.eliteId === 'mirage_fox') {
+      if (e.eliteState.cast) {
+        state.mirageFx.cancels++;
+        finishMirageCast(e);
+      }
+    } else if (e.eliteId === 'boomerang_bat') {
+      if (e.eliteState.cast) {
+        state.boomerangFx.cancels++;
+        if (e.eliteState.cast.launched) {
+          spawnParticles(e.eliteState.cast.scytheX, e.eliteState.cast.scytheY, 7, '#FFF4D6', 45, 130, 2, 4, { decorative: true });
+        }
+        e.eliteState.cast = null;
+      }
+    } else if (e.eliteId === 'mire_slug') {
+      if (e.eliteState.cast) {
+        state.mireFx.cancels++;
+        e.eliteState.cast = null;
+      }
+    } else if (e.eliteId === 'aegis_bell') {
+      if (e.eliteState.channeling && (reason === 'defeat' || reason === 'unbalance')) {
+        breakAegisChannel(e, reason);
+      } else if (e.eliteState.cast || e.eliteState.channeling || (e.eliteState.linkedIds && e.eliteState.linkedIds.length)) {
+        state.aegisFx.cancels++;
+        e.eliteState.cast = null;
+        e.eliteState.channeling = false;
+        e.eliteState.linkedIds = [];
+        syncAegisLinks();
+      }
+    } else if (e.eliteId === 'prism_eye') {
+      if (e.eliteState.cast) state.prismFx.cancels++;
+      e.eliteState.cast = null;
+    } else {
+      cancelScorpionCast(e, reason);
+    }
+  }
+
+  function cancelAllSignatureEliteCasts(reason) {
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      e.aegisLinked = false;
+      if (e.eliteState) cancelSignatureEliteCast(e, reason);
+    }
+    state.eliteFx.bounceFlashes.length = 0;
+    eliteBarricades.length = 0;
+    acidPools.length = 0;
+  }
+
+  function interruptSignatureElites(reason) {
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.eliteState) {
+        cancelSignatureEliteCast(e, reason);
+        e.eliteState.nextCast = Math.max(e.eliteState.nextCast, ELITE_BY_ID[e.eliteId].restartDelay);
+        e.eliteState.resetAt = state.time;
+      }
+    }
+    state.eliteFx.bounceFlashes.length = 0;
+    eliteBarricades.length = 0;
+    acidPools.length = 0;
+  }
+
+  function updateSignatureElite(e, dt, p, nx, ny, dist, spd) {
+    if (e.eliteId === 'rampart_mammoth') return updateRampartMammoth(e, dt, p, nx, ny, spd);
+    if (e.eliteId === 'domino_toad') return updateDominoToad(e, dt, p, nx, ny, spd);
+    if (e.eliteId === 'mirage_fox') return updateMirageFox(e, dt, p, nx, ny, spd);
+    if (e.eliteId === 'boomerang_bat') return updateBoomerangBat(e, dt, p, nx, ny, dist, spd);
+    if (e.eliteId === 'mire_slug') return updateMireSlug(e, dt, p, nx, ny, dist, spd);
+    if (e.eliteId === 'aegis_bell') return updateAegisBell(e, dt, p, nx, ny, dist, spd);
+    if (e.eliteId === 'prism_eye') return updatePrismEye(e, dt, p, spd);
+    if (e.eliteId !== 'ricochet_scorpion' || !e.eliteState) return { moveX: nx * spd, moveY: ny * spd };
+    var es = e.eliteState;
+    var cfg = ELITE_BY_ID.ricochet_scorpion;
+    var bossAlive = isBossAlive();
+
+    if (es.resetAt !== state.time && state.phase === 'playing') {
+      if (es.cast) {
+        if (!bossAlive) es.nextCast = Math.max(0, es.nextCast - dt);
+        es.cast.frame++;
+        if (es.cast.frame >= es.cast.windupFrames) {
+          var firedCast = es.cast;
+          es.cast = null;
+          spawnRicochetNeedle(e, firedCast);
+        }
+      } else if (bossAlive) {
+        // 155s/160.5s Boss window courtesy rule: freeze new signature casts while Boss is alive.
+        state.eliteFx.bossCourtesyFreezes++;
+      } else {
+        es.nextCast -= dt;
+        if (es.nextCast <= 1e-9) {
+          es.nextCast = cfg.castInterval;
+          var nextCast = selectScorpionCast(e, p);
+          if (nextCast) {
+            es.cast = nextCast;
+            state.eliteFx.ricochetCasts++;
+            AudioEngine.playSfx('eliteRicochet', 1);
+          } else {
+            state.eliteFx.ricochetSkips++;
+          }
+        }
+      }
+    }
+
+    // Stop voluntary movement during the 0.85s windup; otherwise skirmish at 180-300px (or slow chase under Boss courtesy).
+    if (es.cast) return { moveX: 0, moveY: 0 };
+    if (bossAlive) return { moveX: nx * spd * 0.75, moveY: ny * spd * 0.75 };
+    if (dist > cfg.preferMaxDist) {
+      return { moveX: nx * spd, moveY: ny * spd };
+    }
+    if (dist < cfg.preferMinDist) {
+      return {
+        moveX: (-ny * e.flankDir * 0.72 - nx * 0.25) * spd,
+        moveY: (nx * e.flankDir * 0.72 - ny * 0.25) * spd
+      };
+    }
+    return {
+      moveX: -ny * e.flankDir * 0.65 * spd,
+      moveY: nx * e.flankDir * 0.65 * spd
+    };
+  }
+
+  function updateEliteBounceFlashes(dt) {
+    var fl = state.eliteFx.bounceFlashes;
+    for (var i = fl.length - 1; i >= 0; i--) {
+      fl[i].life -= dt;
+      if (fl[i].life <= 0) fl.splice(i, 1);
+    }
+  }
+
+  // Signature Elite #2: one oriented rectangle shared by the tell, solid,
+  // projectile sweep, and reachability probe. Hit IDs use the negative range
+  // so piercing shots can reuse their hit history across split/child shots.
+  var eliteBarricades = [];
+  var nextRampartHitId = -2;
+  var RAMPART_CAP = 2;
+  var RAMPART_OUTLINE = '#241C18';
+  var RAMPART_RUNE = '#FFB03B';
+
+  function rampartSweep(w, x0, y0, x1, y1, pad) {
+    var ax = (x0 - w.x) * w.tx + (y0 - w.y) * w.ty;
+    var ay = (x0 - w.x) * w.nx + (y0 - w.y) * w.ny;
+    var vx = (x1 - x0) * w.tx + (y1 - y0) * w.ty;
+    var vy = (x1 - x0) * w.nx + (y1 - y0) * w.ny;
+    var halfL = w.halfLength + pad, halfW = w.halfWidth + pad;
+    if (Math.abs(vx) < 1e-9 && Math.abs(ax) > halfL) return Infinity;
+    if (Math.abs(vy) < 1e-9 && Math.abs(ay) > halfW) return Infinity;
+    var a = Math.abs(vx) < 1e-9 ? -Infinity : (-halfL - ax) / vx;
+    var b = Math.abs(vx) < 1e-9 ? Infinity : (halfL - ax) / vx;
+    var c = Math.abs(vy) < 1e-9 ? -Infinity : (-halfW - ay) / vy;
+    var d = Math.abs(vy) < 1e-9 ? Infinity : (halfW - ay) / vy;
+    var enter = Math.max(0, Math.min(a, b), Math.min(c, d));
+    var exit = Math.min(1, Math.max(a, b), Math.max(c, d));
+    return enter <= exit ? enter : Infinity;
+  }
+
+  function rampartClosestPoint(w, x, y) {
+    var dx = x - w.x, dy = y - w.y;
+    var t = clamp(dx * w.tx + dy * w.ty, -w.halfLength, w.halfLength);
+    var n = clamp(dx * w.nx + dy * w.ny, -w.halfWidth, w.halfWidth);
+    return { x: w.x + t * w.tx + n * w.nx, y: w.y + t * w.ty + n * w.ny };
+  }
+
+  function makeRampartGeometry(x, y, nx, ny, playerPad, cfg) {
+    var tx = -ny, ty = nx;
+    var ex = Math.abs(tx) * cfg.halfLength + Math.abs(nx) * cfg.halfWidth;
+    var ey = Math.abs(ty) * cfg.halfLength + Math.abs(ny) * cfg.halfWidth;
+    var left = Math.max(14, playerPad), right = Math.min(W - 14, W - playerPad);
+    var top = Math.max(76, playerPad), bottom = Math.min(H - 14, H - playerPad);
+    x = clamp(x, left + ex, right - ex);
+    y = clamp(y, top + ey, bottom - ey);
+    // Measure the entire width of the corridor past each end, using the
+    // most restrictive edge for diagonal walls.
+    var marginX = Math.abs(nx) * cfg.halfWidth, marginY = Math.abs(ny) * cfg.halfWidth;
+    function clearance(dx, dy) {
+      var edgeX = Math.abs(dx) < 1e-9 ? Infinity :
+        ((dx > 0 ? right - x : x - left) - marginX) / Math.abs(dx);
+      var edgeY = Math.abs(dy) < 1e-9 ? Infinity :
+        ((dy > 0 ? bottom - y : y - top) - marginY) / Math.abs(dy);
+      return Math.min(edgeX, edgeY) - cfg.halfLength;
+    }
+    var endGap = Math.max(clearance(tx, ty), clearance(-tx, -ty));
+    if (endGap + 1e-9 < cfg.endGap) return null;
+    return { x: x, y: y, tx: tx, ty: ty, nx: nx, ny: ny, endGap: endGap,
+      halfLength: cfg.halfLength, halfWidth: cfg.halfWidth,
+      frame: 0, windupFrames: Math.round(cfg.windupDuration / FIXED_DT) };
+  }
+
+  function rampartRouteClear(walls, x, y, probe, radius) {
+    return walls.every(function (wall) {
+      return rampartSweep(wall, x, y, probe.x, probe.y, radius) === Infinity;
+    });
+  }
+
+  function verifyRampartEscape(w, ctx, postRead, walls) {
+    // Try a stop and long tap targets on both faces, with diagonal options
+    // for players whose normal route runs into the owner or the arena edge.
+    var offsets = [0, -0.65, 0.65, -1.5, 1.5];
+    var targets = [null];
+    for (var side = -1; side <= 1; side += 2) {
+      for (var i = 0; i < offsets.length; i++) {
+        var t = offsets[i];
+        targets.push({
+          x: clamp(postRead.x + 180 * (side * w.nx + t * w.tx), ctx.pad, W - ctx.pad),
+          y: clamp(postRead.y + 180 * (side * w.ny + t * w.ty), ctx.pad, H - ctx.pad)
+        });
+      }
+    }
+    return targets.some(function (target) {
+      var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+      var x = probe.x, y = probe.y;
+      for (var f = ctx.readFrames; f < w.windupFrames; f++) {
+        x = probe.x; y = probe.y;
+        if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, target, null, false)) target = null;
+        if (!sundialPathClear(ctx, x, y, probe) || !rampartRouteClear(walls, x, y, probe, ctx.radius)) return false;
+      }
+      // The new wall is only a warning before the final tick. The resolving
+      // step and its endpoint must both clear the solid by the safety margin.
+      return rampartSweep(w, x, y, probe.x, probe.y, ctx.radius + ctx.margin) === Infinity;
+    });
+  }
+
+  function selectRampartCast(e, p, cfg) {
+    // Assisted avoidance steers from the changing swarm each tick. Its
+    // future input cannot be represented by the fixed-command probe.
+    if (state.dodge.active || state.dodge.freeBonusTimer > 0) return null;
+    var contact = e.radius + p.radius - 1.5 + cfg.safetyMargin;
+    var walls = eliteBarricades.slice();
+    var ctx = {
+      x: e.x, y: e.y, contactSq: contact * contact,
+      pad: p.radius + 4, radius: p.radius, margin: cfg.safetyMargin,
+      vmax: Math.min(getEffectiveVmax(), cfg.verifySpeedCap),
+      readVmax: getEffectiveVmax(),
+      readFrames: Math.round(cfg.readBuffer / FIXED_DT),
+      hazards: hazardPool.items.slice(0, hazardPool.count).map(function (mine) {
+        var reach = mine.r + p.radius * 0.5 + cfg.safetyMargin;
+        return { x: mine.x, y: mine.y, reachSq: reach * reach };
+      }),
+      extraPathClear: function (x, y, probe, dashing) {
+        return dashing || rampartRouteClear(walls, x, y, probe, p.radius);
+      }
+    };
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+    var moving = Math.hypot(p.vx, p.vy) > 1;
+    var dx = moving ? p.vx : p.x - e.x, dy = moving ? p.vy : p.y - e.y;
+    var length = Math.hypot(dx, dy);
+    var nx = length > 1e-9 ? dx / length : 1, ny = length > 1e-9 ? dy / length : 0;
+    // A parked player gets the wall on the owner-to-player line, 56px
+    // toward the owner. The orthogonal fallback keeps the same locked lead.
+    var lead = moving ? cfg.lead : -cfg.lead;
+    var x = p.x + nx * lead, y = p.y + ny * lead;
+    var wall = makeRampartGeometry(x, y, nx, ny, ctx.pad, cfg);
+    if (wall && verifyRampartEscape(wall, ctx, postRead, walls)) return wall;
+    wall = makeRampartGeometry(x, y, -ny, nx, ctx.pad, cfg);
+    return wall && verifyRampartEscape(wall, ctx, postRead, walls) ? wall : null;
+  }
+
+  function removeOwnedRampart(ownerId) {
+    for (var i = eliteBarricades.length - 1; i >= 0; i--) {
+      if (eliteBarricades[i].ownerId === ownerId) eliteBarricades.splice(i, 1);
+    }
+  }
+
+  function updateRamparts(dt) {
+    for (var i = eliteBarricades.length - 1; i >= 0; i--) {
+      var wall = eliteBarricades[i];
+      wall.life -= dt;
+      wall.flash = Math.max(0, wall.flash - dt);
+      wall.giantCd = Math.max(0, wall.giantCd - dt);
+      if (wall.life <= 1e-9) eliteBarricades.splice(i, 1);
+    }
+  }
+
+  function damageRampart(wall, amount) {
+    wall.hp = Math.max(0, wall.hp - amount);
+    wall.flash = 0.12;
+    if (wall.hp > 0) return;
+    eliteBarricades.splice(eliteBarricades.indexOf(wall), 1);
+    state.rampartFx.broken++;
+    spawnRingFx(wall.x, wall.y, 40, RAMPART_RUNE, 0.24, 3, 'ring');
+  }
+
+  function damageRampartsInRadius(x, y, radius, amount) {
+    for (var i = eliteBarricades.length - 1; i >= 0; i--) {
+      var wall = eliteBarricades[i];
+      var nearest = rampartClosestPoint(wall, x, y);
+      if (Math.hypot(x - nearest.x, y - nearest.y) <= radius) damageRampart(wall, amount);
+    }
+  }
+
+  function resolveRampartMovement(p, x, y) {
+    for (var i = eliteBarricades.length - 1; i >= 0; i--) {
+      var wall = eliteBarricades[i];
+      var fraction = rampartSweep(wall, x, y, p.x, p.y, p.radius);
+      if (fraction === Infinity) continue;
+      if (getSizeSteps() > 0 && state.stats.contactDmg > 0 && wall.giantCd <= 0) {
+        wall.giantCd = 0.35;
+        damageRampart(wall, state.stats.contactDmg);
+        if (wall.hp <= 0) continue;
+      }
+      var ax = x - wall.x, ay = y - wall.y;
+      var dx = p.x - wall.x, dy = p.y - wall.y;
+      var t = dx * wall.tx + dy * wall.ty, n = dx * wall.nx + dy * wall.ny;
+      var oldT = ax * wall.tx + ay * wall.ty, oldN = ax * wall.nx + ay * wall.ny;
+      var hitT = oldT + (t - oldT) * fraction, hitN = oldN + (n - oldN) * fraction;
+      var halfL = wall.halfLength + p.radius, halfW = wall.halfWidth + p.radius;
+      if (halfL - Math.abs(hitT) < halfW - Math.abs(hitN)) {
+        t = (Math.sign(hitT) || 1) * (halfL + 0.25);
+      } else {
+        n = (Math.sign(hitN) || 1) * (halfW + 0.25);
+      }
+      var pad = p.radius + 4;
+      p.x = clamp(wall.x + t * wall.tx + n * wall.nx, pad, W - pad);
+      p.y = clamp(wall.y + t * wall.ty + n * wall.ny, pad, H - pad);
+      if (rampartSweep(wall, p.x, p.y, p.x, p.y, p.radius) !== Infinity) {
+        if (fraction > 0) {
+          // The arena edge prevents this slide. Stop just before impact on
+          // the original path so walking never changes sides through a wall.
+          var safe = Math.max(0, fraction - 0.25 / Math.hypot(dx - ax, dy - ay));
+          p.x = x + (dx - ax) * safe;
+          p.y = y + (dy - ay) * safe;
+        } else {
+          // Release an overlap from a dash ending, growth, or emergence.
+          n = -(Math.sign(hitN) || 1) * (halfW + 0.25);
+          p.x = clamp(wall.x + t * wall.tx + n * wall.nx, pad, W - pad);
+          p.y = clamp(wall.y + t * wall.ty + n * wall.ny, pad, H - pad);
+        }
+      }
+    }
+  }
+
+  function raiseRampart(e, wall, p, cfg) {
+    removeOwnedRampart(e.id);
+    if (eliteBarricades.length === RAMPART_CAP) eliteBarricades.shift();
+    var tier = Math.min(3, state.runIndex) - 1;
+    wall.ownerId = e.id;
+    wall.hitId = nextRampartHitId--;
+    wall.hp = wall.maxHp = cfg.barricadeHpByTier[tier];
+    wall.life = cfg.duration;
+    wall.flash = 0;
+    wall.giantCd = 0;
+    eliteBarricades.push(wall);
+    state.rampartFx.rises++;
+    var nearest = rampartClosestPoint(wall, p.x, p.y);
+    if (Math.hypot(p.x - nearest.x, p.y - nearest.y) <= p.radius) {
+      var shield = p.shield;
+      var lost = hurtPlayer(cfg.skillDamageByTier[tier]) || 0;
+      if (lost > 0 || p.shield < shield) state.rampartFx.hits++;
+      state.rampartFx.hpLost += lost;
+    }
+    if (!state.dash.dashing && eliteBarricades.includes(wall)) resolveRampartMovement(p, p.x, p.y);
+  }
+
+  function updateRampartMammoth(e, dt, p, nx, ny, spd) {
+    var es = e.eliteState, cfg = ELITE_BY_ID.rampart_mammoth;
+    var bossAlive = isBossAlive();
+    if (es.resetAt !== state.time && state.phase === 'playing') {
+      if (!bossAlive) es.nextCast = Math.max(0, es.nextCast - dt);
+      if (es.cast) {
+        if (++es.cast.frame >= es.cast.windupFrames) {
+          var wall = es.cast;
+          es.cast = null;
+          raiseRampart(e, wall, p, cfg);
+        }
+      } else if (bossAlive) {
+        state.rampartFx.bossFreezes++;
+      } else if (es.nextCast <= 1e-9 && Math.hypot(p.x - e.x, p.y - e.y) <= cfg.castRange) {
+        es.nextCast = cfg.castInterval;
+        es.cast = selectRampartCast(e, p, cfg);
+        if (es.cast) {
+          state.rampartFx.casts++;
+          AudioEngine.playSfx('eliteRampart', 1);
+        } else {
+          state.rampartFx.skips++;
+        }
+      }
+    }
+    if (es.cast) return { moveX: 0, moveY: 0 };
+    var speed = bossAlive ? spd * 0.75 : spd;
+    return { moveX: nx * speed, moveY: ny * speed };
+  }
+
+  // Signature Elite #3: one locked line of pads with three separate impact frames.
+  function makeDominoLine(e, nx, ny, cfg) {
+    var r = cfg.padRadius, dx = nx * cfg.spacing, dy = ny * cfg.spacing;
+    var leadX = e.x + nx * cfg.lead, leadY = e.y + ny * cfg.lead;
+    // Translate the entire line at an edge. Clamping individual pads would
+    // collapse their spacing and the retreat into the spent first pad.
+    var x = clamp(leadX, 14 + r - Math.min(0, 2 * dx), W - 14 - r - Math.max(0, 2 * dx));
+    var y = clamp(leadY, 76 + r - Math.min(0, 2 * dy), H - 14 - r - Math.max(0, 2 * dy));
+    return {
+      nx: nx, ny: ny, shift: Math.hypot(x - leadX, y - leadY),
+      pads: [{ x: x, y: y }, { x: x + dx, y: y + dy }, { x: x + 2 * dx, y: y + 2 * dy }],
+      frame: 0, beat: 0, hit: false, hopStart: null
+    };
+  }
+
+  function dominoHopProgress(frame, beat, cfg) {
+    return clamp(1 + (frame - cfg.beatFrames[beat]) / cfg.hopFrames, 0, 1);
+  }
+
+  function verifyDominoEscape(cast, cfg, ctx, postRead, walls) {
+    var beatFrames = cfg.beatFrames;
+    var endFrame = beatFrames[2] + cfg.recoveryFrames;
+    var reachSq = Math.pow(cfg.padRadius + ctx.radius + cfg.safetyMargin, 2);
+    var targets = [null];
+    // Check a stop, lateral cuts and diagonal exits at a wall or corner.
+    [-1, 1].forEach(function (side) {
+      [0, -0.65, 0.65, -1.5, 1.5].forEach(function (along) {
+        targets.push({
+          x: clamp(postRead.x + 230 * (-side * cast.ny + along * cast.nx), ctx.pad, W - ctx.pad),
+          y: clamp(postRead.y + 230 * (side * cast.nx + along * cast.ny), ctx.pad, H - ctx.pad)
+        });
+      });
+    });
+    var origin = { x: ctx.x, y: ctx.y };
+    return targets.some(function (target) {
+      var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+      var ownerX = origin.x, ownerY = origin.y, beat = 0;
+      for (var frame = ctx.readFrames + 1; frame <= endFrame; frame++) {
+        var x = probe.x, y = probe.y;
+        if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, target, null, false)) target = null;
+        // Work in the moving owner's frame for the swept body test. Check
+        // mines and solid ramparts in world space on the same step.
+        var from = beat > 0 ? cast.pads[beat - 1] : origin;
+        var pad = cast.pads[beat];
+        var t = dominoHopProgress(frame, beat, cfg);
+        var nextX = from.x + (pad.x - from.x) * t;
+        var nextY = from.y + (pad.y - from.y) * t;
+        var ax = x - ownerX, ay = y - ownerY;
+        var bx = probe.x - nextX, by = probe.y - nextY;
+        if (ax * ax + ay * ay < ctx.contactSq) {
+          if (ax * (bx - ax) + ay * (by - ay) < -1e-9 || bx * bx + by * by <= ax * ax + ay * ay) return false;
+        } else if (sundialSegmentDistanceSq(ax, ay, bx, by) < ctx.contactSq) {
+          return false;
+        }
+        if (!rampartRouteClear(walls, x, y, probe, ctx.radius) || ctx.hazards.some(function (mine) {
+          return sundialSegmentDistanceSq(x - mine.x, y - mine.y, probe.x - mine.x, probe.y - mine.y) <= mine.reachSq;
+        })) return false;
+        if (frame === beatFrames[beat]) {
+          if (sundialSegmentDistanceSq(x - pad.x, y - pad.y, probe.x - pad.x, probe.y - pad.y) <= reachSq) return false;
+          beat = Math.min(beat + 1, cast.pads.length - 1);
+        }
+        ownerX = nextX;
+        ownerY = nextY;
+      }
+      return true;
+    });
+  }
+
+  function selectDominoCast(e, p, cfg) {
+    if (state.dodge.active || state.dodge.freeBonusTimer > 0) return null;
+    var dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy);
+    var nx = dist > 1e-9 ? dx / dist : 1, ny = dist > 1e-9 ? dy / dist : 0;
+    var walls = eliteBarricades.slice();
+    var vmax = getEffectiveVmax();
+    var ctx = {
+      x: e.x, y: e.y, contactSq: Math.pow(e.radius + p.radius - 1.5 + cfg.safetyMargin, 2),
+      pad: p.radius + 4, radius: p.radius,
+      vmax: Math.min(vmax, cfg.verifySpeedCap), readVmax: vmax,
+      readFrames: Math.round(cfg.readBuffer / FIXED_DT),
+      hazards: hazardPool.items.slice(0, hazardPool.count).map(function (mine) {
+        return { x: mine.x, y: mine.y, reachSq: Math.pow(mine.r + p.radius * 0.5 + cfg.safetyMargin, 2) };
+      }),
+      extraPathClear: function (x, y, probe, dashing) {
+        return dashing || rampartRouteClear(walls, x, y, probe, p.radius);
+      }
+    };
+    // The shared read buffer sweeps contact, warned mines and solid walls on
+    // every frame. Reject crossings before evaluating any change of input.
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+    var lines = [makeDominoLine(e, nx, ny, cfg), makeDominoLine(e, -nx, -ny, cfg)];
+    if (lines[1].shift + 1e-9 < lines[0].shift) lines.reverse();
+    return lines.find(function (line) { return verifyDominoEscape(line, cfg, ctx, postRead, walls); }) || null;
+  }
+
+  function updateDominoToad(e, dt, p, nx, ny, spd) {
+    var es = e.eliteState, cfg = ELITE_BY_ID.domino_toad;
+    var bossAlive = isBossAlive();
+    if (es.resetAt !== state.time && state.phase === 'playing') {
+      if (!bossAlive) es.nextCast = Math.max(0, es.nextCast - dt);
+      var cast = es.cast;
+      if (cast) {
+        cast.frame++;
+        if (cast.beat < cast.pads.length) {
+          var t = dominoHopProgress(cast.frame, cast.beat, cfg);
+          if (t > 0) {
+            if (!cast.hopStart) cast.hopStart = { x: e.x, y: e.y };
+            var pad = cast.pads[cast.beat];
+            e.x = cast.hopStart.x + (pad.x - cast.hopStart.x) * t;
+            e.y = cast.hopStart.y + (pad.y - cast.hopStart.y) * t;
+          }
+        } else if (cast.frame >= cfg.beatFrames[2] + cfg.recoveryFrames) {
+          es.cast = null;
+        }
+      } else if (bossAlive) {
+        state.dominoFx.bossFreezes++;
+      } else if (es.nextCast <= 1e-9 && Math.hypot(p.x - e.x, p.y - e.y) <= cfg.castRange) {
+        es.nextCast = cfg.castInterval;
+        es.cast = selectDominoCast(e, p, cfg);
+        if (es.cast) state.dominoFx.casts++;
+        else state.dominoFx.skips++;
+      }
+    }
+    var speed = es.cast ? 0 : (bossAlive ? spd * 0.75 : spd);
+    return { moveX: nx * speed, moveY: ny * speed };
+  }
+
+  function resolveDominoBeat(e, p) {
+    var cast = e.eliteState.cast;
+    if (!cast || state.phase !== 'playing') return;
+    var cfg = ELITE_BY_ID.domino_toad;
+    var pad = cast.pads[cast.beat];
+    cast.beat++;
+    cast.hopStart = null;
+    state.dominoFx.beats++;
+    AudioEngine.playSfx('eliteDomino' + cast.beat, 1);
+    spawnParticles(pad.x, pad.y, 6, cfg.stroke, 35, 100, 2, 3.5, { decorative: true });
+    if (cast.hit || Math.hypot(p.x - pad.x, p.y - pad.y) > cfg.padRadius + p.radius) return;
+    var shield = p.shield;
+    var lost = hurtPlayer(cfg.skillDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+    if (lost > 0 || p.shield < shield) {
+      cast.hit = true;
+      state.dominoFx.hits++;
+      state.dominoFx.hpLost += lost;
+    }
+  }
+
+  function dominoBobY(cast) {
+    if (!cast || !cast.hopStart) return 0;
+    var cfg = ELITE_BY_ID.domino_toad;
+    var t = dominoHopProgress(cast.frame, cast.beat, cfg);
+    return -4 * cfg.hopHeight * t * (1 - t);
+  }
+
+  var miragesNeedCleanup = false;
+
+  function collapseMirage(image) {
+    // Keep pool indices stable for the in-progress weapon or enemy loop.
+    image.burrowed = true;
+    miragesNeedCleanup = true;
+  }
+
+  function sweepCollapsedMirages() {
+    if (!miragesNeedCleanup) return;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var image = enemyPool.items[i];
+      if (image.isMirage && image.burrowed) enemyPool.freeAt(i);
+    }
+    miragesNeedCleanup = false;
+  }
+
+  function damageMirage(idx, amount) {
+    var image = enemyPool.items[idx];
+    if (amount <= 0) return false;
+    image.hp -= amount;
+    if (image.hp > 1e-9) {
+      image.flashTimer = ENEMY_HIT_FLASH_SEC;
+      return false;
+    }
+    state.mirageFx.shatters++;
+    spawnParticles(image.x, image.y, 6, '#B994E0', 40, 115, 2, 3.5, { decorative: true });
+    enemyPool.freeAt(idx);
+    return true;
+  }
+
+  function liveMirageImages(e) {
+    return e.eliteState.cast.images.filter(function (image) {
+      return image.isMirage && image.ownerId === e.id && image.hp > 0 && !image.burrowed;
+    });
+  }
+
+  function finishMirageCast(e) {
+    liveMirageImages(e).forEach(collapseMirage);
+    e.eliteState.cast = null;
+  }
+
+  function breakMirageCast(e) {
+    if (!e.eliteState.cast) return;
+    cancelSignatureEliteCast(e, 'unbalance');
+    e.unbalanceTimer += ELITE_BY_ID.mirage_fox.breakStun;
+    state.mirageFx.breaks++;
+  }
+
+  function trackMirageDamage(e, amount) {
+    var cast = e.eliteState.cast;
+    if (!cast || e.hp <= 0 || amount <= 0) return;
+    cast.damage += amount;
+    if (cast.damage + 1e-9 >= ELITE_BY_ID.mirage_fox.breakFraction * e.maxHp) breakMirageCast(e);
+  }
+
+  function mirageEscape(e, p, frames, images) {
+    if (state.dodge.active || state.dodge.freeBonusTimer > 0) return false;
+    var cfg = ELITE_BY_ID.mirage_fox;
+    var walls = eliteBarricades.slice();
+    var vmax = getEffectiveVmax();
+    var imageReachSq = Math.pow(cfg.imageRadius + p.radius - 1.5 + cfg.safetyMargin, 2);
+    var burstReachSq = Math.pow(cfg.burstRadius + p.radius + cfg.safetyMargin, 2);
+    var ctx = {
+      x: e.x, y: e.y, contactSq: Math.pow(e.radius + p.radius - 1.5 + cfg.safetyMargin, 2),
+      pad: p.radius + 4, radius: p.radius,
+      vmax: Math.min(vmax, cfg.verifySpeedCap), readVmax: vmax,
+      readFrames: Math.round(cfg.readBuffer / FIXED_DT),
+      hazards: hazardPool.items.slice(0, hazardPool.count).map(function (mine) {
+        return { x: mine.x, y: mine.y, reachSq: Math.pow(mine.r + p.radius * 0.5 + cfg.safetyMargin, 2) };
+      }),
+      extraPathClear: function (x, y, probe, dashing) {
+        return (dashing || rampartRouteClear(walls, x, y, probe, p.radius)) &&
+          images.every(function (image) {
+            return sundialPathClear({ x: image.x, y: image.y, contactSq: imageReachSq, hazards: [] }, x, y, probe);
+          });
+      }
+    };
+    // Replay live input before accepting any change of direction. The same
+    // mine snapshot and body tests apply to every step after the read, too.
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return false;
+    var targets = [null];
+    for (var direction = 0; direction < 8; direction++) {
+      var angle = direction * Math.PI / 4;
+      targets.push({
+        x: clamp(postRead.x + Math.cos(angle) * 240, ctx.pad, W - ctx.pad),
+        y: clamp(postRead.y + Math.sin(angle) * 240, ctx.pad, H - ctx.pad)
+      });
+    }
+    return targets.some(function (target) {
+      var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+      if (target && Math.hypot(target.x - probe.x, target.y - probe.y) <= TAP_CTRL.stopTapRadius) target = null;
+      for (var frame = ctx.readFrames + 1; frame <= frames; frame++) {
+        var x = probe.x, y = probe.y;
+        if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, target, null, false)) target = null;
+        if (!sundialPathClear(ctx, x, y, probe) || !ctx.extraPathClear(x, y, probe, false)) return false;
+        if (frame === frames && images.some(function (image) {
+          return sundialSegmentDistanceSq(x - image.x, y - image.y, probe.x - image.x, probe.y - image.y) <= burstReachSq;
+        })) return false;
+      }
+      return true;
+    });
+  }
+
+  function mirageSplitPoints(e, p, cfg) {
+    var angle = Math.atan2(p.y - e.y, p.x - e.x);
+    var pad = e.radius;
+    var gap = cfg.minPlayerGap + 0.01;
+    var points = [0, 1, 2].map(function (index) {
+      var theta = angle + index * Math.PI * 2 / 3;
+      return { x: e.x + Math.cos(theta) * cfg.splitRadius, y: e.y + Math.sin(theta) * cfg.splitRadius };
+    });
+    // Translate the formation into the arena as a unit before adjusting
+    // any vertex that is too close to the player.
+    var xs = points.map(function (v) { return v.x; });
+    var ys = points.map(function (v) { return v.y; });
+    var left = 14 + pad, right = W - left, top = 76 + pad, bottom = H - 14 - pad;
+    var shiftX = clamp(0, left - Math.min.apply(null, xs), right - Math.max.apply(null, xs));
+    var shiftY = clamp(0, top - Math.min.apply(null, ys), bottom - Math.max.apply(null, ys));
+    points.forEach(function (point) {
+      point.x += shiftX;
+      point.y += shiftY;
+    });
+    for (var i = 0; i < points.length; i++) {
+      var v = points[i];
+      if (Math.hypot(v.x - p.x, v.y - p.y) >= cfg.minPlayerGap) continue;
+      var radial = Math.atan2(v.y - p.y, v.x - p.x);
+      // Try the radial projection first, then turn toward open ground.
+      for (var turn = 0; turn <= 12; turn++) {
+        var theta = radial + Math.ceil(turn / 2) * (turn % 2 ? 1 : -1) * Math.PI / 6;
+        var x = clamp(p.x + Math.cos(theta) * gap, left, right);
+        var y = clamp(p.y + Math.sin(theta) * gap, top, bottom);
+        if (Math.hypot(x - p.x, y - p.y) < cfg.minPlayerGap || points.some(function (other) {
+          return other !== v && Math.hypot(x - other.x, y - other.y) < 2 * pad;
+        })) continue;
+        v.x = x;
+        v.y = y;
+        break;
+      }
+      if (Math.hypot(v.x - p.x, v.y - p.y) < cfg.minPlayerGap) return null;
+    }
+    return points;
+  }
+
+  function materializeMirages(e, p, cast, cfg) {
+    var points = mirageSplitPoints(e, p, cfg);
+    if (!points || enemyPool.count + 2 > enemyPool.cap) return false;
+    var imageCount = 0;
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].isMirage && !enemyPool.items[i].burrowed) imageCount++;
+    }
+    if (imageCount + 2 > 4) return false;
+    var slot = (e.eliteState.splitCount || 0) % 3;
+    e.eliteState.splitCount = (e.eliteState.splitCount || 0) + 1;
+    cast.points = points;
+    cast.slot = slot;
+    e.x = points[slot].x;
+    e.y = points[slot].y;
+    e.vx = e.vy = 0;
+    for (var j = 0; j < points.length; j++) {
+      if (j === slot) continue;
+      var image = enemyPool.alloc();
+      Object.assign(image, {
+        id: nextEnemyUid++, ownerId: e.id, type: 'mirage', baseType: 'mirage',
+        isMini: false, isElite: false, eventElite: false, eliteId: '', eliteState: null, affix: '',
+        x: points[j].x, y: points[j].y, vx: 0, vy: 0, hp: 1, maxHp: 1, xp: 0,
+        radius: cfg.imageRadius, speed: cfg.imageSpeed, speedMul: 1, dmg: 0, kbRes: 0,
+        burrowed: false, buffedByPriest: false, shieldHp: 0, shieldBlocks: 0, flashTimer: 0,
+        aiState: 0, burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
+        shockTimer: 0, markTimer: 0, unbalanceTimer: 0, airTimer: 0, airLandDmg: 0,
+        giantHitCd: 0, orbitHitCd: 0, slashHitCd: 0, treeBiteCd: 0, wallBlockCd: 0,
+        bossId: '', bossForm: '', spider: null, snail: null, owl: null, lizard: null,
+        antelope: null, sundial: null, whale: null, siphon: null, kirin: null,
+        color: cfg.color, stroke: '#21152B', mirageArc: j === (slot + 1) % 3 ? 1 : -1,
+        mirageWarning: null
+      });
+      cast.images.push(image);
+    }
+    state.mirageFx.splits++;
+    return true;
+  }
+
+  function updateMirageFox(e, dt, p, nx, ny, spd) {
+    var es = e.eliteState, cfg = ELITE_BY_ID.mirage_fox;
+    var bossAlive = isBossAlive();
+    if (es.resetAt !== state.time && state.phase === 'playing') {
+      if (!bossAlive) es.nextCast = Math.max(0, es.nextCast - dt);
+      if (es.cast) {
+        es.cast.frame++;
+      } else if (bossAlive) {
+        state.mirageFx.bossFreezes++;
+      } else if (es.nextCast <= 1e-9 && e.hp > e.maxHp * 0.25) {
+        es.nextCast = cfg.castInterval;
+        if (mirageEscape(e, p, cfg.windupFrames, [])) {
+          es.cast = { frame: 0, damage: 0, images: [], hit: false, points: null };
+          AudioEngine.playSfx('eliteMirage', 1);
+          state.mirageFx.casts++;
+        } else {
+          state.mirageFx.skips++;
+        }
+      }
+    }
+    var speed = bossAlive ? spd * 0.75 : spd;
+    var flank = Math.sin(state.time * 2 + e.id) * 0.32;
+    return { moveX: (nx - ny * flank) * speed, moveY: (ny + nx * flank) * speed };
+  }
+
+  function hurtFromMirage(cast, burst) {
+    if (cast.hit) return;
+    var cfg = ELITE_BY_ID.mirage_fox;
+    var shield = state.player.shield;
+    var lost = hurtPlayer(cfg.skillDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+    if (lost > 0 || state.player.shield < shield) {
+      cast.hit = true;
+      state.mirageFx.hits++;
+      if (burst) state.mirageFx.burstHits++;
+      state.mirageFx.hpLost += lost;
+    }
+  }
+
+  function advanceMirageCast(e, p, dt) {
+    var cast = e.eliteState.cast, cfg = ELITE_BY_ID.mirage_fox;
+    if (!cast || state.phase !== 'playing' || cast.frame < cfg.windupFrames) return;
+    var age = cast.frame - cfg.windupFrames;
+    if (age === 0) {
+      if (!materializeMirages(e, p, cast, cfg)) finishMirageCast(e);
+      return;
+    }
+    var images = liveMirageImages(e);
+    if (age < cfg.warningFrame) {
+      images.forEach(function (image) {
+        if (e.eliteState.cast !== cast) return;
+        var dx = p.x - image.x, dy = p.y - image.y;
+        var dist = Math.hypot(dx, dy) || 1;
+        var arc = image.mirageArc * Math.sin(Math.PI * age / cfg.warningFrame) * 0.58;
+        if (image.unbalanceTimer <= 0) {
+          var step = Math.min(dist, cfg.imageSpeed * dt) / dist;
+          image.x = clamp(image.x + (dx - dy * arc) * step, 14 + cfg.imageRadius, W - 14 - cfg.imageRadius);
+          image.y = clamp(image.y + (dy + dx * arc) * step, 76 + cfg.imageRadius, H - 14 - cfg.imageRadius);
+        }
+        if (age >= cfg.graceFrames &&
+            Math.hypot(p.x - image.x, p.y - image.y) < p.radius + image.radius - 1.5) hurtFromMirage(cast, false);
+      });
+    } else if (age < cfg.splitFrames && images.length) {
+      if (age === cfg.warningFrame) {
+        if (!mirageEscape(e, p, cfg.splitFrames - cfg.warningFrame, images)) {
+          images.forEach(collapseMirage);
+          state.mirageFx.warningSkips++;
+          return;
+        }
+        state.mirageFx.warnings += images.length;
+      }
+      images.forEach(function (image) {
+        image.mirageWarning = (age - cfg.warningFrame) / (cfg.splitFrames - cfg.warningFrame);
+      });
+    } else if (age === cfg.splitFrames) {
+      images.forEach(function (image) {
+        if (e.eliteState.cast !== cast) return;
+        state.mirageFx.bursts++;
+        spawnRingFx(image.x, image.y, cfg.burstRadius, '#B994E0', 0.24, 4, 'ring');
+        if (Math.hypot(p.x - image.x, p.y - image.y) <= cfg.burstRadius + p.radius) hurtFromMirage(cast, true);
+      });
+      if (e.eliteState.cast === cast) finishMirageCast(e);
+    }
+  }
+
+  // Signature Elite #5: 回镰蝠 (boomerang_bat) — Curved Out-and-Back Boomerang Scythe
+  // 0 simRng consumption: strict +1/-1 curveSign alternation in open ground
+  // (inward fallback near walls), quadratic Bezier peak bows (+92 / -44 px ->
+  // 136 px hollow eye), 0.15 s apex pause, live-tracked return leg, full-trajectory
+  // swept hit registration with one-hit latch, and 0.25 s read-buffer reachability.
+  function boomerangQuadPoint(p0x, p0y, cpx, cpy, p2x, p2y, t) {
+    var inv = 1 - t;
+    return {
+      x: inv * inv * p0x + 2 * inv * t * cpx + t * t * p2x,
+      y: inv * inv * p0y + 2 * inv * t * cpy + t * t * p2y
+    };
+  }
+
+  function boomerangQuadTangent(p0x, p0y, cpx, cpy, p2x, p2y, t) {
+    var inv = 1 - t;
+    return {
+      x: 2 * inv * (cpx - p0x) + 2 * t * (p2x - cpx),
+      y: 2 * inv * (cpy - p0y) + 2 * t * (p2y - cpy)
+    };
+  }
+
+  function boomerangReturnCtrl(cast, ownerX, ownerY, cfg) {
+    var rx = ownerX - cast.apexX;
+    var ry = ownerY - cast.apexY;
+    var rLen = Math.hypot(rx, ry);
+    var rPerpX = rLen > 1e-6 ? (-ry / rLen) : -cast.perpX;
+    var rPerpY = rLen > 1e-6 ? (rx / rLen) : -cast.perpY;
+    return {
+      x: (cast.apexX + ownerX) * 0.5 + cast.curveSign * (2 * cfg.retBend) * rPerpX,
+      y: (cast.apexY + ownerY) * 0.5 + cast.curveSign * (2 * cfg.retBend) * rPerpY
+    };
+  }
+
+  function boomerangMoveVel(ox, oy, px, py, flankDir, spd, bossAlive, cfg) {
+    if (spd <= 0) return { moveX: 0, moveY: 0 };
+    var dx = px - ox, dy = py - oy, dist = Math.hypot(dx, dy);
+    var nx = dist > 1e-6 ? dx / dist : 1;
+    var ny = dist > 1e-6 ? dy / dist : 0;
+    if (bossAlive) return { moveX: nx * spd, moveY: ny * spd };
+    if (dist > cfg.preferMaxDist) return { moveX: nx * spd, moveY: ny * spd };
+    var dir = flankDir || 1;
+    if (dist < cfg.preferMinDist) {
+      return {
+        moveX: (-ny * dir * 0.72 - nx * 0.25) * spd,
+        moveY: (nx * dir * 0.72 - ny * 0.25) * spd
+      };
+    }
+    return {
+      moveX: -ny * dir * 0.65 * spd,
+      moveY: nx * dir * 0.65 * spd
+    };
+  }
+
+  function isBoomerangWindupPinned(e) {
+    return !!(e && e.eliteId === 'boomerang_bat' && e.eliteState && e.eliteState.cast && !e.eliteState.cast.launched);
+  }
+
+  function boomerangQuadBounds(p0, p1, p2) {
+    var lo = Math.min(p0, p2), hi = Math.max(p0, p2);
+    var denom = p0 - 2 * p1 + p2;
+    if (Math.abs(denom) > 1e-9) {
+      var t = (p0 - p1) / denom;
+      if (t > 0 && t < 1) {
+        var inv = 1 - t;
+        var v = inv * inv * p0 + 2 * inv * t * p1 + t * t * p2;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
+    return { min: lo, max: hi };
+  }
+
+  function makeBoomerangCandidate(e, p, sign, cfg) {
+    var dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy);
+    var ux = dist > 1e-9 ? dx / dist : 1;
+    var uy = dist > 1e-9 ? dy / dist : 0;
+    var ax = clamp(e.x + ux * cfg.apexDist, 14 + cfg.scytheRadius, W - 14 - cfg.scytheRadius);
+    var ay = clamp(e.y + uy * cfg.apexDist, 76 + cfg.scytheRadius, H - 14 - cfg.scytheRadius);
+    var abx = ax - e.x, aby = ay - e.y, abLen = Math.hypot(abx, aby);
+    if (abLen < cfg.minApexDist) return null;
+    var dirX = abx / abLen, dirY = aby / abLen;
+    var perpX = -dirY, perpY = dirX;
+    var mx = (e.x + ax) * 0.5, my = (e.y + ay) * 0.5;
+    var cpOutX = mx + sign * (2 * cfg.outBend) * perpX;
+    var cpOutY = my + sign * (2 * cfg.outBend) * perpY;
+    var bx = boomerangQuadBounds(e.x, cpOutX, ax);
+    var by = boomerangQuadBounds(e.y, cpOutY, ay);
+    var overshoot = Math.max(0, 14 - bx.min, bx.max - (W - 14), 76 - by.min, by.max - (H - 14));
+    return {
+      frame: 0,
+      phase: 'windup',
+      launched: false,
+      startX: e.x, startY: e.y,
+      apexX: ax, apexY: ay,
+      ux: dirX, uy: dirY,
+      perpX: perpX, perpY: perpY,
+      curveSign: sign,
+      cpOutX: cpOutX,
+      cpOutY: cpOutY,
+      eyeX: mx + sign * 0.5 * (cfg.outBend - cfg.retBend) * perpX,
+      eyeY: my + sign * 0.5 * (cfg.outBend - cfg.retBend) * perpY,
+      overshoot: overshoot,
+      scytheX: e.x, scytheY: e.y,
+      prevScytheX: e.x, prevScytheY: e.y,
+      spinAngle: 0,
+      hit: false,
+      hitPhase: ''
+    };
+  }
+
+  function verifyBoomerangEscape(cand, e, cfg, ctx, postRead, walls, flightSpd) {
+    var windupEnd = cfg.windupFrames;
+    var outEnd = windupEnd + cfg.outboundFrames;
+    var apexEnd = outEnd + cfg.apexFrames;
+    var totalFrames = apexEnd + cfg.returnFrames;
+    var scytheReachSq = Math.pow(cfg.scytheRadius + ctx.radius + cfg.safetyMargin, 2);
+    var targets = [
+      null,
+      { x: clamp(cand.eyeX, ctx.pad, W - ctx.pad), y: clamp(cand.eyeY, ctx.pad, H - ctx.pad) },
+      { x: clamp(cand.startX - cand.ux * 115, ctx.pad, W - ctx.pad), y: clamp(cand.startY - cand.uy * 115, ctx.pad, H - ctx.pad) }
+    ];
+    [-1, 1].forEach(function (side) {
+      [95, 165].forEach(function (dist) {
+        targets.push({
+          x: clamp(postRead.x + side * cand.perpX * dist, ctx.pad, W - ctx.pad),
+          y: clamp(postRead.y + side * cand.perpY * dist, ctx.pad, H - ctx.pad)
+        });
+      });
+    });
+    for (var dIdx = 0; dIdx < 8; dIdx++) {
+      var ang = dIdx * Math.PI / 4;
+      targets.push({
+        x: clamp(postRead.x + Math.cos(ang) * 220, ctx.pad, W - ctx.pad),
+        y: clamp(postRead.y + Math.sin(ang) * 220, ctx.pad, H - ctx.pad)
+      });
+    }
+    var flankDir = e.flankDir || 1;
+    return targets.some(function (rawTarget) {
+      var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+      var target = rawTarget;
+      if (target && Math.hypot(target.x - probe.x, target.y - probe.y) <= TAP_CTRL.stopTapRadius) target = null;
+      var ownerX = cand.startX, ownerY = cand.startY;
+      var scX = cand.startX, scY = cand.startY;
+      for (var frame = ctx.readFrames + 1; frame <= totalFrames; frame++) {
+        var x = probe.x, y = probe.y;
+        if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, target, null, false)) target = null;
+        var nextOwnerX = ownerX, nextOwnerY = ownerY;
+        if (frame > windupEnd && flightSpd > 0) {
+          var mv = boomerangMoveVel(ownerX, ownerY, probe.x, probe.y, flankDir, flightSpd, false, cfg);
+          nextOwnerX = clamp(ownerX + mv.moveX * FIXED_DT, 14, W - 14);
+          nextOwnerY = clamp(ownerY + mv.moveY * FIXED_DT, 76, H - 14);
+        }
+        // Swept owner body check in the moving owner's frame.
+        var ax = x - ownerX, ay = y - ownerY;
+        var bx = probe.x - nextOwnerX, by = probe.y - nextOwnerY;
+        if (ax * ax + ay * ay < ctx.contactSq) {
+          if (ax * (bx - ax) + ay * (by - ay) < -1e-9 || bx * bx + by * by <= ax * ax + ay * ay) return false;
+        } else if (sundialSegmentDistanceSq(ax, ay, bx, by) < ctx.contactSq) {
+          return false;
+        }
+        // Swept solid barricades and warned mines on every post-read step.
+        if (!rampartRouteClear(walls, x, y, probe, ctx.radius) || ctx.hazards.some(function (mine) {
+          return sundialSegmentDistanceSq(x - mine.x, y - mine.y, probe.x - mine.x, probe.y - mine.y) <= mine.reachSq;
+        })) return false;
+        ownerX = nextOwnerX;
+        ownerY = nextOwnerY;
+        // Full-trajectory swept scythe check across launch, outbound, apex pause, and live-tracked return.
+        if (frame >= windupEnd) {
+          var prevScX = scX, prevScY = scY;
+          if (frame === windupEnd) {
+            scX = cand.startX; scY = cand.startY;
+          } else if (frame <= outEnd) {
+            var ptOut = boomerangQuadPoint(cand.startX, cand.startY, cand.cpOutX, cand.cpOutY,
+              cand.apexX, cand.apexY, (frame - windupEnd) / cfg.outboundFrames);
+            scX = ptOut.x; scY = ptOut.y;
+          } else if (frame <= apexEnd) {
+            scX = cand.apexX; scY = cand.apexY;
+          } else {
+            var cpRet = boomerangReturnCtrl(cand, ownerX, ownerY, cfg);
+            var ptRet = boomerangQuadPoint(cand.apexX, cand.apexY, cpRet.x, cpRet.y,
+              ownerX, ownerY, (frame - apexEnd) / cfg.returnFrames);
+            scX = ptRet.x; scY = ptRet.y;
+          }
+          if (sundialSegmentDistanceSq(prevScX - x, prevScY - y, scX - probe.x, scY - probe.y) <= scytheReachSq) {
+            return false;
+          }
+        }
+      }
+      return true;
+    });
+  }
+
+  function selectBoomerangCast(e, p, cfg) {
+    if (state.dodge.active || state.dodge.freeBonusTimer > 0) return null;
+    if (e.x < 14 - 1e-6 || e.x > W - 14 + 1e-6 || e.y < 76 - 1e-6 || e.y > H - 14 + 1e-6) return null;
+    var walls = eliteBarricades.slice();
+    var vmax = getEffectiveVmax();
+    var ctx = {
+      x: e.x, y: e.y,
+      contactSq: Math.pow(e.radius + p.radius - 1.5 + cfg.safetyMargin, 2),
+      pad: p.radius + 4, radius: p.radius,
+      vmax: Math.min(vmax, cfg.verifySpeedCap), readVmax: vmax,
+      readFrames: Math.round(cfg.readBuffer / FIXED_DT),
+      hazards: hazardPool.items.slice(0, hazardPool.count).map(function (mine) {
+        return { x: mine.x, y: mine.y, reachSq: Math.pow(mine.r + p.radius * 0.5 + cfg.safetyMargin, 2) };
+      }),
+      extraPathClear: function (x, y, probe, dashing) {
+        return dashing || rampartRouteClear(walls, x, y, probe, p.radius);
+      }
+    };
+    // Shared read-buffer sweep checks owner contact, warned mines and solid walls on every frame.
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+    // Curve-sign alternation rule (ELITES-DESIGN.md §精英 #5): strictly
+    // alternates +1 / -1 in open, unobstructed arena; two explicit exceptions
+    // may repeat the previous sign, keeping the escape gate supreme:
+    //   1) Wall-visibility exception: preferred sign's exact outbound Bezier
+    //      overshoots [14, W-14] x [76, H-14] and the opposite sign reduces it.
+    //   2) Escape-fallback exception: preferred sign is rejected by
+    //      verifyBoomerangEscape (e.g., warned Miner hazards / barricades),
+    //      so the candidate loop falls back to the opposite escapable sign
+    //      rather than committing an unescapable arc.
+    var primarySign = e.eliteState.curveSign || 1;
+    var c1 = makeBoomerangCandidate(e, p, primarySign, cfg);
+    var c2 = makeBoomerangCandidate(e, p, -primarySign, cfg);
+    var cands = [];
+    if (c1) cands.push(c1);
+    if (c2) cands.push(c2);
+    if (cands.length === 2 && cands[0].overshoot > 1e-6 && cands[1].overshoot + 1e-6 < cands[0].overshoot) {
+      cands.reverse();
+    }
+    var spd = e.speed * e.speedMul * (e.buffedByPriest ? 1.30 : 1.0);
+    var flightSpd = spd * (cfg.flightSpeed / cfg.speed);
+    for (var i = 0; i < cands.length; i++) {
+      if (verifyBoomerangEscape(cands[i], e, cfg, ctx, postRead, walls, flightSpd)) {
+        return cands[i];
+      }
+    }
+    return null;
+  }
+
+  function updateBoomerangBat(e, dt, p, nx, ny, dist, spd) {
+    var es = e.eliteState, cfg = ELITE_BY_ID.boomerang_bat;
+    var bossAlive = isBossAlive();
+    if (es.resetAt !== state.time && state.phase === 'playing') {
+      if (!bossAlive) es.nextCast = Math.max(0, es.nextCast - dt);
+      if (es.cast) {
+        if (!es.cast.launched) {
+          es.cast.frame++;
+        }
+      } else if (bossAlive) {
+        state.boomerangFx.bossFreezes++;
+      } else if (es.nextCast <= 1e-9) {
+        es.nextCast = cfg.castInterval;
+        var nextCast = selectBoomerangCast(e, p, cfg);
+        if (nextCast) {
+          es.cast = nextCast;
+          es.curveSign = -nextCast.curveSign;
+          state.boomerangFx.casts++;
+          AudioEngine.playSfx('eliteBoomerang', 1);
+        } else {
+          state.boomerangFx.skips++;
+        }
+      }
+    }
+    if (es.cast && !es.cast.launched) return { moveX: 0, moveY: 0 };
+    var moveSpd = bossAlive ? spd * 0.75 : spd;
+    if (es.cast && es.cast.launched) moveSpd *= cfg.flightSpeed / cfg.speed;
+    return boomerangMoveVel(e.x, e.y, p.x, p.y, e.flankDir, moveSpd, bossAlive, cfg);
+  }
+
+  function checkBoomerangHit(cast, p, cfg) {
+    if (cast.hit || state.phase !== 'playing') return;
+    var reach = cfg.scytheRadius + p.radius;
+    if (sundialSegmentDistanceSq(
+          cast.prevScytheX - p.x, cast.prevScytheY - p.y,
+          cast.scytheX - p.x, cast.scytheY - p.y) > reach * reach) return;
+    var shield = p.shield;
+    var lost = hurtPlayer(cfg.skillDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+    if (lost > 0 || p.shield < shield) {
+      cast.hit = true;
+      cast.hitPhase = cast.phase;
+      state.boomerangFx.hits++;
+      if (cast.phase === 'outbound') state.boomerangFx.outboundHits++;
+      else if (cast.phase === 'apex') state.boomerangFx.apexHits++;
+      else if (cast.phase === 'return') state.boomerangFx.returnHits++;
+      state.boomerangFx.hpLost += lost;
+    }
+  }
+
+  function advanceBoomerangCast(e, p) {
+    var cast = e.eliteState.cast;
+    var cfg = ELITE_BY_ID.boomerang_bat;
+    if (!cast || state.phase !== 'playing' || cast.frame < cfg.windupFrames) return;
+    var windupEnd = cfg.windupFrames;
+    var outEnd = windupEnd + cfg.outboundFrames;
+    var apexEnd = outEnd + cfg.apexFrames;
+    var totalFrames = apexEnd + cfg.returnFrames;
+
+    if (!cast.launched) {
+      cast.launched = true;
+      cast.phase = 'outbound';
+      cast.prevScytheX = cast.startX;
+      cast.prevScytheY = cast.startY;
+      cast.scytheX = cast.startX;
+      cast.scytheY = cast.startY;
+      cast.spinAngle = 0;
+      state.boomerangFx.throws++;
+      checkBoomerangHit(cast, p, cfg);
+      return;
+    }
+
+    cast.frame++;
+    cast.prevScytheX = cast.scytheX;
+    cast.prevScytheY = cast.scytheY;
+
+    if (cast.frame <= outEnd) {
+      cast.phase = 'outbound';
+      var tOut = (cast.frame - windupEnd) / cfg.outboundFrames;
+      var ptOut = boomerangQuadPoint(cast.startX, cast.startY, cast.cpOutX, cast.cpOutY, cast.apexX, cast.apexY, tOut);
+      cast.scytheX = ptOut.x;
+      cast.scytheY = ptOut.y;
+      cast.spinAngle += 0.34 * cast.curveSign;
+      checkBoomerangHit(cast, p, cfg);
+      if (cast.frame === outEnd) {
+        state.boomerangFx.apexes++;
+        spawnRingFx(cast.apexX, cast.apexY, 28, cfg.stroke, 0.18, 3, 'ring');
+      }
+    } else if (cast.frame <= apexEnd) {
+      cast.phase = 'apex';
+      cast.scytheX = cast.apexX;
+      cast.scytheY = cast.apexY;
+      cast.spinAngle += 0.58 * cast.curveSign;
+      checkBoomerangHit(cast, p, cfg);
+    } else {
+      cast.phase = 'return';
+      var tRet = clamp((cast.frame - apexEnd) / cfg.returnFrames, 0, 1);
+      var cpRet = boomerangReturnCtrl(cast, e.x, e.y, cfg);
+      var ptRet = boomerangQuadPoint(cast.apexX, cast.apexY, cpRet.x, cpRet.y, e.x, e.y, tRet);
+      cast.scytheX = ptRet.x;
+      cast.scytheY = ptRet.y;
+      cast.spinAngle += 0.38 * cast.curveSign;
+      checkBoomerangHit(cast, p, cfg);
+      if (cast.frame >= totalFrames && e.eliteState && e.eliteState.cast === cast) {
+        state.boomerangFx.returns++;
+        e.eliteState.cast = null;
+      }
+    }
+  }
+
+  // =========================================================================
+  // Signature Elite #6: 蚀迹蛞 (mire_slug) — Advancing Persistent Acid Wake
+  // 0 simRng consumption: deterministic ±28° arc deflection alternating via
+  // surgeCount % 2 (with inward wall-visibility fallback), 0.70 s stationary
+  // windup, 2.25 s 1.35x cutting surge dropping r = 30 px acid pools every
+  // 0.45 s at the tail (max 5 alive per slug, FIFO eviction), 0.55 s zero-dmg
+  // forming window -> 3.80 s active window -> 0.35 s immediate-safe evap on
+  // owner death, and shared 0.25 s read-buffer reachability verifier.
+  // =========================================================================
+  var acidPools = [];
+  var MIRE_POOL_CAP = 10;
+  var nextAcidPoolId = 1;
+
+  function isMireWindupPinned(e) {
+    return !!(e && e.eliteId === 'mire_slug' && e.eliteState && e.eliteState.cast && e.eliteState.cast.phase === 'windup');
+  }
+
+  function mireTailPoint(e, dirX, dirY) {
+    var off = e.radius * 0.75;
+    return {
+      x: clamp(e.x - dirX * off, 30, W - 30),
+      y: clamp(e.y - dirY * off, 92, H - 30)
+    };
+  }
+
+  function dropMirePool(e, x, y, cfg) {
+    var ownerCount = 0;
+    for (var i = 0; i < acidPools.length; i++) {
+      if (acidPools[i].ownerId === e.id && acidPools[i].state !== 'evaporating') ownerCount++;
+    }
+    while (ownerCount >= cfg.maxPoolsPerOwner) {
+      var evictIdx = -1;
+      for (var j = 0; j < acidPools.length; j++) {
+        if (acidPools[j].ownerId === e.id && acidPools[j].state !== 'evaporating') {
+          evictIdx = j;
+          break;
+        }
+      }
+      if (evictIdx < 0) break;
+      acidPools.splice(evictIdx, 1);
+      ownerCount--;
+      state.mireFx.evictions++;
+    }
+    while (acidPools.length >= MIRE_POOL_CAP) {
+      acidPools.shift();
+    }
+    var pool = {
+      id: nextAcidPoolId++,
+      ownerId: e.id,
+      x: clamp(x, 30, W - 30),
+      y: clamp(y, 92, H - 30),
+      r: cfg.poolRadius,
+      state: 'forming',
+      formFrame: 0,
+      formFrames: cfg.poolFormFrames,
+      activeFrame: 0,
+      activeFrames: cfg.poolActiveFrames,
+      evapFrame: 0,
+      evapFrames: cfg.poolEvapFrames,
+      dmg: cfg.skillDamageByTier[Math.min(3, state.runIndex) - 1],
+      bornAt: state.time,
+      evapAt: -1
+    };
+    acidPools.push(pool);
+    state.mireFx.poolsDropped++;
+    return pool;
+  }
+
+  function evaporateOwnedMirePools(ownerId) {
+    for (var i = 0; i < acidPools.length; i++) {
+      var pl = acidPools[i];
+      if (pl.ownerId === ownerId && pl.state !== 'evaporating') {
+        pl.state = 'evaporating';
+        pl.evapFrame = 0;
+        pl.evapAt = state.time;
+        state.mireFx.poolsEvaporated++;
+      }
+    }
+  }
+
+  function updateAcidPools(dt) {
+    if (!acidPools.length) return;
+    var p = state.player;
+    for (var i = acidPools.length - 1; i >= 0; i--) {
+      if (i >= acidPools.length) continue;
+      var pl = acidPools[i];
+      if (pl.state === 'evaporating') {
+        // Owner-death evaporation stops damage immediately while animating fade-out over 0.35 s.
+        if (pl.evapAt !== state.time) pl.evapFrame++;
+        if (pl.evapFrame >= pl.evapFrames) acidPools.splice(i, 1);
+        continue;
+      }
+      if (pl.state === 'forming') {
+        // 0.55 s forming window: always advances lifecycle state, deals ZERO damage for t <= 0.55 s.
+        if (pl.bornAt !== state.time) pl.formFrame++;
+        if (pl.formFrame >= pl.formFrames) {
+          pl.state = 'active';
+          pl.activeFrame = 0;
+          state.mireFx.poolsActivated++;
+        }
+        continue;
+      }
+      // Active window (3.80 s): full collision registration on every active tick through hurtPlayer.
+      pl.activeFrame++;
+      if (state.phase === 'playing') {
+        var reach = pl.r + p.radius * 0.5;
+        var dx = p.x - pl.x;
+        var dy = p.y - pl.y;
+        if (dx * dx + dy * dy <= reach * reach) {
+          var shieldBefore = p.shield;
+          var lost = hurtPlayer(pl.dmg) || 0;
+          if (lost > 0 || p.shield < shieldBefore) {
+            state.mireFx.hits++;
+            state.mireFx.hpLost += lost;
+          }
+          if (i >= acidPools.length || acidPools[i] !== pl) continue;
+        }
+      }
+      if (pl.activeFrame >= pl.activeFrames) {
+        acidPools.splice(i, 1);
+        state.mireFx.poolsExpired++;
+      }
+    }
+  }
+
+  function makeMireCandidate(e, p, sign, surgeSpd, cfg) {
+    var dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy);
+    var baseAng = dist > 1e-9 ? Math.atan2(dy, dx) : 0;
+    var surgeAng = baseAng + sign * cfg.arcDeflectRad;
+    var dirX = Math.cos(surgeAng), dirY = Math.sin(surgeAng);
+    var surgeDist = surgeSpd * (cfg.surgeFrames * FIXED_DT);
+    var endX = e.x + dirX * surgeDist;
+    var endY = e.y + dirY * surgeDist;
+    var overshoot = Math.max(0, 14 - endX, endX - (W - 14), 76 - endY, endY - (H - 14));
+    return {
+      frame: 0,
+      surgeFrame: 0,
+      phase: 'windup',
+      arcSign: sign,
+      baseAng: baseAng,
+      surgeAng: surgeAng,
+      dirX: dirX,
+      dirY: dirY,
+      startX: e.x,
+      startY: e.y,
+      overshoot: overshoot,
+      drops: 0
+    };
+  }
+
+  function verifyMireEscape(cand, e, cfg, ctx, postRead, walls, livePools, surgeSpd) {
+    var windupEnd = cfg.windupFrames;
+    var totalFrames = windupEnd + cfg.surgeFrames;
+    var poolReachSq = Math.pow(cfg.poolRadius + ctx.radius * 0.5 + cfg.safetyMargin, 2);
+
+    // Precompute deterministic surge trajectory & tail acid drops for this candidate.
+    var simOwnerX = cand.startX, simOwnerY = cand.startY;
+    var ownerTraceX = new Array(totalFrames + 1);
+    var ownerTraceY = new Array(totalFrames + 1);
+    var dropSim = [];
+    for (var sf = 0; sf <= totalFrames; sf++) {
+      ownerTraceX[sf] = simOwnerX;
+      ownerTraceY[sf] = simOwnerY;
+      if (sf >= windupEnd) {
+        var sTick = sf - windupEnd;
+        if (sTick % cfg.dropIntervalFrames === 0) {
+          if (dropSim.length >= cfg.maxPoolsPerOwner) {
+            dropSim[dropSim.length - cfg.maxPoolsPerOwner].evictFrame = sf;
+          }
+          dropSim.push({
+            x: clamp(simOwnerX - cand.dirX * e.radius * 0.75, 30, W - 30),
+            y: clamp(simOwnerY - cand.dirY * e.radius * 0.75, 92, H - 30),
+            activeStart: sf + cfg.poolFormFrames + 1,
+            evictFrame: sf + cfg.poolFormFrames + cfg.poolActiveFrames + 1
+          });
+        }
+        if (sf < totalFrames && surgeSpd > 0) {
+          simOwnerX = clamp(simOwnerX + cand.dirX * surgeSpd * FIXED_DT, 14, W - 14);
+          simOwnerY = clamp(simOwnerY + cand.dirY * surgeSpd * FIXED_DT, 76, H - 14);
+        }
+      }
+    }
+
+    var perpX = -cand.dirY, perpY = cand.dirX;
+    var targets = [null];
+    [-1, 1].forEach(function (side) {
+      [95, 150].forEach(function (d0) {
+        targets.push({
+          x: clamp(postRead.x + side * perpX * d0, ctx.pad, W - ctx.pad),
+          y: clamp(postRead.y + side * perpY * d0, ctx.pad, H - ctx.pad)
+        });
+      });
+    });
+    for (var dIdx = 0; dIdx < 8; dIdx++) {
+      var ang = dIdx * Math.PI / 4;
+      targets.push({
+        x: clamp(postRead.x + Math.cos(ang) * 195, ctx.pad, W - ctx.pad),
+        y: clamp(postRead.y + Math.sin(ang) * 195, ctx.pad, H - ctx.pad)
+      });
+    }
+
+    return targets.some(function (rawTarget) {
+      var probe = Object.assign({}, postRead, { __damp: Object.assign({}, postRead.__damp) });
+      var target = rawTarget;
+      if (target && Math.hypot(target.x - probe.x, target.y - probe.y) <= TAP_CTRL.stopTapRadius) target = null;
+      for (var frame = ctx.readFrames + 1; frame <= totalFrames; frame++) {
+        var x = probe.x, y = probe.y;
+        if (!moveSundialProbe(probe, ctx.pad, ctx.vmax, target, null, false)) target = null;
+        var ox0 = ownerTraceX[frame - 1], oy0 = ownerTraceY[frame - 1];
+        var ox1 = ownerTraceX[frame], oy1 = ownerTraceY[frame];
+        var ax = x - ox0, ay = y - oy0;
+        var bx = probe.x - ox1, by = probe.y - oy1;
+        if (ax * ax + ay * ay < ctx.contactSq) {
+          if (ax * (bx - ax) + ay * (by - ay) < -1e-9 || bx * bx + by * by <= ax * ax + ay * ay) return false;
+        } else if (sundialSegmentDistanceSq(ax, ay, bx, by) < ctx.contactSq) {
+          return false;
+        }
+        if (!rampartRouteClear(walls, x, y, probe, ctx.radius) || ctx.hazards.some(function (mine) {
+          return sundialSegmentDistanceSq(x - mine.x, y - mine.y, probe.x - mine.x, probe.y - mine.y) <= mine.reachSq;
+        })) return false;
+        for (var pi = 0; pi < dropSim.length; pi++) {
+          var dp = dropSim[pi];
+          if (frame >= dp.activeStart && frame < dp.evictFrame) {
+            if (sundialSegmentDistanceSq(x - dp.x, y - dp.y, probe.x - dp.x, probe.y - dp.y) <= poolReachSq) return false;
+          }
+        }
+        for (var li = 0; li < livePools.length; li++) {
+          var lp = livePools[li];
+          if (frame >= lp.activeStart && frame < lp.activeEnd) {
+            if (sundialSegmentDistanceSq(x - lp.x, y - lp.y, probe.x - lp.x, probe.y - lp.y) <= poolReachSq) return false;
+          }
+        }
+      }
+      return true;
+    });
+  }
+
+  function selectMireCast(e, p, cfg) {
+    if (state.dodge.active || state.dodge.freeBonusTimer > 0) return null;
+    if (e.x < 14 - 1e-6 || e.x > W - 14 + 1e-6 || e.y < 76 - 1e-6 || e.y > H - 14 + 1e-6) return null;
+    var walls = eliteBarricades.slice();
+    var vmax = getEffectiveVmax();
+    var ctx = {
+      x: e.x, y: e.y,
+      contactSq: Math.pow(e.radius + p.radius - 1.5 + cfg.safetyMargin, 2),
+      pad: p.radius + 4, radius: p.radius,
+      vmax: Math.min(vmax, cfg.verifySpeedCap), readVmax: vmax,
+      readFrames: Math.round(cfg.readBuffer / FIXED_DT),
+      hazards: hazardPool.items.slice(0, hazardPool.count).map(function (mine) {
+        return { x: mine.x, y: mine.y, reachSq: Math.pow(mine.r + p.radius * 0.5 + cfg.safetyMargin, 2) };
+      }),
+      extraPathClear: function (x, y, probe, dashing) {
+        return dashing || rampartRouteClear(walls, x, y, probe, p.radius);
+      }
+    };
+    // Shared 0.25 s read-buffer sweep checks owner contact, warned mines, and solid walls on every frame.
+    var postRead = sundialReadBuffer(p, ctx);
+    if (!postRead) return null;
+
+    var livePools = [];
+    for (var ai = 0; ai < acidPools.length; ai++) {
+      var ap = acidPools[ai];
+      if (ap.state === 'evaporating') continue;
+      var remForm = ap.state === 'forming' ? Math.max(0, ap.formFrames - ap.formFrame) : 0;
+      var remActive = ap.state === 'forming' ? ap.activeFrames : Math.max(0, ap.activeFrames - ap.activeFrame);
+      if (remActive <= 0) continue;
+      livePools.push({
+        x: ap.x, y: ap.y,
+        activeStart: remForm + 1,
+        activeEnd: remForm + remActive + 1
+      });
+    }
+
+    var spd = e.speed * e.speedMul * (e.buffedByPriest ? 1.30 : 1.0);
+    var surgeSpd = spd * cfg.surgeSpeedMul;
+    var primarySign = ((e.eliteState.surgeCount || 0) % 2 === 0) ? 1 : -1;
+    var cands = [
+      makeMireCandidate(e, p, primarySign, surgeSpd, cfg),
+      makeMireCandidate(e, p, -primarySign, surgeSpd, cfg)
+    ];
+    if (cands[0].overshoot > 1e-6 && cands[1].overshoot + 1e-6 < cands[0].overshoot) {
+      cands.reverse();
+    }
+    for (var ci = 0; ci < cands.length; ci++) {
+      if (verifyMireEscape(cands[ci], e, cfg, ctx, postRead, walls, livePools, surgeSpd)) {
+        return cands[ci];
+      }
+    }
+    return null;
+  }
+
+  function updateMireSlug(e, dt, p, nx, ny, dist, spd) {
+    var es = e.eliteState, cfg = ELITE_BY_ID.mire_slug;
+    var bossAlive = isBossAlive();
+    var surgeMove = null;
+    if (es.resetAt !== state.time && state.phase === 'playing') {
+      if (!bossAlive) es.nextCast = Math.max(0, es.nextCast - dt);
+      if (es.cast) {
+        if (es.cast.phase === 'windup') {
+          es.cast.frame++;
+          if (es.cast.frame >= cfg.windupFrames) {
+            es.cast.phase = 'surge';
+            es.cast.surgeFrame = 0;
+            state.mireFx.surges++;
+            var tp0 = mireTailPoint(e, es.cast.dirX, es.cast.dirY);
+            dropMirePool(e, tp0.x, tp0.y, cfg);
+            es.cast.drops++;
+            surgeMove = { moveX: es.cast.dirX * spd * cfg.surgeSpeedMul, moveY: es.cast.dirY * spd * cfg.surgeSpeedMul };
+          }
+        } else {
+          es.cast.frame++;
+          es.cast.surgeFrame++;
+          surgeMove = { moveX: es.cast.dirX * spd * cfg.surgeSpeedMul, moveY: es.cast.dirY * spd * cfg.surgeSpeedMul };
+          if (es.cast.surgeFrame % cfg.dropIntervalFrames === 0) {
+            var tp = mireTailPoint(e, es.cast.dirX, es.cast.dirY);
+            dropMirePool(e, tp.x, tp.y, cfg);
+            es.cast.drops++;
+          }
+          if (es.cast.surgeFrame >= cfg.surgeFrames) {
+            es.cast = null;
+          }
+        }
+      } else if (bossAlive) {
+        state.mireFx.bossFreezes++;
+      } else if (es.nextCast <= 1e-9) {
+        es.nextCast = cfg.castInterval;
+        var nextCast = selectMireCast(e, p, cfg);
+        if (nextCast) {
+          es.cast = nextCast;
+          es.surgeCount = (es.surgeCount || 0) + 1;
+          state.mireFx.casts++;
+          AudioEngine.playSfx('eliteAcid', 1);
+        } else {
+          state.mireFx.skips++;
+        }
+      }
+    }
+    if (surgeMove) return surgeMove;
+    if (es.cast && es.cast.phase === 'windup') return { moveX: 0, moveY: 0 };
+    if (es.cast && es.cast.phase === 'surge') {
+      return { moveX: es.cast.dirX * spd * cfg.surgeSpeedMul, moveY: es.cast.dirY * spd * cfg.surgeSpeedMul };
+    }
+    if (bossAlive) return { moveX: nx * spd * 0.75, moveY: ny * spd * 0.75 };
+    return { moveX: nx * spd, moveY: ny * spd };
+  }
+
+  // =========================================================================
+  // Signature Elite #7: 庇甲钟 (aegis_bell) — Channeled 3-Mob Armor Link
+  // 0 simRng consumption: scans 190 px for legal regular mobs (excluding Boss,
+  // other elites, runner, burrowed, phantoms), deterministic sort (dist2 asc,
+  // id asc), up to 3. <1 legal target -> recheck after 1.0 s.
+  // 0.75 s windup -> 3.50 s channel: linked mobs x0.35 dmg (break >260 px or
+  // death); bell speed x0.65 & x1.25 dmg taken; kill or unbalance during
+  // channel snaps links and applies 0.60 s unbalance to surviving linked mobs.
+  // =========================================================================
+  function findAegisTargetById(id) {
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].id === id) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function isAegisLegalTarget(target, bell) {
+    if (!target || target === bell || target.id === bell.id) return false;
+    if (target.hp <= 0) return false;
+    if (target.type === 'boss' || target.type === 'elite' || target.isElite) return false;
+    if (target.type === 'runner') return false;
+    if (target.burrowed) return false;
+    if (target.isMirage || target.type === 'mirage') return false;
+    return true;
+  }
+
+  function scanAegisTargets(bell, cfg) {
+    var r2 = cfg.scanRange * cfg.scanRange;
+    var cands = [];
+    for (var i = 0; i < enemyPool.count; i++) {
+      var cand = enemyPool.items[i];
+      if (!isAegisLegalTarget(cand, bell)) continue;
+      var dx = cand.x - bell.x;
+      var dy = cand.y - bell.y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 <= r2) {
+        cands.push({ id: cand.id, d2: d2 });
+      }
+    }
+    cands.sort(function (a, b) {
+      if (a.d2 !== b.d2) return a.d2 - b.d2;
+      return a.id - b.id;
+    });
+    var ids = [];
+    var limit = Math.min(cfg.maxLinks, cands.length);
+    for (var j = 0; j < limit; j++) ids.push(cands[j].id);
+    return ids;
+  }
+
+  function syncAegisLinks() {
+    var cfg = ELITE_BY_ID.aegis_bell;
+    var breakR2 = cfg.breakRange * cfg.breakRange;
+    for (var i = 0; i < enemyPool.count; i++) {
+      enemyPool.items[i].aegisLinked = false;
+    }
+    for (var bi = 0; bi < enemyPool.count; bi++) {
+      var bell = enemyPool.items[bi];
+      if (bell.eliteId !== 'aegis_bell' || !bell.eliteState || bell.hp <= 0) continue;
+      var es = bell.eliteState;
+      if (!es.cast) {
+        es.channeling = false;
+        if (es.linkedIds && es.linkedIds.length) es.linkedIds.length = 0;
+        continue;
+      }
+      var kept = [];
+      var ids = es.linkedIds || [];
+      for (var li = 0; li < ids.length; li++) {
+        var tid = ids[li];
+        var t = findAegisTargetById(tid);
+        var aliveAndLegal = !!(t && isAegisLegalTarget(t, bell));
+        var inRange = false;
+        if (aliveAndLegal) {
+          var dx = t.x - bell.x;
+          var dy = t.y - bell.y;
+          inRange = (dx * dx + dy * dy <= breakR2);
+        }
+        if (aliveAndLegal && inRange) {
+          kept.push(tid);
+          if (es.channeling) t.aegisLinked = true;
+        } else if (es.channeling) {
+          state.aegisFx.linksBroken++;
+        }
+      }
+      es.linkedIds = kept;
+      if (es.channeling && kept.length === 0) {
+        es.channeling = false;
+        es.cast = null;
+      }
+    }
+  }
+
+  function breakAegisChannel(e, reason) {
+    if (!e || e.eliteId !== 'aegis_bell' || !e.eliteState || !e.eliteState.channeling) return 0;
+    var es = e.eliteState;
+    var cfg = ELITE_BY_ID.aegis_bell;
+    var ids = es.linkedIds ? es.linkedIds.slice() : [];
+    es.channeling = false;
+    es.cast = null;
+    es.linkedIds = [];
+    syncAegisLinks();
+    state.aegisFx.breaks++;
+    state.aegisFx.lastBreakReason = reason || '';
+    var stunned = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var target = findAegisTargetById(ids[i]);
+      if (target && target.hp > 0 && isAegisLegalTarget(target, e)) {
+        applyEnemyStatus(target, 'unbalance', cfg.breakStunDuration);
+        spawnRingFx(target.x, target.y, target.radius + 14, cfg.stroke, 0.24, 3, 'ring');
+        spawnParticles(target.x, target.y, 4, cfg.stroke, 40, 120, 2, 3.5, { decorative: true });
+        stunned++;
+      }
+    }
+    state.aegisFx.mobsStunned += stunned;
+    spawnRingFx(e.x, e.y, e.radius + 26, cfg.vulnColor, 0.28, 4, 'ring');
+    return stunned;
+  }
+
+  function updateAegisBell(e, dt, p, nx, ny, dist, spd) {
+    var es = e.eliteState, cfg = ELITE_BY_ID.aegis_bell;
+    var bossAlive = isBossAlive();
+    if (es.resetAt !== state.time && state.phase === 'playing') {
+      if (!bossAlive) es.nextCast = Math.max(0, es.nextCast - dt);
+      if (es.cast) {
+        if (es.cast.phase === 'windup') {
+          es.cast.frame++;
+          if (es.cast.frame >= cfg.windupFrames) {
+            var breakR2 = cfg.breakRange * cfg.breakRange;
+            var surviving = [];
+            for (var li = 0; li < es.linkedIds.length; li++) {
+              var lt = findAegisTargetById(es.linkedIds[li]);
+              if (lt && isAegisLegalTarget(lt, e)) {
+                var ldx = lt.x - e.x, ldy = lt.y - e.y;
+                if (ldx * ldx + ldy * ldy <= breakR2) surviving.push(lt.id);
+              }
+            }
+            es.linkedIds = surviving;
+            if (surviving.length >= 1) {
+              es.cast.phase = 'channel';
+              es.cast.channelFrame = 0;
+              es.channeling = true;
+              state.aegisFx.channels++;
+              state.aegisFx.linksFormed += surviving.length;
+              syncAegisLinks();
+            } else {
+              es.cast = null;
+              es.channeling = false;
+              state.aegisFx.cancels++;
+            }
+          }
+        } else {
+          es.cast.frame++;
+          es.cast.channelFrame++;
+          if (es.cast.channelFrame >= cfg.channelFrames) {
+            es.cast = null;
+            es.channeling = false;
+            es.linkedIds = [];
+            syncAegisLinks();
+          }
+        }
+      } else if (bossAlive) {
+        state.aegisFx.bossFreezes++;
+      } else if (es.nextCast <= 1e-9) {
+        var targets = scanAegisTargets(e, cfg);
+        if (targets.length >= 1) {
+          es.nextCast = cfg.castInterval;
+          es.linkedIds = targets;
+          es.channeling = false;
+          es.cast = { phase: 'windup', frame: 0, channelFrame: 0 };
+          state.aegisFx.casts++;
+          AudioEngine.playSfx('eliteBell', 1);
+        } else {
+          es.nextCast = cfg.recheckDelay;
+          state.aegisFx.skips++;
+        }
+      }
+    }
+    if (es.cast && es.cast.phase === 'windup') return { moveX: 0, moveY: 0 };
+    if (es.channeling) return { moveX: nx * spd * cfg.channelSpeedMul, moveY: ny * spd * cfg.channelSpeedMul };
+    if (bossAlive) return { moveX: nx * spd * 0.75, moveY: ny * spd * 0.75 };
+    return { moveX: nx * spd, moveY: ny * spd };
+  }
+
+  function updatePrismEye(e, dt, p, spd) {
+    var es = e.eliteState, cfg = ELITE_BY_ID.prism_eye;
+    var bossAlive = isBossAlive();
+    var cast = es.cast;
+    if (es.resetAt !== state.time && state.phase === 'playing') {
+      if (!bossAlive) es.nextCast = Math.max(0, es.nextCast - dt);
+      if (cast && cast.phase !== 'afterglow') {
+        cast.remaining = Math.max(0, cast.remaining - dt);
+        if (cast.phase === 'track') {
+          var desired = Math.atan2(p.y - cast.oy, p.x - cast.ox);
+          var delta = desired - cast.ang;
+          var step = cfg.turnRate * dt;
+          cast.ang += clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -step, step);
+          if (cast.remaining <= 1e-9) {
+            cast.phase = 'lock';
+            cast.remaining = cfg.lockDuration;
+            state.prismFx.locks++;
+            AudioEngine.playSfx('elitePrismLock', 1);
+          }
+        }
+      } else {
+        if (cast) {
+          cast.afterglow -= dt;
+          if (cast.afterglow <= 1e-9) es.cast = cast = null;
+        }
+        if (bossAlive) {
+          state.prismFx.bossFreezes++;
+        } else if (!cast && es.nextCast <= 1e-9) {
+          // A warning always starts inside the arena, even on an edge entry.
+          e.x = clamp(e.x, 14, W - 14);
+          e.y = clamp(e.y, 76, H - 14);
+          e.enteredArena = true;
+          es.nextCast = cfg.castInterval;
+          es.cast = cast = {
+            phase: 'track',
+            ox: e.x, oy: e.y,
+            ang: Math.atan2(p.y - e.y, p.x - e.x),
+            remaining: cfg.trackDuration,
+            afterglow: 0
+          };
+          state.prismFx.casts++;
+          AudioEngine.playSfx('elitePrismTrack', 1);
+        }
+      }
+    }
+    if (cast && cast.phase !== 'afterglow') return { moveX: 0, moveY: 0 };
+    var moveSpd = bossAlive ? spd * 0.75 : spd;
+    return boomerangMoveVel(e.x, e.y, p.x, p.y, e.flankDir, moveSpd, bossAlive || !e.enteredArena, cfg);
+  }
+
+  function firePrismBeam(cast, p) {
+    if (state.phase !== 'playing') return;
+    var cfg = ELITE_BY_ID.prism_eye;
+    cast.phase = 'afterglow';
+    cast.remaining = 0;
+    cast.afterglow = cfg.afterglowDuration;
+    state.prismFx.shots++;
+    var dx = p.x - cast.ox, dy = p.y - cast.oy;
+    var ux = Math.cos(cast.ang), uy = Math.sin(cast.ang);
+    var proj = dx * ux + dy * uy;
+    var dPerp = Math.abs(dx * uy - dy * ux);
+    if (proj >= 0 && dPerp <= cfg.halfWidth + p.radius) {
+      var shield = p.shield;
+      var lost = hurtPlayer(cfg.skillDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      if (lost > 0 || p.shield < shield) {
+        state.prismFx.hits++;
+        state.prismFx.hpLost += lost;
+      }
+    }
+  }
+
+  function snapshotScorpion(e) {
+    if (!e || e.eliteId !== 'ricochet_scorpion' || !e.eliteState) return null;
+    var es = e.eliteState;
+    var c = es.cast;
+    return {
+      move: c ? 'aim' : 'idle',
+      nextCast: Number(es.nextCast.toFixed(4)),
+      cast: c ? {
+        wall: c.wall,
+        wallIdx: c.wallIdx,
+        frame: c.frame,
+        windupFrames: c.windupFrames,
+        startX: Number(c.startX.toFixed(2)),
+        startY: Number(c.startY.toFixed(2)),
+        bx: Number(c.bx.toFixed(2)),
+        by: Number(c.by.toFixed(2)),
+        endX: Number(c.endX.toFixed(2)),
+        endY: Number(c.endY.toFixed(2)),
+        dEB: Number(c.dEB.toFixed(2)),
+        dBP: Number(c.dBP.toFixed(2)),
+        totalDist: Number(c.totalDist.toFixed(2)),
+        moves: c.moves ? c.moves.map(function (m) { return { frame: m.frame, x: m.x, y: m.y }; }) : []
+      } : null
+    };
+  }
+
   function updateEnemies(dt) {
     var p = state.player;
     var st = state.stats;
+    var dominoLandings = null;
+    var mirageOwners = null;
+    var boomerangOwners = null;
+    var prismShots = null;
     var giantSteps = getSizeSteps();
     var anyTreeAlive = false;
     var anyWallAlive = false;
@@ -13772,6 +17753,7 @@
 
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
+      if (e.isMirage && e.burrowed) continue;
       if (e.giantHitCd > 0) e.giantHitCd = Math.max(0, e.giantHitCd - dt);
       if (e.orbitHitCd > 0) e.orbitHitCd = Math.max(0, e.orbitHitCd - dt);
       if (e.slashHitCd > 0) e.slashHitCd = Math.max(0, e.slashHitCd - dt);
@@ -13820,6 +17802,10 @@
       if (e.unbalanceTimer > 0) {
         e.unbalanceTimer = Math.max(0, e.unbalanceTimer - dt);
         isUnbalanced = true;
+        if (e.eliteId === 'aegis_bell' && e.eliteState && e.eliteState.channeling) {
+          breakAegisChannel(e, 'unbalance');
+        }
+        if (e.eliteId === 'prism_eye') cancelSignatureEliteCast(e, 'unbalance');
       }
       if (e.snail) {
         if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
@@ -13844,6 +17830,7 @@
         e.aiTimer -= dt;
         if (e.aiTimer <= 0) {
           var escX = e.x, escY = e.y;
+          e.aegisLinked = false;
           enemyPool.freeAt(i);
           state.monsterFx.runnerEscaped++;
           spawnParticles(escX, escY, 8, '#FFC93C', 40, 130, 2, 4, { decorative: true });
@@ -13917,7 +17904,7 @@
 
       var moveX = 0, moveY = 0;
 
-      if (isUnbalanced) {
+      if (isUnbalanced || e.isMirage) {
         // Unbalanced / stunned: halts voluntary movement and AI actions (ROUND4 §1.2)
         moveX = 0;
         moveY = 0;
@@ -13963,6 +17950,38 @@
           moveX = nx * spd;
           moveY = ny * spd;
         }
+      } else if (e.sundial) {
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (state.phase === 'playing') updateSundialMantis(e, dt, p);
+        if (!e.sundial.cast) {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.whale) {
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (state.phase === 'playing') updateTideWhale(e, dt, p);
+        if (!e.whale.cast) {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.siphon) {
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (state.phase === 'playing') updateSiphonJelly(e, dt, p);
+        if (!e.siphon.cast) {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.kirin) {
+        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (state.phase === 'playing') updateMirrorKirin(e, dt, p);
+        if (!e.kirin.cast) {
+          moveX = nx * spd;
+          moveY = ny * spd;
+        }
+      } else if (e.isElite && e.eliteId) {
+        var sigMove = updateSignatureElite(e, dt, p, nx, ny, dist, spd);
+        moveX = sigMove.moveX;
+        moveY = sigMove.moveY;
       } else if (e.type === 'boss') {
         // Colossus form mechanics.
         var bForm = e.bossForm || 'summon';
@@ -14159,7 +18178,10 @@
           moveY = ny * spd * 1.35;
           if (e.fuseTimer <= 0) {
             var bx = e.x, by = e.y;
+            var wasBomberLinked = e.aegisLinked;
+            e.aegisLinked = false;
             enemyPool.freeAt(i);
+            if (wasBomberLinked) syncAegisLinks();
             triggerBomberExplosion(bx, by, 85, 20);
             continue;
           }
@@ -14332,8 +18354,10 @@
         moveY = ny * spd;
         if (dist < 200 && !state.dash.dashing) {
           var pull = 16 + (1 - dist / 200) * 58;
+          var beforePullX = p.x, beforePullY = p.y;
           p.x = clamp(p.x - nx * pull * dt, p.radius + 4, W - p.radius - 4);
           p.y = clamp(p.y - ny * pull * dt, p.radius + 4, H - p.radius - 4);
+          if (eliteBarricades.length) resolveRampartMovement(p, beforePullX, beforePullY);
         }
       } else if (behavior === 'kiter') {
         // Kiter (ROUND 5.12a): holds a 240-280px band and strafes while its
@@ -14431,7 +18455,7 @@
 
       // Soft separation from neighbors in same grid cell (prevents single-pixel stacking)
       var sepX = 0, sepY = 0;
-      if (e.type !== 'boss') {
+      if (e.type !== 'boss' && !e.isMirage) {
         var cx = clamp(Math.floor(e.x / GRID_CELL), 0, GRID_COLS - 1);
         var cy = clamp(Math.floor(e.y / GRID_CELL), 0, GRID_ROWS - 1);
         var cell = cy * GRID_COLS + cx;
@@ -14442,6 +18466,7 @@
           var otherIdx = gridBuckets[base + sIdx];
           if (otherIdx === i || otherIdx >= enemyPool.count) continue;
           var o = enemyPool.items[otherIdx];
+          if (o.isMirage) continue;
           var sdx = e.x - o.x;
           var sdy = e.y - o.y;
           var minSep = e.radius + o.radius;
@@ -14456,11 +18481,21 @@
         }
       }
 
-      e.x += (moveX + e.vx + sepX) * dt;
-      e.y += (moveY + e.vy + sepY) * dt;
+      var dominoCast = e.eliteId === 'domino_toad' && e.eliteState.cast;
+      var dominoFlight = dominoCast && dominoCast.hopStart;
+      var foxWindup = e.eliteId === 'mirage_fox' && e.eliteState.cast && !e.eliteState.cast.points;
+      var batWindup = isBoomerangWindupPinned(e);
+      var mireWindup = isMireWindupPinned(e);
+      var prismCast = e.eliteId === 'prism_eye' && e.eliteState.cast;
+      var prismPinned = prismCast && prismCast.phase !== 'afterglow';
+      var pinned = dominoFlight || foxWindup || batWindup || mireWindup || prismPinned || e.isMirage;
+      if (!pinned) {
+        e.x += (moveX + e.vx + sepX) * dt;
+        e.y += (moveY + e.vy + sepY) * dt;
+      }
 
       // Solid pathing block by living w_wall barricade (ROUND4 §3)
-      if (anyWallAlive) {
+      if (anyWallAlive && !pinned) {
         for (var wi3 = 0; wi3 < deployPool.count; wi3++) {
           var wd = deployPool.items[wi3];
           if (wd.kind !== 'wall' || wd.hp <= 0) continue;
@@ -14483,7 +18518,9 @@
       // Keep priest / spitter inside arena once entered. The latch matters
       // (Codex fix): a retreat that crosses the boundary must still be clamped
       // back — testing "currently inside" before clamping never re-admits it.
-      if (e.type === 'priest' || e.type === 'spitter' || e.type === 'broodmother' || e.type === 'kiter' || e.type === 'runner') {
+      if (e.type === 'priest' || e.type === 'spitter' || e.type === 'broodmother' || e.type === 'kiter' || e.type === 'runner' ||
+          e.eliteId === 'ricochet_scorpion' || (e.eliteId === 'boomerang_bat' && !batWindup) || (e.eliteId === 'mirage_fox' && !foxWindup) || (e.eliteId === 'mire_slug' && !mireWindup) || e.eliteId === 'aegis_bell' ||
+          e.eliteId === 'prism_eye') {
         if (e.x > 14 && e.x < W - 14 && e.y > 76 && e.y < H - 14) e.enteredArena = true;
         if (e.enteredArena) {
           e.x = clamp(e.x, 14, W - 14);
@@ -14517,10 +18554,16 @@
           applyEnemyStatus(e, 'unbalance', 0.6);
         }
         // Re-check distance after strong knockback push
-        e.x += gnx * 9 * e.kbRes;
-        e.y += gny * 9 * e.kbRes;
-        pDist = Math.hypot(e.x - p.x, e.y - p.y);
+        if (!batWindup && !mireWindup && !prismPinned) {
+          e.x += gnx * 9 * e.kbRes;
+          e.y += gny * 9 * e.kbRes;
+          pDist = Math.hypot(e.x - p.x, e.y - p.y);
+        }
       }
+
+      // Images still take ordinary status, weapon and Giant hits. Their
+      // movement and shared damage resolve as one cast below.
+      if (e.isMirage) continue;
 
       // Enemy attacking a living targeted building (wall, moneytree, bombtower; ROUND4 §1.6 & §3)
       if (!isUnbalanced && targetBuilding && targetBuilding.hp > 0) {
@@ -14565,7 +18608,9 @@
       }
 
       // Enemy contact damage against player (0.4s invuln window, §3)
-      if (!isUnbalanced && !e.burrowed && pDist < hitDist - 1.5) {
+      // In flight the toad is still a target. Its landing uses the pad's
+      // quake radius and damage instead of an additional body hit.
+      if (!isUnbalanced && !e.burrowed && !dominoFlight && pDist < hitDist - 1.5) {
         var cDmg = (behavior === 'charger' && e.aiState === 2) ? (ENEMY_DEFS.charger.dashDmg || 16) : e.dmg;
         hurtPlayer(Math.round(cDmg * auraMul));
       }
@@ -14574,7 +18619,42 @@
         if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
         else strikeSpiderBands(e, p);
       }
+      if (dominoFlight && e.eliteState.cast === dominoCast && dominoCast.frame === ELITE_BY_ID.domino_toad.beatFrames[dominoCast.beat]) {
+        if (!dominoLandings) dominoLandings = [];
+        dominoLandings.push({ owner: e, cast: dominoCast });
+      }
+      if (e.eliteId === 'mirage_fox' && e.eliteState.cast) {
+        if (!mirageOwners) mirageOwners = [];
+        mirageOwners.push({ owner: e, cast: e.eliteState.cast });
+      }
+      if (e.eliteId === 'boomerang_bat' && e.eliteState.cast && e.eliteState.cast.frame >= ELITE_BY_ID.boomerang_bat.windupFrames) {
+        if (!boomerangOwners) boomerangOwners = [];
+        boomerangOwners.push({ owner: e, cast: e.eliteState.cast });
+      }
+      if (prismCast && prismCast.phase === 'lock' && prismCast.remaining <= 1e-9 && e.eliteState.cast === prismCast) {
+        if (!prismShots) prismShots = [];
+        prismShots.push({ owner: e, cast: prismCast });
+      }
     }
+    // Ordinary contact, including contact from other enemies, resolves
+    // first. Revive, defeat or unbalance can clear the cast before a quake.
+    if (dominoLandings) {
+      dominoLandings.forEach(function (landing) {
+        if (landing.owner.eliteState && landing.owner.eliteState.cast === landing.cast) resolveDominoBeat(landing.owner, p);
+      });
+    }
+    if (mirageOwners) mirageOwners.forEach(function (entry) {
+      var owner = entry.owner;
+      if (owner.eliteState && owner.eliteState.cast === entry.cast) advanceMirageCast(owner, p, dt);
+    });
+    if (boomerangOwners) boomerangOwners.forEach(function (entry) {
+      var owner = entry.owner;
+      if (owner.eliteState && owner.eliteState.cast === entry.cast) advanceBoomerangCast(owner, p);
+    });
+    if (prismShots) prismShots.forEach(function (entry) {
+      if (entry.owner.eliteState && entry.owner.eliteState.cast === entry.cast) firePrismBeam(entry.cast, p);
+    });
+    syncAegisLinks();
   }
 
   function spawnEnemyBullet(x, y, vx, vy, damage) {
@@ -14587,6 +18667,10 @@
     b.damage = damage;
     b.radius = 6;
     b.life = 3.8;
+    b.kind = 'orb';
+    b.ownerId = 0;
+    b.bounceLeft = 0;
+    b.bounced = false;
   }
 
   function fireBossRing(x, y, count, speed, damage) {
@@ -14674,6 +18758,7 @@
           var ly = b.lobEndY;
           if (b.kind === 'bbq_lob') {
             var bbqHitR = 26;
+            damageRampartsInRadius(lx, ly, bbqHitR, b.damage);
             for (var bi = enemyPool.count - 1; bi >= 0; bi--) {
               var be = enemyPool.items[bi];
               var bdx = be.x - lx;
@@ -14710,6 +18795,7 @@
             }
           } else if (b.kind === 'scatter_main') {
             var mainR = 42;
+            damageRampartsInRadius(lx, ly, mainR, b.damage);
             for (var si = enemyPool.count - 1; si >= 0; si--) {
               var se = enemyPool.items[si];
               var sdx = se.x - lx;
@@ -14759,6 +18845,7 @@
           } else if (b.kind === 'mortar_shell') {
             // w_mortar 大喇叭: splash radius 64
             var mortR = 64;
+            damageRampartsInRadius(lx, ly, mortR, b.damage);
             for (var msi = enemyPool.count - 1; msi >= 0; msi--) {
               var mse = enemyPool.items[msi];
               var msdx = mse.x - lx;
@@ -14778,6 +18865,7 @@
           } else if (b.kind === 'bombtower_bomb') {
             // w_bombtower normal small bomb splash (r=34)
             var btbR = 34;
+            damageRampartsInRadius(lx, ly, btbR, b.damage);
             for (var bti = enemyPool.count - 1; bti >= 0; bti--) {
               var bte = enemyPool.items[bti];
               var btdx = bte.x - lx;
@@ -14795,6 +18883,7 @@
           } else {
             // scatter_mini small-radius explosion
             var miniR = 30;
+            damageRampartsInRadius(lx, ly, miniR, b.damage);
             for (var smi = enemyPool.count - 1; smi >= 0; smi--) {
               var sme = enemyPool.items[smi];
               var smdx = sme.x - lx;
@@ -14829,10 +18918,16 @@
         }
       }
 
+      var bulletX = b.x, bulletY = b.y;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
       if (b.life <= 0 || b.x < -30 || b.x > W + 30 || b.y < -30 || b.y > H + 30) {
+        pBulletPool.freeAt(i);
+        continue;
+      }
+
+      if (eliteBarricades.length && playerBulletHitsRamparts(b, bulletX, bulletY)) {
         pBulletPool.freeAt(i);
         continue;
       }
@@ -14966,10 +19061,129 @@
     }
   }
 
+  function playerBulletHitsRamparts(b, x, y) {
+    // For the two-slot pool, at most two ordered impacts can occur per step.
+    for (var pass = 0; pass < RAMPART_CAP; pass++) {
+      var first = null, firstT = Infinity;
+      for (var i = 0; i < eliteBarricades.length; i++) {
+        var wall = eliteBarricades[i];
+        if (bulletAlreadyHit(b, wall.hitId)) continue;
+        var t = rampartSweep(wall, x, y, b.x, b.y, b.radius);
+        if (t < firstT) { firstT = t; first = wall; }
+      }
+      if (!first) return false;
+      recordBulletHit(b, first.hitId);
+      damageRampart(first, b.damage);
+      if (b.pierceLeft <= 0) return true;
+      b.pierceLeft--;
+    }
+    return false;
+  }
+
   function updateEnemyBullets(dt) {
     var p = state.player;
     for (var i = eBulletPool.count - 1; i >= 0; i--) {
       var b = eBulletPool.items[i];
+      if (b.kind === 'ricochet') {
+        var prevX = b.x, prevY = b.y;
+        var segs = [];
+        var stepSpd = Math.hypot(b.vx, b.vy) || 340;
+        var stepDist = stepSpd * dt;
+        var bouncedThisStep = false;
+        if (b.bounceLeft > 0) {
+          var distToB = Math.hypot(b.bx - prevX, b.by - prevY);
+          if (stepDist >= distToB - 1e-6) {
+            segs.push([prevX, prevY, b.bx, b.by]);
+            b.bounceLeft = 0;
+            b.bounced = true;
+            bouncedThisStep = true;
+            b.vx = b.rvx;
+            b.vy = b.rvy;
+            var remDt = Math.max(0, dt - distToB / stepSpd);
+            b.x = b.bx + b.vx * remDt;
+            b.y = b.by + b.vy * remDt;
+            segs.push([b.bx, b.by, b.x, b.y]);
+            state.eliteFx.ricochetBounces++;
+            var bFlashDur = ELITE_BY_ID.ricochet_scorpion.bounceFlashDur;
+            state.eliteFx.bounceFlashes.push({ x: b.bx, y: b.by, life: bFlashDur, maxLife: bFlashDur });
+            spawnRingFx(b.bx, b.by, 34, '#A8FF3E', 0.28, 4, 'ring');
+            spawnParticles(b.bx, b.by, 6, '#A8FF3E', 45, 130, 2, 4, { decorative: true });
+            AudioEngine.playSfx('eliteRicochet', 2, { rate: 1.25 });
+          } else {
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            segs.push([prevX, prevY, b.x, b.y]);
+          }
+        } else {
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          segs.push([prevX, prevY, b.x, b.y]);
+        }
+        b.life -= dt;
+
+        // Wall & Bombtower can intercept ricochet needles along the swept path.
+        var blockedRic = false;
+        if (deployPool.count > 0) {
+          for (var diRic = 0; diRic < deployPool.count && !blockedRic; diRic++) {
+            var bdRic = deployPool.items[diRic];
+            if (bdRic.hp <= 0 || (bdRic.kind !== 'wall' && bdRic.kind !== 'bombtower')) continue;
+            var brRic = (bdRic.radius || 18) + b.radius;
+            var brRicSq = brRic * brRic;
+            for (var sgi = 0; sgi < segs.length; sgi++) {
+              var sg = segs[sgi];
+              if (sundialSegmentDistanceSq(bdRic.x - sg[0], bdRic.y - sg[1], bdRic.x - sg[2], bdRic.y - sg[3]) <= brRicSq) {
+                var lostRic = Math.min(bdRic.hp, b.damage);
+                bdRic.hp = Math.max(0, bdRic.hp - b.damage);
+                bdRic.hitFlash = 0.12;
+                if (bdRic.kind === 'wall') {
+                  state.weaponFx.wallHpLost += lostRic;
+                  updateWallHpField();
+                  AudioEngine.playSfx('wallHit', 3, { rand: fxRng() });
+                }
+                spawnParticles(bdRic.x, bdRic.y, 4, '#A8FF3E', 35, 105, 2, 3.5, { decorative: true });
+                eBulletPool.freeAt(i);
+                blockedRic = true;
+                break;
+              }
+            }
+          }
+        }
+        if (blockedRic) continue;
+
+        // Player swept collision check.
+        var rrRic = p.radius + b.radius - 2;
+        var rrRicSq = rrRic * rrRic;
+        var hitPlayerRic = false;
+        for (var pgi = 0; pgi < segs.length; pgi++) {
+          var psg = segs[pgi];
+          if (sundialSegmentDistanceSq(p.x - psg[0], p.y - psg[1], p.x - psg[2], p.y - psg[3]) <= rrRicSq) {
+            hitPlayerRic = true;
+            break;
+          }
+        }
+        if (hitPlayerRic) {
+          var ricDmg = b.damage;
+          var wasInvuln = state.player.invuln > 0;
+          eBulletPool.freeAt(i);
+          var lostHpRic = hurtPlayer(ricDmg);
+          if (!wasInvuln && state.phase !== 'ready') {
+            state.eliteFx.ricochetHits++;
+            state.eliteFx.ricochetHpLost += lostHpRic || 0;
+          }
+          continue;
+        }
+
+        // Destroy once post-bounce needle exits the opposite playable wall (or expires).
+        var exitedAfterBounce = b.bounced && !bouncedThisStep && (
+          b.x < SCORPION_PLAY_MIN_X - b.radius || b.x > SCORPION_PLAY_MAX_X + b.radius ||
+          b.y < SCORPION_PLAY_MIN_Y - b.radius || b.y > SCORPION_PLAY_MAX_Y + b.radius
+        );
+        if (b.life <= 0 || exitedAfterBounce || b.x < -30 || b.x > W + 30 || b.y < -30 || b.y > H + 30) {
+          eBulletPool.freeAt(i);
+        }
+        continue;
+      }
+
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
@@ -15529,6 +19743,423 @@
         H: '#FFF8C4', S: '#B88412'
       }, 2, true);
 
+      // 8b) Signature Elite #1 · 折壁蝎 (ricochet_scorpion): original 22x20 pixel matrices (2px/cell = 44x40)
+      // Wide splayed serrated iron pincers, segmented steel-cyan carapace, high arched neon-lime crystal tail.
+      var scorpionIdle = [
+        '........kkkkkk........',
+        '.......kHNNNNHk.......',
+        '......kNNHNNHNNk......',
+        '.......kkNNNNkk.......',
+        '.kkk....kBNNBk....kkk.',
+        'kLBkk...kDBBDk...kkBLk',
+        'kLLBkk..kBNNBk..kkBLLk',
+        'kBkkLBk.kDBBDk.kBLkkBk',
+        'kk..kBBkkLLLLkkBBk..kk',
+        '...kDBBBLBBBBLBBBDk...',
+        '....kkDBBBNNBBBDkk....',
+        '..kkk.kBBLLLLBBk.kkk..',
+        '.kDBkkDBBBBBBBBDkkBDk.',
+        'kDk.kkDDDDDDDDDDkk.kDk',
+        'kk.kDBkBBBBBBBBkBDk.kk',
+        '..kDk.kDDLLLLDDk.kDk..',
+        '.kDk..kDDDDDDDDk..kDk.',
+        '.kk..kDk.kkkk.kDk..kk.',
+        '....kDk........kDk....',
+        '....kk..........kk....'
+      ];
+      var scorpionAim = [
+        '......kkHNNNNHkk......',
+        '.....kNHHHNNHHHNk.....',
+        '.....kNNHNNNNHNNk.....',
+        '......kkNNNNNNkk......',
+        '.......kBNNNNBk.......',
+        '.kkk...kDBNNBDk...kkk.',
+        'kLLkk..kBNNNNBk..kkLLk',
+        'kBkkBk.kDBBBBDk.kBkkBk',
+        'kB..kBkkLLNNLLkkBk..Bk',
+        'kk.kDBBBLBBBBLBBBDk.kk',
+        '...kkDBBBNHHNBBBDkk...',
+        '.kkk.kBBLLLLLLBBk.kkk.',
+        'kDBkkDBBBBBBBBBBDkkBDk',
+        'kDk.kkDDDDDDDDDDkk.kDk',
+        'kk.kDBkBBBBBBBBkBDk.kk',
+        '..kDk.kDDLLLLDDk.kDk..',
+        '.kDk..kDDDDDDDDk..kDk.',
+        '.kk..kDk.kkkk.kDk..kk.',
+        '....kDk........kDk....',
+        '....kk..........kk....'
+      ];
+      var scorpionPalette = {
+        k: '#1E2430', B: '#4B8B9E', D: '#2E5B6B', L: '#7AC0D2',
+        N: '#A8FF3E', H: '#EEFFBA'
+      };
+      cache.enemy_elite_ricochet_scorpion = bakeMatrix(scorpionIdle, scorpionPalette, 2, true);
+      cache.enemy_elite_ricochet_scorpion_aim = bakeMatrix(scorpionAim, scorpionPalette, 2, true);
+
+      // Signature Elite #2 · 筑栅犸: original 24×20 pixel matrices, baked at 48×40.
+      var mammothPalette = {
+        B: '#241C18', R: '#8A7B6E', D: '#5C5047', L: '#AA9989',
+        O: '#C5A772', I: '#FFE396', Y: '#FFB03B'
+      };
+      var mammothIdle = [
+        '....II.....I.....II.....',
+        '...IOI....IOI....IOI....',
+        '..IOOI...IOOI...IOOI....',
+        '..IOOBIIIIIOBIIIIOOB....',
+        '...BRROORROORROORRB.....',
+        '..BRLLRRRLLRRRLLRRRB....',
+        '..BRRRRRRRRRRRRRRRRBB...',
+        '.BRRLLLRRRLLLRRRRROOB...',
+        '.BRRLLLLRRLLLRRRROORRB..',
+        '.BRRRRLLRRRRRRRRBRBOOB..',
+        '.BRRRRRRRRRRRRROBYBOOB..',
+        '.BDRRRRRDRRRDRROBOOORB.I',
+        '..BDRRDRRRRRRDBORRRRBI.I',
+        '..BDDDDRDDDDDBIORRDOOIOI',
+        '..BRRBBBBDBRBIOORDDIIOIB',
+        '..BDR.BDR.BDRBIIODDBIIB.',
+        '..BDR.BDR.BDR.BDDRODBB..',
+        '..BDR.BDR.BDR..BRDDRB...',
+        '..BDB.BDB.BDB...BOOB....',
+        '..BBB.BBB.BBB...BBBB....',
+      ];
+      var mammothStomp = [
+        '....II.....I.....II.....',
+        '...IOI....IOI....IOI...I',
+        '..IOOI...IOOI...IOOI..II',
+        '..IOOBIIIIIOBIIIIOOB.IOI',
+        '...BRROORROORROORRBBIOIB',
+        '..BRLLRRRLLRRRLLRRBOIIB.',
+        '..BRRRRRRRRRRRRRROOIIIB.',
+        '.BRRLLLRRRLLLRRRRBRBOB..',
+        '.BRRLLLLRRLLLRRRROBYOB..',
+        '.BRRRRLLRRRRRRRRRRROOB..',
+        '.BRRRRRRRRRRRRROBRRRRB..',
+        '.BDRRRRRDRRRDRROORRDDRB.',
+        '..BDRRDRRRRRRDBIORRDRDB.',
+        '..BDDDDRDDDDDBIOORDODDB.',
+        '..BRRBBBBDBRBIIODDROOB..',
+        '..BDR.BDR.BDRBIDDRDBB...',
+        '..BDR.BDR.BDR.BDORRB....',
+        '..BDR.BDR.BDR..BYB......',
+        '..BDB.BDB.BDB....Y..Y...',
+        '..BBB.BBB.BBB......Y....',
+      ];
+      cache.enemy_elite_rampart_mammoth = bakeMatrix(mammothIdle, mammothPalette, 2, true);
+      cache.enemy_elite_rampart_mammoth_stomp = bakeMatrix(mammothStomp, mammothPalette, 2, true);
+
+      // 8d) Signature Elite #3 · 叠鼓蟾: original 22×20 pixel matrices.
+      var toadIdle = [
+        '......................',
+        '......kk......kk......',
+        '.....kLLk....kLLk.....',
+        '....kLLGk....kGLLk....',
+        '...kGLkYkkkkkkYkLGk...',
+        '..kGGkYYGGGGGGYYkGGk..',
+        '..kGkOOYGGGGGGYOOkGk..',
+        '.kGkOKYkDDDDDDkYKOkGk.',
+        '.kGkYYOkDkkkkDkOYYkGk.',
+        'kDDkOOOkGDDDDGkOOOkDDk',
+        'kDGkkkkLGGGGGGLkkkkGDk',
+        'kDGGLLGGkkkkkkGGLLGGDk',
+        'kGLGGGGkDDDDDDkGGGGLGk',
+        'kGGDkDDGDDDDDDGDDkDGGk',
+        '.kDk.kGDDDDDDDDGk.kDk.',
+        '.kGk..kGGDDDDGGk..kGk.',
+        'kLGk...kLLGGLLk...kGLk',
+        'kDGk..kLGDDDDGGk..kGDk',
+        '.kk...kDDkkkkDDk...kk.',
+        '.......kk....kk.......',
+      ];
+      var toadHop = [
+        '.......kk....kk.......',
+        '......kLLk..kLLk......',
+        '.....kLGGk..kGGLk.....',
+        '....kGLkYkkkkYkLGk....',
+        '...kGLkYGGGGGGYkLGk...',
+        '..kGGkYYGGGGGGYYkGGk..',
+        '.kGkkOOYGGGGGGYOOkkGk.',
+        'kGkROYYkDDDDDDkYYORkGk',
+        'kGkRYYOkDkkkkDkOYYRkGk',
+        'kDkROOOkGDDDDGkOOORkDk',
+        'kDGkROOkGGGGGGkOORkGDk',
+        '.kDGkkkGkkkkkkGkkkGDk.',
+        '..kGGLLkDDDDDDkLLGGk..',
+        '.kLGDDGDDDDDDDDGDDGLk.',
+        'kLGk.kGDDDDDDDDGk.kGGk',
+        'kDDk..kGGDDDDGGk..kDDk',
+        '.kk...kLLGGGGLLk...kk.',
+        '.....kLGDDDDDDGGk.....',
+        '.....kDDkkkkkkDDk.....',
+        '......kk......kk......',
+      ];
+      var toadPalette = {
+        k: '#19241B', D: '#435B39', G: '#6B8C4E', L: '#AAB86E',
+        K: '#5B401F', R: '#B66C2C', O: '#FFA826', Y: '#FFF0A8'
+      };
+      cache.enemy_elite_domino_toad = bakeMatrix(toadIdle, toadPalette, 2, true);
+      cache.enemy_elite_domino_toad_hop = bakeMatrix(toadHop, toadPalette, 2, true);
+
+      // 蜕影狐: three fanned tails, narrow mask, and solid or hollow chest diamond.
+      var mirageFox = [
+        '.........kkkk.........',
+        '........kWWWWk........',
+        '........kWVVWk........',
+        '.kk.....kVVVVk.....kk.',
+        'kWWk....kVDDVk....kWWk',
+        'kWVk...kDDDDDDk...kVWk',
+        'kVVk..k.kDDDDk.k..kVVk',
+        '.kVVkkWk.kkkk.kWkkVVk.',
+        '.kVVkWVVkkVVkkVVWkVVk.',
+        '..kVDkVVVVVVVVVVkDVk..',
+        '..kDDkWLWWWWWWLWkDDk..',
+        '...kDkWLkWWWWkLWkDk...',
+        '....kkWWWWWWWWWWkk....',
+        '.....kVWkkkkkkWVk.....',
+        '......kVVVFFVVVk......',
+        '.....kVVVFGGFVVVk.....',
+        '.....kVDFGGGGFDVk.....',
+        '.....kDDDFGGFDDDk.....',
+        '......kDDDFFDDDk......',
+        '......kkk....kkk......'
+      ];
+      var miragePalette = { k: '#21152B', W: '#F0E8FF', V: '#7D52A8', D: '#53366E', L: '#B994E0' };
+      cache.enemy_elite_mirage_fox = bakeMatrix(mirageFox,
+        Object.assign({}, miragePalette, { F: '#FFE987', G: '#FFD23C' }), 2, true);
+      cache.enemy_elite_mirage_decoy = bakeMatrix(mirageFox,
+        Object.assign({}, miragePalette, { F: '#DCC2FF' }), 2, true);
+
+      // 回镰蝠 (boomerang_bat): 24x18 crescent-wing bat holding or missing its cream bone scythe, plus 16x16 rotating scythe.
+      var batIdle = [
+        '.kk.....k......k.....kk.',
+        'kLLk...kWk....kWk...kLLk',
+        'kWWLk.kWDWk..kWDWk.kLWWk',
+        'kWWWLkWDDDWkkWDDDWkLWWWk',
+        'kWWWWWWDDCDDDDCDDWWWWWWk',
+        'kWWLWWWDDDDDDDDDDWWWLWWk',
+        'kWWWWWWWDWDDDDWDWWWWWWWk',
+        '.kWWkWWkDDWWWWDDkWWkWWk.',
+        '.kWk.kWkDkBBBBkDkWk.kWk.',
+        '..k..kWkBBBBBBBBkWk..k..',
+        '.....kWkBBSSSSBBkWk.....',
+        '......kkBBk..kBBkk......',
+        '.......kBSk..kSBk.......',
+        '.......kBBk..kBBk.......',
+        '........kBCkkCBk........',
+        '.........kkBBkk.........',
+        '..........kkkk..........',
+        '........................'
+      ];
+      var batThrow = [
+        'kLLk....k......k....kLLk',
+        'kWWLk..kWk....kWk..kLWWk',
+        'kWWWLkkWDWk..kWDWkkLWWWk',
+        'kWWWWWWDDDWkkWDDDWWWWWWk',
+        'kWWLWWWDDCDDDDCDDWWWLWWk',
+        'kWWWWWWDDDDDDDDDDWWWWWWk',
+        'kWWkWWWWDWDDDDWDWWWWkWWk',
+        '.kk.kWWkDDWWWWDDkWWk.kk.',
+        '....kWk.kDDDDDDk.kWk....',
+        '.....k..kDDWWDDk..k.....',
+        '........kDDDDDDk........',
+        '........kDk..kDk........',
+        '........kCk..kCk........',
+        '.........k....k.........',
+        '........................',
+        '........................',
+        '........................',
+        '........................'
+      ];
+      var scytheProj = [
+        '.....kkkkkk.....',
+        '...kkBBBBBBkk...',
+        '..kBBBBSSSSBBk..',
+        '.kBBBSSkkkkSBBk.',
+        '.kBBSkk....kkBk.',
+        'kBBSk........kk.',
+        'kBBk............',
+        'kBSk............',
+        'kBBk......kk....',
+        'kBBSk....kCCk...',
+        '.kBBSk..kCSBk...',
+        '.kBBBSSkSBBk....',
+        '..kBBBBBBBk.....',
+        '...kkBBBBk......',
+        '.....kkkk.......',
+        '................'
+      ];
+      var batPalette = {
+        k: '#1A1B2E', W: '#8E2E52', D: '#581934', L: '#C44D78',
+        C: '#FF7350', B: '#FFF4D6', S: '#D9C396'
+      };
+      cache.enemy_elite_boomerang_bat = bakeMatrix(batIdle, batPalette, 2, true);
+      cache.enemy_elite_boomerang_bat_throw = bakeMatrix(batThrow, batPalette, 2, true);
+      cache.proj_elite_scythe = bakeMatrix(scytheProj, batPalette, 2, true);
+
+      // 蚀迹蛞 (mire_slug): 24x18 undulating giant sea-slug with twin antennae, four fluorescent dorsal acid glands,
+      // and ruffled toothed lateral skirt; surge pose sweeps the antennae back, flares the glands bright, and trails acid droplets.
+      var slugIdle = [
+        '.....kk..........kk.....',
+        '....kAAk........kAAk....',
+        '.....kGk........kGk.....',
+        '.....kGGk..kk..kGGk.....',
+        '....kGGGGkkAAkkGGGGk....',
+        '...kGLLGGGAHHAGGGLLGk...',
+        '..kGGkGGGGAAAAGGGGkGGk..',
+        '..kGDGGkGkkGGkkGkGGDGk..',
+        '.kGGDGGGAHGLLGHAGGGDGGk.',
+        '.kGLGGGGAAAGGAAGGGGLGGk.',
+        '..kGGGGGGGGLLGGGGGGGGk..',
+        '.kGGDGGGGGAHHAGGGGGDGGk.',
+        '..kGDkGGGGAAAAGGGGkDGk..',
+        '...kk.kGGDDDDDDGGk.kk...',
+        '.....kGDGGDDDDGGDGk.....',
+        '......kk.kGDDGk.kk......',
+        '.........kGDDGk.........',
+        '..........kkkk..........'
+      ];
+      var slugSurge = [
+        '........................',
+        '........................',
+        '.kk......kkkkkk......kk.',
+        'kAHk...kkGAAAGGkk...kHAk',
+        '.kGGk.kGGAHHHHAAGk.kGGk.',
+        '..kGGkGGGAHAAHAGGGkGGk..',
+        '.kGLLGGGGAAAAAAGGGLLGk..',
+        'kGGDGGkGGkGGGGkGGkGGDGGk',
+        'kGLLGGAAHAGLLGAHAAGGLLGk',
+        '.kGGGGAAHHAAAAHHAAGGGGk.',
+        'kGGDGGGGAAHHHHAAAGGGDGGk',
+        '.kGDkGGGGAAAAAAGGGkDGk..',
+        '..kk.kGGDDAAAAADDGk.kk..',
+        '....kGDGGDDAAADDGGDGk...',
+        '.....kk.kGDAAADGk.kk....',
+        '....kk...kGAAk...kk.....',
+        '...kAHk...kAAk..kAHk....',
+        '....kk.....kk....kk.....'
+      ];
+      var slugPalette = {
+        k: '#16241C', G: '#66B832', D: '#3F7D20', L: '#8CE04B',
+        A: '#B6FF3B', H: '#ECFFB8'
+      };
+      cache.enemy_elite_mire_slug = bakeMatrix(slugIdle, slugPalette, 2, true);
+      cache.enemy_elite_mire_slug_surge = bakeMatrix(slugSurge, slugPalette, 2, true);
+
+      // 庇甲钟 (aegis_bell): 20x22 floating antique bronze war-bell with arched suspension loop,
+      // carved ivory-platinum rune band, two floating bronze mallets separated by clear negative space,
+      // concave lower rim and hanging clapper; chant pose lifts the mallets high with ice-cyan sparks
+      // and flares the bell wide open to expose a blazing white-platinum vulnerable core.
+      var bellIdle = [
+        '.......kkkkkk.......',
+        '......kLLBBLLk......',
+        '......kLk..kLk......',
+        '......kBk..kBk......',
+        '.....kkBBBBBBkk.....',
+        '....kLLBBBBBBLLk....',
+        '....kBLBBWWBBLBk....',
+        '...kBBBBWWWWBBBBk...',
+        '.kk.kBDBBWWBBDBk.kk.',
+        'kWLk.kBBBBBBBBk.kLWk',
+        'kBBk.kBWWWWWWBk.kBBk',
+        'kDDk.kBBDBBDBBk.kDDk',
+        '.kk.kBBBBWWBBBBk.kk.',
+        '...kBBLBBBBBBBLBk...',
+        '...kBBBDDDDDDBBBk...',
+        '..kBBLBBBBBBBBLBBk..',
+        '.kBBLBBBBBBBBBBBLBk.',
+        '.kBDDDDkk..kkDDDDBk.',
+        '..kkkkk.kBBk.kkkkk..',
+        '........kWWk........',
+        '........kLLk........',
+        '.........kk.........'
+      ];
+      var bellChant = [
+        '.......kkkkkk.......',
+        '......kLLCCLLk......',
+        '.kk...kLk..kLk...kk.',
+        'kCWk..kBk..kBk..kWCk',
+        'kBBk.kkBBBBBBkk.kBBk',
+        '.kk.kLLBBBBBBLLk.kk.',
+        '...kBLBBWWWWBBLBk...',
+        '..kBBBBWWCCWWBBBBk..',
+        '..kBBLBCCSSCCBLBBk..',
+        '.kBBLBCWWSSWWCBLBBk.',
+        '.kBBBCWWSSSSWWCBBBk.',
+        '.kBBBCWSSSSSSWCBBBk.',
+        '.kBBBCWSSSSSSWCBBBk.',
+        'kBBLBCWWSSSSWWCBLBBk',
+        'kBBLBCCWSSSSWCCBLBBk',
+        'kBBLLBCCCWWCCCBLLBBk',
+        'kBBDDkkCCCCCCkkDDBBk',
+        '.kkkk..kCWWCk..kkkk.',
+        '.......kCSSCk.......',
+        '........kWWk........',
+        '........kCCk........',
+        '.........kk.........'
+      ];
+      var bellPalette = {
+        k: '#231E26', B: '#C98F3E', D: '#7E5222', L: '#E8B863',
+        W: '#FFF6CC', C: '#6EEBFF', S: '#FFFFFF'
+      };
+      cache.enemy_elite_aegis_bell = bakeMatrix(bellIdle, bellPalette, 2, true);
+      cache.enemy_elite_aegis_bell_chant = bakeMatrix(bellChant, bellPalette, 2, true);
+
+      // Prism Eye: three separated facets around a diamond pupil; focusing draws them toward the ray.
+      var prismIdle = [
+        '..........k...........',
+        '.........kLk..........',
+        '........kLLBk.........',
+        '.......kLBBBDk........',
+        '........kkkkk.........',
+        '......................',
+        '..........kk..........',
+        '.........kLBk.........',
+        '.kk.....kLWWBk.....k..',
+        'kLBk...kLBWGWBDk..kLk.',
+        'kLBk..kLBBWGGWBDk..kBk',
+        '.kBk.kLBBWWGWWBBDk.kDk',
+        '.kDk..kBBBWGGWBDk..kDk',
+        '...k...kBBWGWDDk..kDk.',
+        '........kBBWWDk...kk..',
+        '.........kBDk......k..',
+        '..........kk..........',
+        '..........kk..........',
+        '..........kk..........',
+        '...........k..........',
+        '......................',
+        '......................'
+      ];
+      var prismLock = [
+        '..............k.......',
+        '.............kWk......',
+        '............kLFSkk....',
+        '...........kLBBFFCk...',
+        '............kkkkk.....',
+        '......................',
+        '...........kk.........',
+        '..........kLFk........',
+        '.........kLFCBk....k..',
+        '........kLBSCCFBDk..Wk',
+        '.......kLBBSCCSCFDk.kk',
+        '......kLBBFSCSSFBDk.Sk',
+        '.......kBBBSCCSCFDk.kk',
+        '........kBBSCFFDDk..Fk',
+        '.........kBBFCDk...k..',
+        '....kk....kBDk........',
+        '...kLFWk...kk.........',
+        '....kBFFCk............',
+        '.....kBSCk............',
+        '......kCk.............',
+        '.......k..............',
+        '......................'
+      ];
+      var prismPalette = {
+        k: '#1B1E33', B: '#5D7FA3', L: '#A9C8E0', D: '#36536F',
+        W: '#FFF7D1', G: '#FFD38F', F: '#FFC436', C: '#FFE066', S: '#FFFFFF'
+      };
+      cache.enemy_elite_prism_eye = bakeMatrix(prismIdle, prismPalette, 2, true);
+      cache.enemy_elite_prism_eye_lock = bakeMatrix(prismLock, prismPalette, 2, true);
+
       // 9) Boss (虚空巨像): Obsidian basalt golem with glowing lava veins from boss-elite.webp left
       var bossGrid = [
         '........kkkkkkkk........',
@@ -15848,6 +20479,245 @@
       cache.enemy_shade_lizard_gaze = bakeMatrix(lizardTopP1Gaze.concat(lizardLower), lizardPalette, 4, true);
       cache.enemy_shade_lizard_p2 = bakeMatrix(lizardTopP2.concat(lizardLower), lizardPalette, 4, true);
       cache.enemy_shade_lizard_p2_gaze = bakeMatrix(lizardTopP2Gaze.concat(lizardLower), lizardPalette, 4, true);
+
+      // Sundial Mantis: 26x24 cells, serrated scythes, narrow waist, open rear legs.
+      var mantisHead = [
+        '..........K....K..........',
+        '...........K..K...........',
+        '...........KKKK...........',
+        '.........KKBBBBKK.........',
+        '.........KFBLLBFK.........',
+        '..........KBLLBK..........',
+        '...........KBBK...........',
+        '............KK............'
+      ];
+      var mantisGuard = [
+        '...KF......KLLK.......FK..',
+        '..KFFK...KKBBBBKK....KFFK.',
+        '..KFHK..KBBSLLSBBK..KHFHK.',
+        '...KHHKKBBSKBBKSBBKKHFKK..',
+        '....KHHKBSKBBBBKSBKHHK....',
+        '.....KHHKBSKBBKSBKHHK.....',
+        '......KKKKBSLLSBKKKK......',
+        '.........KKBBBBKK.........'
+      ];
+      var mantisSingle = [
+        'KF.........KLLK.......FK..',
+        'KFFK.....KKBBBBKK....KFFK.',
+        '.KFFFKK.KBBSLLSBBK..KHFHK.',
+        '..KFHFFKBBSKBBKSBBKKHFKK..',
+        '...KKHFKBSKBBBBKSBKHHK....',
+        '.....KHHKBSKBBKSBKHHK.....',
+        '......KKKKBSLLSBKKKK......',
+        '.........KKBBBBKK.........'
+      ];
+      var mantisDouble = [
+        '...........KLLK...........',
+        '.........KKBBBBKK.........',
+        '..KKKKK.KBBSLLSBBK.KKKKK..',
+        'KFFFFFFKBBSKBBKSBBKFFFFFFK',
+        '.KKFHHFKBSKBBBBKSBKFHHFKK.',
+        '...KKKHHKBSKBBKSBKHHKKK...',
+        '......KKKKBSLLSBKKKK......',
+        '.........KKBBBBKK.........'
+      ];
+      var mantisLegs = [
+        '.......KKK.KBBK.KKK.......',
+        '......KBHKKKBBKKKHBK......',
+        '.....KBKK..KLLK..KKBK.....',
+        '....KHK....KBBK....KHK....',
+        '....KBK.....KK.....KBK....',
+        '...KBK..............KBK...',
+        '..KHK................KHK..',
+        '..KK..................KK..'
+      ];
+      var mantisPalette = { K: '#261F18', B: '#B5943F', L: '#715627', H: '#DDB652', F: '#FFF2A0', S: '#DDB652' };
+      var mantisPhase2 = Object.assign({}, mantisPalette, { S: '#FF8A3D' });
+      cache.enemy_sundial_mantis = bakeMatrix(mantisHead.concat(mantisGuard, mantisLegs), mantisPalette, 4, true);
+      cache.enemy_sundial_mantis_sweep = bakeMatrix(mantisHead.concat(mantisSingle, mantisLegs), mantisPalette, 4, true);
+      cache.enemy_sundial_mantis_p2 = bakeMatrix(mantisHead.concat(mantisGuard, mantisLegs), mantisPhase2, 4, true);
+      cache.enemy_sundial_mantis_p2_sweep = bakeMatrix(mantisHead.concat(mantisDouble, mantisLegs), mantisPhase2, 4, true);
+
+      // Tide Whale: 28x20 cells, wide blunt head, four faceted gill slits, tapering tailstock,
+      // crescent fluke with deep V notch; gust raises head and flares dorsal/ventral gill bellows.
+      var whaleIdle = [
+        '........................KK..',
+        '.......................KHK..',
+        '.....KKKKKKKKKK.......KHBK..',
+        '...KKHHHHHHHHBBKK....KBBK...',
+        '..KHHBRRRRRRBBBBBKK.KBBK....',
+        '.KHBBBBBBBBBBBBBBBBKKLK.....',
+        '.KBBFBBBBBBBBBBBBBBBBK......',
+        'KBBBFBBBBBBBBBBBBBBBBK......',
+        'KBBBKBBBBKSKSKSKSBBBBK......',
+        'KBBBBBBBKGSKSKSKSKBBBK......',
+        'KBBBBBBBBK.K.K.K.KBBBK......',
+        'KBBBBBBBBKSKSKSKSKBBBK......',
+        'KLLKBBBBBBBBBBBBBBBBBK......',
+        '.KLFFKBBBBBBBBBBBBKKBLK.....',
+        '..KFFFKFFKFFKFFLLKK.KBBK....',
+        '...KKFFFFFFFFFFKK....KBBK...',
+        '.....KKKKKKKKKK.......KHBK..',
+        '.......................KHK..',
+        '........................KK..',
+        '............................'
+      ];
+      var whaleGust = [
+        '.........K.K.K.K........KK..',
+        '....KKKKKSKSKSKSK......KHK..',
+        '..KKHHHHKGSGSGSGK.....KHBK..',
+        '.KHHBRRRKGGGGGGGK....KBBK...',
+        'KHHBBBBBKBBBBBBBBKK.KBBK....',
+        'KBBFBBBBBBBBBBBBBBBKKLK.....',
+        'KBBFBBBBKSKSKSKSBBBBBK......',
+        'KBBKBBBKGGGGGGGGKBBBBK......',
+        'KBBBBBBKS.S.S.S.KBBBBK......',
+        'KBBBBBBKGGGGGGGGKBBBBK......',
+        'KLLKBBBBKSKSKSKSBBBBBK......',
+        '.KLFFKBBBBBBBBBBBBBBBK......',
+        '..KFFFKFFKFFKFFLLKKBLK......',
+        '...KKFFFFFKKBBBBBBKKBBK.....',
+        '.....KKKKK.KGGGGGGK.KBBK....',
+        '...........KGSGSGSK..KHBK...',
+        '...........KSKSKSKS...KHK...',
+        '............K.K.K.K....KK...',
+        '............................',
+        '............................'
+      ];
+      var whalePalette = { K: '#18293E', B: '#3A668C', L: '#254563', H: '#5B8EB5', F: '#E4FAFF', S: '#2EE6C8', G: '#90FFF0', R: '#5B8EB5' };
+      var whalePhase2 = Object.assign({}, whalePalette, { S: '#FF7E47', G: '#FFD4A8', R: '#FF7E47' });
+      cache.enemy_tide_whale = bakeMatrix(whaleIdle, whalePalette, 4, true);
+      cache.enemy_tide_whale_gust = bakeMatrix(whaleGust, whalePalette, 4, true);
+      cache.enemy_tide_whale_p2 = bakeMatrix(whaleIdle, whalePhase2, 4, true);
+      cache.enemy_tide_whale_p2_gust = bakeMatrix(whaleGust, whalePhase2, 4, true);
+
+      var jellyIdle = [
+        '.......KKKKKKKKKK.......',
+        '.....KKRHHHHHHHHRKK.....',
+        '....KRHBBBBBBBBBBHRK....',
+        '...KRHBBLLBBBBLLBBHRK...',
+        '..KRHBBLLBBBBBBLLBBHRK..',
+        '..KHBLLLBBBHHBBBLLLBHK..',
+        '.KHBBLLBBHHRRHHBBLLBBHK.',
+        '.KHBBBBBHRRBBRRHBBBBBHK.',
+        '.KBBLLBHRRBLLBRRHBLLBBK.',
+        '.KBBLLBHBBLLLLBBHBLLBBK.',
+        '.KBLBBRBBLKGGKLBBRBBLBK.',
+        '..KBBRBBLKGFFGKLBBRBBK..',
+        '..KKRBBKKKGGGGKKKBBRKK..',
+        '...KKKKBHKKKKKKHBKKKK...',
+        '...KSHK.KGLKKLGK.KHSK...',
+        '...KSLK..KSKKSK..KLSK...',
+        '...KGLK..KHKKHK..KLGK...',
+        '...KHLK..KSKKSK..KLHK...',
+        '....KSHK.KGKKGK.KHSK....',
+        '....KGHK.KSKKSK.KHGK....',
+        '....KSHK.KHKKHK.KHSK....',
+        '...KSLK..KSKKSK..KLSK...',
+        '...KGLK.KGKKKKGK.KLGK...',
+        '...KHK..KGK..KGK..KHK...',
+        '..KSK...KK....KK...KSK..',
+        '..KK................KK..'
+      ];
+      var jellySiphon = [
+        '......KKKKKKKKKKKK......',
+        '....KKRHHRRHHRRHHRKK....',
+        '...KRHHBBBBBBBBBBHHRK...',
+        '..KRHBBLLBBBBBBLLBBHRK..',
+        '.KRHBBLLBBHRRHBBLLBBHRK.',
+        '.KHBLLLBBHRRRRHBBLLLBHK.',
+        'KHBBLLBBHRRBBRRHBBLLBBHK',
+        'KHBBBBBHRRBLLBRRHBBBBBHK',
+        'KBBLLBHRRBLKKLBRRHBLLBBK',
+        'KBBLLBHBBLKGGKLBBHBLLBBK',
+        'KBLBBRBBLKGFFGKLBBRBBLBK',
+        'KKHBRBBLKGGFFGGKLBBRBHKK',
+        '.KKRBBLKKKGFFGKKKLBBRKK.',
+        '..KKRKKBHKKKKKKHBKKRKK..',
+        '..KSHK..KGLKKLGK..KHSK..',
+        '.KSLK....KSKKSK....KLSK.',
+        '.KGLK....KHKKHK....KLGK.',
+        '.KHLK....KSKKSK....KLHK.',
+        '.KSHK....KGKKGK....KHSK.',
+        '..KGHK...KSKKSK...KHGK..',
+        '..KSHK..KHLKKLHK..KHSK..',
+        '..KSLK..KSK..KSK..KLSK..',
+        '..KGLK.KGKK..KKGK.KLGK..',
+        '.KHK...KGK....KGK...KHK.',
+        'KSK....KK......KK....KSK',
+        'KK....................KK'
+      ];
+      var jellyPalette = { K: '#211738', B: '#5D4FA8', L: '#403579', H: '#9C86E5', R: '#B5A0F4',
+        S: '#5DD0BF', G: '#7BFFDF', F: '#FFE875' };
+      var jellyPhase2 = Object.assign({}, jellyPalette, { R: '#FF6B9D', H: '#CD87C9' });
+      cache.enemy_siphon_jelly = bakeMatrix(jellyIdle, jellyPalette, 4, true);
+      cache.enemy_siphon_jelly_siphon = bakeMatrix(jellySiphon, jellyPalette, 4, true);
+      cache.enemy_siphon_jelly_p2 = bakeMatrix(jellyIdle, jellyPhase2, 4, true);
+      cache.enemy_siphon_jelly_p2_siphon = bakeMatrix(jellySiphon, jellyPhase2, 4, true);
+
+      // Mirror Kirin: 28x24, twin forked crystal antlers, cloud mane, slender torso,
+      // twin-forked crystal tail, and four slender prancing hooves with clear negative space.
+      // Reflect pose flares antlers into a mirror frame and lights the chest diamond mirror core.
+      // Phase two switches the crest/crown to fiery gold (#FFB84D) with warm gold core highlights.
+      var kirinIdle = [
+        '....KK......KK..............',
+        '...KVK.....KVK..............',
+        '..KWVK.KK..KWVK.KK..........',
+        '...KWWKVK...KWWKVK..........',
+        '....KWWK.....KWWK...........',
+        '.....KCKK...KKCK............',
+        '.....KCCKKKKKCCK............',
+        '....KKWWCCCCWWKK............',
+        '...KWWLLLLLLWWK.............',
+        '..KWLLKLLBLLWKK.............',
+        '..KLLBLLLLBWWK........KK....',
+        '...KKBBLLBWWWK.......KVK....',
+        '.....KBBLWWBBKKK....KWVK.KK.',
+        '....KBBWLLBBBBLLKKKKWWKKVK..',
+        '...KBBLLBBLLBBBBLLLLBKWWK...',
+        '...KBBLBBLBBBBBLLBBBBKK.....',
+        '...KDBBBBDDBBBBBBBDBK.......',
+        '....KDDKKKDDDDDDKKDK........',
+        '...KBLKK..KKKKKK.KBLK.......',
+        '..KBLK.KDK......KDK.KBLK....',
+        '..KDK..KDK......KDK..KDK....',
+        '.KWK...KDK......KDK...KWK...',
+        '.KVK...KWK......KWK...KVK...',
+        '.KK....KK........KK....KK...'
+      ];
+      var kirinReflect = [
+        '.KK..........KK.............',
+        'KVK.........KVK.............',
+        'KWVK..KK...KK..KVK..........',
+        '.KWWKKVK...KVKKWWK..........',
+        '..KWWWK.KKK.KWWWK...........',
+        '...KCKKKCCCKKKCK............',
+        '....KCCWWCWWCCK.............',
+        '...KKWWLLLLLWWKK............',
+        '..KWLLLLKLLBLLWK............',
+        '..KLLBBLLLLBWWWK.....KK.....',
+        '...KKBBLWWBWWWWK....KVK.....',
+        '....KBBWGVWBBBBKK..KWVK..KK.',
+        '...KBBWGGVVGBBBLLKKKWWKKWVK.',
+        '..KBBWGGVCVGGGBLLLLBKWWWK...',
+        '..KBBWGGVVGBBBBLLBBBBKK.....',
+        '...KBBWGVWGDBBBBBBBDBK......',
+        '....KDDKGGKDDDDDKKDK........',
+        '...KBLKK.KK.KKKK.KBLK.......',
+        '..KBLK..KDK.....KDK.KBLK....',
+        '.KBLK...KDK.....KDK..KBLK...',
+        '.KDK....KDK.....KDK...KDK...',
+        'KWK.....KDK.....KDK....KWK..',
+        'KVK.....KWK.....KWK....KVK..',
+        'KK......KK.......KK.....KK..'
+      ];
+      var kirinPalette = { K: '#1A1930', B: '#6D82B8', D: '#495A8C', L: '#9EB1DF', W: '#F5F6FF',
+        V: '#B68CFF', C: '#B68CFF', G: '#E2D4FF' };
+      var kirinPhase2 = Object.assign({}, kirinPalette, { C: '#FFB84D', G: '#FFE29A' });
+      cache.enemy_mirror_kirin = bakeMatrix(kirinIdle, kirinPalette, 4, true);
+      cache.enemy_mirror_kirin_reflect = bakeMatrix(kirinReflect, kirinPalette, 4, true);
+      cache.enemy_mirror_kirin_p2 = bakeMatrix(kirinIdle, kirinPhase2, 4, true);
+      cache.enemy_mirror_kirin_p2_reflect = bakeMatrix(kirinReflect, kirinPhase2, 4, true);
 
       // Wind Antelope: 25x23, high shoulder, slender legs with open gaps between 4 hooves,
       // tall twin pale-bone horns carrying pennant flags; stamp raises the foreleg and spreads
@@ -16743,13 +21613,26 @@
       }
     }
 
-    // 3) Spawn edge warnings (§4)
+    // 3) Spawn edge warnings (§4) / Boss landing drop-in warning
     for (var w = 0; w < spawnWarnPool.count; w++) {
       var sw = spawnWarnPool.items[w];
       var prog = 1 - (sw.timer / sw.duration);
       var pulseR = (sw.isBoss ? 18 : (sw.isElite ? 13 : 8)) * (0.75 + Math.sin(prog * Math.PI * 4) * 0.35);
       c.save();
       c.globalAlpha = 0.5 + 0.5 * Math.sin(prog * Math.PI);
+      if (sw.isBoss) {
+        var ringR = 76 - prog * 24;
+        c.strokeStyle = sw.color;
+        c.lineWidth = 3.5;
+        c.beginPath();
+        c.arc(sw.x, sw.y, ringR, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = '#FFF6E8';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(sw.x, sw.y, ringR - 5, 0, Math.PI * 2);
+        c.stroke();
+      }
       c.fillStyle = sw.color;
       c.beginPath();
       c.arc(sw.edgeX, sw.edgeY, pulseR, 0, Math.PI * 2);
@@ -16856,6 +21739,11 @@
     renderSpiderBands(c, vfxLvRender);
     renderFurnacePulses(c);
     renderShadeLizardGround(c, vfxLvRender);
+    renderSundialSweep(c, vfxLvRender);
+    renderTideWhale(c, vfxLvRender);
+    renderSiphonJelly(c, vfxLvRender);
+    renderMirrorKirinGround(c, vfxLvRender);
+    renderSignatureElitesGround(c, vfxLvRender);
 
     // 8b) Stage C Barracks Robot Minions (ent_minion)
     if (minionPool.count > 0) {
@@ -16903,6 +21791,7 @@
 
     // 9) Player + Build-on-body (Giant rings, Dominant family aura, Orbit blades)
     renderPlayer(c);
+    renderMirrorKirinOverlay(c, vfxLvRender);
     renderOwlWarning(c);
     renderLizardFeedback(c);
     renderAntelopeFeedback(c);
@@ -17236,12 +22125,40 @@
       }
     }
 
-    // 11) Enemy Bullets — Pre-baked pixel MAGENTA plasma orbs (visually larger & higher prominence than player bolts, §2.6)
+    // 11) Enemy Bullets — Pre-baked pixel MAGENTA plasma orbs + Signature Elite ricochet crystal needles
     var ebSp = PixelSprites.get('proj_enemy');
     for (var eb = 0; eb < eBulletPool.count; eb++) {
       var ebl = eBulletPool.items[eb];
-      var eSz = Math.round(ebl.radius * 3.2); // 19px vs player base 12px (1.58x diameter, 2.5x area)
-      c.drawImage(ebSp.canvas, Math.round(ebl.x - eSz * 0.5), Math.round(ebl.y - eSz * 0.5), eSz, eSz);
+      if (ebl.kind === 'ricochet') {
+        var rAng = Math.atan2(ebl.vy, ebl.vx);
+        c.save();
+        c.translate(Math.round(ebl.x), Math.round(ebl.y));
+        c.rotate(rAng);
+        // Dark charcoal outline + high-contrast neon-lime diamond crystal needle + pale core
+        c.beginPath();
+        c.moveTo(13, 0);
+        c.lineTo(1, 6.5);
+        c.lineTo(-12, 0);
+        c.lineTo(1, -6.5);
+        c.closePath();
+        c.fillStyle = '#A8FF3E';
+        c.strokeStyle = '#1E2430';
+        c.lineWidth = 3;
+        c.stroke();
+        c.fill();
+        c.beginPath();
+        c.moveTo(9, 0);
+        c.lineTo(1, 2.8);
+        c.lineTo(-5, 0);
+        c.lineTo(1, -2.8);
+        c.closePath();
+        c.fillStyle = '#EEFFBA';
+        c.fill();
+        c.restore();
+      } else {
+        var eSz = Math.round(ebl.radius * 3.2); // 19px vs player base 12px (1.58x diameter, 2.5x area)
+        c.drawImage(ebSp.canvas, Math.round(ebl.x - eSz * 0.5), Math.round(ebl.y - eSz * 0.5), eSz, eSz);
+      }
     }
 
     // 12) Chunky pixel-block particles (no smooth vector circles)
@@ -17282,7 +22199,7 @@
       c.save();
       var ba = Math.min(1, state.director.bannerTimer * 2.5);
       c.globalAlpha = ba;
-      c.translate(W * 0.5, 162);
+      c.translate(W * 0.5, 620);
       c.scale(state.director.bannerScale, state.director.bannerScale);
       c.fillStyle = 'rgba(20, 14, 10, 0.90)';
       if (state.director.bannerColor2) {
@@ -17293,19 +22210,20 @@
       } else {
         c.strokeStyle = state.director.bannerColor;
       }
-      c.lineWidth = 3;
-      roundRect(c, -155, -24, 310, state.director.bannerSub ? 52 : 40, 12);
+      c.lineWidth = 2.5;
+      var banH = state.director.bannerSub ? 40 : 34;
+      roundRect(c, -155, -banH * 0.5, 310, banH, 10);
       c.fill();
       c.stroke();
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.font = "20px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
+      c.font = "16px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
       c.fillStyle = state.director.bannerColor;
-      c.fillText(state.director.bannerText, 0, state.director.bannerSub ? -6 : 0);
+      c.fillText(state.director.bannerText, 0, state.director.bannerSub ? -7 : 0);
       if (state.director.bannerSub) {
-        c.font = "12px 'PingFang SC',sans-serif";
+        c.font = "11px 'PingFang SC',sans-serif";
         c.fillStyle = '#FFF6E8';
-        c.fillText(state.director.bannerSub, 0, 14);
+        c.fillText(state.director.bannerSub, 0, 10);
       }
       c.restore();
     } else if (!state.qualBanner.active && state.codexBanner.timer > 0 && state.codexBanner.text) {
@@ -17701,6 +22619,607 @@
     c.restore();
   }
 
+  function strokeSundialMark(c, core) {
+    c.strokeStyle = '#261F18';
+    c.lineWidth = 6;
+    c.stroke();
+    c.strokeStyle = core;
+    c.lineWidth = 2;
+    c.stroke();
+  }
+
+  function renderSundialSweep(c, vfxLevel) {
+    var e = findSundialMantis();
+    var cast = e && e.sundial.cast;
+    if (!cast || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.sundial_mantis;
+    var windup = cast.frame < cast.windupFrames;
+    var consumed = cast.strikeConsumed;
+    var x = cast.originX, y = cast.originY;
+    var from = sundialAngleAt(cast, cast.frame);
+    var to = sundialAngleAt(cast, cast.windupFrames + cast.sweepFrames);
+    var length = cfg.bladeLength;
+    var reverse = cast.dir < 0;
+
+    c.save();
+    for (var i = 0; i < (cast.dual ? 2 : 1); i++) {
+      var start = from + i * Math.PI, end = to + i * Math.PI;
+      if (vfxLevel === 'full' && !consumed) {
+        c.fillStyle = 'rgba(255,184,48,0.10)';
+        c.beginPath();
+        c.moveTo(x, y);
+        c.arc(x, y, length, start, end, reverse);
+        c.closePath();
+        c.fill();
+      }
+
+      c.globalAlpha = consumed ? 0.36 : 1;
+      c.setLineDash([12, 9]);
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x + Math.cos(end) * length, y + Math.sin(end) * length);
+      strokeSundialMark(c, '#FFB830');
+      c.setLineDash([]);
+
+      if (!consumed) {
+        c.globalAlpha = 1;
+        var arrowStart = start + (end - start) * 0.20;
+        var arrowEnd = start + (end - start) * 0.68;
+        var tangentX = -Math.sin(arrowEnd) * cast.dir, tangentY = Math.cos(arrowEnd) * cast.dir;
+        for (var radius = 96; radius <= 192; radius += 96) {
+          var tx = x + Math.cos(arrowEnd) * radius, ty = y + Math.sin(arrowEnd) * radius;
+          c.beginPath();
+          c.arc(x, y, radius, arrowStart, arrowEnd, reverse);
+          c.moveTo(tx - tangentX * 12 - tangentY * 6, ty - tangentY * 12 + tangentX * 6);
+          c.lineTo(tx, ty);
+          c.lineTo(tx - tangentX * 12 + tangentY * 6, ty - tangentY * 12 - tangentX * 6);
+          strokeSundialMark(c, '#FFB830');
+        }
+      }
+
+      c.globalAlpha = consumed ? 0.55 : 1;
+      c.beginPath();
+      var dx = Math.cos(start), dy = Math.sin(start);
+      if (consumed) {
+        c.setLineDash([14, 9]);
+        for (var flank = -3; flank <= 3; flank += 6) {
+          c.moveTo(x - dy * flank, y + dx * flank);
+          c.lineTo(x - dy * flank + dx * length, y + dx * flank + dy * length);
+        }
+        c.strokeStyle = '#FFB830';
+        c.lineWidth = 1.5;
+        c.stroke();
+        c.setLineDash([]);
+      } else {
+        c.moveTo(x, y);
+        c.lineTo(x + dx * length, y + dy * length);
+        strokeSundialMark(c, cfg.stroke);
+      }
+    }
+    c.globalAlpha = consumed ? 0.55 : 1;
+    c.beginPath();
+    c.arc(x, y, 13, 0, 2 * Math.PI);
+    c.moveTo(x - 8, y);
+    c.lineTo(x + 8, y);
+    c.moveTo(x, y - 8);
+    c.lineTo(x, y + 8);
+    strokeSundialMark(c, cast.dual ? cfg.phase2Color : cfg.stroke);
+    if (windup) {
+      c.font = "800 20px 'Baloo 2',sans-serif";
+      c.textAlign = 'center';
+      c.strokeStyle = '#261F18';
+      c.lineWidth = 4;
+      c.fillStyle = cfg.stroke;
+      c.strokeText('!', e.x, e.y - e.radius - 12);
+      c.fillText('!', e.x, e.y - e.radius - 12);
+    }
+    c.restore();
+  }
+
+  function strokeWhaleMark(c, core) {
+    c.strokeStyle = '#18293E';
+    c.lineWidth = 6;
+    c.stroke();
+    c.strokeStyle = core;
+    c.lineWidth = 2;
+    c.stroke();
+  }
+
+  function strokeSiphonMark(c, color) {
+    c.strokeStyle = '#211738';
+    c.lineWidth = 6;
+    c.stroke();
+    c.strokeStyle = color;
+    c.lineWidth = 2;
+    c.stroke();
+  }
+
+  function siphonDiamond(c, x, y, r) {
+    c.beginPath();
+    c.moveTo(x, y - r);
+    c.lineTo(x + r, y);
+    c.lineTo(x, y + r);
+    c.lineTo(x - r, y);
+    c.closePath();
+  }
+
+  function renderSiphonJelly(c, vfxLevel) {
+    var e = findSiphonJelly();
+    var siphon = e && e.siphon;
+    var result = siphon && siphon.result;
+    var cast = siphon && (siphon.cast || (result && result.blasted && result.cast));
+    if (!cast || state.phase !== 'playing') return;
+
+    var cfg = BOSS_BY_ID.siphon_jelly;
+    var x = cast.originX, y = cast.originY;
+    c.save();
+    c.lineJoin = 'round';
+    if (result) {
+      var life = result.remaining / cfg.resultDuration;
+      var radius = cfg.vortexRadius + (1 - life) * Math.hypot(W, H);
+      c.globalAlpha *= 0.2 + life * 0.8;
+      c.beginPath();
+      c.arc(x, y, radius, 0, Math.PI * 2);
+      strokeSiphonMark(c, '#FFE875');
+      c.globalAlpha *= 0.55;
+    }
+
+    c.beginPath();
+    c.arc(x, y, cfg.vortexRadius, 0, Math.PI * 2);
+    if (vfxLevel === 'full' && !result) {
+      c.fillStyle = 'rgba(123,255,223,0.12)';
+      c.fill();
+    }
+    strokeSiphonMark(c, cfg.stroke);
+
+    for (var i = 0; i < cast.orbs.length; i++) {
+      var orb = cast.orbs[i];
+      if (orb.intercepted && !result) continue;
+      var color = i === 0 ? cfg.stroke : '#FF94B2';
+      var ux = (orb.ax - x) / orb.length, uy = (orb.ay - y) / orb.length;
+      c.setLineDash([10, 6]);
+      c.beginPath();
+      c.moveTo(orb.ax, orb.ay);
+      c.lineTo(x + ux * cfg.vortexRadius, y + uy * cfg.vortexRadius);
+      strokeSiphonMark(c, color);
+      c.setLineDash([]);
+
+      if (!result) {
+        c.beginPath();
+        var offset = (cast.frame * 1.6) % 46;
+        for (var distance = orb.length - 29 - offset; distance > cfg.vortexRadius + 12; distance -= 46) {
+          var tipX = x + ux * distance, tipY = y + uy * distance;
+          c.moveTo(tipX + ux * 8 - uy * 6, tipY + uy * 8 + ux * 6);
+          c.lineTo(tipX, tipY);
+          c.lineTo(tipX + ux * 8 + uy * 6, tipY + uy * 8 - ux * 6);
+        }
+        strokeSiphonMark(c, color);
+      }
+
+      siphonDiamond(c, orb.ax, orb.ay, 16);
+      if (!result) {
+        c.fillStyle = '#211738';
+        c.fill();
+      }
+      strokeSiphonMark(c, color);
+      c.font = 'bold 15px sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = color;
+      c.fillText(i === 0 ? '①' : '②', orb.ax, orb.ay);
+
+      if (orb.intercepted || cast.frame < orb.launchFrame) continue;
+      if (!result && vfxLevel === 'full') {
+        var trailLength = Math.min(40, (cast.frame - orb.launchFrame) * cfg.orbSpeed * FIXED_DT);
+        var alpha = c.globalAlpha;
+        c.fillStyle = color;
+        for (var trail = 8; trail <= trailLength; trail += 8) {
+          c.globalAlpha = alpha * (0.45 - trail * 0.008);
+          c.fillRect(orb.x + ux * trail - 2, orb.y + uy * trail - 2, 4, 4);
+        }
+        c.globalAlpha = alpha;
+      }
+      siphonDiamond(c, orb.x, orb.y, cfg.orbRadius);
+      if (!result) {
+        c.fillStyle = color;
+        c.fill();
+      }
+      strokeSiphonMark(c, '#FFE875');
+      if (!result) {
+        c.beginPath();
+        c.moveTo(orb.x - 7, orb.y - 6);
+        c.lineTo(orb.x + 7, orb.y - 6);
+        c.lineTo(orb.x + 6, orb.y + 3);
+        c.lineTo(orb.x, orb.y + 8);
+        c.lineTo(orb.x - 6, orb.y + 3);
+        c.closePath();
+        c.fillStyle = '#211738';
+        c.fill();
+        c.beginPath();
+        c.moveTo(orb.x - 3, orb.y - 2);
+        c.lineTo(orb.x - 1, orb.y + 2);
+        c.lineTo(orb.x + 4, orb.y - 3);
+        c.strokeStyle = '#FFE875';
+        c.lineWidth = 2;
+        c.stroke();
+        c.textBaseline = 'bottom';
+        c.strokeStyle = '#211738';
+        c.lineWidth = 4;
+        var number = i === 0 ? '①' : '②';
+        c.strokeText(number, orb.x, orb.y - cfg.orbRadius - 2);
+        c.fillStyle = color;
+        c.fillText(number, orb.x, orb.y - cfg.orbRadius - 2);
+        c.textBaseline = 'middle';
+      }
+    }
+    c.restore();
+  }
+
+  function strokeKirinSeal(c, x, y, r, color, isReal, isSafe, progress, vfxLevel) {
+    var ringColor = isSafe ? '#46F0A5' : color;
+    c.save();
+    if (vfxLevel === 'full') {
+      c.fillStyle = isSafe ? 'rgba(70,240,165,0.11)' : (isReal ? 'rgba(255,184,77,0.11)' : 'rgba(182,140,255,0.11)');
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    }
+    // Outer dark ink + crisp bright ring
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.strokeStyle = '#1A1930';
+    c.lineWidth = 6;
+    c.stroke();
+    c.strokeStyle = ringColor;
+    c.lineWidth = 2;
+    c.stroke();
+    // 8 inward prismatic ticks
+    c.beginPath();
+    for (var ti = 0; ti < 8; ti++) {
+      var ang = ti * (Math.PI * 0.25);
+      var cx = Math.cos(ang), sy = Math.sin(ang);
+      c.moveTo(x + cx * r, y + sy * r);
+      c.lineTo(x + cx * (r - 10), y + sy * (r - 10));
+    }
+    c.strokeStyle = '#1A1930';
+    c.lineWidth = 4;
+    c.stroke();
+    c.strokeStyle = ringColor;
+    c.lineWidth = 2;
+    c.stroke();
+    // Shrinking lock-in countdown ring
+    var innerR = Math.max(8, r * (1 - clamp(progress, 0, 1)));
+    c.beginPath();
+    c.arc(x, y, innerR, 0, Math.PI * 2);
+    c.strokeStyle = '#1A1930';
+    c.lineWidth = 3;
+    c.stroke();
+    c.strokeStyle = ringColor;
+    c.lineWidth = 1.5;
+    c.stroke();
+    // Colorblind-safe center glyph: solid triangle for real seal, hollow diamond for mirror seal
+    if (isReal) {
+      c.beginPath();
+      c.moveTo(x, y - 11);
+      c.lineTo(x + 10, y + 8);
+      c.lineTo(x - 10, y + 8);
+      c.closePath();
+      c.fillStyle = ringColor;
+      c.fill();
+      c.strokeStyle = '#1A1930';
+      c.lineWidth = 2.5;
+      c.stroke();
+    } else {
+      c.beginPath();
+      c.moveTo(x, y - 11);
+      c.lineTo(x + 11, y);
+      c.lineTo(x, y + 11);
+      c.lineTo(x - 11, y);
+      c.closePath();
+      c.strokeStyle = '#1A1930';
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = ringColor;
+      c.lineWidth = 2;
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function renderMirrorKirinGround(c, vfxLevel) {
+    var e = findMirrorKirin();
+    var kirin = e && e.kirin;
+    if (!kirin || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.mirror_kirin;
+    var cast = kirin.cast;
+    var result = kirin.result;
+    if (!cast && !result) return;
+
+    c.save();
+    c.lineJoin = 'round';
+    if (!cast && result) {
+      var life = clamp(result.remaining / cfg.resultDuration, 0, 1);
+      var flashColor = result.hit ? '#FF5A3C' : '#46F0A5';
+      var rc = result.cast;
+      c.globalAlpha = 0.25 + life * 0.75;
+      c.strokeStyle = '#1A1930';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(rc.mirX, rc.mirY, rc.mirR + (1 - life) * 14, 0, Math.PI * 2);
+      if (rc.dual) {
+        c.moveTo(rc.realX + rc.realR + (1 - life) * 14, rc.realY);
+        c.arc(rc.realX, rc.realY, rc.realR + (1 - life) * 14, 0, Math.PI * 2);
+      }
+      c.stroke();
+      c.strokeStyle = flashColor;
+      c.lineWidth = 2.5;
+      c.stroke();
+      c.restore();
+      return;
+    }
+
+    var p = state.player;
+    var safe = kirinSafeState(cast, p.x, p.y, p.radius, 0);
+    var progress = cast.frame / Math.max(1, cast.windupFrames);
+    var axisX = cast.axisX;
+
+    // Vertical mirror axis at x = 270
+    c.setLineDash([10, 6]);
+    c.beginPath();
+    c.moveTo(axisX, 148);
+    c.lineTo(axisX, H - 16);
+    c.strokeStyle = '#1A1930';
+    c.lineWidth = 4;
+    c.stroke();
+    c.strokeStyle = cast.dual ? cfg.phase2Color : cfg.stroke;
+    c.lineWidth = 2;
+    c.stroke();
+    if (cast.dual) {
+      c.lineDashOffset = -8;
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = 2;
+      c.stroke();
+      c.lineDashOffset = 0;
+    }
+    c.setLineDash([]);
+
+    // Top diamond mirror emblem on the axis (below Boss HP bar)
+    c.beginPath();
+    c.moveTo(axisX, 138);
+    c.lineTo(axisX + 9, 148);
+    c.lineTo(axisX, 158);
+    c.lineTo(axisX - 9, 148);
+    c.closePath();
+    c.fillStyle = '#1A1930';
+    c.fill();
+    c.strokeStyle = cast.dual ? cfg.phase2Color : cfg.stroke;
+    c.lineWidth = 2;
+    c.stroke();
+
+    // Mirror seal (silver-violet, judges mirror phantom M)
+    strokeKirinSeal(c, cast.mirX, cast.mirY, cast.mirR, cfg.stroke, false, safe.mirSafe, progress, vfxLevel);
+    // Real seal in P2 (warm gold-crimson, judges real player P)
+    if (cast.dual) {
+      strokeKirinSeal(c, cast.realX, cast.realY, cast.realR, cfg.phase2Color, true, safe.realSafe, progress, vfxLevel);
+    }
+    c.restore();
+  }
+
+  function renderMirrorKirinOverlay(c, vfxLevel) {
+    var e = findMirrorKirin();
+    var cast = e && e.kirin && e.kirin.cast;
+    if (!cast || state.phase !== 'playing') return;
+    var p = state.player, cfg = BOSS_BY_ID.mirror_kirin;
+    var safe = kirinSafeState(cast, p.x, p.y, p.radius, 0);
+    var mx = safe.mx, my = safe.my;
+
+    c.save();
+    // Horizontal symmetry line connecting real player P and mirror phantom M
+    var linkColor = safe.bothSafe ? '#7CFFC4' : (cast.dual ? cfg.phase2Color : cfg.stroke);
+    c.setLineDash([6, 5]);
+    c.beginPath();
+    c.moveTo(p.x, p.y);
+    c.lineTo(mx, my);
+    c.strokeStyle = '#1A1930';
+    c.lineWidth = 4;
+    c.stroke();
+    c.strokeStyle = linkColor;
+    c.lineWidth = 2;
+    c.stroke();
+    c.setLineDash([]);
+
+    // Mirrored phantom double reusing the current player sprite frame, horizontally mirrored
+    var heroSp = PixelSprites.get('hero_' + state.character) || PixelSprites.get('hero_flame');
+    if (heroSp) {
+      var scaleMul = p.radius / BASE_PLAYER.radius;
+      var flipMirror = p.faceX < -0.15 ? 1 : -1;
+      var hw = Math.round(heroSp.w * scaleMul * 1.05);
+      var hh = Math.round(heroSp.h * scaleMul * 1.05);
+      c.save();
+      c.globalAlpha = 0.72;
+      c.translate(Math.round(mx), Math.round(my));
+      c.scale(p.animScaleX * flipMirror, p.animScaleY);
+      c.drawImage(heroSp.canvas, -Math.round(hw * 0.5), -Math.round(hh * 0.56), hw, hh);
+      c.restore();
+    }
+
+    // Mirror phantom status ring & badge
+    var mirCol = safe.mirSafe ? '#46F0A5' : cfg.stroke;
+    c.beginPath();
+    c.arc(mx, my, p.radius + 3, 0, Math.PI * 2);
+    c.strokeStyle = '#1A1930';
+    c.lineWidth = 5;
+    c.stroke();
+    c.strokeStyle = mirCol;
+    c.lineWidth = 2.5;
+    c.stroke();
+
+    c.font = 'bold 14px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.strokeStyle = '#1A1930';
+    c.lineWidth = 3.5;
+    var mirBadge = safe.mirSafe ? '✓' : '镜';
+    c.strokeText(mirBadge, mx, my - p.radius - 14);
+    c.fillStyle = mirCol;
+    c.fillText(mirBadge, mx, my - p.radius - 14);
+
+    // Real player status ring & badge in P2
+    if (cast.dual) {
+      var realCol = safe.realSafe ? '#46F0A5' : cfg.phase2Color;
+      c.beginPath();
+      c.arc(p.x, p.y, p.radius + 3, 0, Math.PI * 2);
+      c.strokeStyle = '#1A1930';
+      c.lineWidth = 5;
+      c.stroke();
+      c.strokeStyle = realCol;
+      c.lineWidth = 2.5;
+      c.stroke();
+      var realBadge = safe.realSafe ? '✓' : '本';
+      c.strokeText(realBadge, p.x, p.y - p.radius - 14);
+      c.fillStyle = realCol;
+      c.fillText(realBadge, p.x, p.y - p.radius - 14);
+    }
+
+    if (vfxLevel === 'full') {
+      c.fillStyle = safe.bothSafe ? '#7CFFC4' : '#F5F6FF';
+      var sparklePhase = state.time * 6;
+      for (var sp = 0; sp < 4; sp++) {
+        var sa = sparklePhase + sp * Math.PI * 0.5;
+        c.fillRect(Math.round(mx + Math.cos(sa) * (p.radius + 7)) - 1, Math.round(my + Math.sin(sa) * (p.radius + 7)) - 1, 3, 3);
+      }
+    }
+    c.restore();
+  }
+
+  function renderTideWhale(c, vfxLevel) {
+    var e = findTideWhale();
+    var cast = e && e.whale.cast;
+    if (!cast || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.tide_whale;
+    var dir = WHALE_DIRS[cast.dirIdx];
+    var core = cast.phase === 2 ? cfg.phase2Color : cfg.stroke;
+    var consumed = !!cast.strikeConsumed;
+    var telegraph = cast.stage === 'warn' || cast.stage === 'flip';
+
+    c.save();
+    // 1) Boiling shore tint + decorative foam (full VFX only)
+    if (vfxLevel === 'full' && !consumed) {
+      c.fillStyle = cast.phase === 2 ? 'rgba(255,126,71,0.12)' : 'rgba(46,230,200,0.12)';
+      if (cast.dirIdx === 0) c.fillRect(W - 96, 0, 96, H);
+      else if (cast.dirIdx === 1) c.fillRect(0, H - 116, W, 116);
+      else if (cast.dirIdx === 2) c.fillRect(0, 0, 96, H);
+      else c.fillRect(0, 0, W, 136);
+
+      c.fillStyle = '#E4FAFF';
+      c.globalAlpha = 0.35;
+      var foamPhase = (state.time * 42) % 36;
+      if (dir.x !== 0) {
+        var fx = dir.line + dir.x * 16;
+        for (var fy = foamPhase; fy < H; fy += 36) c.fillRect(Math.round(fx - 2), Math.round(fy), 4, 8);
+      } else {
+        var fy2 = dir.line + dir.y * 16;
+        for (var fx2 = foamPhase; fx2 < W; fx2 += 36) c.fillRect(Math.round(fx2), Math.round(fy2 - 2), 8, 4);
+      }
+      c.globalAlpha = 1;
+    }
+
+    // 2) Boiling shore boundary line + inward sawtooth ticks (kept across all VFX levels)
+    if (consumed) {
+      c.globalAlpha = 0.45;
+      c.setLineDash([12, 9]);
+      c.beginPath();
+      for (var off = -3; off <= 3; off += 6) {
+        if (dir.x !== 0) {
+          c.moveTo(dir.line + off, 0);
+          c.lineTo(dir.line + off, H);
+        } else {
+          c.moveTo(0, dir.line + off);
+          c.lineTo(W, dir.line + off);
+        }
+      }
+      c.strokeStyle = core;
+      c.lineWidth = 1.5;
+      c.stroke();
+      c.setLineDash([]);
+      c.globalAlpha = 1;
+    } else {
+      c.beginPath();
+      if (dir.x !== 0) {
+        c.moveTo(dir.line, 0);
+        c.lineTo(dir.line, H);
+        for (var ty = 14; ty < H; ty += 28) {
+          c.moveTo(dir.line, ty - 6);
+          c.lineTo(dir.line - dir.x * 10, ty);
+          c.lineTo(dir.line, ty + 6);
+        }
+      } else {
+        c.moveTo(0, dir.line);
+        c.lineTo(W, dir.line);
+        for (var tx = 14; tx < W; tx += 28) {
+          c.moveTo(tx - 6, dir.line);
+          c.lineTo(tx, dir.line - dir.y * 10);
+          c.lineTo(tx + 6, dir.line);
+        }
+      }
+      strokeWhaleMark(c, core);
+    }
+
+    // 3) 4 lanes of directional streamline arrows across the arena (kept across all VFX levels)
+    c.globalAlpha = consumed ? 0.72 : 1;
+    var speedAnim = telegraph ? 55 : 165;
+    var span = dir.x !== 0 ? 150 : 210;
+    var shift = (state.time * speedAnim) % span;
+    c.beginPath();
+    if (dir.x !== 0) {
+      var lanesY = [240, 420, 600, 760];
+      for (var li = 0; li < lanesY.length; li++) {
+        var ly = lanesY[li];
+        var base = dir.x > 0 ? (shift + li * 34) % span : (W - ((shift + li * 34) % span));
+        for (var k = 0; k < 4; k++) {
+          var ax = dir.x > 0 ? base + k * span - 40 : base - k * span + 40;
+          if (ax < 36 || ax > W - 36) continue;
+          var tipX = ax + dir.x * 18, tailX = ax - dir.x * 18;
+          c.moveTo(tailX, ly);
+          c.lineTo(tipX, ly);
+          c.moveTo(tipX - dir.x * 9, ly - 6);
+          c.lineTo(tipX, ly);
+          c.lineTo(tipX - dir.x * 9, ly + 6);
+        }
+      }
+    } else {
+      var lanesX = [116, 218, 322, 424];
+      for (var lj = 0; lj < lanesX.length; lj++) {
+        var lx = lanesX[lj];
+        var baseY = dir.y > 0 ? (150 + ((shift + lj * 46) % span)) : (H - 130 - ((shift + lj * 46) % span));
+        for (var kj = 0; kj < 4; kj++) {
+          var ay = dir.y > 0 ? baseY + kj * span : baseY - kj * span;
+          if (ay < 156 || ay > H - 126) continue;
+          var tipY = ay + dir.y * 18, tailY = ay - dir.y * 18;
+          c.moveTo(lx, tailY);
+          c.lineTo(lx, tipY);
+          c.moveTo(lx - 6, tipY - dir.y * 9);
+          c.lineTo(lx, tipY);
+          c.lineTo(lx + 6, tipY - dir.y * 9);
+        }
+      }
+    }
+    strokeWhaleMark(c, core);
+
+    // 4) Overhead "!" during warn and flip read windows
+    if (telegraph) {
+      c.globalAlpha = 1;
+      c.font = "800 20px 'Baloo 2',sans-serif";
+      c.textAlign = 'center';
+      c.strokeStyle = '#18293E';
+      c.lineWidth = 4;
+      c.fillStyle = core;
+      c.strokeText('!', e.x, e.y - e.radius - 12);
+      c.fillText('!', e.x, e.y - e.radius - 12);
+    }
+    c.restore();
+  }
+
   function renderSpiderBands(c, vfxLevel) {
     if (state.bossId !== 'loom_spider' || state.phase === 'won' || state.phase === 'dead') return;
     for (var i = 0; i < enemyPool.count; i++) {
@@ -17949,6 +23468,868 @@
     c.restore();
   }
 
+  function renderSignatureElitesGround(c, vfxLevel) {
+    renderRamparts(c, vfxLevel);
+    var fullVfx = vfxLevel === 'full';
+    renderMireAcidPools(c, fullVfx);
+    // Render active 折壁蝎 V-shaped ricochet telegraphs above enemies (8a layer; outline-first, VFX-off readable).
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.isMirage && !e.burrowed && e.mirageWarning !== null) {
+        renderMirageBurst(c, e, fullVfx);
+        continue;
+      }
+      if (e.eliteId === 'domino_toad' && e.eliteState.cast) {
+        renderDominoPads(c, e.eliteState.cast, fullVfx);
+        continue;
+      }
+      if (e.eliteId === 'boomerang_bat' && e.eliteState && e.eliteState.cast) {
+        renderBoomerangArcAndScythe(c, e, fullVfx);
+        continue;
+      }
+      if (e.eliteId === 'mire_slug' && e.eliteState && e.eliteState.cast && e.eliteState.cast.phase === 'windup') {
+        renderMireSlugTell(c, e, fullVfx);
+        continue;
+      }
+      if (e.eliteId === 'aegis_bell' && e.eliteState && e.eliteState.cast) {
+        renderAegisBell(c, e, fullVfx);
+        continue;
+      }
+      if (e.eliteId === 'prism_eye' && e.eliteState.cast) {
+        renderPrismBeam(c, e.eliteState.cast);
+        continue;
+      }
+      if (e.eliteId !== 'ricochet_scorpion' || !e.eliteState || !e.eliteState.cast) continue;
+      var cast = e.eliteState.cast;
+      var prog = clamp(cast.frame / Math.max(1, cast.windupFrames), 0, 1);
+
+      c.save();
+      // 1) V-shape double-stroked dashed ricochet path: E0 -> B -> opposite wall
+      c.lineCap = 'butt';
+      c.lineJoin = 'miter';
+      c.setLineDash([10, 6]);
+      c.beginPath();
+      c.moveTo(cast.startX, cast.startY);
+      c.lineTo(cast.bx, cast.by);
+      c.lineTo(cast.endX, cast.endY);
+      c.strokeStyle = '#1E2430';
+      c.lineWidth = 5;
+      c.stroke();
+
+      c.beginPath();
+      c.moveTo(cast.startX, cast.startY);
+      c.lineTo(cast.bx, cast.by);
+      c.strokeStyle = '#A8FF3E';
+      c.lineWidth = 2;
+      c.stroke();
+
+      c.beginPath();
+      c.moveTo(cast.bx, cast.by);
+      c.lineTo(cast.endX, cast.endY);
+      c.strokeStyle = prog > 0.72 ? '#EEFFBA' : '#A8FF3E';
+      c.lineWidth = 2.4;
+      c.stroke();
+      c.setLineDash([]);
+
+      // 2) Forward one-way chevron arrows along the reflected segment B -> end
+      var refLen = Math.hypot(cast.endX - cast.bx, cast.endY - cast.by);
+      var rAng = Math.atan2(cast.refUy, cast.refUx);
+      var arrowFracs = [0.22, 0.52, 0.80];
+      for (var ai = 0; ai < arrowFracs.length; ai++) {
+        var ad = refLen * arrowFracs[ai];
+        if (ad < 24 || ad > refLen - 16) continue;
+        var ax = cast.bx + cast.refUx * ad;
+        var ay = cast.by + cast.refUy * ad;
+        c.save();
+        c.translate(ax, ay);
+        c.rotate(rAng);
+        c.beginPath();
+        c.moveTo(-7, -6);
+        c.lineTo(4, 0);
+        c.lineTo(-7, 6);
+        c.strokeStyle = '#1E2430';
+        c.lineWidth = 4.5;
+        c.stroke();
+        c.strokeStyle = '#A8FF3E';
+        c.lineWidth = 2;
+        c.stroke();
+        c.restore();
+      }
+
+      // 3) Wall bounce point B: shrinking countdown ring + rotating refraction diamond
+      var shrinkR = 8 + (1 - prog) * 18;
+      c.beginPath();
+      c.arc(cast.bx, cast.by, shrinkR, 0, Math.PI * 2);
+      c.strokeStyle = '#1E2430';
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = '#A8FF3E';
+      c.lineWidth = 2;
+      c.stroke();
+
+      c.save();
+      c.translate(cast.bx, cast.by);
+      c.rotate(prog * Math.PI * 0.5);
+      var dm = 10;
+      c.beginPath();
+      c.moveTo(0, -dm);
+      c.lineTo(dm, 0);
+      c.lineTo(0, dm);
+      c.lineTo(-dm, 0);
+      c.closePath();
+      if (fullVfx) {
+        c.fillStyle = 'rgba(168, 255, 62, 0.22)';
+        c.fill();
+      }
+      c.strokeStyle = '#1E2430';
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = '#A8FF3E';
+      c.lineWidth = 2;
+      c.stroke();
+      c.fillStyle = '#EEFFBA';
+      c.fillRect(-2, -2, 4, 4);
+      c.restore();
+
+      c.restore();
+    }
+
+    // Post-bounce impact rings (drawn in all VFX modes so wall-bounce impact never vanishes in VFX-off).
+    var fl = state.eliteFx.bounceFlashes;
+    for (var fi = 0; fi < fl.length; fi++) {
+      var bf = fl[fi];
+      var bProg = clamp(1 - bf.life / Math.max(0.01, bf.maxLife), 0, 1);
+      var br = 10 + bProg * 28;
+      c.save();
+      c.globalAlpha = 1 - bProg * 0.65;
+      c.beginPath();
+      c.arc(bf.x, bf.y, br, 0, Math.PI * 2);
+      c.strokeStyle = '#1E2430';
+      c.lineWidth = 5;
+      c.stroke();
+      c.strokeStyle = '#A8FF3E';
+      c.lineWidth = 2.5;
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  function drawBoomerangArrow(c, x, y, ang, solid, color, outline) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(ang);
+    c.beginPath();
+    c.moveTo(-7, -6);
+    c.lineTo(5, 0);
+    c.lineTo(-7, 6);
+    if (solid) {
+      c.closePath();
+      c.fillStyle = color;
+      c.strokeStyle = outline;
+      c.lineWidth = 4;
+      c.stroke();
+      c.fill();
+    } else {
+      c.strokeStyle = outline;
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = color;
+      c.lineWidth = 2;
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function renderBoomerangArcAndScythe(c, e, fullVfx) {
+    var cast = e.eliteState.cast;
+    var cfg = ELITE_BY_ID.boomerang_bat;
+    var outline = cfg.outline;
+    var coral = cfg.stroke;
+    var bone = cfg.boneColor;
+    var windupEnd = cfg.windupFrames;
+    var outEnd = windupEnd + cfg.outboundFrames;
+    var apexEnd = outEnd + cfg.apexFrames;
+    var cpRet = boomerangReturnCtrl(cast, e.x, e.y, cfg);
+    var inWindup = !cast.launched;
+    var inOut = cast.launched && cast.phase === 'outbound';
+    var inApex = cast.launched && cast.phase === 'apex';
+    var inRet = cast.launched && cast.phase === 'return';
+
+    c.save();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+
+    // 1) Outbound Bezier arc: full dashed during windup; during outbound only the travelled [0, outT] section fades while [outT, 1] stays bright; hidden after apex.
+    if (inWindup || inOut) {
+      var outT = inOut ? clamp((cast.frame - windupEnd) / cfg.outboundFrames, 0, 1) : 0;
+      c.save();
+      c.setLineDash([9, 6]);
+      if (!inOut || outT <= 1e-4) {
+        c.beginPath();
+        c.moveTo(cast.startX, cast.startY);
+        c.quadraticCurveTo(cast.cpOutX, cast.cpOutY, cast.apexX, cast.apexY);
+        c.strokeStyle = outline;
+        c.lineWidth = 5;
+        c.stroke();
+        c.strokeStyle = coral;
+        c.lineWidth = 2.2;
+        c.stroke();
+      } else {
+        var invT = 1 - outT;
+        var q0x = invT * cast.startX + outT * cast.cpOutX;
+        var q0y = invT * cast.startY + outT * cast.cpOutY;
+        var q1x = invT * cast.cpOutX + outT * cast.apexX;
+        var q1y = invT * cast.cpOutY + outT * cast.apexY;
+        var splitX = invT * q0x + outT * q1x;
+        var splitY = invT * q0y + outT * q1y;
+        // Travelled section [0, outT]: faded behind the scythe.
+        c.save();
+        c.globalAlpha = Math.max(0.14, 0.36 * (1 - outT * 0.6));
+        c.beginPath();
+        c.moveTo(cast.startX, cast.startY);
+        c.quadraticCurveTo(q0x, q0y, splitX, splitY);
+        c.strokeStyle = outline;
+        c.lineWidth = 5;
+        c.stroke();
+        c.strokeStyle = coral;
+        c.lineWidth = 2.2;
+        c.stroke();
+        c.restore();
+        // Remaining untravelled section [outT, 1]: full brightness ahead of the scythe.
+        if (outT < 1 - 1e-4) {
+          c.beginPath();
+          c.moveTo(splitX, splitY);
+          c.quadraticCurveTo(q1x, q1y, cast.apexX, cast.apexY);
+          c.strokeStyle = outline;
+          c.lineWidth = 5;
+          c.stroke();
+          c.strokeStyle = coral;
+          c.lineWidth = 2.2;
+          c.stroke();
+        }
+      }
+      c.setLineDash([]);
+      var outArrowTs = [0.28, 0.54, 0.78];
+      for (var oi = 0; oi < outArrowTs.length; oi++) {
+        if (inOut && outArrowTs[oi] < outT) continue;
+        var op = boomerangQuadPoint(cast.startX, cast.startY, cast.cpOutX, cast.cpOutY, cast.apexX, cast.apexY, outArrowTs[oi]);
+        var ot = boomerangQuadTangent(cast.startX, cast.startY, cast.cpOutX, cast.cpOutY, cast.apexX, cast.apexY, outArrowTs[oi]);
+        drawBoomerangArrow(c, op.x, op.y, Math.atan2(ot.y, ot.x), false, coral, outline);
+      }
+      c.restore();
+    }
+
+    // 2) Live-tracked return Bezier arc: visible from windup through return, tracks owner's current (e.x, e.y).
+    c.save();
+    if (cast.hit) c.globalAlpha = 0.42;
+    c.setLineDash([8, 5]);
+    c.beginPath();
+    c.moveTo(cast.apexX, cast.apexY);
+    c.quadraticCurveTo(cpRet.x, cpRet.y, e.x, e.y);
+    c.strokeStyle = outline;
+    c.lineWidth = inRet || inApex ? 5.5 : 4.5;
+    c.stroke();
+    c.strokeStyle = inApex ? bone : coral;
+    c.lineWidth = inRet || inApex ? 2.5 : 2;
+    c.stroke();
+    c.setLineDash([]);
+    var retT = inRet ? clamp((cast.frame - apexEnd) / cfg.returnFrames, 0, 1) : 0;
+    var retArrowTs = [0.28, 0.56, 0.80];
+    for (var ri = 0; ri < retArrowTs.length; ri++) {
+      if (inRet && retArrowTs[ri] < retT) continue;
+      var rp = boomerangQuadPoint(cast.apexX, cast.apexY, cpRet.x, cpRet.y, e.x, e.y, retArrowTs[ri]);
+      var rt = boomerangQuadTangent(cast.apexX, cast.apexY, cpRet.x, cpRet.y, e.x, e.y, retArrowTs[ri]);
+      drawBoomerangArrow(c, rp.x, rp.y, Math.atan2(rt.y, rt.x), !inWindup, inApex ? bone : coral, outline);
+    }
+    c.restore();
+
+    // 3) Apex ring & windup countdown / apex pause flash ring (always readable with VFX off).
+    if (!inRet) {
+      c.beginPath();
+      c.arc(cast.apexX, cast.apexY, 10, 0, Math.PI * 2);
+      c.strokeStyle = outline;
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = inApex ? bone : coral;
+      c.lineWidth = 2.2;
+      c.stroke();
+    }
+    if (inWindup) {
+      var wProg = clamp(cast.frame / Math.max(1, windupEnd), 0, 1);
+      var shrinkR = 11 + (1 - wProg) * 18;
+      c.beginPath();
+      c.arc(cast.apexX, cast.apexY, shrinkR, 0, Math.PI * 2);
+      c.strokeStyle = outline;
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = coral;
+      c.lineWidth = 2;
+      c.stroke();
+    } else if (inApex) {
+      var aProg = clamp((cast.frame - outEnd) / Math.max(1, cfg.apexFrames), 0, 1);
+      var pulseR = 14 + aProg * 14;
+      c.beginPath();
+      c.arc(cast.apexX, cast.apexY, pulseR, 0, Math.PI * 2);
+      c.strokeStyle = outline;
+      c.lineWidth = 5;
+      c.stroke();
+      c.strokeStyle = bone;
+      c.lineWidth = 2.5;
+      c.stroke();
+    }
+
+    // 4) Airborne spinning bone scythe (solid collision ring when lethal; hollow dashed alpha 0.45 after one-hit latch).
+    if (cast.launched) {
+      c.save();
+      c.translate(cast.scytheX, cast.scytheY);
+      if (cast.hit) c.globalAlpha = 0.45;
+      c.beginPath();
+      c.arc(0, 0, cfg.scytheRadius, 0, Math.PI * 2);
+      if (fullVfx && !cast.hit) {
+        c.fillStyle = 'rgba(255, 115, 80, 0.16)';
+        c.fill();
+      }
+      if (cast.hit) c.setLineDash([4, 4]);
+      c.strokeStyle = outline;
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = cast.hit ? bone : coral;
+      c.lineWidth = 2;
+      c.stroke();
+      c.setLineDash([]);
+      if (!cast.hit) {
+        var scSp = PixelSprites.get('proj_elite_scythe');
+        if (scSp) {
+          c.rotate(cast.spinAngle);
+          var sDraw = cfg.scytheRadius * 2.15;
+          c.drawImage(scSp.canvas, -sDraw * 0.5, -sDraw * 0.5, sDraw, sDraw);
+        }
+      }
+      c.restore();
+    }
+
+    c.restore();
+  }
+
+  function drawHexagonPath(c, cx, cy, rad) {
+    c.beginPath();
+    for (var hi = 0; hi < 6; hi++) {
+      var ha = -Math.PI / 2 + hi * (Math.PI / 3);
+      var hx = cx + Math.cos(ha) * rad;
+      var hy = cy + Math.sin(ha) * rad;
+      if (hi === 0) c.moveTo(hx, hy);
+      else c.lineTo(hx, hy);
+    }
+    c.closePath();
+  }
+
+  function renderPrismBeam(c, cast) {
+    var cfg = ELITE_BY_ID.prism_eye;
+    var ux = Math.cos(cast.ang), uy = Math.sin(cast.ang);
+    var edgeX = Math.abs(ux) < 1e-9 ? Infinity : ((ux > 0 ? W : 0) - cast.ox) / ux;
+    var edgeY = Math.abs(uy) < 1e-9 ? Infinity : ((uy > 0 ? H : 0) - cast.oy) / uy;
+    var length = Math.min(edgeX, edgeY);
+    var half = cfg.halfWidth;
+    c.save();
+    c.translate(cast.ox, cast.oy);
+    c.rotate(cast.ang);
+    if (cast.phase === 'track') {
+      c.setLineDash([7, 5]);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(length, 0);
+      c.strokeStyle = cfg.outline;
+      c.lineWidth = 4;
+      c.stroke();
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = 2;
+      c.stroke();
+    } else if (cast.phase === 'lock') {
+      c.fillStyle = cfg.outline;
+      c.fillRect(0, -half, length, half * 2);
+      c.strokeStyle = cfg.lockColor;
+      c.lineWidth = 2;
+      c.strokeRect(1, 2 - half, length - 2, 2 * (half - 2));
+      var offset = (half - 3) * cast.remaining / cfg.lockDuration;
+      c.fillStyle = '#FFFFFF';
+      // Two pixels keep an opaque core at fractional offsets during the collapse.
+      c.fillRect(0, -offset - 1, length, 2);
+      c.fillRect(0, offset - 1, length, 2);
+    } else {
+      c.globalAlpha *= clamp(cast.afterglow / cfg.afterglowDuration, 0, 1);
+      c.fillStyle = cfg.lockColor;
+      c.fillRect(0, -half, length, half * 2);
+      c.fillStyle = '#FFFFFF';
+      c.fillRect(0, -(half - 3), length, (half - 3) * 2);
+    }
+    c.restore();
+  }
+
+  function renderAegisBell(c, e, fullVfx) {
+    var es = e.eliteState, cast = es && es.cast;
+    if (!cast) return;
+    var cfg = ELITE_BY_ID.aegis_bell;
+    var targets = [];
+    var ids = es.linkedIds || [];
+    for (var ti = 0; ti < ids.length; ti++) {
+      var t = findAegisTargetById(ids[ti]);
+      if (t && t.hp > 0 && !t.burrowed) targets.push(t);
+    }
+    c.save();
+    if (cast.phase === 'windup') {
+      var prog = clamp(cast.frame / Math.max(1, cfg.windupFrames), 0, 1);
+      // 1) Thin dashed gold telegraph lines from bell to targeted mobs
+      c.lineCap = 'butt';
+      c.setLineDash([7, 5]);
+      for (var wi = 0; wi < targets.length; wi++) {
+        var wt = targets[wi];
+        c.beginPath();
+        c.moveTo(e.x, e.y);
+        c.lineTo(wt.x, wt.y);
+        c.strokeStyle = cfg.outline;
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = cfg.stroke;
+        c.lineWidth = 2;
+        c.stroke();
+
+        // Target lock dashed preview circle
+        c.beginPath();
+        c.arc(wt.x, wt.y, wt.radius + 6, 0, Math.PI * 2);
+        c.strokeStyle = cfg.outline;
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = cfg.stroke;
+        c.lineWidth = 2;
+        c.stroke();
+      }
+      c.setLineDash([]);
+      // 2) Shrinking windup countdown ring around the bell
+      var wRad = e.radius + 22 - prog * 18;
+      c.beginPath();
+      c.arc(e.x, e.y, wRad, 0, Math.PI * 2);
+      c.strokeStyle = cfg.outline;
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = 2;
+      c.stroke();
+    } else if (es.channeling) {
+      var remFrac = clamp(1 - (cast.channelFrame || 0) / Math.max(1, cfg.channelFrames), 0, 1);
+      // 1) Solid double-stroked platinum-gold link beams + directional chevrons
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      for (var ci = 0; ci < targets.length; ci++) {
+        var ct = targets[ci];
+        c.beginPath();
+        c.moveTo(e.x, e.y);
+        c.lineTo(ct.x, ct.y);
+        c.strokeStyle = cfg.outline;
+        c.lineWidth = 5;
+        c.stroke();
+        c.strokeStyle = cfg.stroke;
+        c.lineWidth = 2.5;
+        c.stroke();
+
+        // Midpoint flow chevron pointing from bell -> linked mob
+        var ldx = ct.x - e.x, ldy = ct.y - e.y;
+        var lDist = Math.hypot(ldx, ldy) || 1;
+        var lux = ldx / lDist, luy = ldy / lDist;
+        var lpx = -luy, lpy = lux;
+        var mx = (e.x + ct.x) * 0.5, my = (e.y + ct.y) * 0.5;
+        c.beginPath();
+        c.moveTo(mx - lux * 5 + lpx * 5, my - luy * 5 + lpy * 5);
+        c.lineTo(mx + lux * 5, my + luy * 5);
+        c.lineTo(mx - lux * 5 - lpx * 5, my - luy * 5 - lpy * 5);
+        c.strokeStyle = cfg.outline;
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = cfg.stroke;
+        c.lineWidth = 2;
+        c.stroke();
+
+        // 2) Hexagonal ivory-platinum shield frame around linked mob
+        var hexR = ct.radius + 7;
+        drawHexagonPath(c, ct.x, ct.y, hexR);
+        if (fullVfx) {
+          c.fillStyle = 'rgba(255, 246, 204, 0.16)';
+          c.fill();
+        }
+        c.strokeStyle = cfg.outline;
+        c.lineWidth = 5;
+        c.stroke();
+        c.strokeStyle = cfg.stroke;
+        c.lineWidth = 2.5;
+        c.stroke();
+      }
+
+      // 3) Ice-cyan vulnerability ring + 4 inward aim ticks + open white core on the bell
+      var vRad = e.radius + 9;
+      if (fullVfx) {
+        c.beginPath();
+        c.arc(e.x, e.y, vRad, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(110, 235, 255, 0.14)';
+        c.fill();
+      }
+      c.beginPath();
+      c.arc(e.x, e.y, vRad, 0, Math.PI * 2);
+      c.strokeStyle = cfg.outline;
+      c.lineWidth = 6;
+      c.stroke();
+      c.strokeStyle = cfg.vulnColor;
+      c.lineWidth = 3;
+      c.stroke();
+
+      // Four inward vulnerability ticks pointing toward the open core
+      for (var vi = 0; vi < 4; vi++) {
+        var va = vi * (Math.PI / 2);
+        var vx0 = e.x + Math.cos(va) * (vRad + 4);
+        var vy0 = e.y + Math.sin(va) * (vRad + 4);
+        var vx1 = e.x + Math.cos(va) * (vRad - 5);
+        var vy1 = e.y + Math.sin(va) * (vRad - 5);
+        c.beginPath();
+        c.moveTo(vx0, vy0);
+        c.lineTo(vx1, vy1);
+        c.strokeStyle = cfg.outline;
+        c.lineWidth = 5;
+        c.stroke();
+        c.strokeStyle = cfg.vulnColor;
+        c.lineWidth = 2.5;
+        c.stroke();
+      }
+
+      // Remaining channel duration arc
+      if (remFrac > 0.01) {
+        c.beginPath();
+        c.arc(e.x, e.y, vRad + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remFrac);
+        c.strokeStyle = cfg.outline;
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = cfg.stroke;
+        c.lineWidth = 2;
+        c.stroke();
+      }
+
+      // Open white core beacon on the bell mouth
+      var coreY = e.y + 3;
+      c.beginPath();
+      c.arc(e.x, coreY, 6.5, 0, Math.PI * 2);
+      c.fillStyle = cfg.outline;
+      c.fill();
+      c.beginPath();
+      c.arc(e.x, coreY, 5, 0, Math.PI * 2);
+      c.fillStyle = cfg.vulnColor;
+      c.fill();
+      c.beginPath();
+      c.arc(e.x, coreY, 3, 0, Math.PI * 2);
+      c.fillStyle = '#FFFFFF';
+      c.fill();
+    }
+    c.restore();
+  }
+
+  function renderMireSlugTell(c, e, fullVfx) {
+    var cast = e.eliteState.cast;
+    var cfg = ELITE_BY_ID.mire_slug;
+    var outline = cfg.outline;
+    var acid = cfg.stroke;
+    var bubble = cfg.bubbleColor;
+    var prog = clamp(cast.frame / Math.max(1, cfg.windupFrames), 0, 1);
+
+    c.save();
+    // 1) Shrinking windup ring around the slug (outline-first, readable in VFX-off).
+    var shrinkR = e.radius + 4 + (1 - prog) * 16;
+    c.beginPath();
+    c.arc(e.x, e.y, shrinkR, 0, Math.PI * 2);
+    c.strokeStyle = outline;
+    c.lineWidth = 4.5;
+    c.stroke();
+    c.strokeStyle = acid;
+    c.lineWidth = 2;
+    c.stroke();
+
+    // 2) Short arc-direction arrow showing the upcoming ±28° cutting surge direction.
+    var startDist = e.radius + 8;
+    var tipDist = e.radius + 64;
+    var midDist = (startDist + tipDist) * 0.5;
+    var sx = e.x + cast.dirX * startDist;
+    var sy = e.y + cast.dirY * startDist;
+    var ex = e.x + cast.dirX * tipDist;
+    var ey = e.y + cast.dirY * tipDist;
+    var perpX = -cast.dirY, perpY = cast.dirX;
+    var bow = cast.arcSign * 14;
+    var cpx = e.x + cast.dirX * midDist + perpX * bow;
+    var cpy = e.y + cast.dirY * midDist + perpY * bow;
+
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.setLineDash([7, 4]);
+    c.beginPath();
+    c.moveTo(sx, sy);
+    c.quadraticCurveTo(cpx, cpy, ex, ey);
+    c.strokeStyle = outline;
+    c.lineWidth = 5.5;
+    c.stroke();
+    c.strokeStyle = prog > 0.72 ? bubble : acid;
+    c.lineWidth = 2.5;
+    c.stroke();
+    c.setLineDash([]);
+
+    var headAng = Math.atan2(ey - cpy, ex - cpx);
+    drawBoomerangArrow(c, ex, ey, headAng, true, prog > 0.72 ? bubble : acid, outline);
+    c.restore();
+  }
+
+  function renderMireAcidPools(c, fullVfx) {
+    if (!acidPools.length) return;
+    var cfg = ELITE_BY_ID.mire_slug;
+    var outline = cfg.outline;
+    var acid = cfg.stroke;
+    var bubble = cfg.bubbleColor;
+
+    for (var i = 0; i < acidPools.length; i++) {
+      var pl = acidPools[i];
+      c.save();
+      if (pl.state === 'evaporating') {
+        var evProg = clamp(pl.evapFrame / Math.max(1, pl.evapFrames), 0, 1);
+        var evR = Math.max(4, pl.r * (1 - evProg * 0.65));
+        c.globalAlpha = Math.max(0.08, 1 - evProg);
+        c.setLineDash([5, 5]);
+        c.beginPath();
+        c.arc(pl.x, pl.y, evR, 0, Math.PI * 2);
+        c.strokeStyle = outline;
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = bubble;
+        c.lineWidth = 1.8;
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+        continue;
+      }
+      if (pl.state === 'forming') {
+        var fProg = clamp(pl.formFrame / Math.max(1, pl.formFrames), 0, 1);
+        c.beginPath();
+        c.arc(pl.x, pl.y, pl.r, 0, Math.PI * 2);
+        if (fullVfx) {
+          c.fillStyle = 'rgba(182, 255, 59, 0.10)';
+          c.fill();
+        }
+        c.setLineDash([7, 5]);
+        c.strokeStyle = outline;
+        c.lineWidth = 5;
+        c.stroke();
+        c.strokeStyle = acid;
+        c.lineWidth = 2.2;
+        c.stroke();
+        c.setLineDash([]);
+
+        // Shrinking forming countdown ring (readable in all VFX modes).
+        var innerR = Math.max(3, pl.r * (0.28 + 0.66 * (1 - fProg)));
+        c.beginPath();
+        c.arc(pl.x, pl.y, innerR, 0, Math.PI * 2);
+        c.strokeStyle = outline;
+        c.lineWidth = 3.5;
+        c.stroke();
+        c.strokeStyle = bubble;
+        c.lineWidth = 1.6;
+        c.stroke();
+        c.restore();
+        continue;
+      }
+
+      // Active acid pool: deep swamp outline + serrated acid green perimeter + rising bubbles / duration gauge.
+      var aRem = clamp(1 - pl.activeFrame / Math.max(1, pl.activeFrames), 0, 1);
+      var teeth = 24;
+      c.beginPath();
+      for (var ti = 0; ti <= teeth; ti++) {
+        var tAng = (ti / teeth) * Math.PI * 2;
+        var tr = pl.r + ((ti % 2 === 0) ? 2.2 : -2.2);
+        var tx = pl.x + Math.cos(tAng) * tr;
+        var ty = pl.y + Math.sin(tAng) * tr;
+        if (ti === 0) c.moveTo(tx, ty);
+        else c.lineTo(tx, ty);
+      }
+      c.closePath();
+      if (fullVfx) {
+        c.fillStyle = 'rgba(102, 184, 50, 0.26)';
+        c.fill();
+      }
+      c.strokeStyle = outline;
+      c.lineWidth = 5.5;
+      c.stroke();
+      c.strokeStyle = acid;
+      c.lineWidth = 2.4;
+      c.stroke();
+
+      // Remaining active-duration inner arc (readable in VFX-off and full VFX).
+      c.beginPath();
+      c.arc(pl.x, pl.y, pl.r * 0.62, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * aRem);
+      c.strokeStyle = outline;
+      c.lineWidth = 3.5;
+      c.stroke();
+      c.strokeStyle = bubble;
+      c.lineWidth = 1.5;
+      c.stroke();
+
+      // Slow-rising deterministic pixel bubbles (full VFX only; 0 simRng).
+      if (fullVfx) {
+        for (var bi = 0; bi < 3; bi++) {
+          var bPhase = ((state.time * 0.9 + pl.id * 0.37 + bi * 0.33) % 1);
+          var bAng = pl.id * 1.9 + bi * 2.1;
+          var bRad = pl.r * (0.18 + 0.38 * ((bi + 1) / 3));
+          var bx = Math.round(pl.x + Math.cos(bAng) * bRad);
+          var by = Math.round(pl.y + Math.sin(bAng) * bRad - bPhase * 10);
+          var bs = bPhase < 0.7 ? 4 : 3;
+          c.fillStyle = outline;
+          c.fillRect(bx - 1, by - 1, bs + 2, bs + 2);
+          c.fillStyle = bi === 0 ? bubble : acid;
+          c.fillRect(bx, by, bs, bs);
+        }
+      }
+      c.restore();
+    }
+  }
+
+  function renderMirageBurst(c, image, fullVfx) {
+    var r = ELITE_BY_ID.mirage_fox.burstRadius;
+    c.save();
+    c.beginPath();
+    c.arc(image.x, image.y, r, 0, Math.PI * 2);
+    if (fullVfx) {
+      c.fillStyle = 'rgba(125, 82, 168, 0.20)';
+      c.fill();
+    }
+    c.strokeStyle = '#21152B';
+    c.lineWidth = 7;
+    c.stroke();
+    c.strokeStyle = '#B994E0';
+    c.lineWidth = 3;
+    c.setLineDash([7, 5]);
+    c.stroke();
+    c.setLineDash([]);
+    c.beginPath();
+    c.arc(image.x, image.y, Math.max(1, r * 0.86 * (1 - image.mirageWarning)), 0, Math.PI * 2);
+    c.strokeStyle = '#DCC2FF';
+    c.stroke();
+    c.font = "800 19px 'Baloo 2',sans-serif";
+    c.textAlign = 'center';
+    c.strokeStyle = '#21152B';
+    c.fillStyle = '#DCC2FF';
+    c.strokeText('!', image.x, image.y - image.radius - 7);
+    c.fillText('!', image.x, image.y - image.radius - 7);
+    c.restore();
+  }
+
+  function renderDominoPads(c, cast, fullVfx) {
+    var cfg = ELITE_BY_ID.domino_toad;
+    c.save();
+    c.font = "800 24px 'Baloo 2',sans-serif";
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (var i = cast.beat; i < cast.pads.length; i++) {
+      var pad = cast.pads[i];
+      var next = i === cast.beat;
+      c.beginPath();
+      c.arc(pad.x, pad.y, cfg.padRadius, 0, Math.PI * 2);
+      if (fullVfx) {
+        c.fillStyle = next ? 'rgba(255,168,38,0.17)' : 'rgba(255,168,38,0.08)';
+        c.fill();
+      }
+      c.strokeStyle = '#19241B';
+      c.lineWidth = 7;
+      c.stroke();
+      c.strokeStyle = cfg.stroke;
+      c.lineWidth = next ? 4 : 2.5;
+      c.stroke();
+
+      c.beginPath();
+      var remaining = 1 - cast.frame / cfg.beatFrames[i];
+      c.arc(pad.x, pad.y, cfg.padRadius * (0.34 + 0.50 * remaining), 0, Math.PI * 2);
+      c.strokeStyle = '#19241B';
+      c.lineWidth = 4;
+      c.stroke();
+      c.strokeStyle = next ? '#FFF0A8' : cfg.stroke;
+      c.lineWidth = 2;
+      c.stroke();
+
+      c.strokeStyle = '#19241B';
+      c.lineWidth = 5;
+      c.strokeText(String(i + 1), pad.x, pad.y);
+      c.fillStyle = next ? '#FFF0A8' : cfg.stroke;
+      c.fillText(String(i + 1), pad.x, pad.y);
+    }
+    c.restore();
+  }
+
+  function renderRamparts(c, vfxLevel) {
+    var ink = ELITE_BY_ID.rampart_mammoth.stroke;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.eliteId !== 'rampart_mammoth' || !e.eliteState.cast) continue;
+      var w = e.eliteState.cast;
+      c.save();
+      c.transform(w.tx, w.ty, w.nx, w.ny, w.x, w.y);
+      if (vfxLevel !== 'off') {
+        c.fillStyle = 'rgba(255,227,150,0.12)';
+        c.fillRect(-w.halfLength, -w.halfWidth, w.halfLength * 2, w.halfWidth * 2);
+      }
+      c.strokeStyle = RAMPART_OUTLINE;
+      c.lineWidth = 5;
+      c.strokeRect(-w.halfLength, -w.halfWidth, w.halfLength * 2, w.halfWidth * 2);
+      c.strokeStyle = ink;
+      c.lineWidth = 1.5;
+      c.strokeRect(-w.halfLength, -w.halfWidth, w.halfLength * 2, w.halfWidth * 2);
+      var remaining = 1 - w.frame / w.windupFrames;
+      for (var post = -2; post <= 2; post++) {
+        var px = post * 34;
+        c.strokeStyle = RAMPART_OUTLINE;
+        c.lineWidth = 5;
+        c.strokeRect(px - 8, -8, 16, 16);
+        c.strokeStyle = ink;
+        c.lineWidth = 2;
+        c.strokeRect(px - 8, -8, 16, 16);
+        var inset = 2 + 3 * remaining;
+        c.strokeStyle = RAMPART_RUNE;
+        c.strokeRect(px - inset, -inset, inset * 2, inset * 2);
+      }
+      c.restore();
+    }
+    for (var j = 0; j < eliteBarricades.length; j++) {
+      var wall = eliteBarricades[j];
+      c.save();
+      c.transform(wall.tx, wall.ty, wall.nx, wall.ny, wall.x, wall.y);
+      c.fillStyle = RAMPART_OUTLINE;
+      c.fillRect(-wall.halfLength - 2, -wall.halfWidth - 2, wall.halfLength * 2 + 4, wall.halfWidth * 2 + 4);
+      c.fillStyle = wall.flash > 0 ? '#FFFFFF' : '#8A7B6E';
+      c.fillRect(-wall.halfLength, -wall.halfWidth, wall.halfLength * 2, wall.halfWidth * 2);
+      c.fillStyle = wall.flash > 0 ? '#FFFFFF' : ink;
+      for (var bone = -2; bone <= 2; bone++) {
+        var bx = bone * 32;
+        c.fillRect(bx - 13, -5, 26, 9);
+        c.fillRect(bx - 7, -9, 6, 16);
+        c.fillRect(bx + 3, -8, 6, 16);
+      }
+      c.fillStyle = RAMPART_RUNE;
+      for (var base = -2; base <= 2; base++) c.fillRect(base * 32 - 3, 5, 6, 3);
+      if (wall.hp <= wall.maxHp * 0.5) {
+        c.strokeStyle = RAMPART_OUTLINE;
+        c.lineWidth = 2;
+        for (var crack = -1; crack <= 1; crack++) {
+          var cx = crack * 40;
+          c.beginPath();
+          c.moveTo(cx - 3, -8); c.lineTo(cx + 2, -2); c.lineTo(cx - 1, 1); c.lineTo(cx + 5, 8);
+          c.stroke();
+        }
+      }
+      c.fillStyle = RAMPART_OUTLINE;
+      c.fillRect(-wall.halfLength, 13, wall.halfLength * 2, 5);
+      c.fillStyle = RAMPART_RUNE;
+      c.fillRect(-wall.halfLength + 1, 14, (wall.halfLength * 2 - 2) * wall.life / ELITE_BY_ID.rampart_mammoth.duration, 3);
+      c.restore();
+    }
+  }
+
   function renderEnemies(c) {
     var p = state.player;
     // ROUND 5.11 (ruling C, B): while the boss is alive the visual
@@ -17959,10 +24340,13 @@
     var bossAliveFx = isBossAlive();
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
+      if (e.isMirage && e.burrowed) continue;
       var hitFlash = e.flashTimer > 0;
       var beh = e.isElite ? e.baseType : e.type;
       var r = e.radius;
       var deemph = bossAliveFx && e.type !== 'boss' && !e.isElite;
+      var prismCast = e.eliteId === 'prism_eye' ? e.eliteState.cast : null;
+      var prismFocusing = prismCast && prismCast.phase !== 'afterglow';
 
       // Pick pre-baked pixel sprite matching assets-ref/*.webp
       var spKey = 'enemy_chaser';
@@ -17976,9 +24360,26 @@
           if (e.owl && e.owl.move === 'listen') spKey += '_listen';
           if (e.lizard && e.lizard.move === 'gaze') spKey += '_gaze';
           if (e.antelope && e.antelope.move === 'stamp') spKey += '_stamp';
+          if (e.sundial && e.sundial.cast) {
+            spKey = (e.sundial.cast.dual ? bossDef.spriteKeyP2 : bossDef.spriteKey) + '_sweep';
+          }
+          if (e.whale && e.whale.cast) spKey += '_gust';
+          if (e.siphon && e.siphon.cast) spKey += '_siphon';
+          if (e.kirin && e.kirin.cast) spKey += '_reflect';
         }
+      } else if (e.isElite && e.eliteId && ELITE_BY_ID[e.eliteId]) {
+        var elDefR = ELITE_BY_ID[e.eliteId];
+        var aimCast = e.eliteState && e.eliteState.cast;
+        if (e.eliteId === 'domino_toad' && aimCast && aimCast.beat >= aimCast.pads.length) aimCast = null;
+        if (e.eliteId === 'boomerang_bat' && aimCast && !aimCast.launched) aimCast = null;
+        if (e.eliteId === 'mire_slug' && aimCast && aimCast.phase !== 'surge') aimCast = null;
+        if (e.eliteId === 'aegis_bell' && aimCast && !e.eliteState.channeling) aimCast = null;
+        if (prismCast && !prismFocusing) aimCast = null;
+        spKey = (aimCast && elDefR.aimSpriteKey) ? elDefR.aimSpriteKey : elDefR.spriteKey;
       } else if (e.isElite) {
         spKey = 'enemy_elite';
+      } else if (e.isMirage) {
+        spKey = 'enemy_elite_mirage_decoy';
       } else if (e.type === 'splitter' && e.isMini) {
         spKey = 'enemy_splitter_mini';
       } else if (e.type === 'spitter') {
@@ -18000,6 +24401,7 @@
       var sx = 1;
       var sy = 1;
       var bobY = 0;
+      if (e.isMirage && e.mirageWarning !== null) sx = sy = 1 + 0.22 * e.mirageWarning;
 
       // Splitter imminent-death swell telegraph (§3)
       if (e.type === 'splitter' && !e.isMini && e.hp < e.maxHp * 0.38) {
@@ -18034,6 +24436,14 @@
         c.fillStyle = 'rgba(0, 0, 0, 0.42)';
         c.fillRect(Math.round(e.x - r * 0.7), Math.round(e.y - 2), Math.round(r * 1.4), 4);
       }
+      if (e.eliteId === 'domino_toad') {
+        var hopLift = dominoBobY(e.eliteState.cast);
+        if (hopLift < 0) {
+          bobY += Math.round(hopLift);
+          c.fillStyle = 'rgba(0, 0, 0, 0.42)';
+          c.fillRect(Math.round(e.x - r * 0.7), Math.round(e.y - 2), Math.round(r * 1.4), 4);
+        }
+      }
 
       // Target draw size anchored tightly to logical collision radius (silhouette fidelity)
       var targetScale = (r * 2.25) / Math.max(sp.w, sp.h);
@@ -18041,12 +24451,14 @@
       else if (e.isElite) targetScale = (r * 2.35) / sp.w;
       var dw = Math.max(12, Math.round(sp.w * targetScale * sx));
       var dh = Math.max(12, Math.round(sp.h * targetScale * sy));
-      var flipX = (p.x < e.x) && (e.type === 'dog' || e.type === 'spitter');
+      var flipX = prismFocusing ? Math.cos(prismCast.ang) < 0 :
+        (p.x < e.x) && (e.type === 'dog' || e.type === 'spitter');
 
       var drawX = Math.round(e.x);
       var drawY = Math.round(e.y + bobY);
 
-      if (deemph) c.globalAlpha = 0.72;
+      if (e.isMirage) c.globalAlpha = 0.78;
+      else if (deemph) c.globalAlpha = 0.72;
       if (flipX) {
         c.save();
         c.translate(drawX, drawY);
@@ -18056,7 +24468,21 @@
       } else {
         c.drawImage(img, drawX - Math.round(dw * 0.5), drawY - Math.round(dh * 0.5), dw, dh);
       }
-      if (deemph) c.globalAlpha = 1;
+      if (e.isMirage || deemph) c.globalAlpha = 1;
+      if (e.isMirage || (e.eliteId === 'mirage_fox' && e.eliteState.cast && !e.eliteState.cast.points)) {
+        c.save();
+        c.beginPath();
+        c.arc(drawX, drawY, r + 5, 0, Math.PI * 2);
+        c.setLineDash(e.isMirage ? [4, 4] : []);
+        c.strokeStyle = '#21152B';
+        c.lineWidth = 5;
+        c.stroke();
+        c.strokeStyle = '#B994E0';
+        c.lineWidth = 2;
+        if (!e.isMirage) c.globalAlpha = 0.68 + Math.sin(state.time * 36) * 0.30;
+        c.stroke();
+        c.restore();
+      }
 
       var furnace = e.snail;
       var leakOpen = furnace && e.bossPhase === 2 && furnace.move === 'open' && furnace.remaining > bossDef.openByPhase[1];
@@ -18078,13 +24504,14 @@
       // inner crisp ring), phase-tinted like the boss HP bar (15842).
       if (e.type === 'boss') {
         var bossRingCol = e.bossPhase === 2 ? bossDef.phase2Color : bossDef.color;
+        var bossInnerCol = (e.kirin && e.bossPhase === 2) ? bossDef.stroke : bossRingCol;
         var bossPulse = 0.55 + Math.sin(state.time * 4) * 0.18;
         c.strokeStyle = bossRingCol + Math.round(bossPulse * 0.45 * 255).toString(16).padStart(2, '0');
         c.lineWidth = 6;
         c.beginPath();
         c.arc(drawX, drawY, r + 11, 0, Math.PI * 2);
         c.stroke();
-        c.strokeStyle = bossRingCol + Math.round(bossPulse * 255).toString(16).padStart(2, '0');
+        c.strokeStyle = bossInnerCol + Math.round(bossPulse * 255).toString(16).padStart(2, '0');
         c.lineWidth = 2;
         c.beginPath();
         c.arc(drawX, drawY, r + 7, 0, Math.PI * 2);
@@ -18098,18 +24525,37 @@
         c.fillRect(drawX - 2, drawY - Math.round(dh * 0.5) - 7, 4, 3);
       }
 
-      // Telegraph "!" above charging charger / boss (§3)
-      if ((beh === 'charger' || e.type === 'boss') && e.aiState === 1) {
+      // Telegraph "!" above charging charger / boss / signature elite (§3)
+      var siphonWarn = e.siphon && e.siphon.cast && e.siphon.cast.frame < e.siphon.cast.windupFrames;
+      var kirinWarn = e.kirin && e.kirin.cast;
+      var signatureWarn = e.eliteState && e.eliteState.cast;
+      if (e.eliteId === 'domino_toad' && signatureWarn && signatureWarn.beat >= signatureWarn.pads.length) signatureWarn = null;
+      if (e.eliteId === 'mirage_fox' && signatureWarn && signatureWarn.points) signatureWarn = null;
+      if (e.eliteId === 'boomerang_bat' && signatureWarn && signatureWarn.launched) signatureWarn = null;
+      if (e.eliteId === 'mire_slug' && signatureWarn && signatureWarn.phase !== 'windup') signatureWarn = null;
+      if (e.eliteId === 'aegis_bell' && signatureWarn && signatureWarn.phase !== 'windup') signatureWarn = null;
+      if (prismCast && prismCast.phase !== 'track') signatureWarn = null;
+      if (siphonWarn || kirinWarn || signatureWarn || ((beh === 'charger' || e.type === 'boss') && e.aiState === 1)) {
         c.font = "800 20px 'Baloo 2',sans-serif";
         c.textAlign = 'center';
         c.fillStyle = '#FFD23C';
         c.strokeStyle = '#000';
         c.lineWidth = 3;
-        c.strokeText('!', drawX, drawY - r - 12);
-        c.fillText('!', drawX, drawY - r - 12);
+        var warnY = drawY - r - 12;
+        if (siphonWarn) c.fillStyle = bossDef.stroke;
+        else if (kirinWarn) c.fillStyle = e.bossPhase === 2 ? bossDef.phase2Color : bossDef.stroke;
+        else if (signatureWarn) {
+          c.fillStyle = e.eliteId === 'mirage_fox' ? '#DCC2FF' : ELITE_BY_ID[e.eliteId].stroke;
+          c.strokeStyle = e.eliteId === 'rampart_mammoth' ? RAMPART_OUTLINE :
+            ((e.eliteId === 'boomerang_bat' || e.eliteId === 'mire_slug' || e.eliteId === 'aegis_bell' || prismFocusing) ?
+              ELITE_BY_ID[e.eliteId].outline : '#1E2430');
+          warnY = drawY - r - (e.eventElite ? 42 : 26);
+        }
+        c.strokeText('!', drawX, warnY);
+        c.fillText('!', drawX, warnY);
       }
 
-      // Elite affix icon & shield ring (§3)
+      // Elite affix icon / signature elite name & shield ring (§3)
       if (e.isElite) {
         if (e.shieldHp > 0) {
           c.strokeStyle = '#3CC8FF';
@@ -18118,13 +24564,14 @@
           c.arc(drawX, drawY, r + 6, 0, Math.PI * 2);
           c.stroke();
         }
-        c.font = "800 13px 'Baloo 2',sans-serif";
+        var eliteTagText = (e.eliteId && ELITE_BY_ID[e.eliteId]) ? ELITE_BY_ID[e.eliteId].name : (e.affix === 'shield' ? '护盾' : '疾行');
+        c.font = "800 13px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
         c.textAlign = 'center';
-        c.fillStyle = '#FFD23C';
+        c.fillStyle = (e.eliteId && ELITE_BY_ID[e.eliteId]) ? ELITE_BY_ID[e.eliteId].stroke : '#FFD23C';
         c.strokeStyle = '#090604';
         c.lineWidth = 3;
-        c.strokeText(e.affix === 'shield' ? '护盾' : '疾行', drawX, drawY - r - 10);
-        c.fillText(e.affix === 'shield' ? '护盾' : '疾行', drawX, drawY - r - 10);
+        c.strokeText(eliteTagText, drawX, drawY - r - 10);
+        c.fillText(eliteTagText, drawX, drawY - r - 10);
       }
 
       // ROUND 5.6: event-elite nameplate + pulsing gold ring (1:30 elite event)
@@ -18592,7 +25039,7 @@
       return;
     }
     if (!lizardHudRow) {
-      if (!elBossBarWrap.parentNode) return;
+      if (!elXpBarWrap || !elXpBarWrap.parentNode) return;
       lizardHudRow = document.createElement('div');
       lizardHudRow.id = 'boss-lizard-tell';
       lizardHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
@@ -18605,7 +25052,7 @@
       }
       lizardHudText = document.createElement('span');
       lizardHudRow.appendChild(lizardHudText);
-      elBossBarWrap.parentNode.insertBefore(lizardHudRow, elBossBarWrap.nextSibling);
+      elXpBarWrap.parentNode.insertBefore(lizardHudRow, elXpBarWrap.nextSibling);
     }
     lizardHudRow.style.display = 'flex';
     var fillCol = liz.cast && liz.cast.dual ? '#F28B52' : '#FFF0B7';
@@ -18797,6 +25244,248 @@
     c.restore();
   }
 
+  function sundialTell(cast) {
+    if (cast.frame >= cast.windupFrames) return '贴枢绕行';
+    return cast.dual ? '双针同扫 · 留未扫角或贴枢绕' : '退过亮线或贴枢绕';
+  }
+
+  function sundialCellFill(cast, cell) {
+    return clamp(4 * (1 - cast.frame / cast.windupFrames) - cell, 0, 1);
+  }
+
+  function renderSundialBar(c, boss, x, y) {
+    var cast = boss.sundial && boss.sundial.cast;
+    if (!cast || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.sundial_mantis;
+    for (var i = 0; i < 4; i++) {
+      c.fillStyle = '#261F18';
+      c.fillRect(x + 13 * i, y, 10, 8);
+      c.fillStyle = cast.dual ? cfg.phase2Color : cfg.stroke;
+      c.fillRect(x + 13 * i, y, Math.round(10 * sundialCellFill(cast, i)), 8);
+    }
+    c.textAlign = 'left';
+    c.font = 'bold 14px sans-serif';
+    c.strokeStyle = '#261F18';
+    c.fillStyle = cfg.stroke;
+    c.lineWidth = 3;
+    c.strokeText(sundialTell(cast), x + 56, y + 4);
+    c.fillText(sundialTell(cast), x + 56, y + 4);
+  }
+
+  var sundialHudRow = null, sundialHudText = null, sundialHudCells = [];
+  function updateSundialHud(boss) {
+    var cast = boss && boss.sundial && boss.sundial.cast;
+    if (!cast || state.phase !== 'playing') {
+      if (sundialHudRow) sundialHudRow.style.display = 'none';
+      return;
+    }
+    if (!sundialHudRow) {
+      if (!elXpBarWrap || !elXpBarWrap.parentNode) return;
+      sundialHudRow = document.createElement('div');
+      sundialHudRow.id = 'boss-sundial-tell';
+      sundialHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
+        'font:bold 12px/1.25 sans-serif;color:#FFF2A0;background:#261F18;border-radius:4px;text-align:center';
+      for (var i = 0; i < 4; i++) {
+        var cell = document.createElement('span');
+        cell.style.cssText = 'width:9px;height:7px;flex:none;border:1px solid #C8A84B';
+        sundialHudRow.appendChild(cell);
+        sundialHudCells.push(cell);
+      }
+      sundialHudText = document.createElement('span');
+      sundialHudRow.appendChild(sundialHudText);
+      elXpBarWrap.parentNode.insertBefore(sundialHudRow, elXpBarWrap.nextSibling);
+    }
+    sundialHudRow.style.display = 'flex';
+    var cfg = BOSS_BY_ID.sundial_mantis;
+    var fill = cast.dual ? cfg.phase2Color : cfg.stroke;
+    for (var k = 0; k < sundialHudCells.length; k++) {
+      var pct = Math.round(100 * sundialCellFill(cast, k));
+      sundialHudCells[k].style.background = 'linear-gradient(to right,' + fill + ' ' + pct + '%,#261F18 ' + pct + '%)';
+    }
+    sundialHudText.textContent = sundialTell(cast);
+  }
+
+  function siphonTell(siphon) {
+    if (!siphon) return '';
+    var cast = siphon.cast;
+    if (!cast) return siphon.result ? (siphon.result.blasted ? '满潮震爆' : '已截断') : '';
+    var lead = cast.orbs.length === 2 ? '拦截双核' : '撞碎潮核';
+    var deadline = Infinity;
+    for (var orb of cast.orbs) {
+      if (!orb.intercepted) deadline = Math.min(deadline, orb.arrivalFrame);
+    }
+    return lead + ' · ' + cast.intercepted + '/' + cast.orbs.length + ' · ' +
+      Math.max(0, (deadline - cast.frame) * FIXED_DT).toFixed(1) + 's';
+  }
+
+  function renderSiphonBar(c, boss, x, y) {
+    var text = siphonTell(boss.siphon);
+    if (!text) return;
+    c.font = 'bold 13px sans-serif';
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.lineWidth = 3;
+    c.strokeStyle = '#211738';
+    c.fillStyle = BOSS_BY_ID.siphon_jelly.stroke;
+    c.strokeText(text, x, y + 4);
+    c.fillText(text, x, y + 4);
+  }
+
+  var siphonHudRow = null;
+  function updateSiphonHud(boss) {
+    var text = state.phase === 'playing' && boss ? siphonTell(boss.siphon) : '';
+    if (!text) {
+      if (siphonHudRow) siphonHudRow.style.display = 'none';
+      return;
+    }
+    if (!siphonHudRow) {
+      if (!elXpBarWrap.parentNode) return;
+      siphonHudRow = document.createElement('div');
+      siphonHudRow.id = 'boss-siphon-tell';
+      siphonHudRow.style.cssText = 'padding:3px 5px;font:bold 12px/1.25 sans-serif;' +
+        'font-variant-numeric:tabular-nums;color:#7BFFDF;background:#211738;border-radius:4px;text-align:center';
+      elXpBarWrap.parentNode.insertBefore(siphonHudRow, elXpBarWrap.nextSibling);
+    }
+    siphonHudRow.style.display = 'block';
+    siphonHudRow.textContent = text;
+  }
+
+  function kirinCellFill(cast, cell) {
+    var total = cast.windupFrames || 1;
+    return clamp(4 * (1 - cast.frame / total) - cell, 0, 1);
+  }
+
+  function kirinTell(cast) {
+    var p = state.player;
+    var safe = kirinSafeState(cast, p.x, p.y, p.radius, 0);
+    if (cast.dual) {
+      return '双身同离 · [' + (safe.realSafe ? '本✓' : '本') + ' · ' + (safe.mirSafe ? '镜✓' : '镜') + ']';
+    }
+    return '护镜出印 · ' + (safe.mirSafe ? '[镜✓]' : '[镜]');
+  }
+
+  function renderKirinBar(c, boss, x, y) {
+    var cast = boss.kirin && boss.kirin.cast;
+    if (!cast || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.mirror_kirin;
+    var safe = kirinSafeState(cast, state.player.x, state.player.y, state.player.radius, 0);
+    var fill = safe.bothSafe ? '#46F0A5' : (cast.dual ? cfg.phase2Color : cfg.stroke);
+    for (var i = 0; i < 4; i++) {
+      c.fillStyle = '#1A1930';
+      c.fillRect(x + 13 * i, y, 10, 8);
+      c.fillStyle = fill;
+      c.fillRect(x + 13 * i, y, Math.round(10 * kirinCellFill(cast, i)), 8);
+    }
+    c.textAlign = 'left';
+    c.font = 'bold 13px sans-serif';
+    c.strokeStyle = '#1A1930';
+    c.fillStyle = safe.bothSafe ? '#7CFFC4' : '#F5F6FF';
+    c.lineWidth = 3;
+    var label = kirinTell(cast);
+    c.strokeText(label, x + 56, y + 4);
+    c.fillText(label, x + 56, y + 4);
+  }
+
+  var kirinHudRow = null, kirinHudText = null, kirinHudCells = [];
+  function updateKirinHud(boss) {
+    var cast = boss && boss.kirin && boss.kirin.cast;
+    if (!cast || state.phase !== 'playing') {
+      if (kirinHudRow) kirinHudRow.style.display = 'none';
+      return;
+    }
+    if (!kirinHudRow) {
+      if (!elXpBarWrap.parentNode) return;
+      kirinHudRow = document.createElement('div');
+      kirinHudRow.id = 'boss-kirin-tell';
+      kirinHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
+        'font:bold 12px/1.25 sans-serif;color:#F5F6FF;background:#1A1930;border-radius:4px;text-align:center';
+      for (var i = 0; i < 4; i++) {
+        var cell = document.createElement('span');
+        cell.style.cssText = 'width:9px;height:7px;flex:none;border:1px solid #6D82B8';
+        kirinHudRow.appendChild(cell);
+        kirinHudCells.push(cell);
+      }
+      kirinHudText = document.createElement('span');
+      kirinHudRow.appendChild(kirinHudText);
+      elXpBarWrap.parentNode.insertBefore(kirinHudRow, elXpBarWrap.nextSibling);
+    }
+    kirinHudRow.style.display = 'flex';
+    var cfg = BOSS_BY_ID.mirror_kirin;
+    var safe = kirinSafeState(cast, state.player.x, state.player.y, state.player.radius, 0);
+    var fill = safe.bothSafe ? '#46F0A5' : (cast.dual ? cfg.phase2Color : cfg.stroke);
+    for (var k = 0; k < kirinHudCells.length; k++) {
+      var pct = Math.round(100 * kirinCellFill(cast, k));
+      kirinHudCells[k].style.background = 'linear-gradient(to right,' + fill + ' ' + pct + '%,#1A1930 ' + pct + '%)';
+    }
+    kirinHudText.textContent = kirinTell(cast);
+  }
+
+  function whaleTell(cast) {
+    var arrow = WHALE_DIRS[cast.dirIdx].label;
+    if (cast.stage === 'flip') return arrow + ' 反吹将至 · 离开原上风';
+    if (cast.stage === 'gust2') return arrow + ' 倒汐反吹 · 顶风远离沸岸';
+    if (cast.stage === 'gust1') return arrow + (cast.phase === 2 ? ' 顶风远离沸岸 · 留居中线' : ' 顶风远离沸岸');
+    return arrow + (cast.phase === 2 ? ' 顶风远离沸岸 · 留居中线' : ' 顶风远离沸岸');
+  }
+
+  function whaleCellFill(cast, cell) {
+    var total = whaleStageTotal(cast) || 1;
+    return clamp(4 * (1 - cast.stageFrame / total) - cell, 0, 1);
+  }
+
+  function renderWhaleBar(c, boss, x, y) {
+    var cast = boss.whale && boss.whale.cast;
+    if (!cast || state.phase !== 'playing') return;
+    var cfg = BOSS_BY_ID.tide_whale;
+    var fill = cast.phase === 2 ? cfg.phase2Color : cfg.stroke;
+    for (var i = 0; i < 4; i++) {
+      c.fillStyle = '#18293E';
+      c.fillRect(x + 13 * i, y, 10, 8);
+      c.fillStyle = fill;
+      c.fillRect(x + 13 * i, y, Math.round(10 * whaleCellFill(cast, i)), 8);
+    }
+    c.textAlign = 'left';
+    c.font = 'bold 14px sans-serif';
+    c.strokeStyle = '#18293E';
+    c.fillStyle = '#E4FAFF';
+    c.lineWidth = 3;
+    c.strokeText(whaleTell(cast), x + 56, y + 4);
+    c.fillText(whaleTell(cast), x + 56, y + 4);
+  }
+
+  var whaleHudRow = null, whaleHudText = null, whaleHudCells = [];
+  function updateWhaleHud(boss) {
+    var cast = boss && boss.whale && boss.whale.cast;
+    if (!cast || state.phase !== 'playing') {
+      if (whaleHudRow) whaleHudRow.style.display = 'none';
+      return;
+    }
+    if (!whaleHudRow) {
+      if (!elXpBarWrap.parentNode) return;
+      whaleHudRow = document.createElement('div');
+      whaleHudRow.id = 'boss-whale-tell';
+      whaleHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
+        'font:bold 12px/1.25 sans-serif;color:#E4FAFF;background:#18293E;border-radius:4px;text-align:center';
+      for (var i = 0; i < 4; i++) {
+        var cell = document.createElement('span');
+        cell.style.cssText = 'width:9px;height:7px;flex:none;border:1px solid #3A668C';
+        whaleHudRow.appendChild(cell);
+        whaleHudCells.push(cell);
+      }
+      whaleHudText = document.createElement('span');
+      whaleHudRow.appendChild(whaleHudText);
+      elXpBarWrap.parentNode.insertBefore(whaleHudRow, elXpBarWrap.nextSibling);
+    }
+    whaleHudRow.style.display = 'flex';
+    var cfg = BOSS_BY_ID.tide_whale;
+    var fill = cast.phase === 2 ? cfg.phase2Color : cfg.stroke;
+    for (var k = 0; k < whaleHudCells.length; k++) {
+      var pct = Math.round(100 * whaleCellFill(cast, k));
+      whaleHudCells[k].style.background = 'linear-gradient(to right,' + fill + ' ' + pct + '%,#18293E ' + pct + '%)';
+    }
+    whaleHudText.textContent = whaleTell(cast);
+  }
+
   function antelopeStampText(ant) {
     var cast = ant && ant.cast;
     if (!cast) return '朝白箭走';
@@ -18840,7 +25529,7 @@
       return;
     }
     if (!antelopeHudRow) {
-      if (!elBossBarWrap.parentNode) return;
+      if (!elXpBarWrap || !elXpBarWrap.parentNode) return;
       antelopeHudRow = document.createElement('div');
       antelopeHudRow.id = 'boss-antelope-tell';
       antelopeHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
@@ -18853,7 +25542,7 @@
       }
       antelopeHudText = document.createElement('span');
       antelopeHudRow.appendChild(antelopeHudText);
-      elBossBarWrap.parentNode.insertBefore(antelopeHudRow, elBossBarWrap.nextSibling);
+      elXpBarWrap.parentNode.insertBefore(antelopeHudRow, elXpBarWrap.nextSibling);
     }
     antelopeHudRow.style.display = 'flex';
     var fillCol = ant.cast && ant.cast.phase === 2 ? '#F6CA65' : '#FFF1CD';
@@ -18911,7 +25600,7 @@
       return;
     }
     if (!owlHudRow) {
-      if (!elBossBarWrap.parentNode) return;
+      if (!elXpBarWrap || !elXpBarWrap.parentNode) return;
       owlHudRow = document.createElement('div');
       owlHudRow.id = 'boss-owl-tell';
       owlHudRow.style.cssText = 'align-items:center;justify-content:center;gap:4px;padding:3px 5px;' +
@@ -18926,7 +25615,7 @@
       owlHudPips[1].style.marginRight = '4px';
       owlHudText = document.createElement('span');
       owlHudRow.appendChild(owlHudText);
-      elBossBarWrap.parentNode.insertBefore(owlHudRow, elBossBarWrap.nextSibling);
+      elXpBarWrap.parentNode.insertBefore(owlHudRow, elXpBarWrap.nextSibling);
     }
     owlHudRow.style.display = 'flex';
     for (var j = 0; j < owlHudPips.length; j++) {
@@ -18948,7 +25637,11 @@
         break;
       }
     }
-    if (!boss) return;
+    if (!boss) {
+      state.bossEvent.barVisible = false;
+      state.bossEvent.barLabel = '';
+      return;
+    }
 
     var bw = 340, bh = 16;
     var bx = (W - bw) * 0.5;
@@ -18963,6 +25656,7 @@
     c.fill();
     c.stroke();
 
+    var bossInfo = describeBoss(boss.bossId, boss.bossForm);
     var bossDef = BOSS_BY_ID[boss.bossId];
     c.fillStyle = boss.bossPhase === 2 ? bossDef.phase2Color : bossDef.color;
     roundRect(c, bx + 2, by + 2, Math.max(0, (bw - 4) * ratio), bh - 4, 6);
@@ -18972,12 +25666,19 @@
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = '#FFF6E8';
-    var bossBarName = bossDef.name + (boss.bossId !== 'colossus' ? (boss.bossPhase === 2 ? ' · 二阶段' : ' · 一阶段') : '');
+    var bossBarName = bossInfo.label + ' · ' + (boss.bossPhase === 2 ? '二阶段' : '一阶段');
     if (boss.snail) bossBarName += furnaceBarLabel(boss);
-    c.fillText(bossBarName + ' ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W * 0.5, by + bh * 0.5);
+    var bossBarText = bossBarName + ' ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp;
+    state.bossEvent.barVisible = true;
+    state.bossEvent.barLabel = bossBarText;
+    c.fillText(bossBarText, W * 0.5, by + bh * 0.5);
     renderOwlBar(c, boss, bx + 8, by + bh + 7);
     renderLizardBar(c, boss, bx + 8, by + bh + 7);
     renderAntelopeBar(c, boss, bx + 8, by + bh + 7);
+    renderSundialBar(c, boss, bx + 8, by + bh + 7);
+    renderWhaleBar(c, boss, bx + 8, by + bh + 7);
+    renderSiphonBar(c, boss, bx + 8, by + bh + 7);
+    renderKirinBar(c, boss, bx + 8, by + bh + 7);
     c.restore();
   }
 
@@ -19143,31 +25844,18 @@
     elXpFill.style.width = xpPct.toFixed(1) + '%';
     elXpLabel.textContent = '晶片 ' + Math.floor(state.xp) + ' / ' + state.xpNext;
 
-    // ROUND 5.6: boss named HP bar — visible only while a boss is alive
-    if (elBossBarWrap && elBossFill && elBossLabel) {
-      var bossEnt = null;
-      for (var bei = 0; bei < enemyPool.count; bei++) {
-        if (enemyPool.items[bei].type === 'boss') { bossEnt = enemyPool.items[bei]; break; }
-      }
-      if (bossEnt) {
-        var bPct = Math.max(0, Math.min(100, (bossEnt.hp / Math.max(1, bossEnt.maxHp)) * 100));
-        elBossBarWrap.classList.remove('hidden');
-        elBossBarWrap.classList.toggle('phase2', bossEnt.bossPhase === 2);
-        elBossFill.style.width = bPct.toFixed(1) + '%';
-        var boss = describeBoss(bossEnt.bossId, bossEnt.bossForm);
-        var bossDef = BOSS_BY_ID[boss.bossId];
-        elBossFill.style.background = boss.bossId !== 'colossus' ? (bossEnt.bossPhase === 2 ? bossDef.phase2Color : bossDef.color) : '';
-        elBossLabel.textContent = boss.label + ' · ' + (bossEnt.bossPhase === 2 ? '二阶段' : '一阶段') +
-          (bossEnt.snail ? furnaceBarLabel(bossEnt) : '');
-        state.bossEvent.barVisible = true;
-      } else {
-        elBossBarWrap.classList.add('hidden');
-        state.bossEvent.barVisible = false;
-      }
-      updateOwlHud(bossEnt);
-      updateLizardHud(bossEnt);
-      updateAntelopeHud(bossEnt);
+    // Boss mechanism DOM tell-rows (canvas renderBossBar is the single Boss HP display)
+    var bossEnt = null;
+    for (var bei = 0; bei < enemyPool.count; bei++) {
+      if (enemyPool.items[bei].type === 'boss') { bossEnt = enemyPool.items[bei]; break; }
     }
+    updateOwlHud(bossEnt);
+    updateLizardHud(bossEnt);
+    updateAntelopeHud(bossEnt);
+    updateSundialHud(bossEnt);
+    updateWhaleHud(bossEnt);
+    updateSiphonHud(bossEnt);
+    updateKirinHud(bossEnt);
 
     updateDashUi();
     updateQualBannerUi();
@@ -19561,11 +26249,12 @@
         var mEntry = summary.monsters[mid] || { seen: false, kills: 0 };
         var mSprite = mDef.codexSpriteKey || (mEntry.seen && mDef.spriteKeyP2 ? mDef.spriteKeyP2 : (mDef.spriteKey || 'enemy_' + mid));
         var isCh1 = CHAPTER_1_MONSTERS.indexOf(mid) >= 0;
-        var mTag = !mEntry.seen ? '未遭遇' : (mid === 'boss' || mDef.codexId ? '首领' : (mid === 'elite' ? '精英' : (isCh1 ? '第1章' : '第2章')));
+        var isSigElite = !!(mDef && mDef.id && isEliteId(mDef.id));
+        var mTag = !mEntry.seen ? '未遭遇' : (isSigElite || mid === 'elite' ? '精英' : (mid === 'boss' || mDef.codexId ? '首领' : (isCh1 ? '第1章' : '第2章')));
         var mName = mEntry.seen ? mDef.name : '???';
         var mDesc = '剪影 · 局内遭遇后点亮';
         if (mEntry.seen) {
-          mDesc = mDef.codexDesc ? mDef.codexDesc + ' · ' + mDef.counterTip : '登场 t=' + mDef.debut + 's · 血量 ' + mDef.hp;
+          mDesc = isSigElite ? mDef.codexDesc : (mDef.codexDesc ? mDef.codexDesc + ' · ' + mDef.counterTip : '登场 t=' + mDef.debut + 's · 血量 ' + mDef.hp);
         }
         // ROUND 5.9: kill-count ladder frames — bronze 10 / silver 100 / gold 500
         var mFrame = mEntry.kills >= 500 ? 'gold' : (mEntry.kills >= 100 ? 'silver' : (mEntry.kills >= 10 ? 'bronze' : ''));
@@ -20196,9 +26885,16 @@
   }
 
   function clearRunStateOnly() {
+    cancelSundialSweep(findSundialMantis(), 'clear');
+    cancelTideWhale(findTideWhale(), 'clear');
+    cancelSiphonJelly(findSiphonJelly(), 'clear');
+    cancelMirrorKirin(findMirrorKirin(), 'clear');
+    cancelAllSignatureEliteCasts('clear');
     enemyPool.clear();
     spawnWarnPool.clear();
     state.director.pendingBossPoint = null;
+    state.director.pendingNaturalElite = null;
+    resetEliteFx();
     pBulletPool.clear();
     fireZonePool.clear();
     lightningArcPool.clear();
@@ -20350,6 +27046,8 @@
     state.daily.isHardBest = false;
     state.daily.bossId = '';
     state.daily.bossFormId = '';
+    state.daily.eliteEventId = '';
+    state.daily.eliteNaturalId = '';
     if (pendingDaily && state.forcedRunIndex === null) {
       var dInfo = getDailyInfoFor(dailyTodayStr());
       state.daily.active = true;
@@ -20361,6 +27059,8 @@
       state.daily.hardRuleId = state.daily.hard ? dInfo.hardRuleId : '';
       state.daily.bossId = dInfo.bossId;
       state.daily.bossFormId = dInfo.bossFormId;
+      state.daily.eliteEventId = dInfo.eliteEventId;
+      state.daily.eliteNaturalId = dInfo.eliteNaturalId;
       pendingDaily = false; // cleared only on consumption (Codex 5.7 Medium)
     }
     state.bossKilled = false;
@@ -20569,7 +27269,41 @@
       state.roster = buildRoster(state.rosterSeed, state.runIndex);
     }
 
+    // Latch per-run signature elite plan (independent stream, 0 simRng).
+    // Natural runs draw from the shared elite pool excluding profile.elite.lastIds
+    // and persist this run's signature elite ids; daily runs derive from the date
+    // without touching profile.elite.lastIds; forced runs keep legacy template
+    // elites (elitePlan = null) unless debug.setEliteIds / debug.setEliteSeed is set.
+    state.elitePlan = null;
+    resetEliteFx();
+    if (state.daily.active) {
+      var dailyEliteSeed = hashDateSeed('g03-daily-elite-' + state.daily.dateStr);
+      state.elitePlan = buildElitePlan(dailyEliteSeed, state.runIndex, [], 'daily');
+      state.daily.eliteEventId = state.elitePlan.eventId;
+      state.daily.eliteNaturalId = state.elitePlan.naturalId;
+    } else if (state.forcedRunIndex !== null) {
+      if (debugForcedEliteIds !== null) {
+        var fEvId = isEliteId(debugForcedEliteIds.eventId) ? debugForcedEliteIds.eventId : '';
+        var fNatId = (state.runIndex >= 3 && isEliteId(debugForcedEliteIds.naturalId)) ? debugForcedEliteIds.naturalId : '';
+        if (fNatId === fEvId) fNatId = '';
+        var fIds = [];
+        if (fEvId) fIds.push(fEvId);
+        if (fNatId && fIds.indexOf(fNatId) < 0) fIds.push(fNatId);
+        state.elitePlan = { seed: 0, mode: 'forced', eventId: fEvId, naturalId: fNatId, ids: fIds };
+      } else if (debugEliteSeed !== null) {
+        state.elitePlan = buildElitePlan(debugEliteSeed, state.runIndex, [], 'forced-seed');
+      }
+    } else {
+      if (!profile.elite || !Array.isArray(profile.elite.lastIds)) profile.elite = { lastIds: [] };
+      state.elitePlan = buildElitePlan(state.seed, state.runIndex, profile.elite.lastIds, 'natural');
+      profile.elite.lastIds = state.elitePlan.ids.slice();
+      saveProfile(profile);
+    }
+
     // Clear all pools
+    for (var ai = 0; ai < enemyPool.items.length; ai++) {
+      enemyPool.items[ai].aegisLinked = false;
+    }
     enemyPool.clear();
     spawnWarnPool.clear();
     pBulletPool.clear();
@@ -20809,6 +27543,8 @@
     state.director.eliteEventDone = false;
     state.director.eliteEventQueued = false;
     state.director.bossWarned = false;
+    state.director.pendingBossPoint = null;
+    state.director.pendingNaturalElite = null;
     state.acts.current = 1;
     state.acts.pendingBanner = 0; // ROUND 5.8: no queued act banner crosses runs
     state.acts.stashedActBanner = null; // ROUND 5.8: nor does a stashed one
@@ -20851,7 +27587,40 @@
     state.bossEvent.antelopeSkips = 0;
     state.bossEvent.antelopeCancels = 0;
     state.bossEvent.antelopeLastCancelReason = '';
+    state.bossEvent.sundialCasts = 0;
+    state.bossEvent.sundialSweeps = 0;
+    state.bossEvent.sundialHits = 0;
+    state.bossEvent.sundialHpLost = 0;
+    state.bossEvent.sundialFallbacks = 0;
+    state.bossEvent.sundialSkips = 0;
+    state.bossEvent.sundialCancels = 0;
+    state.bossEvent.sundialLastCancelReason = '';
+    state.bossEvent.whaleCasts = 0;
+    state.bossEvent.whaleGusts = 0;
+    state.bossEvent.whaleHits = 0;
+    state.bossEvent.whaleHpLost = 0;
+    state.bossEvent.whaleSkips = 0;
+    state.bossEvent.whaleCancels = 0;
+    state.bossEvent.whaleLastCancelReason = '';
+    state.bossEvent.siphonCasts = 0;
+    state.bossEvent.siphonIntercepts = 0;
+    state.bossEvent.siphonClears = 0;
+    state.bossEvent.siphonBlasts = 0;
+    state.bossEvent.siphonHpLost = 0;
+    state.bossEvent.siphonFallbacks = 0;
+    state.bossEvent.siphonSkips = 0;
+    state.bossEvent.siphonCancels = 0;
+    state.bossEvent.siphonLastCancelReason = '';
+    state.bossEvent.kirinCasts = 0;
+    state.bossEvent.kirinClears = 0;
+    state.bossEvent.kirinHits = 0;
+    state.bossEvent.kirinHpLost = 0;
+    state.bossEvent.kirinFallbacks = 0;
+    state.bossEvent.kirinSkips = 0;
+    state.bossEvent.kirinCancels = 0;
+    state.bossEvent.kirinLastCancelReason = '';
     state.bossEvent.barVisible = false;
+    state.bossEvent.barLabel = '';
     state.bossEvent.phase2SlowMo = 0; // ROUND 5.11
     state.director.bannerText = '';
     state.director.bannerSub = '';
@@ -21044,7 +27813,13 @@
     cancelOwlGroup(findStepOwl());
     cancelLizardGaze(findShadeLizard(), 'end');
     cancelAntelopeStamp(findWindAntelope(), 'end');
+    cancelSundialSweep(findSundialMantis(), 'end');
+    cancelTideWhale(findTideWhale(), 'end');
+    cancelSiphonJelly(findSiphonJelly(), 'end');
+    cancelMirrorKirin(findMirrorKirin(), 'end');
+    cancelAllSignatureEliteCasts('end');
     state.director.pendingBossPoint = null;
+    state.director.pendingNaturalElite = null;
     if (state.bossId === 'loom_spider') {
       for (var si = 0; si < enemyPool.count; si++) {
         var spider = enemyPool.items[si].spider;
@@ -22111,17 +28886,89 @@
             antelopeSkips: state.bossEvent.antelopeSkips,
             antelopeCancels: state.bossEvent.antelopeCancels,
             antelopeLastCancelReason: state.bossEvent.antelopeLastCancelReason,
+            sundial: snapshotSundialMantis(be),
+            sundialCasts: state.bossEvent.sundialCasts,
+            sundialSweeps: state.bossEvent.sundialSweeps,
+            sundialHits: state.bossEvent.sundialHits,
+            sundialHpLost: state.bossEvent.sundialHpLost,
+            sundialFallbacks: state.bossEvent.sundialFallbacks,
+            sundialSkips: state.bossEvent.sundialSkips,
+            sundialCancels: state.bossEvent.sundialCancels,
+            sundialLastCancelReason: state.bossEvent.sundialLastCancelReason,
+            whale: snapshotTideWhale(be),
+            whaleCasts: state.bossEvent.whaleCasts,
+            whaleGusts: state.bossEvent.whaleGusts,
+            whaleHits: state.bossEvent.whaleHits,
+            whaleHpLost: state.bossEvent.whaleHpLost,
+            whaleSkips: state.bossEvent.whaleSkips,
+            whaleCancels: state.bossEvent.whaleCancels,
+            whaleLastCancelReason: state.bossEvent.whaleLastCancelReason,
+            siphon: snapshotSiphonJelly(be),
+            siphonCasts: state.bossEvent.siphonCasts,
+            siphonIntercepts: state.bossEvent.siphonIntercepts,
+            siphonClears: state.bossEvent.siphonClears,
+            siphonBlasts: state.bossEvent.siphonBlasts,
+            siphonHpLost: state.bossEvent.siphonHpLost,
+            siphonFallbacks: state.bossEvent.siphonFallbacks,
+            siphonSkips: state.bossEvent.siphonSkips,
+            siphonCancels: state.bossEvent.siphonCancels,
+            siphonLastCancelReason: state.bossEvent.siphonLastCancelReason,
+            kirin: snapshotMirrorKirin(be),
+            kirinCasts: state.bossEvent.kirinCasts,
+            kirinClears: state.bossEvent.kirinClears,
+            kirinHits: state.bossEvent.kirinHits,
+            kirinHpLost: state.bossEvent.kirinHpLost,
+            kirinFallbacks: state.bossEvent.kirinFallbacks,
+            kirinSkips: state.bossEvent.kirinSkips,
+            kirinCancels: state.bossEvent.kirinCancels,
+            kirinLastCancelReason: state.bossEvent.kirinLastCancelReason,
             barVisible: state.bossEvent.barVisible,
+            barLabel: state.bossEvent.barLabel || '',
             phase2SlowMo: state.bossEvent.phase2SlowMo || 0 // ROUND 5.11
           };
         })(),
         eliteEvent: (function () {
           var aliveEv = false;
+          var aliveEliteId = '';
           for (var ei9 = 0; ei9 < enemyPool.count; ei9++) {
-            if (enemyPool.items[ei9].eventElite) { aliveEv = true; break; }
+            if (enemyPool.items[ei9].eventElite) {
+              aliveEv = true;
+              aliveEliteId = enemyPool.items[ei9].eliteId || '';
+              break;
+            }
           }
-          return { done: state.director.eliteEventDone, alive: aliveEv };
+          return {
+            done: state.director.eliteEventDone,
+            alive: aliveEv,
+            eventId: state.elitePlan ? state.elitePlan.eventId : '',
+            aliveEliteId: aliveEliteId
+          };
         })(),
+        elitePlan: state.elitePlan ? {
+          seed: state.elitePlan.seed,
+          mode: state.elitePlan.mode,
+          eventId: state.elitePlan.eventId,
+          naturalId: state.elitePlan.naturalId,
+          ids: state.elitePlan.ids.slice()
+        } : null,
+        eliteFx: {
+          ricochetCasts: state.eliteFx.ricochetCasts,
+          ricochetShots: state.eliteFx.ricochetShots,
+          ricochetBounces: state.eliteFx.ricochetBounces,
+          ricochetHits: state.eliteFx.ricochetHits,
+          ricochetHpLost: state.eliteFx.ricochetHpLost,
+          ricochetSkips: state.eliteFx.ricochetSkips,
+          ricochetCancels: state.eliteFx.ricochetCancels,
+          ricochetLastCancelReason: state.eliteFx.ricochetLastCancelReason,
+          bossCourtesyFreezes: state.eliteFx.bossCourtesyFreezes
+        },
+        rampartFx: Object.assign({}, state.rampartFx),
+        dominoFx: Object.assign({}, state.dominoFx),
+        mirageFx: Object.assign({}, state.mirageFx),
+        boomerangFx: Object.assign({}, state.boomerangFx),
+        mireFx: Object.assign({}, state.mireFx),
+        aegisFx: Object.assign({}, state.aegisFx),
+        prismFx: Object.assign({}, state.prismFx),
         qualCelebration: {
           active: !!state.qualBanner.active,
           icon: state.qualBanner.icon || '',
@@ -22212,6 +29059,8 @@
           bossKilled: !!state.bossKilled,
           bossId: state.daily.bossId,
           bossFormId: state.daily.bossFormId,
+          eliteEventId: state.daily.eliteEventId,
+          eliteNaturalId: state.daily.eliteNaturalId,
           best: profile.daily ? (profile.daily.bestScore || 0) : 0,
           streak: profile.daily ? (profile.daily.streak || 0) : 0,
           lastRewardDate: profile.daily ? (profile.daily.lastRewardDate || '') : '',
@@ -22526,6 +29375,15 @@
         // (dirX, dirY) is the hit's travel direction, scaled to knockback 120.
         return damageEnemy(idx, amount, false, (dirX || 0) * 120, (dirY || 0) * 120);
       },
+      setPrimaryFireCooldown: function (seconds) {
+        state.player.fireCd = Math.max(0, Number(seconds) || 0);
+      },
+      clearProbeLoadout: function () {
+        state.buffs = {};
+        state.weapons = {};
+        state.pendingSlashes.length = 0;
+        recalcStats(0);
+      },
       moveEnemy: function (idx, x, y) {
         var e = enemyPool.items[idx];
         if (idx < 0 || idx >= enemyPool.count || !e || !isFinite(x) || !isFinite(y)) return false;
@@ -22545,12 +29403,112 @@
         var out = [];
         for (var i = 0; i < enemyPool.count; i++) {
           var e = enemyPool.items[i];
+          if (e.isMirage && e.burrowed) continue;
           var snap = {
-            idx: i, type: e.type, baseType: e.baseType, x: Math.round(e.x), y: Math.round(e.y),
+            idx: i, id: e.id, type: e.type, baseType: e.baseType, x: Math.round(e.x), y: Math.round(e.y),
             hp: e.hp, maxHp: e.maxHp, aiState: e.aiState, burrowed: !!e.burrowed,
-            isElite: !!e.isElite, eventElite: !!e.eventElite, radius: e.radius,
+            isElite: !!e.isElite, eventElite: !!e.eventElite, eliteId: e.eliteId || '', radius: e.radius,
+            aegisLinked: !!e.aegisLinked, unbalance: Number((e.unbalanceTimer || 0).toFixed(4)),
             shieldBlocks: e.shieldBlocks || 0, faceX: Number((e.faceX || 0).toFixed(2)), faceY: Number((e.faceY || 0).toFixed(2))
           };
+          if (e.isElite && e.eliteId === 'ricochet_scorpion') {
+            snap.scorpion = snapshotScorpion(e);
+          }
+          if (e.eliteId === 'rampart_mammoth') {
+            snap.mammoth = {
+              id: e.id, speed: e.speed, damage: e.dmg, nextCast: e.eliteState.nextCast,
+              cast: e.eliteState.cast ? Object.assign({}, e.eliteState.cast) : null
+            };
+          }
+          if (e.eliteId === 'domino_toad') {
+            var toadCast = e.eliteState.cast;
+            snap.toad = {
+              speed: e.speed, damage: e.dmg, nextCast: e.eliteState.nextCast, bobY: dominoBobY(toadCast),
+              cast: toadCast ? {
+                frame: toadCast.frame, beat: toadCast.beat, hit: toadCast.hit,
+                pads: toadCast.pads.map(function (pad, index) {
+                  return { x: pad.x, y: pad.y, r: ELITE_BY_ID.domino_toad.padRadius, number: index + 1 };
+                }).slice(toadCast.beat)
+              } : null
+            };
+          }
+          if (e.eliteId === 'mirage_fox') {
+            var foxCast = e.eliteState.cast;
+            snap.fox = {
+              id: e.id, speed: e.speed, damage: e.dmg, nextCast: e.eliteState.nextCast,
+              unbalance: e.unbalanceTimer, splitCount: e.eliteState.splitCount || 0,
+              cast: foxCast ? {
+                frame: foxCast.frame, damage: foxCast.damage, hit: foxCast.hit,
+                slot: foxCast.slot, points: foxCast.points && foxCast.points.map(function (point) {
+                  return { x: point.x, y: point.y };
+                })
+              } : null
+            };
+          }
+          if (e.isMirage) {
+            snap.mirage = { ownerId: e.ownerId, x: e.x, y: e.y, xp: e.xp, warning: e.mirageWarning };
+          }
+          if (e.eliteId === 'boomerang_bat') {
+            var batCast = e.eliteState.cast;
+            snap.bat = {
+              id: e.id, x: Number(e.x.toFixed(4)), y: Number(e.y.toFixed(4)),
+              speed: e.speed, damage: e.dmg, nextCast: e.eliteState.nextCast,
+              curveSign: e.eliteState.curveSign || 1,
+              unbalance: e.unbalanceTimer,
+              cast: batCast ? {
+                frame: batCast.frame, phase: batCast.phase, launched: !!batCast.launched,
+                curveSign: batCast.curveSign, overshoot: Number((batCast.overshoot || 0).toFixed(4)),
+                hit: !!batCast.hit, hitPhase: batCast.hitPhase || '',
+                startX: Number(batCast.startX.toFixed(2)), startY: Number(batCast.startY.toFixed(2)),
+                apexX: Number(batCast.apexX.toFixed(2)), apexY: Number(batCast.apexY.toFixed(2)),
+                cpOutX: Number(batCast.cpOutX.toFixed(2)), cpOutY: Number(batCast.cpOutY.toFixed(2)),
+                eyeX: Number(batCast.eyeX.toFixed(2)), eyeY: Number(batCast.eyeY.toFixed(2)),
+                scytheX: Number(batCast.scytheX.toFixed(2)), scytheY: Number(batCast.scytheY.toFixed(2)),
+                prevScytheX: Number(batCast.prevScytheX.toFixed(2)), prevScytheY: Number(batCast.prevScytheY.toFixed(2))
+              } : null
+            };
+          }
+          if (e.eliteId === 'mire_slug') {
+            var slugCast = e.eliteState.cast;
+            snap.slug = {
+              id: e.id, x: Number(e.x.toFixed(4)), y: Number(e.y.toFixed(4)),
+              speed: e.speed, damage: e.dmg, nextCast: e.eliteState.nextCast,
+              surgeCount: e.eliteState.surgeCount || 0,
+              unbalance: e.unbalanceTimer,
+              cast: slugCast ? {
+                frame: slugCast.frame, surgeFrame: slugCast.surgeFrame || 0, phase: slugCast.phase,
+                arcSign: slugCast.arcSign,
+                baseAng: Number(slugCast.baseAng.toFixed(4)),
+                surgeAng: Number(slugCast.surgeAng.toFixed(4)),
+                dirX: Number(slugCast.dirX.toFixed(4)), dirY: Number(slugCast.dirY.toFixed(4)),
+                startX: Number(slugCast.startX.toFixed(2)), startY: Number(slugCast.startY.toFixed(2)),
+                overshoot: Number((slugCast.overshoot || 0).toFixed(4)),
+                drops: slugCast.drops || 0
+              } : null
+            };
+          }
+          if (e.eliteId === 'aegis_bell') {
+            var bellCast = e.eliteState.cast;
+            snap.bell = {
+              id: e.id, x: Number(e.x.toFixed(4)), y: Number(e.y.toFixed(4)),
+              speed: e.speed, damage: e.dmg, nextCast: Number(e.eliteState.nextCast.toFixed(4)),
+              channeling: !!e.eliteState.channeling,
+              linkedIds: e.eliteState.linkedIds ? e.eliteState.linkedIds.slice() : [],
+              unbalance: Number((e.unbalanceTimer || 0).toFixed(4)),
+              cast: bellCast ? {
+                phase: bellCast.phase,
+                frame: bellCast.frame,
+                channelFrame: bellCast.channelFrame || 0
+              } : null
+            };
+          }
+          if (e.eliteId === 'prism_eye') {
+            snap.prism = {
+              speed: e.speed, damage: e.dmg, nextCast: e.eliteState.nextCast,
+              unbalance: e.unbalanceTimer,
+              cast: e.eliteState.cast ? Object.assign({}, e.eliteState.cast) : null
+            };
+          }
           if (e.type === 'boss') {
             snap.bossId = e.bossId;
             snap.bossForm = e.bossForm;
@@ -22565,6 +29523,10 @@
             if (e.owl) snap.owl = Object.assign({}, e.owl);
             if (e.lizard) snap.lizard = snapshotShadeLizard(e);
             if (e.antelope) snap.antelope = snapshotWindAntelope(e);
+            if (e.sundial) snap.sundial = snapshotSundialMantis(e);
+            if (e.whale) snap.whale = snapshotTideWhale(e);
+            if (e.siphon) snap.siphon = snapshotSiphonJelly(e);
+            if (e.kirin) snap.kirin = snapshotMirrorKirin(e);
           }
           out.push(snap);
         }
@@ -22705,6 +29667,14 @@
               if (profile.mastery[mk] !== undefined) {
                 profile.mastery[mk] = Math.max(0, Math.floor(Number(patch.mastery[mk]) || 0));
               }
+            }
+          }
+          var monsterPatch = patch.codex && patch.codex.monsters;
+          if (monsterPatch && typeof monsterPatch === 'object') {
+            var normalizedMonsters = normalizeProfile({ codex: { monsters: monsterPatch } }).codex.monsters;
+            for (var mi = 0; mi < MONSTER_IDS.length; mi++) {
+              var mid = MONSTER_IDS[mi];
+              if (monsterPatch[mid]) profile.codex.monsters[mid] = normalizedMonsters[mid];
             }
           }
           saveProfile(profile);
@@ -23121,6 +30091,48 @@
         var r = buildRoster(seed >>> 0, runIndex || 3);
         return { seed: r.seed, size: r.size, types: r.types.slice(), debutAt: Object.assign({}, r.debutAt) };
       },
+      // Signature elite hooks (smoke / calibration only).
+      setEliteIds: function (eventId, naturalId) {
+        if (eventId === null || eventId === undefined) {
+          debugForcedEliteIds = null;
+          return null;
+        }
+        debugForcedEliteIds = {
+          eventId: isEliteId(eventId) ? eventId : '',
+          naturalId: isEliteId(naturalId) ? naturalId : ''
+        };
+        return Object.assign({}, debugForcedEliteIds);
+      },
+      setEliteSeed: function (n) {
+        debugEliteSeed = (typeof n === 'number' && isFinite(n)) ? (n >>> 0) : null;
+        return debugEliteSeed;
+      },
+      buildElitePlanPreview: function (seed, runIndex, excludeIds) {
+        var p = buildElitePlan(seed >>> 0, runIndex || 3, excludeIds || [], 'preview');
+        return { seed: p.seed, mode: p.mode, eventId: p.eventId, naturalId: p.naturalId, ids: p.ids.slice() };
+      },
+      describeElite: function (id) { return describeElite(id); },
+      ramparts: function () {
+        return eliteBarricades.map(function (wall) { return Object.assign({}, wall); });
+      },
+      acidPools: function () {
+        return acidPools.map(function (pl) { return Object.assign({}, pl); });
+      },
+      enemyBullets: function () {
+        var out = [];
+        for (var bi = 0; bi < eBulletPool.count; bi++) {
+          var b = eBulletPool.items[bi];
+          out.push({
+            x: Number(b.x.toFixed(2)), y: Number(b.y.toFixed(2)),
+            vx: Number(b.vx.toFixed(2)), vy: Number(b.vy.toFixed(2)),
+            kind: b.kind || 'orb', ownerId: b.ownerId || 0,
+            bounceLeft: b.bounceLeft || 0, bounced: !!b.bounced,
+            bx: Number((b.bx || 0).toFixed(2)), by: Number((b.by || 0).toFixed(2)),
+            radius: b.radius, damage: b.damage, life: Number(b.life.toFixed(3))
+          });
+        }
+        return out;
+      },
       hazards: function () {
         var out = [];
         for (var hi = 0; hi < hazardPool.count; hi++) {
@@ -23128,6 +30140,9 @@
           out.push({ x: hz.x, y: hz.y, r: hz.r, timer: hz.timer, total: hz.total, dmg: hz.dmg });
         }
         return out;
+      },
+      spawnHazard: function (x, y) {
+        return !!spawnGroundHazard(x, y, FIXED_DT);
       },
       enemyBulletCount: function () { return eBulletPool.count; },
       monsterEvents: function () {
@@ -23196,9 +30211,15 @@
         return false;
       },
       clearEnemies: function () {
+        cancelSundialSweep(findSundialMantis(), 'clear');
+        cancelTideWhale(findTideWhale(), 'clear');
+        cancelSiphonJelly(findSiphonJelly(), 'clear');
+        cancelMirrorKirin(findMirrorKirin(), 'clear');
+        cancelAllSignatureEliteCasts('clear');
         enemyPool.clear();
         spawnWarnPool.clear();
         state.director.pendingBossPoint = null;
+        state.director.pendingNaturalElite = null;
         return true;
       },
       setDirectorPaused: function (flag) {
@@ -23212,7 +30233,9 @@
         var e = spawnEnemyImmediate(t, clamp(Number(x) || 270, 12, W - 12), clamp(Number(y) || 480, 76, H - 12), {
           forceCap: true,
           baseType: opts.baseType,
-          isMini: opts.isMini
+          isMini: opts.isMini,
+          eliteId: opts.eliteId,
+          eventElite: opts.eventElite
         });
         if (!e) return null;
         if (typeof opts.maxHp === 'number' && opts.maxHp > 0) {
@@ -23228,7 +30251,7 @@
         if (typeof opts.shieldHp === 'number') {
           e.shieldHp = Math.max(0, opts.shieldHp);
         }
-        return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, isElite: e.isElite };
+        return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, isElite: e.isElite, eliteId: e.eliteId || '', radius: e.radius };
       },
       inspectEntities: function () {
         var ens = [];
@@ -23262,11 +30285,23 @@
           var mn = minePool.items[m];
           mns.push({ x: Number(mn.x.toFixed(1)), y: Number(mn.y.toFixed(1)), triggerDelay: Number(mn.triggerDelay.toFixed(2)) });
         }
+        var warns = [];
+        for (var wi = 0; wi < spawnWarnPool.count; wi++) {
+          var sw = spawnWarnPool.items[wi];
+          warns.push({
+            type: sw.type,
+            x: Number(sw.x.toFixed(1)), y: Number(sw.y.toFixed(1)),
+            edgeX: Number(sw.edgeX.toFixed(1)), edgeY: Number(sw.edgeY.toFixed(1)),
+            isBoss: !!sw.isBoss, isElite: !!sw.isElite,
+            timer: Number(sw.timer.toFixed(3)), duration: Number(sw.duration.toFixed(3))
+          });
+        }
         return {
           enemies: ens,
           deployables: deps,
           springs: sprs,
           mines: mns,
+          spawnWarnings: warns,
           minionsCount: minionPool.count
         };
       }

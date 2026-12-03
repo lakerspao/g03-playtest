@@ -256,6 +256,101 @@
       gap: 6px;
     }
 
+    #tide-seal-bar {
+      position: absolute;
+      bottom: 10.8%;
+      left: 2%;
+      right: 16%;
+      z-index: 13;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 17px 4px 6px;
+      border: 1px solid #dcb16f;
+      border-radius: 9px;
+      background: #211823f5;
+      color: #fff6dc;
+      touch-action: manipulation;
+    }
+
+    #action-cluster.side-left ~ #tide-seal-bar {
+      left: 16%;
+      right: 2%;
+    }
+
+    #tide-seal-bar.hidden, #tide-seal-note.hidden {
+      display: none;
+    }
+
+    .tide-seal-heading {
+      position: absolute;
+      top: 2px;
+      left: 6px;
+      right: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: clamp(10px, 2.1vw, 12px);
+      line-height: 1;
+      color: #fff6dc;
+    }
+
+    .tide-seal-metre {
+      flex: 1;
+      height: 3px;
+      background: #654956;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .tide-seal-metre::after {
+      content: '';
+      display: block;
+      width: 100%;
+      height: 100%;
+      transform-origin: left;
+      transform: scaleX(var(--seal-progress, 1));
+      background: #ffe1a4;
+    }
+
+    .tide-seal-card {
+      min-width: 0;
+      min-height: 74px;
+      padding: 4px;
+      border: 1px solid #c8a471;
+      border-radius: 5px;
+      background: #2d202b;
+      color: #fff6dc;
+      text-align: left;
+      font: 600 clamp(10px, 2.35vw, 13px)/1.22 system-ui, sans-serif;
+      cursor: pointer;
+    }
+
+    .tide-seal-card > span, .tide-seal-card > strong {
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .tide-seal-card:focus-visible { outline: 2px solid #fff6dc; }
+    .tide-seal-card[data-seal-slot="2"] { border-color: #f394bf; background: #3b2236; }
+    .tide-seal-card > span:first-child { color: #ffd397; }
+    .tide-seal-card > span:last-child { color: #ffb2ce; }
+    .tide-seal-card:disabled { cursor: default; }
+
+    #tide-seal-note {
+      position: absolute;
+      left: 8%;
+      bottom: 13%;
+      z-index: 12;
+      padding: 6px 10px;
+      border: 1px solid #dcb16f;
+      border-radius: 6px;
+      background: #211823;
+      color: #fff6dc;
+      pointer-events: none;
+      font-size: 13px;
+    }
+
     /* Bottom Thumb-Arc Action Cluster (ROUND51 §3: Dash above + Auto-Dodge below, mirrored together) */
     #action-cluster {
       position: absolute;
@@ -2939,16 +3034,21 @@
     .daily-settle-reward { margin-top: 4px; font-size: 13px; font-weight: 700; color: #3CF0B0; }
     /* ROUND 5.8: per-run mutator settlement block (current + next preview) */
     .mutator-settle {
-      margin: 10px 0 4px;
-      padding: 10px 12px;
+      margin: 5px 0 2px;
+      padding: 6px 10px;
       border: 2px solid #B78CFF;
-      border-radius: 12px;
+      border-radius: 10px;
       background: rgba(183, 140, 255, 0.08);
       text-align: center;
     }
-    .mutator-settle-cur { font-size: 13px; font-weight: 700; color: #D9C6FF; }
-    .mutator-settle-next { margin-top: 5px; font-size: 14px; font-weight: 800; color: #FFD23C; }
-    .mutator-settle-next-desc { font-size: 12px; font-weight: 400; color: #C9B892; }
+    .mutator-settle[data-tide-settle] {
+      border-color: #2EE6C8;
+      background: rgba(46, 230, 200, 0.08);
+      padding: 5px 10px;
+    }
+    .mutator-settle-cur { font-size: 12px; font-weight: 700; color: #D9C6FF; line-height: 1.25; }
+    .mutator-settle-next { margin-top: 2px; font-size: 12.5px; font-weight: 800; color: #FFD23C; line-height: 1.25; }
+    .mutator-settle-next-desc { font-size: 11px; font-weight: 400; color: #C9B892; }
     /* ROUND 5.8: in-run chips row (act marker left, mutator marker right) */
     .run-chips {
       display: flex;
@@ -2993,7 +3093,44 @@
     .run-brief-main { font-size: 16px; font-weight: 800; color: #D9C6FF; white-space: nowrap; }
     .run-brief-desc { margin-top: 2px; font-size: 12px; color: #FFF6E8; white-space: nowrap; }
     .run-brief-sub { margin-top: 3px; font-size: 12px; color: #FFD23C; white-space: nowrap; }
+    .run-brief-tide { margin-top: 4px; font-size: 12px; font-weight: 700; color: #DCEFFF; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; }
+    .run-brief-tide.hidden { display: none; }
+    .tide-pill { display: inline-block; padding: 1px 6px; border-radius: 999px; border: 1.5px solid #2EE6C8; background: rgba(12, 18, 28, 0.78); font-size: 11px; font-weight: 800; line-height: 1.3; }
+    .tide-arrow { color: #8BA4C2; font-size: 11px; }
+    .run-brief-tide-prev { color: #9DB4CE; font-weight: 500; font-size: 11px; }
     .run-brief-boss { margin-top: 3px; font-size: 12px; font-weight: 700; color: #FF8FA8; white-space: nowrap; }
+    .run-brief-scenery { margin-top: 3px; font-size: 12px; font-weight: 700; color: #9CE0D4; white-space: nowrap; }
+    /* Wave 1-E: slim 3-segment tide phase progress bar under timer row */
+    #hud-tide-bar {
+      display: flex;
+      gap: 3px;
+      margin: 2px auto 3px;
+      width: min(260px, 68%);
+      pointer-events: none;
+    }
+    #hud-tide-bar.hidden { display: none; }
+    .tide-seg {
+      flex: 1;
+      height: 14px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--seg-color, #2EE6C8) 55%, transparent);
+      background: rgba(10, 14, 22, 0.68);
+      color: color-mix(in srgb, var(--seg-color, #2EE6C8) 78%, #FFFFFF);
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 12px;
+      text-align: center;
+      letter-spacing: 0.2px;
+      transition: flex 0.2s ease, opacity 0.2s ease;
+    }
+    .tide-seg.is-active {
+      flex: 2.2;
+      border-color: var(--seg-color, #2EE6C8);
+      background: color-mix(in srgb, var(--seg-color, #2EE6C8) 24%, rgba(10, 14, 22, 0.88));
+      color: #FFFDF8;
+      box-shadow: 0 0 8px color-mix(in srgb, var(--seg-color, #2EE6C8) 55%, transparent);
+    }
+    .tide-seg.is-past { opacity: 0.45; }
     .codex-ms-earned {
       margin-top: 8px;
       padding: 8px 10px;
@@ -3053,6 +3190,8 @@
           <button id="mute-btn" type="button" aria-label="切换音乐静音">音乐：开</button>
         </div>
       </div>
+      <!-- Wave 1-E: slim 3-segment tide phase gauge under timer -->
+      <div id="hud-tide-bar" class="hidden" data-enabled="false" aria-label="潮汐相位进度"></div>
       <div class="bar-wrap" id="hp-bar-wrap">
         <div class="bar-fill" id="hp-fill"></div>
         <div class="bar-label" id="hp-label">生命 100 / 100</div>
@@ -3149,7 +3288,9 @@
       <div class="run-brief-main" id="run-brief-main"></div>
       <div class="run-brief-desc" id="run-brief-desc"></div>
       <div class="run-brief-sub hidden" id="run-brief-sub"></div>
+      <div class="run-brief-tide hidden" id="run-brief-tide"></div>
       <div class="run-brief-boss hidden" id="run-brief-boss"></div>
+      <div class="run-brief-scenery hidden" id="run-brief-scenery"></div>
     </div>
 
     <!-- Start & Character Selection Overlay -->
@@ -3272,6 +3413,14 @@
       </div>
     </div>
 
+    <section id="tide-seal-bar" class="hidden" aria-label="决战潮印，限时三选一">
+      <div class="tide-seal-heading">决战潮印 <span class="tide-seal-metre" aria-hidden="true"></span></div>
+      <button class="tide-seal-card" data-seal-slot="0" type="button"><span></span><strong></strong><span></span><span></span></button>
+      <button class="tide-seal-card" data-seal-slot="1" type="button"><span></span><strong></strong><span></span><span></span></button>
+      <button class="tide-seal-card" data-seal-slot="2" type="button"><span></span><strong></strong><span></span><span></span></button>
+    </section>
+    <div id="tide-seal-note" class="hidden" role="status"></div>
+
     <!-- Draft Overlay -->
     <div class="overlay hidden" id="draft-overlay">
       <div class="draft-header">
@@ -3306,6 +3455,7 @@
           </div>
         </div>
         <div class="end-total-gems" id="res-total-gems">档案总晶片：0</div>
+        <div class="subtitle hidden" id="end-boss-bounty"></div>
         <div id="end-discoveries-slot" class="hidden"></div>
         <div id="end-daily-slot" class="hidden"></div>
         <div id="end-mutator-slot" class="hidden"></div>

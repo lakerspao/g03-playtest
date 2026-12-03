@@ -13,6 +13,8 @@
   var H = 960;
   var FIXED_DT = 1 / 60;
   var MATCH_DURATION = 180;
+  var debugBossActDisabled = false;
+  var forcedBossLevel = null;
   var MAX_ENEMIES = 150;
   var META_KEY = 'g03_meta_v1';
   var CODEX_LEGACY_KEY = 'g03_codex_v1';
@@ -117,12 +119,17 @@
   var DAILY_SCORE_PER_SEC = 5;        // score: per survival second
   var DAILY_SCORE_BOSS = 500;         // score: boss kill bonus
   var DAILY_RULES = [
-    { id: 'swarm',  name: '兽潮涌动', desc: '怪潮更密：刷怪目标 +30%，成包更快', mods: { densityMul: 1.30, packIntMul: 0.75 } },
-    { id: 'glass',  name: '玻璃大炮', desc: '伤害 +30%，生命上限 -30%', mods: { dmgMul: 1.30, maxHpMul: 0.70 } },
-    { id: 'magnet', name: '晶片磁暴', desc: '拾取半径 ×2.2，晶片自己飞过来', mods: { pickupMul: 2.20 } },
-    { id: 'haste',  name: '疾风律动', desc: '移速 +15%，射速 +15%', mods: { moveSpeedMul: 1.15, fireRateMul: 1.15 } },
-    { id: 'greed',  name: '贪婪契约', desc: '结算晶片 ×1.5，但受到的伤害 +20%', mods: { enemyDmgMul: 1.20, payoutMul: 1.50 } },
-    { id: 'regen',  name: '生生不息', desc: '每秒回复 1.2 生命，但怪潮血量 +15%', mods: { regenBonus: 1.2, enemyHpMul: 1.15 } }
+    { id: 'swarm',  kind: 'stat', name: '兽潮涌动', desc: '怪潮更密：刷怪目标 +30%，成包更快', mods: { densityMul: 1.30, packIntMul: 0.75 } },
+    { id: 'glass',  kind: 'stat', name: '玻璃大炮', desc: '伤害 +30%，生命上限 -30%', mods: { dmgMul: 1.30, maxHpMul: 0.70 } },
+    { id: 'magnet', kind: 'stat', name: '晶片磁暴', desc: '拾取半径 ×2.2，晶片自己飞过来', mods: { pickupMul: 2.20 } },
+    { id: 'haste',  kind: 'stat', name: '疾风律动', desc: '移速 +15%，射速 +15%', mods: { moveSpeedMul: 1.15, fireRateMul: 1.15 } },
+    { id: 'greed',  kind: 'stat', name: '贪婪契约', desc: '结算晶片 ×1.5，但受到的伤害 +20%', mods: { enemyDmgMul: 1.20, payoutMul: 1.50 } },
+    { id: 'regen',  kind: 'stat', name: '生生不息', desc: '每秒回复 1.2 生命，但怪潮血量 +15%', mods: { regenBonus: 1.2, enemyHpMul: 1.15 } },
+    // Wave 1-E: 4 behavior-level mutators (BEHAVIOR-DESIGN.md Part 4)
+    { id: 'death_tide_pool', kind: 'behavior', behaviorId: 'death_tide_pool', name: '残潮留池', desc: '今夜兽潮：强怪死亡后在原地留下 3 秒蚀潮池', mods: { behaviorFlags: ['death_tide_pool'] } },
+    { id: 'volcanic_fuse',   kind: 'behavior', behaviorId: 'volcanic_fuse',   name: '危潮引信', desc: '今夜兽潮：重型怪倒下时引燃 0.9 秒引信，敌我通炸', mods: { behaviorFlags: ['volcanic_fuse'] } },
+    { id: 'ricochet_echo',   kind: 'behavior', behaviorId: 'ricochet_echo',   name: '折岸回弹', desc: '今夜兽潮：普通怪弹幕撞墙后会亮线折返 1 次', mods: { behaviorFlags: ['ricochet_echo'] } },
+    { id: 'ambush_surge',    kind: 'behavior', behaviorId: 'ambush_surge',    name: '双浪连击', desc: '今夜兽潮：冲锋与俯冲怪命中或落空后，蓄力发动短距二段追击', mods: { behaviorFlags: ['ambush_surge'] } }
   ];
   var DAILY_RULE_BY_ID = {};
   for (var dri = 0; dri < DAILY_RULES.length; dri++) DAILY_RULE_BY_ID[DAILY_RULES[dri].id] = DAILY_RULES[dri];
@@ -173,7 +180,12 @@
       rb_greed: 1, rb_second: 1, rb_bank: 1,
       gale_burst: 2, accel_coil: 2, mag_sprint: 2, blast_core: 2, pierce_tip: 2,
       regen_armor: 2, rb_chain: 2,
-      crit_lens: 3, overclock: 3, dash_surge: 3, rb_quad: 3, rb_mirror: 3, rb_recycle: 3
+      crit_lens: 3, overclock: 3, dash_surge: 3, rb_quad: 3, rb_mirror: 3, rb_recycle: 3,
+      ricochet_prism: 1, titan_charge: 1, quake_step: 1, frost_pulse: 1, field_pylon: 1,
+      heavy_round: 2, double_tap: 2, thorn_carapace: 2, slipstream_wake: 2, gem_nova: 2,
+      stagger_arc: 2, repair_drone: 2, boomerang_core: 3, vortex_snare: 3, scrap_detonator: 3,
+      surge_crest: 1, graze_spark: 1, pain_tether: 1,
+      ebb_undertow: 2, blood_pact: 2, snare_line: 2
     },
     affix: {
       af_scorch: 1, af_rapid: 1, af_heavy: 1, af_pierce: 1, af_first: 1,
@@ -289,10 +301,16 @@
   // from the date seed over the pool WITHOUT the day rule, so it is the
   // same for every hard player that day and never duplicates the day
   // rule (stacking a rule with itself is not a legal draw).
+  // Wave 1-E: daily hard-layer mutual exclusion pair (BEHAVIOR-DESIGN.md §4.3)
+  function isDailyHardMutuallyExcluded(dayRuleId, candId) {
+    return (dayRuleId === 'death_tide_pool' && candId === 'ricochet_echo') ||
+      (dayRuleId === 'ricochet_echo' && candId === 'death_tide_pool');
+  }
   function getDailyHardRuleFor(dateStr, dayRuleId) {
     var pool = [];
     for (var hi = 0; hi < DAILY_RULES.length; hi++) {
-      if (DAILY_RULES[hi].id !== dayRuleId) pool.push(DAILY_RULES[hi]);
+      var cid = DAILY_RULES[hi].id;
+      if (cid !== dayRuleId && !isDailyHardMutuallyExcluded(dayRuleId, cid)) pool.push(DAILY_RULES[hi]);
     }
     var hseed = hashDateSeed('g03-daily-hard-' + dateStr);
     return pool[dateHashIndex(hseed, pool.length)];
@@ -332,6 +350,22 @@
     var regen = (baseMods && baseMods.regenBonus ? baseMods.regenBonus : 0) +
       (extraMods && extraMods.regenBonus ? extraMods.regenBonus : 0);
     if (regen) out.regenBonus = regen;
+    // Wave 1-E: merge behaviorFlags from behavior-level mutators
+    var bFlags = [];
+    var bi, bf;
+    if (baseMods && Array.isArray(baseMods.behaviorFlags)) {
+      for (bi = 0; bi < baseMods.behaviorFlags.length; bi++) {
+        bf = baseMods.behaviorFlags[bi];
+        if (bFlags.indexOf(bf) < 0) bFlags.push(bf);
+      }
+    }
+    if (extraMods && Array.isArray(extraMods.behaviorFlags)) {
+      for (bi = 0; bi < extraMods.behaviorFlags.length; bi++) {
+        bf = extraMods.behaviorFlags[bi];
+        if (bFlags.indexOf(bf) < 0) bFlags.push(bf);
+      }
+    }
+    if (bFlags.length) out.behaviorFlags = bFlags;
     return out;
   }
   function getDailyMods() {
@@ -404,7 +438,7 @@
   // the first session. Same shape as the glass precedent: the rule's own
   // numbers (x1.20 / payout x1.50) are untouched, no calibration value
   // changes, runIndex>=2 draws and daily runs are unaffected.
-  var FIRST_RUN_EXCLUDED_MUTATORS = ['glass', 'greed'];
+  var FIRST_RUN_EXCLUDED_MUTATORS = ['glass', 'greed', 'ambush_surge'];
   function isFirstRunExcludedMutator(id) {
     return FIRST_RUN_EXCLUDED_MUTATORS.indexOf(id) >= 0;
   }
@@ -428,6 +462,362 @@
   // daily runs, the per-run mutator in normal runs, null (identity) else.
   function getActiveRuleMods() {
     return getDailyMods() || getMutatorMods();
+  }
+  function hasActiveBehaviorMutator(behaviorId) {
+    var mods = getActiveRuleMods();
+    return !!(mods && Array.isArray(mods.behaviorFlags) && mods.behaviorFlags.indexOf(behaviorId) >= 0);
+  }
+
+  // =========================================================================
+  // WAVE 1-E: 8 REUSABLE BEHAVIOR MODULES + TIDE PHASE SYSTEM + 4-ARM SWITCH
+  // Spec: BEHAVIOR-DESIGN.md (Parts 2-5) & BOSS-ACT-DESIGN.md §7.2
+  // Isolation: natural/daily runs default ON; forced/calibration/Golden runs
+  // default OFF (Arm A0 baseline) unless explicitly enabled via
+  // window.__g03.debug.setBehaviorConfig(cfg).
+  // =========================================================================
+  var BEHAVIOR_ARCHETYPES = [
+    'straight_charge', 'charged_dash', 'ranged_shot', 'fan_barrage',
+    'self_destruct', 'death_split', 'ground_zone', 'summoner', 'flank_encircle',
+    'contact_base', 'mutator_fx'
+  ];
+
+  // Static registry of the 8 parameterized behavior modules (LEG-01 scannable)
+  var BEHAVIOR_MODULES = {
+    mod_linear_charge: {
+      id: 'mod_linear_charge',
+      archetype: 'straight_charge',
+      windupFloorSec: 0.45,
+      instances: {
+        dog: {
+          triggerDist: 210, windupSec: 0.45, chargeSpeed: 320, chargeDur: 0.36,
+          chargeDmg: 9, cooldownSec: 2.8, keepFrontBlock: false,
+          laneColor: '#FFE042', laneWidth: 20
+        },
+        shieldbearer: {
+          triggerDist: 190, windupSec: 0.65, chargeSpeed: 185, chargeDur: 0.55,
+          chargeDmg: 11, cooldownSec: 4.0, keepFrontBlock: true,
+          laneColor: '#8FB4D9', laneWidth: 30
+        }
+      }
+    },
+    mod_charged_dash: {
+      id: 'mod_charged_dash',
+      archetype: 'charged_dash',
+      windupFloorSec: 0.45,
+      instances: {
+        charger: {
+          mode: 'surface_dash', triggerDist: 250, windupSec: 0.65,
+          travelSpeed: 460, travelDur: 0.42, dashDmg: 13, cooldownSec: 3.6,
+          accentColor: '#FF8C24'
+        },
+        burrower: {
+          mode: 'subterranean_burst', triggerDist: 300, windupSec: 0.45,
+          travelSpeed: 150, travelDur: 1.15, burstRadius: 62, burstWindupSec: 0.45,
+          dashDmg: 11, cooldownSec: 2.4, accentColor: '#C08A4E'
+        }
+      }
+    },
+    mod_projectile_volley: {
+      id: 'mod_projectile_volley',
+      archetype: 'ranged_shot',
+      windupFloorSec: 0.45,
+      instances: {
+        spitter: {
+          archetype: 'ranged_shot', bandMin: 200, bandMax: 275,
+          backpedalMul: 0.85, strafeMul: 0.45, count: 1, spreadDeg: 0,
+          projSpeed: 225, projDmg: 9, projColor: '#FF4FD8', projRadius: 6,
+          windupSec: 0.45, cooldownSec: 2.3, maxFireDist: 460
+        },
+        kiter: {
+          archetype: 'fan_barrage', bandMin: 230, bandMax: 280,
+          backpedalMul: 1.1, strafeMul: 0.5, count: 3, spreadDeg: 36,
+          projSpeed: 205, projDmg: 8, projColor: '#3FD9C0', projRadius: 6,
+          windupSec: 0.55, cooldownSec: 2.55, maxFireDist: 490
+        }
+      }
+    },
+    mod_ground_zone: {
+      id: 'mod_ground_zone',
+      archetype: 'ground_zone',
+      windupFloorSec: 0.70,
+      onDeathWindupFloorSec: 0.50,
+      instances: {
+        miner: {
+          zoneKind: 'hazard_pool', placement: 'near_player', radius: 60,
+          windupSec: 0.95, durationSec: 3.5, burstDmg: 8, tickDmg: 4,
+          slowPct: 0.20, pullSpeed: 0, maxActivePerKind: 5, cooldownSec: 3.6,
+          maxCastDist: 460
+        },
+        anchor: {
+          zoneKind: 'gravity_pool', placement: 'self_centered', radius: 135,
+          windupSec: 0.70, durationSec: 3.8, burstDmg: 0, tickDmg: 0,
+          slowPct: 0.20, pullSpeed: 58, maxActivePerKind: 3, cooldownSec: 4.8,
+          maxCastDist: 320
+        },
+        death_tide_pool: {
+          zoneKind: 'tide_corrode', placement: 'on_death', radius: 38,
+          windupSec: 0.50, durationSec: 3.0, burstDmg: 0, tickDmg: 3,
+          slowPct: 0.20, pullSpeed: 0, maxActivePerKind: 10, cooldownSec: 0
+        }
+      }
+    },
+    mod_flank_encircle: {
+      id: 'mod_flank_encircle',
+      archetype: 'flank_encircle',
+      windupFloorSec: 0.45,
+      instances: {
+        orbiter: {
+          mode: 'spiral_sting', orbitStartR: 135, orbitMinR: 66,
+          shrinkRate: 15, slotSpread: true, windupSec: 0.45, diveWindupSec: 0.45,
+          diveSpeedMul: 2.2, diveDur: 0.34
+        },
+        blinker: {
+          mode: 'backstab_blink', triggerMinDist: 48, triggerMaxDist: 320,
+          behindDist: 85, minSepDist: 46, windupSec: 0.55, recoverySec: 0.35,
+          cooldownSec: 4.5
+        }
+      }
+    },
+    mod_self_destruct: {
+      id: 'mod_self_destruct',
+      archetype: 'self_destruct',
+      windupFloorSec: 0.70,
+      instances: {
+        bomber: {
+          igniteDist: 70, fuseSec: 0.80, windupSec: 0.80, rushSpeedMul: 1.35,
+          blastRadius: 85, playerDmg: 20, allyDmgMul: 1.4, explodeOnKill: false
+        },
+        volcanic_fuse: {
+          igniteDist: 0, fuseSec: 0.90, windupSec: 0.90, rushSpeedMul: 0,
+          blastRadius: 72, playerDmg: 14, allyDmg: 24, allyKnockback: 210, explodeOnKill: true
+        }
+      }
+    },
+    mod_death_split: {
+      id: 'mod_death_split',
+      archetype: 'death_split',
+      windupFloorSec: 0,
+      instances: {
+        splitter: {
+          childType: 'splitter', childCount: 2, swellHpRatio: 0.38,
+          maxGen: 1, spreadRadius: 14
+        }
+      }
+    },
+    mod_summoner: {
+      id: 'mod_summoner',
+      archetype: 'summoner',
+      windupFloorSec: 0.70,
+      instances: {
+        broodmother: {
+          bandMin: 240, bandMax: 340, summonType: 'chaser', summonCount: 2,
+          windupSec: 0.75, cooldownSec: 5.0, spawnOffset: 22, capMargin: 4
+        }
+      }
+    }
+  };
+
+  var VOLCANIC_FUSE_HEAVY_TYPES = {
+    charger: true, shieldbearer: true, anchor: true,
+    miner: true, broodmother: true, elite: true
+  };
+  var DEATH_TIDE_POOL_EXCLUDED = { chaser: true, runner: true, boss: true };
+
+  // Tide Phase definitions & all 6 permutations (BEHAVIOR-DESIGN.md Part 3)
+  var TIDE_PHASE_DEFS = [
+    { id: 'rising_tide', name: '涨潮', shortName: '涨', icon: '🌊↑', color: '#FF7A3C',
+      summary: '冲锋与合围增幅', tip: '开局偏冲锋合围' },
+    { id: 'slack_tide',  name: '平潮', shortName: '平', icon: '≈',   color: '#2EE6C8',
+      summary: '召唤分裂与光环增幅', tip: '开局节奏平稳' },
+    { id: 'ebb_tide',    name: '退潮', shortName: '退', icon: '🌊↓', color: '#3B82FF',
+      summary: '弹幕与潮池增幅', tip: '开局偏弹幕潮池' }
+  ];
+  var TIDE_PHASE_BY_ID = {};
+  for (var tpi = 0; tpi < TIDE_PHASE_DEFS.length; tpi++) {
+    TIDE_PHASE_BY_ID[TIDE_PHASE_DEFS[tpi].id] = TIDE_PHASE_DEFS[tpi];
+  }
+  var TIDE_PHASE_PERMS = [
+    ['rising_tide', 'slack_tide', 'ebb_tide'],
+    ['rising_tide', 'ebb_tide', 'slack_tide'],
+    ['slack_tide', 'rising_tide', 'ebb_tide'],
+    ['slack_tide', 'ebb_tide', 'rising_tide'],
+    ['ebb_tide', 'rising_tide', 'slack_tide'],
+    ['ebb_tide', 'slack_tide', 'rising_tide']
+  ];
+
+  function isValidTideOrder(ord) {
+    if (!Array.isArray(ord) || ord.length !== 3) return false;
+    var seen = {};
+    for (var i = 0; i < 3; i++) {
+      if (!TIDE_PHASE_BY_ID[ord[i]] || seen[ord[i]]) return false;
+      seen[ord[i]] = true;
+    }
+    return true;
+  }
+  function sameTideOrder(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== 3 || b.length !== 3) return false;
+    return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+  }
+  function formatTideOrderNames(ord, compact) {
+    if (!Array.isArray(ord) || ord.length !== 3) return '';
+    var parts = [];
+    for (var i = 0; i < 3; i++) {
+      var def = TIDE_PHASE_BY_ID[ord[i]];
+      parts.push(def ? (compact ? def.shortName : def.name) : ord[i]);
+    }
+    return parts.join(compact ? '→' : ' → ');
+  }
+  // Independent deterministic RNG stream — 0 calls to simRng / fxRng (LEG-06)
+  function drawTidePhaseOrder(tideSeed, excludeOrder, targetRunIndex) {
+    var rng = createMulberry32((((tideSeed >>> 0) ^ 0x71DE0001) >>> 0) || 1);
+    var pool = [];
+    for (var i = 0; i < TIDE_PHASE_PERMS.length; i++) {
+      var perm = TIDE_PHASE_PERMS[i];
+      if (targetRunIndex === 1 && perm[0] !== 'slack_tide') continue;
+      if (excludeOrder && sameTideOrder(perm, excludeOrder)) continue;
+      pool.push(perm);
+    }
+    if (!pool.length) {
+      for (var j = 0; j < TIDE_PHASE_PERMS.length; j++) {
+        if (targetRunIndex === 1 && TIDE_PHASE_PERMS[j][0] !== 'slack_tide') continue;
+        pool.push(TIDE_PHASE_PERMS[j]);
+      }
+    }
+    return pool[Math.floor(rng() * pool.length)].slice();
+  }
+
+  // 4-Arm calibration/debug config (null = auto: ON for natural/daily, OFF for forced/Golden)
+  var debugBehaviorConfig = null;
+  function resolveBehaviorFlags(isForced) {
+    if (debugBehaviorConfig) {
+      var bm = !!debugBehaviorConfig.behaviorModules;
+      var tp = !!debugBehaviorConfig.tidePhase;
+      var fm = typeof debugBehaviorConfig.forcedMutatorId === 'string' && DAILY_RULE_BY_ID[debugBehaviorConfig.forcedMutatorId]
+        ? debugBehaviorConfig.forcedMutatorId : '';
+      var ord = isValidTideOrder(debugBehaviorConfig.tideOrder) ? debugBehaviorConfig.tideOrder.slice() : null;
+      var arm = fm ? 'A3' : (bm && tp ? 'A2' : (bm ? 'A1' : 'A0'));
+      return { behaviorModules: bm, tidePhase: tp, forcedMutatorId: fm, tideOrder: ord, arm: arm };
+    }
+    if (isForced) {
+      return { behaviorModules: false, tidePhase: false, forcedMutatorId: '', tideOrder: null, arm: 'A0' };
+    }
+    return { behaviorModules: true, tidePhase: true, forcedMutatorId: '', tideOrder: null, arm: 'A2' };
+  }
+  function isBehaviorModulesActive() {
+    return !!(state.behaviorConfig && state.behaviorConfig.behaviorModules);
+  }
+
+  // Cross-system tide phase listeners (BEHAVIOR-DESIGN.md §3.4 & BOSS-ACT-DESIGN.md §7.2)
+  var tidePhaseListeners = [];
+  function onTidePhaseEnter(fn) {
+    if (typeof fn !== 'function') return function () {};
+    tidePhaseListeners.push(fn);
+    return function () {
+      var idx = tidePhaseListeners.indexOf(fn);
+      if (idx >= 0) tidePhaseListeners.splice(idx, 1);
+    };
+  }
+  // Alias matching work-order naming for zero-friction cross-system integration
+  var onTidePhaseTransition = onTidePhaseEnter;
+
+  function emitTidePhaseEnter(evt) {
+    if (!state.tidePhaseEvents) state.tidePhaseEvents = [];
+    state.tidePhaseEvents.push(evt);
+    for (var i = 0; i < tidePhaseListeners.length; i++) {
+      try { tidePhaseListeners[i](evt); } catch (err) {}
+    }
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('g03:tidePhaseTransition', { detail: evt }));
+      }
+    } catch (err2) {}
+  }
+
+  function getTidePhaseSnapshot() {
+    var tp = state.tidePhase;
+    if (!tp) {
+      return {
+        enabled: false, seed: 0, order: ['slack_tide', 'slack_tide', 'slack_tide'],
+        index: 0, phaseId: 'slack_tide', phaseName: '平潮',
+        elapsedInPhase: 0, remainingSec: 60, durationSec: 60,
+        minuteScale: 0.5, nextPhaseId: 'slack_tide', transitionCount: 0
+      };
+    }
+    return {
+      enabled: !!tp.enabled,
+      seed: tp.seed >>> 0,
+      order: Array.isArray(tp.order) ? tp.order.slice() : ['slack_tide', 'slack_tide', 'slack_tide'],
+      index: tp.index,
+      phaseId: tp.phaseId,
+      phaseName: tp.phaseName,
+      elapsedInPhase: Number(tp.elapsedInPhase.toFixed(3)),
+      remainingSec: Number(tp.remainingSec.toFixed(3)),
+      durationSec: tp.durationSec,
+      minuteScale: tp.minuteScale,
+      nextPhaseId: tp.nextPhaseId,
+      transitionCount: tp.transitionCount
+    };
+  }
+
+  function getTideBehaviorMod(archetypeId, entity) {
+    var ident = { cdMul: 1, speedMul: 1, shrinkMul: 1, radiusMul: 1, durMul: 1, spreadAddDeg: 0, rushMul: 1.35, splitSpreadMul: 1 };
+    if (!state.tidePhase || !state.tidePhase.enabled) return ident;
+    // BOSS-ACT-DESIGN.md §7.2 guard: never modulate boss or boss vanguard
+    if (entity && (entity.type === 'boss' || entity.isBossVanguard)) return ident;
+    var pid = state.tidePhase.phaseId;
+    var ms = state.tidePhase.minuteScale;
+    if (pid === 'rising_tide') {
+      if (archetypeId === 'straight_charge' || archetypeId === 'charged_dash') {
+        ident.cdMul = 1 - 0.15 * ms;
+        ident.speedMul = 1 + 0.12 * ms;
+      } else if (archetypeId === 'flank_encircle') {
+        ident.cdMul = 1 - 0.15 * ms;
+        ident.speedMul = 1 + 0.12 * ms;
+        ident.shrinkMul = 1 + 0.20 * ms;
+      } else if (archetypeId === 'self_destruct') {
+        ident.rushMul = 1.35 + 0.13 * ms;
+      }
+    } else if (pid === 'slack_tide') {
+      if (archetypeId === 'summoner') {
+        ident.cdMul = 1 - 0.15 * ms;
+      } else if (archetypeId === 'death_split') {
+        ident.speedMul = 1 + 0.12 * ms;
+        ident.splitSpreadMul = 1 + 0.20 * ms;
+      } else if (archetypeId === 'priest_aura') {
+        ident.radiusMul = 1 + (20 / 120) * ms;
+      }
+    } else if (pid === 'ebb_tide') {
+      if (archetypeId === 'ranged_shot') {
+        ident.cdMul = 1 - 0.15 * ms;
+        ident.speedMul = 1 + 0.10 * ms;
+      } else if (archetypeId === 'fan_barrage') {
+        ident.cdMul = 1 - 0.15 * ms;
+        ident.speedMul = 1 + 0.10 * ms;
+        ident.spreadAddDeg = 6 * ms;
+      } else if (archetypeId === 'ground_zone') {
+        ident.durMul = 1 + 0.25 * ms;
+        ident.radiusMul = 1 + 0.10 * ms;
+      }
+    }
+    return ident;
+  }
+
+  function createEmptyArchetypeMap() {
+    var m = {};
+    for (var i = 0; i < BEHAVIOR_ARCHETYPES.length; i++) m[BEHAVIOR_ARCHETYPES[i]] = 0;
+    return m;
+  }
+  function resetMonsterFxAccounting() {
+    state.monsterFx.runnerSpawned = 0;
+    state.monsterFx.runnerKilled = 0;
+    state.monsterFx.runnerEscaped = 0;
+    state.monsterFx.minerStrikes = 0;
+    state.monsterFx.minerHits = 0;
+    state.monsterFx.hitsByArchetype = createEmptyArchetypeMap();
+    state.monsterFx.dmgByArchetype = createEmptyArchetypeMap();
+    state.monsterFx.killingBlowByArchetype = createEmptyArchetypeMap();
+    state.monsterFx.mutatorTriggers = { death_tide_pool: 0, volcanic_fuse: 0, ricochet_echo: 0, ambush_surge: 0 };
+    state.monsterFx.volcanicAllyKills = 0;
   }
 
   // =========================================================================
@@ -481,7 +871,7 @@
     return pool[Math.floor(Math.random() * pool.length)].id;
   }
   var BOSS_IDS = ['colossus', 'loom_spider', 'furnace_snail', 'step_owl', 'shade_lizard', 'wind_antelope', 'sundial_mantis', 'tide_whale', 'siphon_jelly', 'mirror_kirin'];
-  var BOSS_HP_BY_TIER = [1150, 820, 1300];
+  var BOSS_HP_BY_TIER = [1500, 1438, 2070];
   var BOSS_BY_ID = {
     colossus: {
       id: 'colossus', name: '虚空巨像', codexId: 'boss',
@@ -495,7 +885,7 @@
       counterTip: '看到织线就横切，双线时走斜角',
       codexDesc: '断纬 → 交织',
       color: '#77CDE5', stroke: '#BAF4FF', phase2Color: '#BAF4FF', hpByTier: BOSS_HP_BY_TIER,
-      bandDamageByTier: [7, 7, 10], bandIntervalByTier: [6.4, 6.4, 5.0],
+      bandDamageByTier: [6, 11, 7], bandIntervalByTier: [6.4, 6.4, 5.0],
       firstWeaveDelay: 3.2, phase2WeaveDelay: 2.0, weaveDuration: 1.0
     },
     furnace_snail: {
@@ -504,7 +894,7 @@
       counterTip: '炉响先退，露芯再打',
       codexDesc: '扣炉 → 吹灰 → 敞炉 · 漏压时出圈可延长敞炉',
       color: '#B56458', stroke: '#F6CA65', phase2Color: '#FFF1CB', hpByTier: BOSS_HP_BY_TIER,
-      ashDamageByTier: [7, 7, 10], ashRadius: 140, initialOpen: 2.0, latchDuration: 0.70,
+      ashDamageByTier: [6, 11, 7], ashRadius: 140, initialOpen: 2.0, latchDuration: 0.70,
       closedDuration: 2.0, ashWindup: 0.70, openByPhase: [3.7, 2.3], leakBonus: 0.70, closedDamageMul: 0.80
     },
     step_owl: {
@@ -514,7 +904,7 @@
       counterTip: '听步时点脚下，落拍再走',
       codexDesc: '2:40 终局登场 · 听步 → 双听 · 耳羽合拢时先停步，二阶段两次落拍。',
       color: '#655480', stroke: '#CF9CF5', phase2Color: '#F2DFEA', hpByTier: BOSS_HP_BY_TIER,
-      beatDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      beatDamageByTier: [6, 11, 7], groupIntervalByTier: [6.4, 6.4, 5.0],
       firstListenDelay: 3.2, restartDelay: 2.0,
       windup: 1.0, sampleWindow: 0.20, gap: 0.45, stepBudget: 24
     },
@@ -525,7 +915,7 @@
       counterTip: '沿屏绕到影里，双眼齐亮时找重影',
       codexDesc: '2:40 终局登场 · 开眼 → 返照。鳞屏后可避落照。二阶段躲进两片阴影的交叠处。',
       color: '#C78352', stroke: '#FFF0B7', phase2Color: '#F28B52', hpByTier: BOSS_HP_BY_TIER,
-      gazeDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      gazeDamageByTier: [6, 11, 7], groupIntervalByTier: [6.4, 6.4, 5.0],
       firstGazeDelay: 3.2, restartDelay: 2.0,
       windupByPhase: [1.20, 1.40],
       screenHalfLen: 52, screenOffset: 64, minEyeDist: 148,
@@ -539,7 +929,7 @@
       counterTip: '朝白箭方向走，针进开口就安全',
       codexDesc: '2:40 终局登场 · 顺旗 → 折旗。蹄落前把朝向针对准白箭，走着或停住都可以。二阶段白箭转到起手朝向的横侧。',
       color: '#5E948C', stroke: '#FFF1CD', phase2Color: '#F6CA65', hpByTier: BOSS_HP_BY_TIER,
-      stampDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      stampDamageByTier: [6, 11, 7], groupIntervalByTier: [6.4, 6.4, 5.0],
       firstStampDelay: 3.2, restartDelay: 2.0,
       windupByPhase: [1.0, 1.2],
       toleranceDeg: 35,
@@ -556,7 +946,7 @@
       counterTip: '见亮线先退过起针，起扫后贴近轴心绕行',
       codexDesc: '2:40 终局登场 · 单针扫晷 → 双针剪晷。镰针绕锁轴匀速扫过全场，离轴越近越易绕行。二阶段双镰对向同扫，留出两道未扫空隙。',
       color: '#C8A84B', stroke: '#FFF2A0', phase2Color: '#FF8A3D', hpByTier: BOSS_HP_BY_TIER,
-      sweepDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      sweepDamageByTier: [6, 11, 7], groupIntervalByTier: [6.4, 6.4, 5.0],
       firstSweepDelay: 3.2, restartDelay: 2.0,
       windupByNeedleCount: [1.0, 1.1], arcByNeedleCount: [5 * Math.PI / 6, 2 * Math.PI / 3],
       sweepDuration: 1.2, bladeLength: 1200, bladeHalfWidth: 10,
@@ -570,7 +960,7 @@
       counterTip: '顶风远离沸岸，二阶段留居中线防反吹',
       codexDesc: '2:40 终局登场 · 长汐推岸 → 倒汐换岸。鼓鳃掀起全场定向潮风并将顺风岸化作沸岸，需顶风控距。二阶段中段倒吸反吹，原上风岸瞬间翻为新沸岸。',
       color: '#3A668C', stroke: '#2EE6C8', phase2Color: '#FF7E47', hpByTier: BOSS_HP_BY_TIER,
-      shoreDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      shoreDamageByTier: [6, 11, 7], groupIntervalByTier: [6.4, 6.4, 5.0],
       firstCastDelay: 3.2, restartDelay: 2.0,
       windupDuration: 1.0, gustDurationByPhase: [1.5, 1.05], flipDuration: 0.8,
       windSpeedByPhase: [155, 165],
@@ -585,7 +975,7 @@
       counterTip: '主动撞碎流向 Boss 的潮核，二阶段先截①号再切②号',
       codexDesc: '2:40 终局登场 · 单脉截流 → 双脉汇流。沿轨滑向本体的潮核会引爆全场，以身撞碎即可断流（子弹不打核）。二阶段双轨错时汇流，先截①号再切②号。',
       color: '#5D4FA8', stroke: '#7BFFDF', phase2Color: '#FF6B9D', hpByTier: BOSS_HP_BY_TIER,
-      blastDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      blastDamageByTier: [6, 11, 7], groupIntervalByTier: [6.4, 6.4, 5.0],
       firstCastDelay: 3.2, restartDelay: 2.0, windupDuration: 0.70, stagger: 0.60,
       orbSpeed: 115, orbRadius: 22, vortexRadius: 44, anchorDistance: 230, minRail: 170,
       readBuffer: 0.25, safetyMargin: 6, verifySpeedCap: 357, interceptSamples: [0.40, 0.80, 1.20],
@@ -598,7 +988,7 @@
       counterTip: '护住对侧镜影出印，二阶段双身同离勿贪短边',
       codexDesc: '2:40 终局登场 · 单镜照影 → 双界合印。竖直镜轴在场对侧投映玩家对称镜影，需远程引导镜影脱离银紫镜印。二阶段同落现世与镜界双印，切忌贪短边，需侧切令双身同步脱印。',
       color: '#6D82B8', stroke: '#B68CFF', phase2Color: '#FFB84D', hpByTier: BOSS_HP_BY_TIER,
-      sealDamageByTier: [7, 7, 10], groupIntervalByTier: [6.4, 6.4, 5.0],
+      sealDamageByTier: [6, 11, 7], groupIntervalByTier: [6.4, 6.4, 5.0],
       firstCastDelay: 3.2, restartDelay: 2.0,
       windupByPhase: [1.10, 1.30], radiusByPhase: [86, 78],
       realOffset: 34, mirOffset: 64, edgeMargin: 44,
@@ -1037,6 +1427,176 @@
     return d < 60 ? 0 : (d < 120 ? 1 : 2);
   }
   var debugRosterSeed = null; // debug/calibration only; null = forced runs keep the full roster
+
+  // =========================================================================
+  // WAVE 1-D: MONSTER SYNERGY SYSTEM (Difficulty Counterweight)
+  // Spec: SYNERGY-DESIGN.md + BOSS-ACT-DESIGN.md §7.2 B overrides + BEHAVIOR-DESIGN.md Part 3.4-3.5
+  // Red lines:
+  //   - ZERO player buff nerfs; ZERO base monster stat changes; ZERO extra spawns.
+  //   - Independent RNG stream (synergyRng): ZERO simRng consumption.
+  //   - Per-synergy independent switches (all ON by default) + global suppression.
+  //   - Window override (BOSS-ACT-DESIGN): full-load surge window shifted to 95-117.5s;
+  //     117.5s pre-clear freeze & 120s+ Boss Act freeze (zero new synergy formation).
+  // =========================================================================
+  var SYNERGY_IDS = ['bulwark_aura', 'soul_bond_pair', 'death_frenzy', 'phalanx_volley'];
+  var SYNERGY_SWITCHES = {
+    bulwark_aura: true,
+    soul_bond_pair: true,
+    death_frenzy: true,
+    phalanx_volley: true
+  };
+  var debugSynergySuppressed = false; // true = S0 control arm (all synergies off)
+  var debugSynergyFilter = '';        // '' = all enabled switches; '<id>' = S-Iso single synergy arm
+  function isSynergyGlobalSuppressed() {
+    if (debugSynergySuppressed) return true;
+    try {
+      return !!(window.localStorage && window.localStorage.getItem('g03_debug_no_synergy') === '1');
+    } catch (e) { return false; }
+  }
+  function isSynergyEnabled(id) {
+    if (isSynergyGlobalSuppressed()) return false;
+    if (debugSynergyFilter && debugSynergyFilter !== id) return false;
+    return !!SYNERGY_SWITCHES[id];
+  }
+  function isAnySynergyEnabled() {
+    if (isSynergyGlobalSuppressed()) return false;
+    for (var i = 0; i < SYNERGY_IDS.length; i++) {
+      if (isSynergyEnabled(SYNERGY_IDS[i])) return true;
+    }
+    return false;
+  }
+
+  var SYNERGY_CONFIG = {
+    // BOSS-ACT-DESIGN §7.2 B window boundaries (overrides SYNERGY-DESIGN §3.1 120-160s / 160-180s)
+    minute1EndSec: 60.0,
+    m2aEndSec: 95.0,
+    preClearFreezeAtSec: 117.5, // BOSS-ACT-DESIGN: 95-117.5s full surge; freeze at 117.5s
+    bossActFreezeAtSec: 120.0,  // BOSS-ACT-DESIGN: Boss Act (120s+) strictly frozen
+    vanguardIntervalMul: 1.3,   // BOSS-ACT-DESIGN §7.2 B #3: 60s vanguard courtesy
+    naturalElitePhalanxDelaySec: 3.0, // SYNERGY-DESIGN §5.1 #6: prism_eye visual courtesy
+    dailyHardChanceBonus: 0.08,
+    dailyHardChanceCap: 0.60,
+
+    // Centralized tuning knobs: Ramp Table (band x R-tier) aligned with Tide Phase slots
+    ramp: {
+      m1_0_60: {
+        phaseSlot: 0, minuteScale: 0.50,
+        allowed: [],
+        byTier: {
+          1: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 },
+          2: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 },
+          3: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 }
+        }
+      },
+      m2a_60_95: {
+        phaseSlot: 1, minuteScale: 0.85,
+        allowed: ['bulwark_aura', 'soul_bond_pair'],
+        byTier: {
+          1: { caps: { bulwark_aura: 1, soul_bond_pair: 1, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 1, packChance: 0.18, minInterval: 11.0 },
+          2: { caps: { bulwark_aura: 1, soul_bond_pair: 2, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 2, packChance: 0.26, minInterval: 8.5 },
+          3: { caps: { bulwark_aura: 2, soul_bond_pair: 2, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 3, packChance: 0.34, minInterval: 6.5 }
+        }
+      },
+      m2b_95_117: {
+        phaseSlot: 1, minuteScale: 0.85,
+        allowed: ['bulwark_aura', 'soul_bond_pair', 'death_frenzy', 'phalanx_volley'],
+        byTier: {
+          1: { caps: { bulwark_aura: 1, soul_bond_pair: 1, death_frenzy: 1, phalanx_volley: 1 }, maxTotal: 2, packChance: 0.30, minInterval: 7.5 },
+          2: { caps: { bulwark_aura: 2, soul_bond_pair: 2, death_frenzy: 2, phalanx_volley: 1 }, maxTotal: 3, packChance: 0.42, minInterval: 5.5 },
+          3: { caps: { bulwark_aura: 2, soul_bond_pair: 3, death_frenzy: 3, phalanx_volley: 2 }, maxTotal: 5, packChance: 0.52, minInterval: 4.0 }
+        }
+      },
+      m2c_117_120: {
+        phaseSlot: 1, minuteScale: 0.85,
+        allowed: [],
+        byTier: {
+          1: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 },
+          2: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 },
+          3: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 }
+        }
+      },
+      m3_boss_120_180: {
+        phaseSlot: 2, minuteScale: 1.00,
+        allowed: [],
+        byTier: {
+          1: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 },
+          2: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 },
+          3: { caps: { bulwark_aura: 0, soul_bond_pair: 0, death_frenzy: 0, phalanx_volley: 0 }, maxTotal: 0, packChance: 0.00, minInterval: 999 }
+        }
+      }
+    },
+
+    // Tide phase weight multipliers (SYNERGY-DESIGN §3.3 aligned with BEHAVIOR-DESIGN Part 3.4)
+    phaseWeights: {
+      rising_tide: { bulwark_aura: 0.8, soul_bond_pair: 1.2, death_frenzy: 1.4, phalanx_volley: 1.3 },
+      slack_tide:  { bulwark_aura: 1.0, soul_bond_pair: 1.0, death_frenzy: 1.0, phalanx_volley: 1.0 },
+      ebb_tide:    { bulwark_aura: 1.3, soul_bond_pair: 1.2, death_frenzy: 0.7, phalanx_volley: 1.4 }
+    },
+
+    // Intensity knobs per synergy (SYNERGY-DESIGN §2.1-2.4 & §3.4)
+    bulwark: {
+      radius: 95,
+      maxAllies: 4,
+      initialCd: 1.5,
+      entryDelaySec: 0.6,
+      pulseCd: 5.0,
+      windupSec: 0.55,
+      pulseFxSec: 0.25,
+      arcFxSec: 0.22,
+      shieldFrac: 0.45,
+      shieldMin: 12,
+      shieldDuration: 4.5,
+      unbalanceBreakSec: 0.50
+    },
+    bond: {
+      spawnOffsetPx: 32,
+      graceSec: 0.80,
+      empowerSec: 10.0,
+      empowerShieldFrac: 0.50,
+      empowerScale: 1.28,
+      empowerSpeedMul: 1.35,
+      empowerCdMul: 0.65,
+      tetherFadeDist: 280,
+      tetherStubPx: 36,
+      threatRank: {
+        spitter: 2, kiter: 2, blinker: 2, charger: 2,
+        shieldbearer: 1, dog: 1, orbiter: 1, chaser: 1
+      }
+    },
+    frenzy: {
+      radius: 110,
+      maxAllies: 4,
+      durationSec: 3.0,
+      unstoppableSec: 1.5,
+      speedMul: 1.40,
+      scale: 1.15,
+      arcFxSec: 0.30,
+      priorityTypes: { chaser: 1, dog: 1, orbiter: 1, blinker: 1 }
+    },
+    phalanx: {
+      wingOffsetSide: 42,
+      wingOffsetBack: 30,
+      rejoinDist: 140,
+      detachDist: 240,
+      volleyRequireRange: 130,
+      initialCd: 2.2,
+      volleyCd: 4.5,
+      telegraphSec: 0.75,
+      executeSec: 0.85,
+      telegraphSpeedMul: 0.30,
+      corePushSpeedMul: 1.65,
+      volleyBulletSpeed: 255,
+      volleyDmgByTier: [7, 7, 10],
+      volleySpreadDeg: 18,
+      pincerLungeSec: 0.55,
+      pincerLungeSpeedMul: 1.85,
+      pincerAngleDeg: 22,
+      panicSec: 0.60,
+      panicSpeedMul: 0.50,
+      telegraphLineLen: 140,
+      debrisFxSec: 0.28
+    }
+  };
   function buildRoster(seed, runIndex) {
     var rng = createMulberry32((seed >>> 0) ^ 0x512A05EE);
     var byAct = [[], [], []];
@@ -1079,6 +1639,7 @@
   function rosterDebutAt(type) {
     var def = ENEMY_DEFS[type];
     if (!def) return -1;
+    if (type === 'boss' && debugBossActDisabled) return 160;
     if (!state.roster || !ROSTER_POOL_SET[type]) return def.debut;
     var v = state.roster.debutAt[type];
     return (typeof v === 'number') ? v : -1;
@@ -1423,6 +1984,44 @@
   }
 
   // =========================================================================
+  // 1B-EVO. WEAPON EVOLUTION REGISTRY (23 Paths; Wave 1-B Chunk 1 = 9 Gun Paths)
+  // =========================================================================
+  var WEAPON_EVOLUTIONS = [
+    // Gun (9) — Batch 1 implemented
+    { id: 'w_bee',        evoName: '熔芯蜂巢', implemented: true,  profTarget: 3.0,  shortEffect: '高热切双线 ±18° 扇摆扫射，停火回吐 3 发余热收尾', unlockHint: '持有 2 层蜂刺轮炮，或满热累计 3 秒后在强化精英宝箱中进化' },
+    { id: 'w_duet',       evoName: '交剪双翎', implemented: true,  profTarget: 8,    shortEffect: '左右双弧内弯交叉成 X 剪刀汇点，迸出青金夹击火花', unlockHint: '持有 2 层鸳鸯铳，或交替叠伤曾达 8 层后在强化精英宝箱中进化' },
+    { id: 'w_popcorn',    evoName: '跳锅焦糖', implemented: true,  profTarget: 6,    shortEffect: '每梭首击必 ±65° 侧裂焦糖双弹，飞至末端爆开脆壳震圈', unlockHint: '持有 2 层爆米花喷子，或触发 6 次二次分裂后在强化精英宝箱中进化' },
+    { id: 'w_cloudline',  evoName: '裂云宽刃', implemented: true,  profTarget: 3,    shortEffect: '每穿 1 敌实时拓宽光幕 +3px 成雪青宽刃，地面留高亮云痕', unlockHint: '持有 2 层穿云线，或单发穿透 3 名敌人累计 3 次后在强化精英宝箱中进化' },
+    { id: 'w_jumpvolt',   evoName: '闭环高压', implemented: true,  profTarget: 1,    shortEffect: '满电 5 跳首尾回接成闭合多边形电网并触发感电共振脉冲', unlockHint: '持有 2 层跳跳电，或释放过 1 次满电 5 跳后在强化精英宝箱中进化' },
+    { id: 'w_bbq',        evoName: '炙轨焦带', implemented: true,  profTarget: 6,    shortEffect: '火弹落地后沿入射方向贴地前滚 70px，拖出长条炙热焦带', unlockHint: '持有 2 层烧烤架，或落地铺设 6 片火区后在强化精英宝箱中进化' },
+    { id: 'w_scatter',    evoName: '两重礼花', implemented: true,  profTarget: 4,    shortEffect: '落地开花升级为内外同心双环礼花阵，两拍精准清场', unlockHint: '持有 2 层天女散花，或完成 4 次落地开花后在强化精英宝箱中进化' },
+    { id: 'w_rollcall',   evoName: '预签传票', implemented: true,  profTarget: 2,    shortEffect: '虚红线预标第二强候补，主目标倒下时在途点名弹空中急折接力', unlockHint: '持有 2 层点名册，或完成 2 次标记接力后在强化精英宝箱中进化' },
+    { id: 'w_oneline',    evoName: '过焦聚爆', implemented: true,  profTarget: 0.60, shortEffect: '持续锁定满 1 秒收束为炽白线，发射沿束滑行的聚焦光珠重击', unlockHint: '持有 2 层一根线，或单次光束聚焦升温达 +60% 后在强化精英宝箱中进化' },
+    // Melee (3) — Chunk 2 implemented
+    { id: 'w_halfmoon',   evoName: '追身折月', implemented: true,  naturalOnly: true, profTarget: 5,    shortEffect: '金色回斩随走位侧主动偏转外延，边风筝边折弧斩断侧翼', unlockHint: '持有 2 层半月斩，或金色回斩累计命中 5 次后在强化精英宝箱中进化' },
+    { id: 'w_satellite',  evoName: '离心椭轨', implemented: true,  naturalOnly: true, profTarget: 5.0,  shortEffect: '高速移动轨道沿前进方向拉成前探椭圆，急停平滑缩回护圆', unlockHint: '持有 2 层卫星小刀，或高速外扩轨道累计满 5 秒后在强化精英宝箱中进化' },
+    { id: 'w_reaper',     evoName: '镰标收魂', implemented: true,  naturalOnly: true, profTarget: 3,    shortEffect: '斩杀线小怪亮翠绿镰印，触发斩杀时原地滞空自旋扩割一圈', unlockHint: '持有 2 层割草机，或低血斩杀普通怪累计 3 次后在强化精英宝箱中进化' },
+    // Building (10) — Chunk 2 implemented
+    { id: 'w_nailturret', evoName: '满根双管', implemented: true,  naturalOnly: true, profTarget: 3,    shortEffect: '扎根 ≥2 层伸出琥珀根爪切窄角双管齐射，满 5 层金根续命', unlockHint: '持有 2 层钉头炮台，或单座炮台扎根达 3 层（存活 15 秒）后在强化精英宝箱中进化' },
+    { id: 'w_moneytree',  evoName: '金果震枝', implemented: true,  naturalOnly: true, profTarget: 2,    shortEffect: '受啃失血震落应急晶片果并轻推护树，成熟定期落发光金果', unlockHint: '持有 2 层摇钱树，或成熟结出 2 颗晶片果后在强化精英宝箱中进化' },
+    { id: 'w_tesla',      evoName: '引雷双叉', implemented: true,  naturalOnly: true, profTarget: 6,    shortEffect: '劈精英/Boss 激起十字接地叉电焦痕，劈普通怪双道并劈', unlockHint: '持有 2 层避雷针，或累计落雷 6 次后在强化精英宝箱中进化' },
+    { id: 'w_mines',      evoName: '引线串雷', implemented: true,  naturalOnly: true, profTarget: 6,    shortEffect: '相邻地雷自动拉起橙色引火线，连环爆时沿火绳窜燃导爆', unlockHint: '持有 2 层踩踩乐，或布雷 6 颗并成功引爆后在强化精英宝箱中进化' },
+    { id: 'w_mortar',     evoName: '双响回声炮', implemented: true,  naturalOnly: true, profTarget: 5,  shortEffect: '主爆 0.45 秒后外围展开空心声波回震环二次震爆，并标盲区界', unlockHint: '持有 2 层大喇叭，或远程开炮累计 5 发后在强化精英宝箱中进化' },
+    { id: 'w_spring',     evoName: '二段弹跳垫', implemented: true,  naturalOnly: true, profTarget: 4,  shortEffect: '弹飞砸地激起连带砸击波，落至另一弹簧垫无视冷却接力二跳', unlockHint: '持有 2 层蹦蹦床，或累计弹飞小怪 4 次后在强化精英宝箱中进化' },
+    { id: 'w_vacuum',     evoName: '定风眼',   implemented: true,  naturalOnly: true, profTarget: 3,    shortEffect: '飓风吸拢后中心留存旋转低压风眼，大幅减速按团喂 AoE', unlockHint: '持有 2 层吸尘器，或完成 3 轮飓风吸附后在强化精英宝箱中进化' },
+    { id: 'w_bombtower',  evoName: '燃芯倒数', implemented: true,  naturalOnly: true, profTarget: 1,    shortEffect: '低血进入临界燃芯强吸仇恨，殉爆后遗留赤红余核二段爆开', unlockHint: '持有 2 层同归于尽，或经历 1 次殉爆（或承伤 60）后在强化精英宝箱中进化' },
+    { id: 'w_barracks',   evoName: '冲阵排头', implemented: true,  naturalOnly: true, profTarget: 4,    shortEffect: '工坊改产带能量小盾冲锋兵，首次接敌高速突进撞击并免反伤', unlockHint: '持有 2 层小弟工坊，或累计产出 4 个小机器人后在强化精英宝箱中进化' },
+    { id: 'w_wall',       evoName: '棘刺路障', implemented: true,  naturalOnly: true, profTarget: 12,   shortEffect: '墙体外缘弹出金属棘刺，反刺近身啃咬者并震碎拦截的敌弹', unlockHint: '持有 2 层挡道墙，或阻挡 12 次碰撞（或承伤 80）后在强化精英宝箱中进化' },
+    // Summon (1) — Chunk 2 implemented
+    { id: 'w_sidekick',   evoName: '越界截击', implemented: true,  naturalOnly: true, profTarget: 5,    shortEffect: '远距有怪时前探悬停拉紫光瞄准线，打出两连发截击弹', unlockHint: '持有 2 层跟屁虫，或远距命中 5 次（或击杀 2 次）后在强化精英宝箱中进化' }
+  ];
+
+  var WEAPON_EVO_BY_ID = {};
+  for (var evi0 = 0; evi0 < WEAPON_EVOLUTIONS.length; evi0++) {
+    WEAPON_EVO_BY_ID[WEAPON_EVOLUTIONS[evi0].id] = WEAPON_EVOLUTIONS[evi0];
+  }
+
+  // =========================================================================
   // 1C. AFFIXES DATA TABLE (16 Affixes, ROUND4 §1.4)
   // =========================================================================
   var AFFIXES = [
@@ -1619,7 +2218,22 @@
     w_sidekick: 'wpn_sidekick'
   };
 
-  // 23 Buffs / 8 Families / 2 Tiers (intuitive | complex)
+  function c1Buff(id, name, family, tier, max, glyph, iconSilhouette, desc, levels, deltas, detail) {
+    return {
+      id: id, name: name, family: family, tier: tier, max: max, glyph: glyph,
+      iconSilhouette: iconSilhouette, desc: desc, c1Levels: levels,
+      deltaText: function (stacks) {
+        var text = deltas.map(function (row) {
+          var values = levels[row[1]];
+          var current = stacks ? values[stacks] + row[2] : '未激活';
+          return row[0] + ' ' + current + ' → ' + values[Math.min(max, stacks + 1)] + row[2];
+        }).join(' · ');
+        return detail ? text + ' · ' + detail : text;
+      }
+    };
+  }
+
+  // Baseline regular Buffs / 8 Families / 2 Tiers (intuitive | complex)
   var BUFFS = [
     // Attack (#FF5A3C)
     {
@@ -1816,6 +2430,156 @@
     }
   ];
 
+  // Wave 1 C1: pure Buffs with no weapon slot.
+  var C1_BUFFS = [
+    c1Buff('heavy_round', '蓄力重炮', 'attack', 'complex', 3, '★', '带尾焰的粗弹头与四角星芒',
+      '每隔数轮发射炽红重弹，命中炸出 65px 十字震荡', {
+        every: [0, 4, 3, 2]
+      }, [['重炮节拍', 'every', '轮']], '体积 ×2.2 · 伤害 ×2.5 · 65px 震荡'),
+    c1Buff('double_tap', '双联扳机', 'firerate', 'complex', 3, '↯', '双折闪电扳机与双弹点',
+      '基础齐射后有概率追加亮金回声，保留弹道数与穿透', {
+        chance: [0, 40, 70, 100]
+      }, [['补射概率', 'chance', '%']], '0.08s 后追加 65% 伤补射'),
+    c1Buff('ricochet_prism', '折壁弹棱', 'projectile', 'intuitive', 3, '⤿', '撞击菱镜后锐角折返的弹线',
+      '直线枪弹碰怪或碰壁后折向邻怪，同一发不重复命中', {
+        bounces: [0, 1, 2, 3]
+      }, [['弹射', 'bounces', '次']], '索敌 230px · 每跳保留 80% 伤害'),
+    c1Buff('boomerang_core', '回旋弹芯', 'projectile', 'complex', 3, '⟲', '带外旋青环的双弧弹芯',
+      '基础枪弹到达末端或耗尽穿透后停顿，再返向玩家穿刺', {
+        damage: [0, 75, 110, 145]
+      }, [['返程伤害', 'damage', '%']], '末端停 0.12s · 返程无限穿透'),
+    c1Buff('titan_charge', '蛮牛冲撞', 'giant', 'intuitive', 4, '⮊', '双角撞盾与破风纹',
+      '顺向奔跑 0.6s 展开撞角，冲刺立即张开宽幅撞角', {
+        damage: [0, 30, 60, 90, 120]
+      }, [['撞角伤害', 'damage', '点']], '120° 撞角 · 冲刺扩至 180°'),
+    c1Buff('quake_step', '震地重踏', 'giant', 'intuitive', 4, '⬟', '重靴踩出的同心地裂纹',
+      '累计移动距离后重踏地面，震伤并击退周围敌人', {
+        distance: [0, 140, 115, 95, 80], radius: [0, 85, 105, 125, 145], damage: [0, 110, 145, 180, 215]
+      }, [['每走', 'distance', 'px'], ['半径', 'radius', 'px'], ['伤害', 'damage', '%']]),
+    c1Buff('thorn_carapace', '棘刺重甲', 'giant', 'complex', 3, '✺', '向外放射的翠绿棘刺甲壳',
+      '触敌或每隔 2.2s 齐射近距尖刺，单刺穿透 1 敌', {
+        count: [0, 6, 9, 12], damage: [0, 90, 135, 180]
+      }, [['外棘', 'count', '根'], ['每刺伤害', 'damage', '%']], '射程 120px'),
+    c1Buff('slipstream_wake', '疾风尾流', 'speed', 'complex', 3, '≋', '三条高速斜飞的青绿风线',
+      '高速移动铺下减速风带，主动冲刺铺出宽幅风廊', {
+        life: [0, 2, 2.7, 3.4], damage: [0, 65, 105, 145]
+      }, [['风带持续', 'life', 's'], ['风切伤害', 'damage', '%']], '减速 40% · 每 0.4s 风切'),
+    c1Buff('gem_nova', '晶片生机脉冲', 'vital', 'complex', 3, '✿', '晶片绽开的五瓣生机波',
+      '吸足经验晶片后爆发生机环，回血并推开附近敌人', {
+        every: [0, 12, 9, 6], heal: [0, 4, 6, 8], damage: [0, 110, 160, 210]
+      }, [['每吸', 'every', '晶片'], ['回血', 'heal', 'HP'], ['伤害', 'damage', '%']], '半径 135px'),
+    c1Buff('frost_pulse', '滞域脉冲', 'control', 'intuitive', 4, '❄', '六角淡紫晶霜星',
+      '周期释放晶霜环，轻推敌人并使其减速 2s', {
+        every: [0, 3.2, 2.6, 2.1, 1.7], radius: [0, 155, 180, 205, 230]
+      }, [['周期', 'every', 's'], ['半径', 'radius', 'px']], '减速 50% · 精英和首领减速 25%'),
+    c1Buff('vortex_snare', '引力坍缩奇点', 'control', 'complex', 3, '⊗', '深紫十字奇点黑核',
+      '累计击杀落下奇点，聚拢小怪后坍缩击退并施加失衡', {
+        every: [0, 10, 7, 5], radius: [0, 115, 135, 155], damage: [0, 120, 170, 220]
+      }, [['每杀', 'every', '怪'], ['半径', 'radius', 'px'], ['伤害', 'damage', '%']], '聚怪 1.6s · 爆退并失衡'),
+    c1Buff('stagger_arc', '震荡电链', 'control', 'complex', 3, '✧', '四角迸发锯齿紫电的晶核',
+      '击退或失衡时从目标拉出紫电，伤害并感电邻怪', {
+        count: [0, 1, 2, 3], damage: [0, 60, 95, 130]
+      }, [['紫电', 'count', '道'], ['伤害', 'damage', '%']], '索敌 140px · 感电 2s'),
+    c1Buff('field_pylon', '脉冲信标桩', 'build', 'intuitive', 4, '⏣', '扎地塔身与六角光域',
+      '自动打桩。光域加速玩家和建筑，信标独立发射脉冲箭', {
+        every: [0, 9, 7.5, 6, 5], count: [0, 2, 3, 4, 5]
+      }, [['信标上限', 'count', '根'], ['打桩周期', 'every', 's']], '圈内射速 +25% · 信标自射'),
+    c1Buff('repair_drone', '工兵维修罩', 'build', 'complex', 3, '⛨', '悬停护盾前的方块工兵机',
+      '修复并保护受损建筑，空闲时为玩家展开挡伤护膜', {
+        count: [0, 1, 2, 3], every: [0, 6, 4.5, 3]
+      }, [['工兵机', 'count', '架'], ['护膜刷新', 'every', 's']], '修建筑 20%/s · 护膜挡伤一次'),
+    c1Buff('scrap_detonator', '拆解爆破件', 'build', 'complex', 3, '⌬', '带闪烁引信的六角工程箱',
+      '自动抛出定时工程箱，建筑遭毁或到期时额外爆破', {
+        every: [0, 5.5, 4.2, 3.2], damage: [0, 160, 220, 280]
+      }, [['抛箱周期', 'every', 's'], ['伤害', 'damage', '%']], '引信 1.1s · 半径 100px')
+  ];
+
+  // Wave 1-F (C5): 3 new families (tide / gambit / tether), 6 regular Buffs + 3 Awakenings
+  var C5_FAMILIES = {
+    tide:   { id: 'tide',   name: '潮汐', color: '#3B82FF', glyph: '≈' },
+    gambit: { id: 'gambit', name: '孤注', color: '#E83B68', glyph: '♦' },
+    tether: { id: 'tether', name: '灵链', color: '#DCE6F5', glyph: '⋈' }
+  };
+  var C5_FAMILY_ORDER = ['tide', 'gambit', 'tether'];
+  var C5_AWAKENINGS = {
+    tide: {
+      id: 'tide', name: '大潮化身',
+      shortEffect: '涌浪折返60%·潮池外荡150px·换相/12s清弹140px并刷新冲刺',
+      effect: '涌浪抵达末端折返60%伤回卷细浪；潮池收束后外荡150px拍岸推波；每逢换相（或每12秒大潮节点）清除周围140px敌方弹幕并重置主动冲刺冷却'
+    },
+    gambit: {
+      id: 'gambit', name: '临渊血冕',
+      shortEffect: '擦弹/血契点亮3枚悬空血晶→185px绯红绝斩(260%伤+清弹+回5HP)',
+      effect: '每次擦弹或血契发射点亮1枚悬空血晶，满3枚炸出半径185px绯红绝斩（260%基础伤+粉碎敌方弹幕）并回复5HP'
+    },
+    tether: {
+      id: 'tether', name: '银网共振',
+      shortEffect: '链敌死亡或绊索崩断→连通节点全爆75px银波(85%伤+击退)',
+      effect: '任意被灵链或绊索连接的敌人死亡或绊索崩断瞬间，连通链网全亮并在每个相连敌人脚下爆出75px霜银共振波（85%基础伤+击退）'
+    }
+  };
+  function c5Buff(id, name, family, tier, max, glyph, iconSilhouette, desc, levels, deltaFn) {
+    return {
+      id: id, name: name, family: family, tier: tier, max: max, glyph: glyph,
+      iconSilhouette: iconSilhouette, desc: desc, c5Levels: levels,
+      deltaText: deltaFn
+    };
+  }
+  var C5_BUFFS = [
+    c5Buff('surge_crest', '浪峰推涌', 'tide', 'intuitive', 4, '≈', '卷起白沫冠顶的弧形双层深海浪头',
+      '内置6秒潮拍推出深蓝涌浪强推敌人，随后2秒浪峰期枪弹与挥斩伤+30%', {
+        width: [0, 140, 170, 200, 230], damage: [0, 130, 180, 230, 280]
+      }, function (s) {
+        var widths = [0, 140, 170, 200, 230];
+        var dmgs = [0, 130, 180, 230, 280];
+        var nxt = Math.min(4, s + 1);
+        return '涌浪宽 ' + widths[s] + '→' + widths[nxt] + 'px（' + (s ? dmgs[s] + '%→' : '') + dmgs[nxt] + '% 伤 + 2s 浪峰增伤 30%）';
+      }),
+    c5Buff('ebb_undertow', '退潮回卷', 'tide', 'complex', 3, '⤾', '向内旋卷并带飞溅水珠的深蓝退潮旋涡',
+      '周期铺开旋流潮池强减速聚怪，2.2秒塌缩水爆并将附近晶片卷向玩家', {
+        every: [0, 5.5, 4.5, 3.8], radius: [0, 105, 125, 145], damage: [0, 130, 185, 240]
+      }, function (s) {
+        var ev = [0, 5.5, 4.5, 3.8];
+        var rad = [0, 105, 125, 145];
+        var nxt = Math.min(3, s + 1);
+        return '每 ' + (s ? ev[s] + '→' : '') + ev[nxt] + 's 铺回卷潮池 · 半径 ' + (s ? rad[s] + '→' : '') + rad[nxt] + 'px（减速 45% + 退潮吸晶水爆）';
+      }),
+    c5Buff('graze_spark', '擦弹电弧', 'gambit', 'intuitive', 4, '♦', '擦过圆环外缘迸出锐利闪电的绯红菱晶',
+      '展开绯红险域环，敌或敌弹擦身未伤时劈出反击电弧并迸出1颗晶片', {
+        damage: [0, 110, 160, 210, 260]
+      }, function (s) {
+        var dmgs = [0, 110, 160, 210, 260];
+        var nxt = Math.min(4, s + 1);
+        return '擦弹反击电弧 ' + dmgs[s] + '% → ' + dmgs[nxt] + '% 伤（每次擦身额外掉 1 晶片）';
+      }),
+    c5Buff('blood_pact', '血契重炮', 'gambit', 'complex', 3, '♠', '裂纹发光、外裹血环的巨型黑桃血核弹',
+      '每隔数轮耗3HP轰出血核巨弹（×2.8伤·穿+2·击穿炸70px血环，≤30%血免扣）', {
+        every: [0, 5, 4, 3]
+      }, function (s) {
+        var ev = [0, 5, 4, 3];
+        var nxt = Math.min(3, s + 1);
+        return '每 ' + (s ? ev[s] + '→' : '') + ev[nxt] + ' 轮耗 3 血轰血核巨弹（×2.8 伤 · 穿 +2 · ≤30% 血免扣）';
+      }),
+    c5Buff('pain_tether', '共痛灵链', 'tether', 'intuitive', 4, '⋈', '两端双圆核被高亮银束紧拴的传导链路',
+      '直接命中自动与145px内邻怪拴起霜银灵链，受击伤害沿链共享传导', {
+        pairs: [0, 2, 4, 6, 8], share: [0, 45, 60, 75, 90]
+      }, function (s) {
+        var ps = [0, 2, 4, 6, 8];
+        var sh = [0, 45, 60, 75, 90];
+        var nxt = Math.min(4, s + 1);
+        return '灵链上限 ' + ps[s] + '→' + ps[nxt] + ' 对 · 共享传导 ' + (s ? sh[s] + '%→' : '') + sh[nxt] + '% 伤害';
+      }),
+    c5Buff('snare_line', '绊索拉扯', 'tether', 'complex', 3, '⟐', '两端绷紧、中段闪现剪断光点的菱形绊索',
+      '自动向155px内敌人拴上弹性绊索，拉超215px崩断猛扯失衡并炸银刃', {
+        count: [0, 1, 2, 3], damage: [0, 140, 200, 260]
+      }, function (s) {
+        var cnt = [0, 1, 2, 3];
+        var dmg = [0, 140, 200, 260];
+        var nxt = Math.min(3, s + 1);
+        return '同时拴怪 ' + cnt[s] + ' → ' + cnt[nxt] + ' 只 · 拉断猛扯失衡 0.7s + ' + (s ? dmg[s] + '%→' : '') + dmg[nxt] + '% 剪刃爆';
+      })
+  ];
+
   var BUFF_BY_ID = {};
   var BUFF_BY_NAME = {};
 
@@ -1927,7 +2691,7 @@
     priest:   { type: 'priest',   name: '祭司怪',   debut: 110, minRun: 3, hp: 38, speed: 60,  dmg: 6,  radius: 14, xp: 3, kbRes: 0.85, color: '#FF3B5C', stroke: '#470614' },
     bomber:   { type: 'bomber',   name: '自爆滚球', debut: 132, minRun: 3, hp: 14, speed: 118, dmg: 9,  radius: 12, xp: 1, kbRes: 1.0,  color: '#FF5436', stroke: '#3B0F08' },
     elite:    { type: 'elite',    name: '精英首领', debut: 150, minRun: 3, hp: 153, speed: 84, dmg: 13, radius: 24, xp: 5, kbRes: 0.3,  color: '#FFD23C', stroke: '#FFF6D0' },
-    boss:     { type: 'boss',     name: '虚空巨像', debut: 160, minRun: 1, hp: 1150, speed: 40, dmg: 22, radius: 52, xp: 20, kbRes: 0.05, color: '#FF3D68', stroke: '#FFE26A' },
+    boss:     { type: 'boss',     name: '虚空巨像', debut: 120, minRun: 1, hp: 1150, speed: 40, dmg: 26, radius: 52, xp: 20, kbRes: 0.05, color: '#FF3D68', stroke: '#FFE26A' },
     // ROUND 5.5: six behavior-distinct additions (see REPORT-ROUND5 §5.5 signature table)
     shieldbearer: { type: 'shieldbearer', name: '壳甲卫',   debut: 60,  minRun: 1, hp: 46, speed: 46,  dmg: 9,  radius: 15, xp: 2, kbRes: 0.6,  color: '#8FB4D9', stroke: '#16283D' }, // ROUND 5.6: debut 55 -> 60, act-2 batch head (three-act structure)
     orbiter:      { type: 'orbiter',      name: '环轨蜂',   debut: 78,  minRun: 1, hp: 12, speed: 118, dmg: 6,  radius: 10, xp: 1, kbRes: 1.0,  color: '#D9D9DE', stroke: '#3A3A44' },
@@ -1952,9 +2716,9 @@
     // first band gets a small density lift (min 8 -> 10, packInt 1.45 -> 1.30).
     { tEnd: 20,  min: 10,  max: 12,  packInt: 1.30 },
     { tEnd: 40,  min: 14,  max: 18,  packInt: 0.95 },
-    { tEnd: 100, min: 28,  max: 52,  packInt: 1.02 },
-    { tEnd: 155, min: 60,  max: 95,  packInt: 0.90 },
-    { tEnd: 999, min: 110, max: 140, packInt: 0.65 }
+    { tEnd: 100, min: 28,  max: 58,  packInt: 1.02 },
+    { tEnd: 155, min: 66,  max: 104, packInt: 0.90 },
+    { tEnd: 999, min: 118, max: 146, packInt: 0.65 }
   ];
 
   // =========================================================================
@@ -1962,12 +2726,14 @@
   // =========================================================================
   function createMulberry32(seed) {
     var a = (seed >>> 0) || 0x12345678;
-    return function () {
+    var draw = function () {
       a = (a + 0x6D2B79F5) >>> 0;
       var t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    draw.snapshot = function () { return a; };
+    return draw;
   }
 
   var initialSeedExplicit = false; // ROUND 5.8: true only when ?seed= was given
@@ -2044,8 +2810,11 @@
       buff_vital:      [0.82, 0, 440, 0.02, 0.10, 0.28, 0, 1.1, 0, 0, 220, 0.08, 0, 0, 0, 0, 0.05, 0.85, 0.04],
       buff_control:    [0.82, 0, 340, 0.01, 0.12, 0.24, 1, 1.2, -3.0, 4, 170, 0.07, 0, 0, 18, 0, 0.04, 0.8, 0.05],
       buff_build:      [0.86, 0, 190, 0.01, 0.06, 0.18, 3, 1.4, -4.0, 0, 260, 0.06, 0, 0.2, 0, 0.1, 0.02, 0.85, 0.04],
+      buff_tide:       [0.82, 0, 310, 0.02, 0.12, 0.26, 0, 1.1, 2.2, 0, 110, 0.08, 0, 0.18, 0, 0, 0.04, 0.84, 0.05, 0, -480],
+      buff_gambit:     [0.86, 0, 285, 0.004, 0.05, 0.16, 2, 1.5, 4.0, 0, 190, 0.04, 0.06, 0.14, 0, 0, 0.02, 0.86, 0.03],
+      buff_tether:     [0.78, 0, 780, 0.004, 0.07, 0.24, 0, 0.85, -1.5, 0, 260, 0.05, 0, 0.04, 0, 0, 0.05, 0.82, 0.03],
 
-      // 8 Family Awakening L1 Signature Fanfares (ROUND4 §4.1)
+      // 8+3 Family Awakening L1 Signature Fanfares (ROUND4 §4.1 + Wave 1-F C5)
       awaken_attack:     [0.92, 0, 260, 0.01, 0.12, 0.34, 2, 1.5, 4.5, 0, 180, 0.07, 0.09, 0.12, 0, 0, 0.05, 0.9, 0.05],
       awaken_firerate:   [0.88, 0, 580, 0.01, 0.09, 0.30, 5, 0.5, 8.0, 0, 240, 0.05, 0.07, 0, 0, 0, 0.04, 0.88, 0.04],
       awaken_projectile: [0.88, 0, 920, 0.01, 0.10, 0.32, 0, 1.0, 3.0, 0, 380, 0.06, 0.08, 0, 0, 0, 0.05, 0.9, 0.04],
@@ -2054,6 +2823,9 @@
       awaken_vital:      [0.88, 0, 480, 0.02, 0.14, 0.38, 0, 1.1, 0, 0, 240, 0.08, 0.10, 0, 0, 0, 0.06, 0.9, 0.05],
       awaken_control:    [0.90, 0, 380, 0.01, 0.16, 0.36, 1, 1.2, -2.0, 5, 220, 0.08, 0.10, 0, 22, 0, 0.06, 0.88, 0.06],
       awaken_build:      [0.92, 0, 210, 0.01, 0.11, 0.30, 3, 1.4, -3.0, 0, 310, 0.07, 0.09, 0.2, 0, 0.08, 0.04, 0.9, 0.05],
+      awaken_tide:       [0.92, 0, 310, 0.02, 0.16, 0.40, 0, 1.2, 3.0, 0, 155, 0.09, 0.11, 0.26, 0, 0, 0.05, 0.90, 0.06, 0, -520],
+      awaken_gambit:     [0.94, 0, 285, 0.006, 0.11, 0.34, 2, 1.5, 5.0, 0, 285, 0.06, 0.08, 0.16, 0, 0, 0.04, 0.92, 0.04],
+      awaken_tether:     [0.88, 0, 520, 0.008, 0.14, 0.38, 0, 0.95, 1.5, 0, 260, 0.07, 0.09, 0.05, 0, 0, 0.06, 0.90, 0.04],
 
       // 9 Dual-Family Resonance L1 Fanfares (ROUND5 §1.1)
       res_overdrive:     [0.94, 0, 310, 0.01, 0.14, 0.38, 2, 1.5, 6.0, 0, 260, 0.06, 0.09, 0.12, 0, 0, 0.05, 0.92, 0.05],
@@ -2076,6 +2848,20 @@
       giantStomp:    [0.72, 0, 74,  0.01, 0.07, 0.18, 0, 1.6, -3.5, 0, 0, 0, 0, 0.22, 0, 0, 0, 0.8, 0.04, 0, -280],
       slash:         [0.56, 0, 420, 0.005, 0.04, 0.12, 2, 0.9, -11.0, 0, 0, 0, 0, 0.32, 0, 0, 0, 0.75, 0.03],
       reaperExecute: [0.68, 0, 880, 0.002, 0.035, 0.16, 2, 1.1, -18.0, 0, 260, 0.02, 0, 0.16, 0, 0, 0.02, 0.85, 0.03],
+      ricochetTick:     [0.32, 0, 1040, 0.002, 0.026, 0.07, 0],
+      boomerangReturn:  [0.38, 0, 720, 0.004, 0.08, 0.10, 0, 1, 4],
+      gemNovaPulse:     [0.46, 0, 480, 0.008, 0.08, 0.15, 1, 1, 2],
+      frostPulseChime:  [0.42, 0, 520, 0.004, 0.07, 0.14, 0, 1, -2, 0, 24, 0.035],
+      vortexPop:        [0.52, 0, 280, 0.009, 0.085, 0.19, 1, 1, -3, 0, 280, 0.075],
+      pylonDrop:        [0.50, 0, 210, 0.004, 0.05, 0.09, 2, 1.3],
+      droneBlock:       [0.42, 0, 520, 0.002, 0.034, 0.10, 2, 1.2],
+      scrapFuse:        [0.32, 0, 910, 0.001, 0.022, 0.04, 0, 1, 0, 0, 70, 0.04, 0.075],
+      tideSurge:        [0.54, 0, 260, 0.012, 0.09, 0.22, 0, 1.2, 5.5, 0, 130, 0.06, 0, 0.42, 0, 0, 0.02, 0.82, 0.04, 0, -460],
+      tideEbbPop:       [0.52, 0, 440, 0.008, 0.06, 0.18, 0, 1.3, -8.5, 0, 180, 0.05, 0, 0.22, 0, 0, 0.02, 0.84, 0.03],
+      grazeSnap:        [0.48, 0, 1180, 0.002, 0.024, 0.09, 1, 0.9, -4.0, 0, 220, 0.02, 0, 0.16, 0, 0, 0.01, 0.82, 0.015],
+      bloodPactFire:    [0.64, 0, 150, 0.005, 0.075, 0.20, 2, 1.5, 3.5, 0, 490, 0.04, 0, 0.28, 0, 0.06, 0.02, 0.88, 0.04],
+      tetherSnap:       [0.32, 0, 920, 0.002, 0.022, 0.07, 0, 0.9, 2.0, 0, 0, 0, 0, 0.04, 0, 0, 0.01, 0.74, 0.015],
+      snareSnap:        [0.50, 0, 860, 0.003, 0.032, 0.12, 1, 1.1, 9.0, 0, 460, 0.03, 0, 0.18, 0, 0, 0.01, 0.84, 0.02],
       teslaStrike:   [0.64, 0, 1280, 0.002, 0.03, 0.14, 4, 1.5, -16.0, 0, -240, 0.018, 0, 0.52, 42, 0.10, 0, 0.80, 0.03],
 
       // L3 Priority (restrained: min interval 40ms + ±10% pitch rand)
@@ -2616,7 +3402,7 @@
       var dmgProg = Math.max(0, Math.min(1, 1 - hpRatio));
       rawIntensity = Math.max(0.05, Math.min(1, timeProg * 0.5 + densProg * 0.3 + dmgProg * 0.2));
 
-      var shouldBoss = timeSec >= 155; // 2:35 Boss preset (§7.4)
+      var shouldBoss = timeSec >= (debugBossActDisabled ? 155 : 115);
       if (shouldBoss !== bossMode) {
         bossMode = shouldBoss;
         if (ctx && bgmLayerGains) {
@@ -2727,6 +3513,7 @@
         return this.items[this.count++];
       },
       freeAt: function (idx) {
+        if (idx < 0 || idx >= this.count) return;
         var last = --this.count;
         if (idx !== last) {
           var tmp = this.items[idx];
@@ -2752,10 +3539,22 @@
       // AI state
       aiState: 0, aiTimer: 0, aiCooldown: 0,
       dashDirX: 0, dashDirY: 0,
+      aimAngle: 0, blinkDestX: 0, blinkDestY: 0, surgeStage: 0, windupTotal: 0,
       // Special flags
       isMini: false, isElite: false, eliteId: '', eliteState: null, affix: '', shieldHp: 0,
+      defeated: false,
       buffedByPriest: false,
       aegisLinked: false,
+      // Wave 1-D synergy runtime fields (reset on every spawnEnemyImmediate)
+      isBossAdd: false, isBossVanguard: false,
+      synergyKind: '', synergySpawnTime: 0,
+      bulwarkCd: 0, bulwarkWindup: 0, bulwarkPulseFx: 0, bulwarkUnbalanceDur: 0, bulwarkActive: false,
+      bulwarkSourceId: 0, bulwarkShieldTimer: 0, bulwarkShieldMax: 0, bulwarkClusterIds: null,
+      bondGroupId: 0, bondPartnerId: 0, bondState: '', bondGraceTimer: 0, bondEmpoweredTimer: 0,
+      bondSrcX: 0, bondSrcY: 0, bondPartnerDiedAt: -1,
+      frenzyTimer: 0, frenzyUnstoppableTimer: 0, frenzyClusterCount: 0, frenzyClusterMax: 0,
+      formationId: 0, formationRole: '', phalanxPanicTimer: 0, phalanxLungeTimer: 0,
+      phalanxLungeDirX: 0, phalanxLungeDirY: 0,
       fuseActive: false, fuseTimer: 0,
       bossId: '', bossForm: '', spider: null, snail: null, owl: null, lizard: null, antelope: null, sundial: null, whale: null, siphon: null, kirin: null,
       bossPhase: 1, bossSummonTimer: 0, bossRingTimer: 0, bossChargeTimer: 0,
@@ -2776,7 +3575,8 @@
     return {
       x: 0, y: 0, edgeX: 0, edgeY: 0,
       type: 'chaser', timer: 0, duration: 0.38,
-      isElite: false, isBoss: false, eventElite: false, eliteId: '', color: '#FF5A3C'
+      isElite: false, isBoss: false, eventElite: false, eliteId: '', color: '#FF5A3C',
+      synergyMeta: null
     };
   });
 
@@ -2800,6 +3600,13 @@
       lobStartX: 0, lobStartY: 0,
       lobEndX: 0, lobEndY: 0,
       lobTime: 0, lobDur: 0.4, lobArcH: 40,
+      isEvoDerived: false,
+      isEvoSweep: false,
+      duetCurveSide: 0, duetCurveRate: 0, duetCrossTimer: 0, duetCanCross: false,
+      popcornVolleyId: 0, isEvoCaramel: false,
+      isEvoCloud: false, cloudPrevX: 0, cloudPrevY: 0,
+      scatterWaveId: '',
+      rollcallRedirected: false, rollcallTargetId: -1,
       hitIds0: -1, hitIds1: -1, hitIds2: -1, hitIds3: -1, hitCount: 0,
       hitExtra: []
     };
@@ -2810,7 +3617,9 @@
       x: 0, y: 0, radius: 46,
       life: 2.5, maxLife: 2.5,
       burnDps: 3, weaponId: 'w_bbq',
-      tickCd: 0
+      tickCd: 0,
+      isEvoStrip: false, startX: 0, startY: 0, dirX: 1, dirY: 0,
+      rollTime: 0, rollDur: 0.55, maxRollDist: 70
     };
   });
 
@@ -2818,7 +3627,8 @@
     return {
       points: [],
       life: 0.20, maxLife: 0.20,
-      isSuper: false
+      isSuper: false,
+      isClosedLoop: false
     };
   });
 
@@ -2827,7 +3637,9 @@
       x: 0, y: 0, vx: 0, vy: 0,
       damage: 8, radius: 6, life: 3.5,
       kind: 'orb', ownerId: 0, bounceLeft: 0,
-      bx: 0, by: 0, rvx: 0, rvy: 0, bounced: false
+      bx: 0, by: 0, rvx: 0, rvy: 0, bounced: false,
+      projColor: '#FF4FD8', isFanDart: false, mutBounceLeft: 0,
+      noMutatorBounce: false, sourceArchetype: 'ranged_shot', synergySourceKind: ''
     };
   });
 
@@ -2835,6 +3647,7 @@
     return {
       x: 0, y: 0, vx: 0, vy: 0,
       value: 1, kind: 'xp', // 'xp' | 'fruit' | 'chest'
+      evoEligible: false,
       magnetized: false, magSpeed: 0, phase: 0
     };
   });
@@ -2943,6 +3756,23 @@
     return { x: 0, y: 0, r: 64, timer: 0, total: 1.15, dmg: 12 };
   });
 
+  // Wave 1-E: mod_ground_zone & volcanic_fuse pool (FIFO hard-capped per kind, LEG-04)
+  // zoneKind: 'hazard_pool' | 'gravity_pool' | 'tide_corrode' | 'volcanic_fuse'
+  // phase: 'windup' | 'active'
+  var groundZonePool = createPool(32, function () {
+    return {
+      id: 0, seq: 0, zoneKind: 'hazard_pool', phase: 'windup',
+      x: 0, y: 0, r: 60,
+      windupSec: 0.95, windupLeft: 0.95,
+      durationSec: 3.5, lifeLeft: 3.5,
+      burstDmg: 0, tickDmg: 0, tickAccum: 0,
+      slowPct: 0, pullSpeed: 0,
+      allyDmg: 0, allyKnockback: 0,
+      sourceArchetype: 'ground_zone'
+    };
+  });
+  var nextGroundZoneSeq = 1;
+
   // ROUND 5.6b: dash gold afterimages — RENDER-ONLY snapshots of the hero
   // sprite left behind while dashing. Deliberately a plain array outside the
   // sim entity pools: nothing in the simulation (targeting, collisions, RNG)
@@ -3004,7 +3834,10 @@
   var elRunBriefMain = document.getElementById('run-brief-main');
   var elRunBriefDesc = document.getElementById('run-brief-desc');
   var elRunBriefSub = document.getElementById('run-brief-sub');
+  var elRunBriefTide = document.getElementById('run-brief-tide'); // Wave 1-E
   var elRunBriefBoss = document.getElementById('run-brief-boss'); // ROUND 5.10
+  var elRunBriefScenery = document.getElementById('run-brief-scenery'); // WAVE 1-H
+  var elHudTideBar = document.getElementById('hud-tide-bar'); // Wave 1-E
   var elEndShareBtn = document.getElementById('end-share-btn');   // ROUND 5.7
   var elShareOverlay = document.getElementById('share-overlay');  // ROUND 5.7
   var elShareImg = document.getElementById('share-img');          // ROUND 5.7
@@ -3034,6 +3867,7 @@
   var elCodexTabs = document.getElementById('codex-tabs');
   var elCodexBody = document.getElementById('codex-body');
 
+  var elTideSealBar = document.getElementById('tide-seal-bar');
   var elDraftOverlay = document.getElementById('draft-overlay');
   var elDraftTitle = document.getElementById('draft-title');
   var elDraftSub = document.getElementById('draft-sub');
@@ -3118,6 +3952,7 @@
   var initialSeed = parseInitialSeed();
   var simRng = createMulberry32(initialSeed);
   var fxRng = createMulberry32(initialSeed ^ 0x9E3779B9);
+  var synergyRng = createMulberry32((initialSeed >>> 0) ^ 0x57AE9911);
 
   // =========================================================================
   // 6B. PERSISTENT PROFILE LAYER (g03_profile_v1 — strictly separate from run state)
@@ -3129,8 +3964,9 @@
   for (var eliteCodexIndex = 0; eliteCodexIndex < ELITE_IDS.length; eliteCodexIndex++) {
     MONSTER_IDS.push(ELITE_BY_ID[ELITE_IDS[eliteCodexIndex]].codexId);
   }
-  CODEX_MILESTONE_BY_ID.cm7.at = MONSTER_IDS.length + WEAPONS.length + REGULAR_BUFFS_COUNT +
-    RARE_BUFFS.length + AFFIXES.length + FAMILY_ORDER.length + RESONANCES.length;
+  function recomputeCodexFullMilestone() {
+    CODEX_MILESTONE_BY_ID.cm7.at = getCodexGrandTotal();
+  }
   var CHAR_IDS = ['flame', 'gale', 'maul'];
   var adDebugTimeOffsetMs = 0;
 
@@ -3186,6 +4022,10 @@
     for (var ri = 0; ri < RESONANCES.length; ri++) {
       resonancesMap[RESONANCES[ri].id] = false;
     }
+    var evolutionsMap = {};
+    for (var evi1 = 0; evi1 < WEAPON_EVOLUTIONS.length; evi1++) {
+      evolutionsMap[WEAPON_EVOLUTIONS[evi1].id] = false;
+    }
     return {
       version: 1,
       runs: 0,
@@ -3196,6 +4036,7 @@
         awaken: false, resonance: false, resonanceFire: false, elite: false,
         boss: false, bank: false, rare: false, codex: 0,
         legacy: false }, // ROUND 5.10d: settlement legacy-picker teaching, taught once
+      bossAct: { tideShards: 0, bountyCleared: {}, forms: {}, dailyRewardDate: '' },
       totalGems: 0,
       dodgeBank: 0,
       // ROUND 5.7: daily challenge record + Codex B milestone titles
@@ -3207,6 +4048,8 @@
       // run's mutator (always excluded from the next draw), nextId = the
       // settlement preview draw the next normal run must consume
       mutator: { lastId: '', nextId: '' },
+      // Wave 1-E: per-run tide phase order persistence (preview == actual draw)
+      tide: { lastOrder: null, nextOrder: null },
       // Identity rotates each normal run. Form history tracks Colossus runs.
       boss: { lastId: '', nextId: '' },
       bossForm: { lastId: '', nextId: '' },
@@ -3235,6 +4078,7 @@
         affixes: affixesMap,
         awakenings: awakeningsMap,
         resonances: resonancesMap,
+        evolutions: evolutionsMap,
         characters: charsMap,
         hasNew: false
       }
@@ -3299,6 +4143,11 @@
       if (typeof rawObj.mutator.nextId === 'string' && DAILY_RULE_BY_ID[rawObj.mutator.nextId]) {
         base.mutator.nextId = rawObj.mutator.nextId;
       }
+    }
+    // Wave 1-E: tide phase order persistence
+    if (rawObj.tide && typeof rawObj.tide === 'object') {
+      if (isValidTideOrder(rawObj.tide.lastOrder)) base.tide.lastOrder = rawObj.tide.lastOrder.slice();
+      if (isValidTideOrder(rawObj.tide.nextOrder)) base.tide.nextOrder = rawObj.tide.nextOrder.slice();
     }
     // ROUND 5.10: boss form persistence (ids validated against the form pool)
     if (rawObj.bossForm && typeof rawObj.bossForm === 'object') {
@@ -3461,6 +4310,19 @@
           }
         }
       }
+      if (rc.evolutions && typeof rc.evolutions === 'object') {
+        for (var evi2 = 0; evi2 < WEAPON_EVOLUTIONS.length; evi2++) {
+          var evk = WEAPON_EVOLUTIONS[evi2].id;
+          var evv = rc.evolutions[evk];
+          if (evv === true) {
+            base.codex.evolutions[evk] = true;
+          } else if (evv && typeof evv === 'object' && !Array.isArray(evv)) {
+            base.codex.evolutions[evk] = !!evv.seen;
+          } else {
+            base.codex.evolutions[evk] = false;
+          }
+        }
+      }
       if (rc.characters && typeof rc.characters === 'object') {
         for (var c = 0; c < CHAR_IDS.length; c++) {
           var chId = CHAR_IDS[c];
@@ -3560,6 +4422,23 @@
         }
       }
     }
+    var act = rawObj.bossAct;
+    if (act && typeof act === 'object') {
+      if (Number.isSafeInteger(act.tideShards) && act.tideShards >= 0) base.bossAct.tideShards = act.tideShards;
+      if (typeof act.dailyRewardDate === 'string') base.bossAct.dailyRewardDate = act.dailyRewardDate;
+      for (var id of BOSS_IDS) {
+        var tiers = act.bountyCleared && act.bountyCleared[id];
+        if (!tiers) continue;
+        var cleaned = {};
+        for (var tier = 1; tier <= 4; tier++) {
+          if (tiers['T' + tier] === true) cleaned['T' + tier] = true;
+        }
+        base.bossAct.bountyCleared[id] = cleaned;
+      }
+      for (var form of ['charge', 'barrage']) {
+        if (act.forms && act.forms[form] === true) base.bossAct.forms[form] = true;
+      }
+    }
     return base;
   }
 
@@ -3613,6 +4492,28 @@
     } catch (e) {}
   }
 
+  // Finish the collection registry before computing milestones and normalizing saves.
+  BUFFS.splice(REGULAR_BUFFS_COUNT, 0, ...C1_BUFFS);
+  REGULAR_BUFFS_COUNT += C1_BUFFS.length;
+  C1_BUFFS.forEach(function (buff) {
+    BUFF_BY_ID[buff.id] = buff;
+    BUFF_BY_NAME[buff.name] = buff;
+  });
+
+  // Register the Wave 1-F families, awakenings, and regular Buffs.
+  C5_FAMILY_ORDER.forEach(function (fid) {
+    FAMILIES[fid] = C5_FAMILIES[fid];
+    AWAKENINGS[fid] = C5_AWAKENINGS[fid];
+    if (FAMILY_ORDER.indexOf(fid) === -1) FAMILY_ORDER.push(fid);
+  });
+  BUFFS.splice(REGULAR_BUFFS_COUNT, 0, ...C5_BUFFS);
+  REGULAR_BUFFS_COUNT += C5_BUFFS.length;
+  C5_BUFFS.forEach(function (buff) {
+    BUFF_BY_ID[buff.id] = buff;
+    BUFF_BY_NAME[buff.name] = buff;
+  });
+
+  recomputeCodexFullMilestone();
   var profile = loadProfile();
 
   function loadMetaRunCount() {
@@ -4174,7 +5075,41 @@
     runMutator: { ruleId: '' },
     nextMutatorPreviewId: '',
     runBrief: { pending: false, mutId: '', prevMutId: '', expiresAtMs: 0, visible: false,
-      bossId: '', formId: '', prevBossId: '', prevFormId: '', daily: false },
+      bossId: '', formId: '', prevBossId: '', prevFormId: '', daily: false,
+      sceneryId: '', prevSceneryId: '',
+      tideOrder: null, prevTideOrder: null },
+    // WAVE 1-H: pure-presentation tide scenery + water-level state (zero sim effect, zero simRng)
+    scenery: {
+      id: 'dawn_tide',
+      name: '晨潮',
+      prevId: '',
+      seed: 0,
+      bgAssetPath: 'assets/scenery/bg-dawn-tide.png',
+      bgAssetReady: false,
+      phaseId: 'slack_tide',
+      phaseName: '平潮',
+      phaseIndex: 0,
+      phaseProgress: 0,
+      phaseSource: 'fallback_time_thirds',
+      waterLevel: 0.48,
+      targetWaterLevel: 0.48,
+      reefReveal: 0.14,
+      targetReefReveal: 0.14,
+      transitionPulse: 0,
+      transitionCount: 0,
+      lastAnimTime: 0
+    },
+    // Wave 1-E: behavior modules + tide phase runtime state
+    behaviorConfig: { behaviorModules: false, tidePhase: false, forcedMutatorId: '', arm: 'A0' },
+    tidePhase: {
+      enabled: false, seed: 0, order: ['slack_tide', 'slack_tide', 'slack_tide'],
+      index: 0, phaseId: 'slack_tide', phaseName: '平潮',
+      elapsedInPhase: 0, remainingSec: 60, durationSec: 60,
+      minuteScale: 0.5, nextPhaseId: 'slack_tide', transitionCount: 0, prevOrder: null
+    },
+    tidePhaseEvents: [],
+    nextTidePreviewOrder: null,
+    playerSlowPct: 0,
     bossId: 'colossus',
     naturalBossDraw: false,
     bossForm: { formId: 'summon' },
@@ -4205,8 +5140,30 @@
       bossCourtesyFreezes: 0,
       bounceFlashes: []
     },
+    monsterFx: {
+      runnerSpawned: 0, runnerKilled: 0, runnerEscaped: 0, minerStrikes: 0, minerHits: 0,
+      hitsByArchetype: createEmptyArchetypeMap(),
+      dmgByArchetype: createEmptyArchetypeMap(),
+      killingBlowByArchetype: createEmptyArchetypeMap(),
+      mutatorTriggers: { death_tide_pool: 0, volcanic_fuse: 0, ricochet_echo: 0, ambush_surge: 0 },
+      volcanicAllyKills: 0
+    },
     monsterFx: { runnerSpawned: 0, runnerKilled: 0, runnerEscaped: 0, minerStrikes: 0, minerHits: 0 },
+    synergy: {
+      lastTriggerAt: -999,
+      nextBondGroupId: 1,
+      nextFormationId: 1,
+      pendingBonds: {},
+      formations: [],
+      arcs: [],
+      debris: [],
+      naturalEliteLandedAt: -999
+    },
+    synergyFx: null,
     bossKilled: false,
+    bossAct: null,
+    bossActFx: newBossActFx(),
+    clearGrade: '',
     lastSettlement: null, // ROUND 5.7: snapshot for the share card (both modes)
     exemptionRunIndex: Math.max(1, (profile.completedRuns || 0) + 1),
     runSettled: false,
@@ -4237,8 +5194,10 @@
       weaponPicks: {},
       affixesSeen: {},
       awakenings: {},
-      resonances: {}
+      resonances: {},
+      evolutions: {}
     },
+    evo: createEmptyEvoState(),
     codexBanner: {
       queue: [],
       text: '',
@@ -4813,6 +5772,14 @@
       interruptMirrorKirin(findMirrorKirin(), 'radius');
     }
 
+    var sealMods = state.bossAct && state.bossAct.statMods;
+    if (sealMods) {
+      dmg *= 1 + sealMods.damage;
+      fr *= 1 + sealMods.rate;
+      pSpeed *= 1 + sealMods.projectile;
+      spd *= 1 + sealMods.speed;
+      critChance = Math.min(0.95, critChance + sealMods.crit);
+    }
     var st = state.stats;
     st.damage = Number(dmg.toFixed(2));
     st.fireRate = Number(fr.toFixed(3));
@@ -4830,6 +5797,8 @@
     st.orbit = b.orbit_blade || 0;
     st.contactDmg = giantStacks * 18;
     st.slash = b.arc_slash || 0;
+    refreshC1BuffStats(b);
+    refreshC5BuffStats(b);
 
     state.hudDirty = true;
   }
@@ -4966,7 +5935,22 @@
     };
   }
 
-  function evalSynergyAffixMultiplier(weaponId, enemy) {
+  function isC6CombatEnabled() {
+    return state.forcedRunIndex === null;
+  }
+
+  function canTriggerWeaponAffix(source) {
+    // Forced replays retain the chunk 1 affix sequence, including old gun evolutions.
+    if (state.forcedRunIndex !== null || !source) return true;
+    if (source.isEvoDerived) return false;
+    return !isC6CombatEnabled() || !(source.isTetherDerived || source.isC5Derived ||
+      source.isC1Arc || source.isScrapDerived || source.isC1HeavySplash || source.isEmberDerived);
+  }
+
+  function evalSynergyAffixMultiplier(weaponId, enemy, source) {
+    // Derived damage keeps the already capped static affix multiplier of its
+    // originating attack. It never evaluates target-dependent affixes again.
+    if (!canTriggerWeaponAffix(source)) return 1.0;
     var wDef = WEAPON_BY_ID[weaponId];
     var wState = state.weapons[weaponId];
     if (!wDef || !wState || !wState.affix || !enemy) return 1.0;
@@ -5000,6 +5984,10 @@
     if (existing && existing.stacks > 0) {
       if (existing.stacks >= WEAPON_MAX_STACKS) return false;
       existing.stacks += 1;
+      if (opts.isFromRunPick && state.evo) {
+        state.evo.pickSeq++;
+        existing.lastPickSeq = state.evo.pickSeq;
+      }
       if (wDef.legacyBuffId) {
         state.buffs[wDef.legacyBuffId] = existing.stacks;
       }
@@ -5020,7 +6008,12 @@
       affix = rollWeaponAffix(weaponId);
     }
 
-    state.weapons[weaponId] = { stacks: 1, affix: affix };
+    var initSeq = 0;
+    if (state.evo) {
+      state.evo.pickSeq++;
+      initSeq = state.evo.pickSeq;
+    }
+    state.weapons[weaponId] = { stacks: 1, affix: affix, evolved: false, lastPickSeq: initSeq };
     if (wDef.legacyBuffId) {
       state.buffs[wDef.legacyBuffId] = 1;
     }
@@ -5041,20 +6034,29 @@
   }
 
   function applyEnemyStatus(enemy, statusType, duration, opts) {
-    if (!enemy || duration <= 0) return;
+    if (!enemy || duration <= 0 || (enemy.type === 'boss' && enemy.bossInvulnTimer > 0)) return;
     opts = opts || {};
     if (statusType === 'burn') {
       enemy.burnTimer = Math.max(enemy.burnTimer, duration);
-      if (typeof opts.dps === 'number' && opts.dps > enemy.burnDps) {
-        enemy.burnDps = opts.dps;
+      var strongerBurn = typeof opts.dps === 'number' && opts.dps > enemy.burnDps;
+      var evoBurn = !!opts.isEvoDerived;
+      var sourcedBurn = evoBurn || enemy.burnIsEvoDerived;
+      if (sourcedBurn && (strongerBurn || opts.dps === enemy.burnDps)) {
+        enemy.burnWeaponId = opts.weaponId || null;
+        enemy.burnIsEvoDerived = evoBurn;
+      } else if (!sourcedBurn && opts.weaponId) {
+        enemy.burnWeaponId = opts.weaponId;
       }
-      if (opts.weaponId) enemy.burnWeaponId = opts.weaponId;
+      if (strongerBurn) enemy.burnDps = opts.dps;
     } else if (statusType === 'shock') {
       enemy.shockTimer = Math.max(enemy.shockTimer, duration);
     } else if (statusType === 'mark') {
       enemy.markTimer = Math.max(enemy.markTimer, duration);
     } else if (statusType === 'unbalance') {
+      if (enemy.frenzyUnstoppableTimer > 0) return;
       enemy.unbalanceTimer = Math.max(enemy.unbalanceTimer, duration);
+      if (c1) queueC1Arc(enemy);
+      if (enemy.formationId > 0 && enemy.formationRole === 'core') breakFormationById(enemy.formationId, 'unbalance');
       if (enemy.eliteId === 'domino_toad' || enemy.eliteId === 'prism_eye') cancelSignatureEliteCast(enemy, 'unbalance');
       if (enemy.eliteId === 'mirage_fox') breakMirageCast(enemy);
       if (enemy.eliteId === 'aegis_bell' && enemy.eliteState && enemy.eliteState.channeling) breakAegisChannel(enemy, 'unbalance');
@@ -5088,6 +6090,20 @@
       var cnt = state.buffs[b.id] || 0;
       if (cnt > 0 && out[b.family] !== undefined) {
         out[b.family] += cnt;
+      }
+    }
+    return out;
+  }
+
+  function computeFamilyDistinct() {
+    var out = {};
+    for (var fi = 0; fi < FAMILY_ORDER.length; fi++) {
+      out[FAMILY_ORDER[fi]] = 0;
+    }
+    for (var i = 0; i < BUFFS.length; i++) {
+      var b = BUFFS[i];
+      if ((state.buffs[b.id] || 0) > 0 && out[b.family] !== undefined) {
+        out[b.family]++;
       }
     }
     return out;
@@ -5189,6 +6205,7 @@
     if (!fam || !aw || state.awakenings[famId]) return false;
 
     state.awakenings[famId] = true;
+    if (C5_FAMILY_ORDER.indexOf(famId) !== -1) refreshC5BuffStats(state.buffs);
     var everBefore = !!(profile.codex && profile.codex.awakenings && profile.codex.awakenings[famId]);
     state.runCodex.awakenings[famId] = true;
     if (!everBefore) {
@@ -5238,6 +6255,237 @@
       }
     }
     return triggered;
+  }
+
+  // =========================================================================
+  // 8B-EVO. WEAPON EVOLUTION FRAMEWORK (Max 1/Run, 1:30 Event-Elite Chest Gate)
+  // =========================================================================
+  function createEmptyEvoState() {
+    return {
+      triggered: false,
+      weaponId: null,
+      evoName: '',
+      triggeredAt: -1,
+      pickSeq: 0,
+      draftIsEvoChest: false,
+      pendingEvoChest: false,
+      showcaseTimer: 0,
+      prof: {
+        w_bee: 0, w_duet: 0, w_popcorn: 0, w_cloudline: 0,
+        w_jumpvolt: 0, w_bbq: 0, w_scatter: 0, w_rollcall: 0, w_oneline: 0,
+        w_halfmoon: 0, w_satellite: 0, w_reaper: 0, w_nailturret: 0,
+        w_moneytree: 0, w_tesla: 0, w_mines: 0, w_mortar: 0, w_spring: 0,
+        w_vacuum: 0, w_bombtower: 0, w_barracks: 0, w_wall: 0, w_sidekick: 0
+      },
+      fx: {
+        beeSweeps: 0, beeAfterbursts: 0, duetScissorCrosses: 0,
+        popcornSideSplits: 0, popcornEndPops: 0, cloudlineWidenings: 0,
+        jumpvoltClosedLoops: 0, bbqRollTrails: 0, scatterDualRings: 0,
+        rollcallRedirects: 0, onelineBeads: 0,
+        halfmoonFolds: 0, satelliteEllipses: 0, reaperHovers: 0, reaperSweepKills: 0,
+        turretTwinShots: 0, turretExtensions: 0, treeGoldenFruits: 0, treeEmergencyFruits: 0,
+        teslaDoubleStrikes: 0, teslaGroundForks: 0, mineFuses: 0, mineFuseHits: 0,
+        mortarEchoes: 0, mortarEchoHits: 0, springWaves: 0, springRelays: 0,
+        vacuumEyes: 0, bombtowerCores: 0, bombtowerCoreBlasts: 0,
+        barracksShielded: 0, barracksCharges: 0, wallSpikes: 0, wallThorns: 0,
+        wallShatters: 0, sidekickIntercepts: 0, sidekickFollowups: 0
+      },
+      minesPlanted: 0,
+      mineDetonated: false,
+      bombtowerHpLost: 0,
+      sidekickKills: 0,
+      delayed: [],
+      springLandings: [],
+      fields: [],
+      satellite: { forward: 40, side: 40, angle: 0 },
+      sidekickTarget: null,
+      sidekickFollowup: null,
+      beeAfterburstPending: false,
+      beeAfterburstCd: 0,
+      beeAfterburstLeft: 0,
+      beeSweepPhase: 0,
+      duetPairId: 0,
+      duetLastShot: null,
+      popcornVolleyId: 0,
+      popcornVolleySplitMap: {},
+      cloudlineTrails: [],
+      scatterEchoRings: [],
+      scatterHitSets: {},
+      rollcallRelayFlashes: [],
+      onelineBeadTimer: 0,
+      onelineBeadsInFlight: []
+    };
+  }
+
+  function isWeaponEvoImplemented(wid) {
+    var def = WEAPON_EVO_BY_ID[wid];
+    return !!(def && def.implemented);
+  }
+
+  function isWeaponEvoDiscovered(wid) {
+    if (!wid) return false;
+    var inProf = !!(profile && profile.codex && profile.codex.evolutions && profile.codex.evolutions[wid]);
+    var inRun = !!(state.runCodex && state.runCodex.evolutions && state.runCodex.evolutions[wid]);
+    return inProf || inRun;
+  }
+
+  function isWeaponEvolved(wid) {
+    return !!(wid && state.weapons && state.weapons[wid] && state.weapons[wid].stacks > 0 && state.weapons[wid].evolved);
+  }
+
+  function recordWeaponEvoProf(wid, value, mode) {
+    if (!state.evo || state.evo.triggered) return;
+    var wObj = state.weapons[wid];
+    if (!wObj || wObj.stacks <= 0 || wObj.evolved) return;
+    if (!Object.prototype.hasOwnProperty.call(state.evo.prof, wid)) return;
+    if (mode === 'max') {
+      if (value > state.evo.prof[wid]) state.evo.prof[wid] = value;
+    } else {
+      state.evo.prof[wid] += value;
+    }
+  }
+
+  function isWeaponEvoReady(wid, extraStacks) {
+    var evoDef = WEAPON_EVO_BY_ID[wid];
+    if (!evoDef || !evoDef.implemented || (evoDef.naturalOnly && state.forcedRunIndex !== null)) return false;
+    var wObj = state.weapons[wid];
+    var curStacks = (wObj && wObj.stacks > 0) ? wObj.stacks : 0;
+    if (wObj && wObj.evolved) return false;
+    var effStacks = curStacks + (extraStacks || 0);
+    if (effStacks <= 0) return false;
+    if (effStacks >= 2) return true;
+    var curProf = (state.evo && state.evo.prof && typeof state.evo.prof[wid] === 'number') ? state.evo.prof[wid] : 0;
+    return curProf >= evoDef.profTarget;
+  }
+
+  // Deterministic tie-break: (1) undiscovered in codex -> (2) higher stack count -> (3) most recently picked -> (4) WEAPONS order
+  function selectEvoCandidate() {
+    if (!state.evo || state.evo.triggered) return null;
+    var bestWid = null;
+    var bestUndisc = -1;
+    var bestStacks = -1;
+    var bestSeq = -1;
+    var bestOrder = 1e9;
+    for (var i = 0; i < WEAPONS.length; i++) {
+      var wid = WEAPONS[i].id;
+      if (!isWeaponEvoReady(wid, 0)) continue;
+      var wObj = state.weapons[wid];
+      var undisc = isWeaponEvoDiscovered(wid) ? 0 : 1;
+      var stacks = wObj.stacks || 0;
+      var seq = wObj.lastPickSeq || 0;
+      var better = false;
+      if (undisc !== bestUndisc) better = undisc > bestUndisc;
+      else if (stacks !== bestStacks) better = stacks > bestStacks;
+      else if (seq !== bestSeq) better = seq > bestSeq;
+      else if (i < bestOrder) better = true;
+      if (better) {
+        bestWid = wid;
+        bestUndisc = undisc;
+        bestStacks = stacks;
+        bestSeq = seq;
+        bestOrder = i;
+      }
+    }
+    return bestWid;
+  }
+
+  function performEvoFirstFrameShowcase(wid) {
+    var p = state.player;
+    var wDef = WEAPON_BY_ID[wid];
+    if (!wDef) return;
+    if (wid === 'w_bee') {
+      // Pre-heat to 0.80 so dual-line ±18° fan sweep fires immediately within <= 2s
+      p.beeHeat = Math.max(p.beeHeat, 0.80);
+      p.beeIdleTimer = 0;
+      p.beeFireCd = 0;
+      state.weaponFx.heat = Number(p.beeHeat.toFixed(3));
+      fireBeeVolley(true);
+    } else if (wid === 'w_duet') {
+      // Reset cooldown so next paired curved X-scissor volley fires immediately
+      p.duetFireCd = 0;
+      p.duetIdleTimer = 0;
+      if (p.duetStacks < 1) p.duetStacks = 1;
+      fireDuetShot(true, -1);
+      p.duetFireCd = 0.22;
+    } else if (wid === 'w_popcorn') {
+      p.popcornFireCd = 0;
+      firePopcornVolley(true);
+    } else if (wid === 'w_cloudline') {
+      p.cloudlineFireCd = 0;
+      fireCloudlineShot(true);
+    } else if (wid === 'w_jumpvolt') {
+      // Pre-charge to 5/5 so super closed-loop polygon arc fires immediately
+      p.voltCharge = 5;
+      p.voltFireCd = 0;
+      state.weaponFx.voltCharge = 5;
+      fireJumpvoltArc(true);
+    } else if (wid === 'w_bbq') {
+      p.bbqFireCd = 0;
+      fireBbqGlob(true);
+    } else if (wid === 'w_scatter') {
+      p.scatterFireCd = 0;
+      fireScatterGrenade(true);
+    } else if (wid === 'w_rollcall') {
+      ensureRollcallMark();
+      p.rollcallFireCd = 0;
+      fireRollcallShot(true);
+    } else if (wid === 'w_oneline') {
+      // Pre-charge focus bead timer to 0.75s so the overfocus bead hits well inside 1.0s
+      state.evo.onelineBeadTimer = 0.75;
+      p.onelineTickCd = 0;
+      if (!findNearestEnemy(p.x, p.y, 360 * getWeaponAffixMods('w_oneline').rangeMul)) {
+        fireOnelineShowcase();
+      }
+    } else {
+      showcaseEvoWeapon(wid);
+    }
+  }
+
+  function triggerWeaponEvolution(wid) {
+    if (!state.evo || state.evo.triggered) return false;
+    var wObj = state.weapons[wid];
+    var wDef = WEAPON_BY_ID[wid];
+    var evoDef = WEAPON_EVO_BY_ID[wid];
+    if (!wObj || wObj.stacks <= 0 || wObj.evolved || !wDef || !evoDef || !evoDef.implemented) return false;
+
+    wObj.evolved = true;
+    state.evo.triggered = true;
+    state.evo.weaponId = wid;
+    state.evo.evoName = evoDef.evoName;
+    state.evo.triggeredAt = Number(state.time.toFixed(3));
+
+    var everBefore = !!(profile.codex && profile.codex.evolutions && profile.codex.evolutions[wid]);
+    if (!state.runCodex.evolutions) state.runCodex.evolutions = {};
+    state.runCodex.evolutions[wid] = true;
+    if (!everBefore) {
+      if (!profile.codex.evolutions) profile.codex.evolutions = {};
+      profile.codex.evolutions[wid] = true;
+      profile.codex.hasNew = true;
+      checkCodexMilestones();
+      saveProfile(profile);
+      recordRunDiscovery('evolution', wid);
+      if (typeof updateCodexEntryBadge === 'function') updateCodexEntryBadge();
+    }
+
+    // Non-modal celebration: slowMoDur = 0, zero modal pause, <=1.2s top banner + golden pulse ring
+    celebrateQualitative({
+      icon: wDef.glyph || '✦',
+      name: wDef.name + ' → ' + evoDef.evoName,
+      label: '武器进化',
+      sub: evoDef.shortEffect,
+      color: '#FFD23C',
+      dur: 1.2,
+      slowMoDur: 0,
+      ringRadius: 185,
+      sfx: 'chest'
+    });
+    spawnRingFx(state.player.x, state.player.y, 128, '#3CC8FF', 0.36, 4, 'ring');
+    state.fx.weaponBounceId = wid;
+    state.fx.weaponBounceUntilMs = performance.now() + 420;
+    performEvoFirstFrameShowcase(wid);
+    renderHudBuffs(null);
+    state.hudDirty = true;
+    return true;
   }
 
   function emitControlEchoWave(cx, cy, echoDmg, excludeId) {
@@ -5495,7 +6743,8 @@
 
     // 2) res_mountain: token bucket (4 HP/s continuous refill, cap 4) + rolling 1s heal window <= 4 HP
     rfx.stompHealBudget = Math.min(4.0, (rfx.stompHealBudget || 0) + 4.0 * dt);
-    if (rfx.stompHealLog && rfx.stompHealLog.length > 0) {
+    // Forced replays retain the legacy frame-aged window.
+    if (state.forcedRunIndex !== null && rfx.stompHealLog.length > 0) {
       var writeIdx = 0;
       for (var sli = 0; sli < rfx.stompHealLog.length; sli++) {
         var healEv = rfx.stompHealLog[sli];
@@ -5608,7 +6857,8 @@
   // =========================================================================
   function getDashCooldownDuration() {
     var stacks = (state.buffs && state.buffs.dash_gale) || 0;
-    return DASH_CONFIG.baseCooldown * Math.pow(DASH_CONFIG.galeMulPerStack, stacks);
+    var sealMods = state.bossAct && state.bossAct.statMods;
+    return DASH_CONFIG.baseCooldown * Math.pow(DASH_CONFIG.galeMulPerStack, stacks) * (sealMods ? 1 + sealMods.dash : 1);
   }
 
   function getDashSide() {
@@ -5865,6 +7115,15 @@
     p.faceAngle = Math.atan2(dirY, dirX);
     p.faceX = dirX;
     p.faceY = dirY;
+    if (c1 && c1.levels.titan_charge) {
+      c1.chargeActive = true;
+      c1.chargeX = dirX;
+      c1.chargeY = dirY;
+    }
+    if (c1 && c1.levels.slipstream_wake) {
+      c1AddWake(p.x, p.y, p.faceAngle, 79.2);
+      c1Sound('dash', 3, 0.04, 1.12, 0.50);
+    }
     if (p.__damp) p.__damp.velocity_faceAngle = 0;
 
     // Invulnerability window: reuse player.invuln with max() so existing hit/revive invuln is NEVER shortened (§1)
@@ -6262,6 +7521,7 @@
 
   // Evaluate wall-clock presentation deadlines regardless of phase (playing / draft / adPaused / end).
   function syncPresentationTimers(nowMs) {
+    if (state.bossAct && (state.bossAct.pending || state.bossAct.note)) syncTideSealBar();
     var now = typeof nowMs === 'number' ? nowMs : performance.now();
     if (state.juice.slowMoExpiresAtMs > 0) {
       var slowRemMs = state.juice.slowMoExpiresAtMs - now;
@@ -6402,14 +7662,35 @@
       if (state.phase === 'playing' && !state.adPaused && !(state.onboarding && state.onboarding.open)) {
         var rule = rb.daily ? DAILY_RULE_BY_ID[state.daily.ruleId] : DAILY_RULE_BY_ID[rb.mutId];
         var briefBoss = rb.bossId ? describeBoss(rb.bossId, rb.formId) : null;
+        var briefScenery = rb.sceneryId ? SCENERY_BY_ID[rb.sceneryId] : null;
         rb.pending = false;
-        if (rule || briefBoss) {
+        if (rule || briefBoss || briefScenery) {
           elRunBriefMain.textContent = rule ? (rb.daily ? '今日规则：' : '本局变异：') + rule.name : '';
           elRunBriefDesc.textContent = rule ? rule.desc : '';
           var prev = rule && rb.prevMutId ? DAILY_RULE_BY_ID[rb.prevMutId] : null;
           var changedRule = prev && prev.id !== rule.id;
           elRunBriefSub.textContent = changedRule ? '上局：' + prev.name + ' → 本局：' + rule.name : '';
           elRunBriefSub.classList.toggle('hidden', !changedRule);
+          if (elRunBriefTide) {
+            if (Array.isArray(rb.tideOrder) && rb.tideOrder.length === 3) {
+              var tideCaps = rb.tideOrder.map(function (pid) {
+                var td = TIDE_PHASE_BY_ID[pid];
+                if (!td) return pid;
+                return '<span class="tide-pill" style="border-color:' + td.color + ';color:' + td.color + '">' + td.name + '</span>';
+              }).join('<span class="tide-arrow">→</span>');
+              var prevTideHtml = '';
+              if (Array.isArray(rb.prevTideOrder) && rb.prevTideOrder.length === 3 && !sameTideOrder(rb.prevTideOrder, rb.tideOrder)) {
+                prevTideHtml = '<span class="run-brief-tide-prev">（上局：' + formatTideOrderNames(rb.prevTideOrder, true) + '）</span>';
+              }
+              elRunBriefTide.innerHTML = '本局潮汐：' + tideCaps + prevTideHtml;
+              elRunBriefTide.dataset.tideOrder = rb.tideOrder.join(',');
+              elRunBriefTide.classList.remove('hidden');
+            } else {
+              elRunBriefTide.innerHTML = '';
+              elRunBriefTide.dataset.tideOrder = '';
+              elRunBriefTide.classList.add('hidden');
+            }
+          }
           if (elRunBriefBoss && briefBoss) {
             var bossLine = 'Boss：' + briefBoss.label + ' — ' + briefBoss.counterTip;
             if (rb.prevBossId && (rb.prevBossId !== rb.bossId || rb.prevFormId !== rb.formId)) {
@@ -6418,6 +7699,19 @@
             elRunBriefBoss.textContent = bossLine;
             elRunBriefBoss.style.whiteSpace = !briefBoss.formId || (rb.prevBossId && !rb.prevFormId) ? 'normal' : '';
             elRunBriefBoss.classList.remove('hidden');
+          }
+          if (elRunBriefScenery) {
+            if (briefScenery) {
+              var sceneryLine = '潮景：' + briefScenery.name + ' — ' + briefScenery.briefTag;
+              if (rb.prevSceneryId && rb.prevSceneryId !== rb.sceneryId && SCENERY_BY_ID[rb.prevSceneryId]) {
+                sceneryLine += '（上局：' + SCENERY_BY_ID[rb.prevSceneryId].name + '）';
+              }
+              elRunBriefScenery.textContent = sceneryLine;
+              elRunBriefScenery.style.color = briefScenery.briefColor;
+              elRunBriefScenery.classList.remove('hidden');
+            } else {
+              elRunBriefScenery.classList.add('hidden');
+            }
           }
           elRunBrief.classList.remove('hidden');
           void elRunBrief.offsetWidth;
@@ -6740,6 +8034,10 @@
       } else if (buffDef.id === 'rb_bank') {
         updateDodgeUi();
       }
+    } else if (buffDef.c1Levels) {
+      showcaseC1Buff(buffDef.id);
+    } else if (buffDef.c5Levels) {
+      showcaseC5Buff(buffDef.id);
     } else if (buffDef.family === 'attack' || buffDef.family === 'firerate' || buffDef.family === 'projectile') {
       firePlayerVolley(true);
     } else if (buffDef.id === 'giant') {
@@ -6826,6 +8124,1612 @@
   // =========================================================================
   // 9. DEPLOYABLES (Turrets & Sapling Trees, §6 & Assertion 14)
   // =========================================================================
+  // Wave 1 C1 card runtime. The state is allocated only when a C1 card is owned.
+  var c1 = null;
+  var c1Pylons = createPool(5, function () { return { x: 0, y: 0, life: 0, fireCd: 0 }; });
+  var c1Drones = createPool(3, function () { return { x: 0, y: 0, target: null }; });
+  var c1Charges = createPool(4, function () { return { x: 0, y: 0, fromX: 0, fromY: 0, life: 0, beep: false }; });
+  var c1Wakes = createPool(18, function () { return { x: 0, y: 0, angle: 0, width: 0, life: 0 }; });
+  var c1Vortices = createPool(2, function () { return { x: 0, y: 0, life: 0 }; });
+  var c1Echoes = createPool(16, function () { return { angle: 0, at: 0 }; });
+
+  function clearC1Buffs() {
+    c1 = null;
+    for (var i = pBulletPool.count - 1; i >= 0; i--) {
+      var b = pBulletPool.items[i];
+      if (b.c1Heavy || b.c1Echo || b.c1Ricochet || b.c1ReturnMul ||
+          b.weaponId === 'buff_thorns' || b.weaponId === 'buff_pylon') pBulletPool.freeAt(i);
+    }
+    for (var i = 0; i < c1Drones.count; i++) c1Drones.items[i].target = null;
+    c1Pylons.clear();
+    c1Drones.clear();
+    c1Charges.clear();
+    c1Wakes.clear();
+    c1Vortices.clear();
+    c1Echoes.clear();
+  }
+
+  function refreshC1BuffStats(buffs) {
+    var ids = Object.keys(buffs).filter(function (id) { return buffs[id] > 0 && BUFF_BY_ID[id] && BUFF_BY_ID[id].c1Levels; });
+    if (!ids.length) {
+      if (c1) clearC1Buffs();
+      return;
+    }
+    if (!c1) c1 = {
+      levels: {}, counters: {}, foes: new WeakMap(), sounds: {}, demolition: [], pendingArcs: [],
+      slowTargets: [], slowValues: [], slowIds: [],
+      heavy: 0, walk: 0, chargeTime: 0, chargeActive: false, chargePreviewUntil: 0,
+      chargeX: 0, chargeY: -1, wakeWalk: 0, gems: 0, kills: 0,
+      frostAt: 0, thornsAt: 0, thornCd: 0, pylonAt: 0, scrapAt: 0, shieldAt: 0, shield: false
+    };
+    c1.levels = {};
+    ids.forEach(function (id) {
+      var levels = BUFF_BY_ID[id].c1Levels;
+      var values = {};
+      Object.keys(levels).forEach(function (key) { values[key] = levels[key][buffs[id]]; });
+      c1.levels[id] = values;
+    });
+  }
+
+  function c1Count(key) {
+    c1.counters[key] = (c1.counters[key] || 0) + 1;
+  }
+
+  function c1Sound(name, tier, interval, rate, gain) {
+    if (state.time < (c1.sounds[name] || 0)) return;
+    if (AudioEngine.playSfx(name, tier, { rate: rate, vol: gain })) c1.sounds[name] = state.time + interval;
+  }
+
+  function c1Foe(enemy) {
+    var status = c1.foes.get(enemy);
+    if (!status || status.id !== enemy.id) {
+      status = { id: enemy.id, frostUntil: 0, wakeUntil: 0, wakeHitAt: 0, arcAt: 0, chargeAt: 0 };
+      c1.foes.set(enemy, status);
+    }
+    return status;
+  }
+
+  function c1EnemySlow(enemy) {
+    var status = c1 && c1.foes.get(enemy);
+    if (!status || status.id !== enemy.id) return 1;
+    var frost = status.frostUntil > state.time ? (enemy.isElite || enemy.type === 'boss' ? 0.75 : 0.50) : 1;
+    return status.wakeUntil > state.time ? Math.min(frost, 0.60) : frost;
+  }
+
+  function c1ApplyMovementSlows() {
+    c1.slowTargets.length = c1.slowValues.length = c1.slowIds.length = 0;
+    if (!c1.levels.frost_pulse && !c1.levels.slipstream_wake) return;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var enemy = enemyPool.items[i];
+      var mul = c1EnemySlow(enemy);
+      if (mul === 1) continue;
+      c1.slowTargets.push(enemy);
+      c1.slowValues.push(enemy.speedMul);
+      c1.slowIds.push(enemy.id);
+      enemy.speedMul *= mul;
+    }
+  }
+
+  function c1RestoreMovementSlows() {
+    for (var i = 0; i < c1.slowTargets.length; i++) {
+      var enemy = c1.slowTargets[i];
+      if (enemy.id === c1.slowIds[i]) enemy.speedMul = c1.slowValues[i];
+    }
+    c1.slowTargets.length = c1.slowValues.length = c1.slowIds.length = 0;
+  }
+
+  function c1Near(x, y, radius, skipId, bullet) {
+    var best = null;
+    var dist = radius * radius;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.id === skipId || e.burrowed || e.hp <= 0 || (bullet && bulletAlreadyHit(bullet, e.id))) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 < dist || (d2 === dist && (!best || e.id < best.id))) {
+        dist = d2;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  function c1Area(x, y, radius, damage, push, options) {
+    options = options || {};
+    var c6AreaHits = 0;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      if (i >= enemyPool.count) continue;
+      var e = enemyPool.items[i];
+      if (e.id === options.skipId || e.burrowed || e.hp <= 0) continue;
+      if (options.smallOnly && (e.isElite || e.type === 'boss')) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var distance = Math.hypot(dx, dy);
+      if (distance > radius + e.radius) continue;
+      var nx = distance > 0.001 ? dx / distance : 1;
+      var ny = distance > 0.001 ? dy / distance : 0;
+      var id = e.id;
+      if (options.frost) c1Foe(e).frostUntil = state.time + 2;
+      if (damage > 0) damageEnemy(i, damage, false, nx * push, ny * push, options.hit);
+      else {
+        e.vx += nx * push * e.kbRes;
+        e.vy += ny * push * e.kbRes;
+        if (push >= 30) queueC1Arc(e);
+      }
+      if (options.unbalance && i < enemyPool.count && enemyPool.items[i] === e && e.id === id) {
+        applyEnemyStatus(e, 'unbalance', 0.6);
+      }
+      if (options.heal) healPlayer(options.heal);
+      c6AreaHits++;
+    }
+    return c6AreaHits;
+  }
+
+  function c1Pulse(id) {
+    var p = state.player;
+    var level = c1.levels[id];
+    if (id === 'quake_step') {
+      var mountain = state.resonances.res_mountain ? computeFamilyStacks().vital || 0 : 0;
+      var radius = level.radius * (state.awakenings.giant ? 1.3 : 1) + mountain * 6;
+      spawnRingFx(p.x, p.y, radius, '#8BD450', 0.38, 5, 'ring');
+      spawnRingFx(p.x, p.y, radius * 0.78, '#DEFF9C', 0.27, 2, 'ring');
+      addTrauma(0.12);
+      c1Sound('giantStomp', 2, 0.12, 1, 0.78);
+      c1Count('quakeSteps');
+      var damage = state.stats.damage * level.damage / 100;
+      if (isC6CombatEnabled()) {
+        damageRampartsInRadius(p.x, p.y, radius, damage);
+        applyMountainStompHeal(c1Area(p.x, p.y, radius, damage, 125, { unbalance: state.awakenings.giant }));
+      } else {
+        c1Area(p.x, p.y, radius, damage, 125, {
+          unbalance: state.awakenings.giant, heal: state.resonances.res_mountain ? 0.4 : 0
+        });
+      }
+    } else if (id === 'gem_nova') {
+      var healed = healPlayer(level.heal);
+      if (healed > 0) spawnDmgNum(p.x, p.y - p.radius - 9, healed, false, -1, 'heal');
+      spawnRingFx(p.x, p.y, 135, '#FF7AB0', 0.48, 5, 'ring');
+      spawnRingFx(p.x, p.y, 105, '#FFF0F7', 0.39, 3, 'ring');
+      c1Sound('gemNovaPulse', 2, 0.18, 1, 0.65);
+      c1Count('gemNovaProcs');
+      c1Area(p.x, p.y, 135, state.stats.damage * level.damage / 100, 85);
+    } else {
+      c1.frostAt = state.time + level.every;
+      spawnRingFx(p.x, p.y, level.radius, '#CDB0FF', 0.52, 6, 'ring');
+      spawnRingFx(p.x, p.y, level.radius * 0.8, '#F5E6FF', 0.43, 2, 'ring');
+      c1Sound('frostPulseChime', 2, 0.20, 1, 0.65);
+      c1Count('frostPulses');
+      c1Area(p.x, p.y, level.radius, state.stats.damage * 0.45, 42, { frost: true });
+    }
+  }
+
+  function c1FireThorns(force) {
+    var level = c1 && c1.levels.thorn_carapace;
+    if (!level || (!force && state.time + 1e-9 < c1.thornCd)) return;
+    var p = state.player;
+    c1.thornCd = state.time + 0.6;
+    c1.thornsAt = state.time + 2.2;
+    c1Count('thornBursts');
+    spawnRingFx(p.x, p.y, 120, '#8BD450', 0.25, 3, 'ring');
+    c1Sound('slash', 2, 0.12, 1.25, 0.65);
+    for (var i = 0; i < level.count; i++) {
+      var a = (i / level.count) * Math.PI * 2 + Math.atan2(p.faceY, p.faceX);
+      var cos = Math.cos(a), sin = Math.sin(a);
+      spawnPlayerBullet(p.x + cos * p.radius, p.y + sin * p.radius, cos * 420, sin * 420,
+        state.stats.damage * level.damage / 100, 4, 1, 38, false,
+        { weaponId: 'buff_thorns', color: '#B9FF77', life: Math.max(0, 120 - p.radius) / 420, forceNoCrit: true });
+    }
+  }
+
+  function c1UpdateMovement(dt, oldX, oldY, wasDashing) {
+    var p = state.player;
+    var lv = c1.levels;
+    var dx = p.x - oldX, dy = p.y - oldY;
+    var speed = Math.hypot(p.vx, p.vy);
+    var distance = Math.hypot(dx, dy);
+    var dashing = wasDashing || state.dash.dashing;
+    if (lv.titan_charge) {
+      var wasActive = c1.chargeActive;
+      if (dashing) {
+        c1.chargeX = state.dash.dirX;
+        c1.chargeY = state.dash.dirY;
+      } else if (speed > 20) {
+        var ux = p.vx / speed, uy = p.vy / speed;
+        if (ux * c1.chargeX + uy * c1.chargeY < 0.80) {
+          c1.chargeTime = 0;
+          c1.chargeX = ux;
+          c1.chargeY = uy;
+        }
+        c1.chargeTime += dt;
+      } else {
+        c1.chargeTime = 0;
+      }
+      c1.chargeActive = dashing || state.time < c1.chargePreviewUntil || c1.chargeTime + 1e-9 >= 0.6;
+      if (c1.chargeActive && !wasActive) c1Sound('giantStomp', 2, 0.08, 1.15, 0.60);
+    }
+    if (lv.quake_step) {
+      c1.walk += distance;
+      if (c1.walk >= lv.quake_step.distance) {
+        c1.walk -= lv.quake_step.distance;
+        c1Pulse('quake_step');
+      }
+    }
+    if (lv.slipstream_wake && distance > 0 && (dashing || speed >= getEffectiveVmax() * 0.75)) {
+      c1.wakeWalk += distance;
+      var angle = Math.atan2(dy, dx);
+      while (c1.wakeWalk >= 24) {
+        var at = 1 - (c1.wakeWalk - 24) / distance;
+        c1AddWake(oldX + dx * at, oldY + dy * at, angle, dashing ? 79.2 : 44);
+        c1.wakeWalk -= 24;
+      }
+    }
+  }
+
+  function c1PlayerContact(idx, e, dx, dy, dist, reach) {
+    if (!c1 || e.isMirage || e.burrowed || dist > reach) return false;
+    c1FireThorns(false);
+    var level = c1.levels.titan_charge;
+    if (!level || !c1.chargeActive) return false;
+    var nx = dist > 0.001 ? dx / dist : c1.chargeX;
+    var ny = dist > 0.001 ? dy / dist : c1.chargeY;
+    if (nx * c1.chargeX + ny * c1.chargeY < (state.dash.dashing ? 0 : 0.5)) return false;
+    var status = c1Foe(e);
+    if (status.chargeAt <= state.time) {
+      status.chargeAt = state.time + 0.35;
+      c1Count('titanChargeHits');
+      var force = state.stats.knockback * 2.2 * 1.8;
+      if (!damageEnemy(idx, level.damage, false, nx * force, ny * force)) {
+        if (state.awakenings.giant) applyEnemyStatus(e, 'unbalance', 0.6);
+        if (!e.isElite && e.type !== 'boss') {
+          e.x += nx * 12 * e.kbRes;
+          e.y += ny * 12 * e.kbRes;
+        }
+      }
+      c1Sound('giantStomp', 2, 0.08, 1.15, 0.70);
+    }
+    return true;
+  }
+
+  function c1GemPicked() {
+    var level = c1 && c1.levels.gem_nova;
+    if (level && ++c1.gems >= level.every) {
+      c1.gems = 0;
+      c1Pulse('gem_nova');
+    }
+  }
+
+  function c1KillAt(x, y) {
+    var level = c1 && c1.levels.vortex_snare;
+    if (!level) return;
+    c1.kills = Math.min(level.every, c1.kills + 1);
+    if (c1.kills === level.every && c1Vortices.count < c1Vortices.cap) {
+      c1.kills = 0;
+      c1AddVortex(x, y);
+    }
+  }
+
+  function queueC1Arc(e) {
+    if (!c1 || !c1.levels.stagger_arc || e.burrowed || e.isMirage || e.hp <= 0) return;
+    var status = c1Foe(e);
+    if (state.time < status.arcAt) return;
+    status.arcAt = state.time + 0.6;
+    c1.pendingArcs.push({ x: e.x, y: e.y, id: e.id });
+  }
+
+  function fireC1Arc(source, preview) {
+    var level = c1.levels.stagger_arc;
+    var visited = new Set([source.id]);
+    for (var arc = 0; arc < level.count; arc++) {
+      var best = -1, closest = 140 * 140;
+      for (var i = 0; i < enemyPool.count; i++) {
+        var e = enemyPool.items[i];
+        if (e.burrowed || e.hp <= 0 || visited.has(e.id)) continue;
+        var dx = e.x - source.x, dy = e.y - source.y;
+        var dsq = dx * dx + dy * dy;
+        if (dsq < closest || (dsq === closest && (best < 0 || e.id < enemyPool.items[best].id))) {
+          best = i;
+          closest = dsq;
+        }
+      }
+      if (best < 0 && !preview) break;
+      var target = best >= 0 ? enemyPool.items[best] : null;
+      var x = target ? target.x : source.x + Math.cos(arc * 2.1 + 0.4) * 86;
+      var y = target ? target.y : source.y + Math.sin(arc * 2.1 + 0.4) * 86;
+      spawnLightningArc([{ x: source.x, y: source.y }, { x: (source.x + x) / 2 + 9, y: (source.y + y) / 2 - 8 }, { x: x, y: y }], true, false, '#E8BDFF');
+      c1Count('staggerArcs');
+      if (target) {
+        visited.add(target.id);
+        applyEnemyStatus(target, 'shock', 2);
+        damageEnemy(best, state.stats.damage * level.damage / 100, false, 0, 0, { isC1Arc: true });
+      }
+    }
+    c1Sound('teslaStrike', 3, 0.05, 0.85, 0.55);
+  }
+
+  function c1AddVortex(x, y) {
+    var vortex = c1Vortices.alloc();
+    if (!vortex) return;
+    vortex.x = x;
+    vortex.y = y;
+    vortex.life = 1.6;
+  }
+
+  function c1AddWake(x, y, angle, width) {
+    if (c1Wakes.count >= c1Wakes.cap) {
+      var oldest = 0;
+      for (var i = 1; i < c1Wakes.count; i++) {
+        if (c1Wakes.items[i].life < c1Wakes.items[oldest].life) oldest = i;
+      }
+      c1Wakes.freeAt(oldest);
+    }
+    var wake = c1Wakes.alloc();
+    wake.x = x;
+    wake.y = y;
+    wake.width = width;
+    wake.angle = angle;
+    wake.cos = Math.cos(angle);
+    wake.sin = Math.sin(angle);
+    wake.life = c1.levels.slipstream_wake.life;
+  }
+
+  function c1UpdateAreas(dt) {
+    for (var i = c1Vortices.count - 1; i >= 0; i--) {
+      var vortex = c1Vortices.items[i];
+      var level = c1.levels.vortex_snare;
+      vortex.life -= dt;
+      if (vortex.life <= 1e-9) {
+        var x = vortex.x, y = vortex.y;
+        c1Vortices.freeAt(i);
+        c1Count('vortexBlasts');
+        spawnRingFx(x, y, level.radius, '#D6ABFF', 0.4, 6, 'ring');
+        c1Sound('vortexPop', 2, 0.12, 1, 0.72);
+        c1Area(x, y, level.radius, state.stats.damage * level.damage / 100, 165, { unbalance: true });
+        continue;
+      }
+      for (var j = 0; j < enemyPool.count; j++) {
+        var e = enemyPool.items[j];
+        if (e.isElite || e.type === 'boss' || e.burrowed || e.isMirage) continue;
+        var dx = vortex.x - e.x, dy = vortex.y - e.y;
+        var dist = Math.hypot(dx, dy);
+        if (dist > level.radius || dist < 6) continue;
+        var step = Math.min(dist - 5, 145 * dt) / dist;
+        e.x += (dx - dy * 0.25) * step;
+        e.y += (dy + dx * 0.25) * step;
+      }
+    }
+
+    for (var k = c1Wakes.count - 1; k >= 0; k--) {
+      var wake = c1Wakes.items[k];
+      wake.life -= dt;
+      if (wake.life <= 1e-9) c1Wakes.freeAt(k);
+    }
+    if (!c1Wakes.count) return;
+    for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+      if (ei >= enemyPool.count) continue;
+      var enemy = enemyPool.items[ei];
+      if (enemy.burrowed || enemy.hp <= 0) continue;
+      for (var wi = 0; wi < c1Wakes.count; wi++) {
+        var node = c1Wakes.items[wi];
+        var ox = enemy.x - node.x, oy = enemy.y - node.y;
+        var along = ox * node.cos + oy * node.sin;
+        var across = oy * node.cos - ox * node.sin;
+        if (Math.abs(along) > 13 + enemy.radius || Math.abs(across) > node.width / 2 + enemy.radius) continue;
+        var status = c1Foe(enemy);
+        status.wakeUntil = state.time + dt * 1.01;
+        if (state.time + 1e-9 >= status.wakeHitAt) {
+          status.wakeHitAt = state.time + 0.4;
+          c1Count('wakeTicks');
+          damageEnemy(ei, state.stats.damage * c1.levels.slipstream_wake.damage / 100, false, 0, 0);
+        }
+        break;
+      }
+    }
+  }
+
+  function c1PylonRate(x, y) {
+    for (var i = 0; i < c1Pylons.count; i++) {
+      var pylon = c1Pylons.items[i];
+      var dx = pylon.x - x, dy = pylon.y - y;
+      if (dx * dx + dy * dy <= 115 * 115) return 1.25;
+    }
+    return 1;
+  }
+
+  function c1DropPylon() {
+    var level = c1.levels.field_pylon;
+    if (c1Pylons.count >= level.count) {
+      var oldest = 0;
+      for (var i = 1; i < c1Pylons.count; i++) {
+        if (c1Pylons.items[i].life < c1Pylons.items[oldest].life) oldest = i;
+      }
+      retireC1Building(c1Pylons, oldest);
+    }
+    var p = state.player;
+    var pylon = c1Pylons.alloc();
+    pylon.x = p.x;
+    pylon.y = p.y;
+    pylon.fireCd = 1.75;
+    pylon.hasteTimer = 0;
+    pylon.life = 14;
+    pylon.hp = pylon.maxHp = 80;
+    pylon.biteAt = 0;
+    pylon.firstShot = true;
+    c1.pylonAt = state.time + level.every * getBuildRedeployMul();
+    spawnRingFx(p.x, p.y, 115, '#FFD27A', 0.42, 5, 'ring');
+    c1Sound('pylonDrop', 2, 0.25, 1, 0.72);
+  }
+
+  function c1UpdateDrones(dt) {
+    var level = c1.levels.repair_drone;
+    var p = state.player;
+    var count = level.count;
+    var assigned = new Set();
+    while (c1Drones.count < count) {
+      var added = c1Drones.alloc();
+      added.x = p.x;
+      added.y = p.y;
+      added.target = null;
+    }
+    var idle = 0;
+    for (var i = 0; i < count; i++) {
+      var drone = c1Drones.items[i];
+      var best = null;
+      for (var j = 0; j < deployPool.count + c1Pylons.count; j++) {
+        var building = j < deployPool.count ? deployPool.items[j] : c1Pylons.items[j - deployPool.count];
+        if (building.hp <= 0 || building.hp >= building.maxHp || assigned.has(building)) continue;
+        if (Math.hypot(building.x - p.x, building.y - p.y) > 240) continue;
+        if (!best || building.hp / building.maxHp < best.hp / best.maxHp) best = building;
+      }
+      var angle = state.time * 3.2 + i * Math.PI * 2 / count;
+      var tx = p.x + Math.cos(angle) * 34, ty = p.y + Math.sin(angle) * 34;
+      var previous = drone.target;
+      drone.target = best;
+      if (best) {
+        assigned.add(best);
+        tx = best.x + Math.cos(angle) * 21;
+        ty = best.y - 23;
+        if (dt > 0) {
+          best.hp = Math.min(best.maxHp, best.hp + best.maxHp * 0.20 * dt);
+          if (best.kind === 'tree') updateMoneytreeHpField();
+          if (best.kind === 'wall') updateWallHpField();
+          if (best !== previous || !c1.droneRepairMeasured) {
+            c1.droneRepairMeasured = true;
+            c1Count('droneRepairs');
+            spawnDmgNum(best.x, best.y - 20, '修复', false, -1, 'heal');
+          }
+        }
+      } else {
+        idle++;
+      }
+      var approach = dt > 0 ? Math.min(1, dt * 12) : 1;
+      drone.x += (tx - drone.x) * approach;
+      drone.y += (ty - drone.y) * approach;
+    }
+    c1.shieldIdle = idle > 0;
+    if (c1.shieldIdle && state.time + 1e-9 >= c1.shieldAt) c1.shield = true;
+  }
+
+  function c1BuildingDamage(building, amount) {
+    for (var i = 0; i < c1Drones.count; i++) {
+      if (c1Drones.items[i].target === building) return amount * 0.65;
+    }
+    return amount;
+  }
+
+  function c1BlockPlayerHit() {
+    if (!c1 || !c1.shield || !c1.shieldIdle) return false;
+    var p = state.player;
+    c1.shield = false;
+    c1.shieldAt = state.time + c1.levels.repair_drone.every * getBuildRedeployMul();
+    c1Count('droneBlocks');
+    spawnRingFx(p.x, p.y, 95, '#FFD27A', 0.30, 5, 'ring');
+    c1Sound('droneBlock', 2, 0.18, 1, 0.75);
+    c1Area(p.x, p.y, 95, 0, 95, { smallOnly: true });
+    return true;
+  }
+
+  function c1ThrowScrap() {
+    var charge = c1Charges.alloc();
+    if (!charge) return;
+    var p = state.player;
+    var target = c1Near(p.x, p.y, 260);
+    var angle = target ? Math.atan2(target.y - p.y, target.x - p.x) : Math.atan2(p.faceY, p.faceX);
+    charge.fromX = p.x;
+    charge.fromY = p.y;
+    charge.x = clamp(p.x + Math.cos(angle) * 130, 15, W - 15);
+    charge.y = clamp(p.y + Math.sin(angle) * 130, 76, H - 15);
+    charge.life = 1.1;
+    charge.beep = false;
+    c1.scrapAt = state.time + c1.levels.scrap_detonator.every * getBuildRedeployMul();
+  }
+
+  function retireC1Building(pool, idx) {
+    var building = pool.items[idx];
+    if (c1) {
+      for (var i = 0; i < c1Drones.count; i++) {
+        if (c1Drones.items[i].target === building) c1Drones.items[i].target = null;
+      }
+      if (c1.levels.scrap_detonator) c1.demolition.push({ x: building.x, y: building.y });
+    }
+    pool.freeAt(idx);
+  }
+
+  function c1BlastScrap(x, y) {
+    c1Count('scrapBlasts');
+    spawnRingFx(x, y, 100, '#FF9B44', 0.42, 6, 'ring');
+    spawnParticles(x, y, 10, '#FFD27A', 70, 175, 3, 6, { decorative: true });
+    c1Sound('explosion', 2, 0.11, 1.08, 0.72);
+    var damage = state.stats.damage * c1.levels.scrap_detonator.damage / 100 * getBuildAwakeningDmgMul();
+    c1Area(x, y, 100, damage, 145, { hit: { isScrapDerived: true } });
+  }
+
+  function updateSapperHaste(d, dt) {
+    // Resonance res_sapper (工兵加速): player within 100px grants 2s haste (+40% fire/spawn rate)
+    if (state.resonances.res_sapper) {
+      var spDx = state.player.x - d.x;
+      var spDy = state.player.y - d.y;
+      if (spDx * spDx + spDy * spDy <= 100 * 100) {
+        if (d.hasteTimer <= 0) {
+          state.resonanceFx.sapperHasteProcs++;
+          spawnRingFx(d.x, d.y, 28, '#2EE6C8', 0.24, 3, 'ring');
+        }
+        d.hasteTimer = 2.0;
+      } else if (d.hasteTimer > 0) {
+        d.hasteTimer = Math.max(0, d.hasteTimer - dt);
+      }
+    } else if (d.hasteTimer > 0) {
+      d.hasteTimer = Math.max(0, d.hasteTimer - dt);
+    }
+  }
+
+  function c1UpdateEngineering(dt) {
+    var lv = c1.levels;
+    if (lv.field_pylon && state.time + 1e-9 >= c1.pylonAt) c1DropPylon();
+    for (var i = c1Pylons.count - 1; i >= 0; i--) {
+      var pylon = c1Pylons.items[i];
+      pylon.life -= dt;
+      if (pylon.biteAt <= state.time) {
+        var attacker = c1Near(pylon.x, pylon.y, 32);
+        if (attacker && attacker.unbalanceTimer <= 0) {
+          pylon.hp -= c1BuildingDamage(pylon, attacker.dmg);
+          pylon.biteAt = state.time + 0.75;
+        }
+      }
+      if (pylon.hp <= 0 || pylon.life <= 1e-9) {
+        retireC1Building(c1Pylons, i);
+        continue;
+      }
+      if (isC6CombatEnabled()) {
+        updateSapperHaste(pylon, dt);
+        pylon.fireCd -= dt * (pylon.hasteTimer > 0 ? 1.40 : 1.0);
+      } else {
+        pylon.fireCd -= dt;
+      }
+      if (pylon.fireCd > 1e-9) continue;
+      var enemy = c1Near(pylon.x, pylon.y, 260);
+      if (!enemy && !pylon.firstShot) continue;
+      var angle = enemy ? Math.atan2(enemy.y - pylon.y, enemy.x - pylon.x) : state.player.faceAngle;
+      pylon.firstShot = false;
+      var bullet = spawnPlayerBullet(pylon.x, pylon.y, Math.cos(angle) * 530, Math.sin(angle) * 530,
+        state.stats.damage * 0.8 * getBuildAwakeningDmgMul(), 5, 0, 36, true,
+        { weaponId: 'buff_pylon', color: '#FFD37F', life: 0.6, forceNoCrit: true });
+      if (bullet) {
+        c1Count('pylonShots');
+        spawnRingFx(pylon.x, pylon.y, 23, '#FFDF83', 0.20, 2, 'ring');
+        c1Sound('turretShoot', 3, 0.07, 1.1, 0.65);
+      }
+      pylon.fireCd += 1.8 - Math.min(0, pylon.fireCd);
+    }
+    if (lv.repair_drone) c1UpdateDrones(dt);
+    if (lv.scrap_detonator && state.time + 1e-9 >= c1.scrapAt) c1ThrowScrap();
+    for (var j = c1Charges.count - 1; j >= 0; j--) {
+      var charge = c1Charges.items[j];
+      charge.life -= dt;
+      if (!charge.beep && charge.life <= 0.2) {
+        charge.beep = true;
+        c1Sound('scrapFuse', 2, 0.12, 1, 0.55);
+      }
+      if (charge.life > 1e-9) continue;
+      var x = charge.x, y = charge.y;
+      c1Charges.freeAt(j);
+      c1BlastScrap(x, y);
+    }
+    for (var q = 0; q < c1.demolition.length; q++) {
+      var site = c1.demolition[q];
+      c1BlastScrap(site.x, site.y);
+    }
+    c1.demolition.length = 0;
+  }
+
+  function updateC1Cards(dt) {
+    if (c1.levels.thorn_carapace && state.time + 1e-9 >= c1.thornsAt) c1FireThorns(false);
+    if (c1.levels.frost_pulse && state.time + 1e-9 >= c1.frostAt) c1Pulse('frost_pulse');
+    if (c1Vortices.count || c1Wakes.count) c1UpdateAreas(dt);
+    c1UpdateEngineering(dt);
+    flushC1Arcs();
+  }
+
+  function flushC1Arcs() {
+    var arcs = c1.pendingArcs;
+    if (!arcs.length) return;
+    c1.pendingArcs = [];
+    for (var i = 0; i < arcs.length; i++) fireC1Arc(arcs[i], false);
+  }
+
+  function showcaseC1Buff(id) {
+    var p = state.player;
+    var aheadX = p.faceX, aheadY = p.faceY;
+    if (id === 'heavy_round' || id === 'double_tap' || id === 'ricochet_prism' || id === 'boomerang_core') {
+      firePlayerVolley(true, id);
+    } else if (id === 'titan_charge') {
+      c1.chargeTime = 0;
+      c1.chargePreviewUntil = state.time + 0.85;
+      c1.chargeActive = true;
+      c1.chargeX = aheadX;
+      c1.chargeY = aheadY;
+      spawnRingFx(p.x, p.y, p.radius + 36, '#B9FF77', 0.32, 5, 'arc', Math.atan2(aheadY, aheadX), Math.PI * 2 / 3);
+      c1Sound('giantStomp', 2, 0.08, 1.15, 0.65);
+    } else if (id === 'thorn_carapace') {
+      c1FireThorns(true);
+    } else if (id === 'slipstream_wake') {
+      var angle = Math.atan2(aheadY, aheadX);
+      for (var i = 0; i < 3; i++) c1AddWake(p.x - aheadX * i * 24, p.y - aheadY * i * 24, angle, 44);
+    } else if (id === 'vortex_snare') {
+      var target = c1Near(p.x, p.y, Infinity);
+      if (c1Vortices.count === c1Vortices.cap) c1Vortices.freeAt(0);
+      c1AddVortex(target ? target.x : clamp(p.x + aheadX * 110, 15, W - 15),
+        target ? target.y : clamp(p.y + aheadY * 110, 76, H - 15));
+    } else if (id === 'stagger_arc') {
+      var source = c1Near(p.x, p.y, 260);
+      if (source) {
+        source.vx += aheadX * 42;
+        source.vy += aheadY * 42;
+        c1Foe(source).arcAt = state.time + 0.6;
+      }
+      fireC1Arc(source || { x: p.x + aheadX * 50, y: p.y + aheadY * 50, id: -1 }, true);
+    } else if (id === 'field_pylon') {
+      c1DropPylon();
+    } else if (id === 'repair_drone') {
+      c1UpdateDrones(0);
+      if (c1.shield) spawnRingFx(p.x, p.y, p.radius + 19, '#FFD27A', 0.40, 4, 'ring');
+    } else if (id === 'scrap_detonator') {
+      c1ThrowScrap();
+    } else {
+      c1Pulse(id);
+    }
+  }
+
+  // =========================================================================
+  // Wave 1-F (C5): New Families Runtime (tide / gambit / tether + Awakenings)
+  // Lazily allocated only when a C5 card or C5 awakening is owned (zero Golden drift).
+  // =========================================================================
+  var c5 = null;
+  var c5TidePhaseOverride = null;
+  var c5Surges = createPool(8, function () {
+    return { x: 0, y: 0, startX: 0, startY: 0, dirX: 1, dirY: 0, dist: 0, maxDist: 190, width: 140, damage: 0, kb: 190, isReturn: false, hitIds: [] };
+  });
+  var c5TidePools = createPool(4, function () {
+    return { x: 0, y: 0, radius: 105, life: 2.2, maxLife: 2.2, damage: 0, phase: 0 };
+  });
+  var c5Tethers = createPool(12, function () {
+    return { aId: -1, bId: -1, life: 4.5, maxLife: 4.5, pulse: 0, pulseFromA: true, flash: 0, demo: false, ax: 0, ay: 0, bx: 0, by: 0 };
+  });
+  var c5Snares = createPool(4, function () {
+    return { enemyId: -1, demo: false, dx: 0, dy: 0, life: 0, maxLife: 0 };
+  });
+  var c5FloatTexts = createPool(24, function () {
+    return { x: 0, y: 0, vy: -44, text: '', color: '#DCE6F5', life: 0, maxLife: 0.55 };
+  });
+  var c5CrossBlasts = createPool(8, function () {
+    return { x: 0, y: 0, radius: 80, life: 0, maxLife: 0.28 };
+  });
+
+  function normalizeTidePhaseId(raw) {
+    if (!raw) return null;
+    if (raw === 'rising' || raw === 'rising_tide') return 'rising';
+    if (raw === 'slack' || raw === 'slack_tide') return 'slack';
+    if (raw === 'ebb' || raw === 'ebb_tide') return 'ebb';
+    return null;
+  }
+
+  function getC5TidePhaseSnapshot() {
+    var src = c5TidePhaseOverride || (state && state.tidePhase) || null;
+    if (!src || !src.enabled) {
+      return { enabled: false, phaseId: null, rawPhaseId: null, remainingSec: 0 };
+    }
+    var norm = normalizeTidePhaseId(src.phaseId);
+    return {
+      enabled: true,
+      phaseId: norm,
+      rawPhaseId: src.phaseId || norm,
+      remainingSec: typeof src.remainingSec === 'number' && isFinite(src.remainingSec) ? src.remainingSec : 0
+    };
+  }
+
+  function clearC5Buffs() {
+    c5 = null;
+    for (var i = pBulletPool.count - 1; i >= 0; i--) {
+      var b = pBulletPool.items[i];
+      if (b.c5BloodPact) pBulletPool.freeAt(i);
+    }
+    for (var si = 0; si < c5Surges.cap; si++) c5Surges.items[si].hitIds.length = 0;
+    c5Surges.clear();
+    c5TidePools.clear();
+    c5Tethers.clear();
+    c5Snares.clear();
+    c5FloatTexts.clear();
+    c5CrossBlasts.clear();
+  }
+
+  function hasAnyC5Awakening() {
+    return !!(state && state.awakenings && (state.awakenings.tide || state.awakenings.gambit || state.awakenings.tether));
+  }
+
+  function refreshC5BuffStats(buffs) {
+    var ids = Object.keys(buffs).filter(function (id) { return buffs[id] > 0 && BUFF_BY_ID[id] && BUFF_BY_ID[id].c5Levels; });
+    if (!ids.length && !hasAnyC5Awakening()) {
+      if (c5) clearC5Buffs();
+      return;
+    }
+    if (!c5) {
+      c5 = {
+        levels: {}, counters: {}, foes: new WeakMap(), sounds: {},
+        slowTargets: [], slowValues: [], slowIds: [],
+        surgeCycleTimer: 0, crestTimer: 0, ebbAt: 0, tideAwakenAt: 12.0, tideRingFlash: 0,
+        grazeReadyAt: 0, grazeFlash: 0, hurtThisFrame: false,
+        bloodVolleyCount: 0, gambitCharges: 0, gambitBurstFlash: 0,
+        inNetResonance: false, lastTidePhaseId: null
+      };
+    }
+    c5.levels = {};
+    ids.forEach(function (id) {
+      var levels = BUFF_BY_ID[id].c5Levels;
+      var values = {};
+      Object.keys(levels).forEach(function (key) { values[key] = levels[key][buffs[id]]; });
+      c5.levels[id] = values;
+    });
+  }
+
+  function c5Count(key) {
+    if (!c5) return;
+    c5.counters[key] = (c5.counters[key] || 0) + 1;
+  }
+
+  function c5Sound(name, tier, interval, rate, gain) {
+    if (!c5) return;
+    if (state.time < (c5.sounds[name] || 0)) return;
+    if (AudioEngine.playSfx(name, tier, { rate: rate, vol: gain })) c5.sounds[name] = state.time + interval;
+  }
+
+  function c5Foe(enemy) {
+    var st = c5.foes.get(enemy);
+    if (!st || st.id !== enemy.id) {
+      st = { id: enemy.id, ebbUntil: 0, snareCdUntil: 0 };
+      c5.foes.set(enemy, st);
+    }
+    return st;
+  }
+
+  function c5AddFloatText(x, y, text, color) {
+    var ft = c5FloatTexts.alloc();
+    if (!ft) return;
+    ft.x = x;
+    ft.y = y;
+    ft.vy = -44;
+    ft.text = text;
+    ft.color = color || '#DCE6F5';
+    ft.maxLife = 0.55;
+    ft.life = 0.55;
+  }
+
+  function c5FindEnemyIdxById(id) {
+    if (id < 0) return -1;
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].id === id) return i;
+    }
+    return -1;
+  }
+
+  function c5GetSurgeCycleDur() {
+    var snap = getC5TidePhaseSnapshot();
+    return (snap.enabled && snap.phaseId === 'rising') ? 4.5 : 6.0;
+  }
+
+  function c5EnemySlow(enemy) {
+    if (!c5) return 1;
+    var st = c5.foes.get(enemy);
+    if (!st || st.id !== enemy.id) return 1;
+    return st.ebbUntil > state.time ? 0.55 : 1;
+  }
+
+  function c5ApplyMovementSlows() {
+    c5.slowTargets.length = c5.slowValues.length = c5.slowIds.length = 0;
+    if (!c5TidePools.count) return;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var enemy = enemyPool.items[i];
+      var mul = c5EnemySlow(enemy);
+      if (mul === 1) continue;
+      c5.slowTargets.push(enemy);
+      c5.slowValues.push(enemy.speedMul);
+      c5.slowIds.push(enemy.id);
+      enemy.speedMul *= mul;
+    }
+  }
+
+  function c5RestoreMovementSlows() {
+    for (var i = 0; i < c5.slowTargets.length; i++) {
+      var enemy = c5.slowTargets[i];
+      if (enemy.id === c5.slowIds[i]) enemy.speedMul = c5.slowValues[i];
+    }
+    c5.slowTargets.length = c5.slowValues.length = c5.slowIds.length = 0;
+  }
+
+  function spawnC5SurgeWave(dirX, dirY, isReturn, originX, originY, dmgOverride, widthOverride) {
+    if (!c5) return null;
+    var level = c5.levels.surge_crest;
+    if (!level && !isReturn) return null;
+    var snap = getC5TidePhaseSnapshot();
+    var p = state.player;
+    var len = Math.hypot(dirX, dirY) || 1;
+    var nx = dirX / len, ny = dirY / len;
+    if (c5Surges.count === c5Surges.cap) c5Surges.freeAt(0);
+    var w = c5Surges.alloc();
+    if (!w) return null;
+    var baseWidth = widthOverride || (level.width * ((snap.enabled && snap.phaseId === 'rising') ? 1.35 : 1));
+    w.startX = (typeof originX === 'number') ? originX : p.x;
+    w.startY = (typeof originY === 'number') ? originY : p.y;
+    w.x = w.startX;
+    w.y = w.startY;
+    w.dirX = nx;
+    w.dirY = ny;
+    w.dist = 0;
+    w.maxDist = 190;
+    w.width = baseWidth;
+    w.damage = (typeof dmgOverride === 'number') ? dmgOverride : (state.stats.damage * level.damage / 100);
+    w.kb = isReturn ? 120 : 210;
+    w.isReturn = !!isReturn;
+    w.hitIds.length = 0;
+    c5Count(isReturn ? 'tideReturnSurges' : 'tideSurges');
+    c5Sound('tideSurge', 2, 0.14, isReturn ? 1.15 : 1.0, isReturn ? 0.65 : 0.85);
+    return w;
+  }
+
+  function triggerC5SurgeCrest() {
+    if (!c5 || !c5.levels.surge_crest) return;
+    var p = state.player;
+    var near = findNearestEnemy(p.x, p.y, 340);
+    var dx = near ? (near.x - p.x) : p.faceX;
+    var dy = near ? (near.y - p.y) : p.faceY;
+    c5.crestTimer = 2.0;
+    spawnC5SurgeWave(dx, dy, false, p.x, p.y);
+    spawnRingFx(p.x, p.y, p.radius + 30, '#3B82FF', 0.28, 4, 'ring');
+  }
+
+  function spawnC5TidePool(x, y) {
+    if (!c5 || !c5.levels.ebb_undertow) return null;
+    var level = c5.levels.ebb_undertow;
+    var snap = getC5TidePhaseSnapshot();
+    var isEbb = snap.enabled && snap.phaseId === 'ebb';
+    if (c5TidePools.count === c5TidePools.cap) c5TidePools.freeAt(0);
+    var pool = c5TidePools.alloc();
+    if (!pool) return null;
+    pool.x = clamp(x, 24, W - 24);
+    pool.y = clamp(y, 82, H - 24);
+    pool.radius = Math.round(level.radius * (isEbb ? 1.25 : 1));
+    pool.maxLife = isEbb ? 3.0 : 2.2;
+    pool.life = pool.maxLife;
+    pool.damage = state.stats.damage * level.damage / 100;
+    pool.phase = 0;
+    spawnRingFx(pool.x, pool.y, pool.radius, '#3B82FF', 0.30, 3.5, 'ring');
+    return pool;
+  }
+
+  function triggerC5TideAwakenClear() {
+    if (!c5 || !state.awakenings.tide) return;
+    var p = state.player;
+    var clearR = 140;
+    var cleared = 0;
+    for (var i = eBulletPool.count - 1; i >= 0; i--) {
+      var b = eBulletPool.items[i];
+      if (Math.hypot(b.x - p.x, b.y - p.y) <= clearR + (b.radius || 0)) {
+        spawnParticles(b.x, b.y, 2, '#E6F4FF', 35, 90, 2, 3.5, { decorative: true });
+        eBulletPool.freeAt(i);
+        cleared++;
+      }
+    }
+    state.dash.cooldownLeft = 0;
+    if (typeof updateDashUi === 'function') updateDashUi();
+    c5.tideRingFlash = 0.55;
+    c5Count('tideAwakenClears');
+    if (cleared > 0) c5.counters.tideBulletsCleared = (c5.counters.tideBulletsCleared || 0) + cleared;
+    spawnRingFx(p.x, p.y, clearR, '#3B82FF', 0.36, 5, 'ring');
+    spawnRingFx(p.x, p.y, clearR * 0.72, '#E6F4FF', 0.28, 3, 'ring');
+    c5Sound('tideSurge', 2, 0.14, 1.2, 0.85);
+  }
+
+  function c5OnTidePhaseTransition(prevPhase, nextPhase) {
+    if (!c5) {
+      if (hasAnyC5Awakening()) refreshC5BuffStats(state.buffs);
+      else return;
+    }
+    var normNext = normalizeTidePhaseId(nextPhase);
+    if (normNext && normNext === c5.lastTidePhaseId) return;
+    c5.lastTidePhaseId = normNext;
+    if (c5.levels.surge_crest) {
+      triggerC5SurgeCrest();
+    }
+    if (state.awakenings.tide) {
+      triggerC5TideAwakenClear();
+    }
+  }
+
+  function c5OnTidePhaseEnter(evt) {
+    if (!evt) return;
+    c5OnTidePhaseTransition(evt.prevPhaseId || evt.prevPhase || null, evt.nextPhaseId || evt.nextPhase || null);
+  }
+
+  function triggerC5GambitCrystal() {
+    if (!c5 || !state.awakenings.gambit) return;
+    c5.gambitCharges = (c5.gambitCharges || 0) + 1;
+    if (c5.gambitCharges < 3) return;
+    c5.gambitCharges = 0;
+    c5.gambitBurstFlash = 0.48;
+    var p = state.player;
+    var r = 185;
+    var dmg = state.stats.damage * 2.60;
+    for (var bi = eBulletPool.count - 1; bi >= 0; bi--) {
+      var b = eBulletPool.items[bi];
+      if (Math.hypot(b.x - p.x, b.y - p.y) <= r + (b.radius || 0)) {
+        spawnParticles(b.x, b.y, 2, '#FFD4E0', 40, 110, 2, 3.5, { decorative: true });
+        eBulletPool.freeAt(bi);
+      }
+    }
+    for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+      var e = enemyPool.items[ei];
+      if (e.burrowed) continue;
+      var dx = e.x - p.x, dy = e.y - p.y;
+      var d = Math.hypot(dx, dy);
+      if (d <= r + e.radius) {
+        var nx = d > 0.01 ? dx / d : 1, ny = d > 0.01 ? dy / d : 0;
+        damageEnemy(ei, dmg, false, nx * 150, ny * 150, { isC5Derived: true });
+      }
+    }
+    var healed = healPlayer(5);
+    if (healed > 0) spawnDmgNum(p.x, p.y - p.radius - 10, healed, false, -1, 'heal');
+    spawnRingFx(p.x, p.y, r, '#E83B68', 0.38, 6, 'ring');
+    spawnRingFx(p.x, p.y, r * 0.78, '#FFD4E0', 0.26, 3, 'ring');
+    spawnParticles(p.x, p.y, 12, '#E83B68', 80, 210, 2.5, 5, { decorative: true });
+    c5Count('gambitBursts');
+    c5Sound('bloodPactFire', 2, 0.16, 1.12, 0.9);
+  }
+
+  function c5BloodPactImpact(x, y, enemyId, baseDmg) {
+    if (!c5) return;
+    var r = 70;
+    spawnRingFx(x, y, r, '#E83B68', 0.26, 4, 'ring');
+    spawnParticles(x, y, 5, '#FFD4E0', 45, 130, 2, 4, { decorative: true });
+    c5Count('bloodPactRings');
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (e.id === enemyId || e.burrowed) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var d = Math.hypot(dx, dy);
+      if (d <= r + e.radius) {
+        var nx = d > 0.01 ? dx / d : 1, ny = d > 0.01 ? dy / d : 0;
+        damageEnemy(i, baseDmg * 0.35, false, nx * 80, ny * 80, { isC5Derived: true });
+      }
+    }
+  }
+
+  function c5IsPairLinked(idA, idB) {
+    for (var i = 0; i < c5Tethers.count; i++) {
+      var t = c5Tethers.items[i];
+      if (t.demo) continue;
+      if ((t.aId === idA && t.bId === idB) || (t.aId === idB && t.bId === idA)) return true;
+    }
+    return false;
+  }
+
+  function c5EnemyHasAnyTether(id) {
+    for (var i = 0; i < c5Tethers.count; i++) {
+      var t = c5Tethers.items[i];
+      if (!t.demo && (t.aId === id || t.bId === id)) return true;
+    }
+    return false;
+  }
+
+  function c5AddPainTether(aId, bId) {
+    if (!c5 || aId === bId || c5IsPairLinked(aId, bId)) return null;
+    var level = c5.levels.pain_tether;
+    var maxPairs = level ? level.pairs : 2;
+    var livePairs = 0;
+    for (var i = 0; i < c5Tethers.count; i++) if (!c5Tethers.items[i].demo) livePairs++;
+    if (livePairs >= maxPairs) return null;
+    if (c5Tethers.count >= c5Tethers.cap) return null;
+    var t = c5Tethers.alloc();
+    if (!t) return null;
+    t.aId = aId;
+    t.bId = bId;
+    t.maxLife = 4.5;
+    t.life = 4.5;
+    t.pulse = 0.65;
+    t.pulseFromA = true;
+    t.flash = 0.22;
+    t.demo = false;
+    c5Sound('tetherSnap', 3, 0.07, 1.0, 0.72);
+    return t;
+  }
+
+  function c5OnDirectEnemyHit(enemy, finalAmt, allowNewLink) {
+    if (!c5 || !c5.levels.pain_tether || !enemy) return;
+    var level = c5.levels.pain_tether;
+    var srcId = enemy.id;
+    var srcX = enemy.x, srcY = enemy.y;
+
+    // 1) Auto-link to nearest unlinked enemy within 145px (non-kill hits only; strictly acyclic forest)
+    if (allowNewLink !== false) {
+      var livePairs = 0;
+      for (var ti = 0; ti < c5Tethers.count; ti++) if (!c5Tethers.items[ti].demo) livePairs++;
+      if (livePairs < level.pairs) {
+        var bestUnlinked = null, bestUnlinkedD2 = 145 * 145;
+        for (var ei = 0; ei < enemyPool.count; ei++) {
+          var cand = enemyPool.items[ei];
+          if (cand.id === srcId || cand.burrowed || cand.hp <= 0) continue;
+          if (c5EnemyHasAnyTether(cand.id)) continue;
+          var dx = cand.x - srcX, dy = cand.y - srcY;
+          var d2 = dx * dx + dy * dy;
+          if (d2 > 145 * 145) continue;
+          if (!bestUnlinked || d2 < bestUnlinkedD2) {
+            bestUnlinkedD2 = d2;
+            bestUnlinked = cand;
+          }
+        }
+        if (bestUnlinked) c5AddPainTether(srcId, bestUnlinked.id);
+      }
+    }
+
+    // 2) Propagate shared damage to all linked partners (strictly non-recursive via isTetherDerived)
+    var partnerIds = [];
+    for (var pi = 0; pi < c5Tethers.count; pi++) {
+      var t = c5Tethers.items[pi];
+      if (t.demo) continue;
+      if (t.aId === srcId) {
+        t.pulse = 1.0;
+        t.pulseFromA = true;
+        partnerIds.push(t.bId);
+      } else if (t.bId === srcId) {
+        t.pulse = 1.0;
+        t.pulseFromA = false;
+        partnerIds.push(t.aId);
+      }
+    }
+    if (!partnerIds.length) return;
+    var sharedAmt = finalAmt * level.share / 100;
+    for (var k = 0; k < partnerIds.length; k++) {
+      var pIdx = c5FindEnemyIdxById(partnerIds[k]);
+      if (pIdx < 0) continue;
+      var partner = enemyPool.items[pIdx];
+      if (partner.burrowed || partner.hp <= 0) continue;
+      c5AddFloatText(partner.x, partner.y - partner.radius - 6, String(Math.max(1, Math.round(sharedAmt))), '#DCE6F5');
+      c5Count('tetherTransfers');
+      damageEnemy(pIdx, sharedAmt, false, 0, 0, { isTetherDerived: true, skipDmgNum: true });
+    }
+  }
+
+  function triggerC5TetherNetResonance(seedId, seedX, seedY, seedWasSnared) {
+    if (!c5 || !state.awakenings.tether || c5.inNetResonance) return;
+    // Collect connected component via BFS over c5Tethers (+ c5Snares)
+    var visited = {};
+    var queue = [];
+    var hasLink = !!seedWasSnared;
+    for (var i = 0; i < c5Tethers.count; i++) {
+      var t0 = c5Tethers.items[i];
+      if (!t0.demo && (t0.aId === seedId || t0.bId === seedId)) {
+        hasLink = true;
+        break;
+      }
+    }
+    if (!hasLink) {
+      for (var s0 = 0; s0 < c5Snares.count; s0++) {
+        if (!c5Snares.items[s0].demo && c5Snares.items[s0].enemyId === seedId) {
+          hasLink = true;
+          break;
+        }
+      }
+    }
+    if (!hasLink) return;
+
+    visited[seedId] = true;
+    queue.push(seedId);
+    while (queue.length) {
+      var cur = queue.shift();
+      for (var ti = 0; ti < c5Tethers.count; ti++) {
+        var t = c5Tethers.items[ti];
+        if (t.demo) continue;
+        if (t.aId === cur) {
+          t.flash = 0.45;
+          if (!visited[t.bId]) { visited[t.bId] = true; queue.push(t.bId); }
+        } else if (t.bId === cur) {
+          t.flash = 0.45;
+          if (!visited[t.aId]) { visited[t.aId] = true; queue.push(t.aId); }
+        }
+      }
+    }
+
+    // Build wave centers for all connected nodes (at most 1 detonation per node)
+    var centers = [];
+    var nodeIds = Object.keys(visited);
+    for (var ni = 0; ni < nodeIds.length; ni++) {
+      var nid = Number(nodeIds[ni]);
+      var idx = c5FindEnemyIdxById(nid);
+      if (idx >= 0) {
+        centers.push({ x: enemyPool.items[idx].x, y: enemyPool.items[idx].y });
+      } else if (nid === seedId) {
+        centers.push({ x: seedX, y: seedY });
+      }
+    }
+    if (!centers.length) return;
+
+    c5.inNetResonance = true;
+    try {
+      var waveDmg = state.stats.damage * 0.85;
+      var waveR = 75;
+      var hitMap = {};
+      for (var ci = 0; ci < centers.length; ci++) {
+        var cx = centers[ci].x, cy = centers[ci].y;
+        spawnRingFx(cx, cy, waveR, '#DCE6F5', 0.30, 3.5, 'ring');
+        spawnParticles(cx, cy, 4, '#DCE6F5', 40, 120, 2, 4, { decorative: true });
+        for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+          var e = enemyPool.items[ei];
+          if (e.burrowed || hitMap[e.id]) continue;
+          var dx = e.x - cx, dy = e.y - cy;
+          var d = Math.hypot(dx, dy);
+          if (d <= waveR + e.radius) {
+            hitMap[e.id] = true;
+            var nx = d > 0.01 ? dx / d : 1, ny = d > 0.01 ? dy / d : 0;
+            damageEnemy(ei, waveDmg, false, nx * 110, ny * 110, { isTetherDerived: true, isC5NetResonance: true });
+          }
+        }
+      }
+      c5Count('tetherNetBursts');
+      c5Sound('snareSnap', 2, 0.12, 1.15, 0.8);
+    } finally {
+      c5.inNetResonance = false;
+    }
+  }
+
+  function c5OnEnemyKilled(enemyId, ex, ey) {
+    if (!c5) return;
+    if (state.awakenings.tether) {
+      triggerC5TetherNetResonance(enemyId, ex, ey, false);
+    }
+    for (var i = c5Tethers.count - 1; i >= 0; i--) {
+      var t = c5Tethers.items[i];
+      if (!t.demo && (t.aId === enemyId || t.bId === enemyId)) c5Tethers.freeAt(i);
+    }
+    for (var j = c5Snares.count - 1; j >= 0; j--) {
+      var s = c5Snares.items[j];
+      if (!s.demo && s.enemyId === enemyId) c5Snares.freeAt(j);
+    }
+  }
+
+  function c5DetonateSnareSnap(eIdx, mx, my, dmg, enemyId, ex, ey) {
+    if (c5CrossBlasts.count === c5CrossBlasts.cap) c5CrossBlasts.freeAt(0);
+    var cb = c5CrossBlasts.alloc();
+    if (cb) { cb.x = mx; cb.y = my; cb.radius = 80; cb.maxLife = 0.30; cb.life = 0.30; }
+    spawnRingFx(mx, my, 80, '#DCE6F5', 0.28, 4, 'ring');
+    spawnParticles(mx, my, 7, '#DCE6F5', 55, 160, 2, 4, { decorative: true });
+    c5Count('snareSnaps');
+    c5Sound('snareSnap', 2, 0.12, 1.0, 0.85);
+    var snappedHit = false;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var oe = enemyPool.items[i];
+      if (oe.burrowed) continue;
+      var isSnapped = oe.id === enemyId;
+      var d = Math.hypot(oe.x - mx, oe.y - my);
+      if (isSnapped || d <= 80 + oe.radius) {
+        if (isSnapped) snappedHit = true;
+        var dx = oe.x - mx, dy = oe.y - my;
+        var dn = Math.hypot(dx, dy) || 1;
+        damageEnemy(i, dmg, false, (dx / dn) * 90, (dy / dn) * 90, { isC5Derived: true });
+      }
+    }
+    if (state.awakenings.tether && enemyId >= 0) {
+      triggerC5TetherNetResonance(enemyId, ex, ey, true);
+    }
+    return snappedHit;
+  }
+
+  function updateC5PreCombat(dt) {
+    var p = state.player;
+    c5.hurtThisFrame = false;
+    if (c5.tideRingFlash > 0) c5.tideRingFlash = Math.max(0, c5.tideRingFlash - dt);
+    if (c5.grazeFlash > 0) c5.grazeFlash = Math.max(0, c5.grazeFlash - dt);
+    if (c5.gambitBurstFlash > 0) c5.gambitBurstFlash = Math.max(0, c5.gambitBurstFlash - dt);
+
+    // Detect external state.tidePhase transition automatically if C4 phase system is present
+    var snap = getC5TidePhaseSnapshot();
+    if (snap.enabled && snap.phaseId && c5.lastTidePhaseId && snap.phaseId !== c5.lastTidePhaseId) {
+      c5OnTidePhaseTransition(c5.lastTidePhaseId, snap.phaseId);
+    } else if (snap.enabled && snap.phaseId && !c5.lastTidePhaseId) {
+      c5.lastTidePhaseId = snap.phaseId;
+    }
+
+    // 1) surge_crest cycle & crest timer
+    if (c5.crestTimer > 0) c5.crestTimer = Math.max(0, c5.crestTimer - dt);
+    if (c5.levels.surge_crest) {
+      var cycleDur = c5GetSurgeCycleDur();
+      c5.surgeCycleTimer += dt;
+      if (c5.surgeCycleTimer >= cycleDur) {
+        c5.surgeCycleTimer -= cycleDur;
+        triggerC5SurgeCrest();
+      }
+    }
+
+    // 2) awaken_tide 12s fallback bullet clear when tide_phase is disabled
+    if (state.awakenings.tide && !snap.enabled) {
+      c5.tideAwakenAt -= dt;
+      if (c5.tideAwakenAt <= 0) {
+        c5.tideAwakenAt = 12.0;
+        triggerC5TideAwakenClear();
+      }
+    }
+
+    // 3) Update active surge waves
+    var surgeSpd = 450;
+    for (var si = c5Surges.count - 1; si >= 0; si--) {
+      if (si >= c5Surges.count) continue;
+      var w = c5Surges.items[si];
+      w.dist += surgeSpd * dt;
+      w.x = w.startX + w.dirX * w.dist;
+      w.y = w.startY + w.dirY * w.dist;
+      var perpX = -w.dirY, perpY = w.dirX;
+      var halfW = w.width * 0.5;
+      for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+        var e = enemyPool.items[ei];
+        if (e.burrowed || w.hitIds.indexOf(e.id) !== -1) continue;
+        var relX = e.x - w.startX, relY = e.y - w.startY;
+        var along = relX * w.dirX + relY * w.dirY;
+        var across = Math.abs(relX * perpX + relY * perpY);
+        if (Math.abs(along - w.dist) <= 28 + e.radius && across <= halfW + e.radius) {
+          w.hitIds.push(e.id);
+          damageEnemy(ei, w.damage, false, w.dirX * w.kb, w.dirY * w.kb, { isC5Wave: true });
+        }
+      }
+      if (w.dist >= w.maxDist) {
+        var retOriginX = w.x, retOriginY = w.y, retDirX = -w.dirX, retDirY = -w.dirY;
+        var retDmg = w.damage * 0.60, retWidth = w.width * 0.85, wasReturn = w.isReturn;
+        w.hitIds.length = 0;
+        c5Surges.freeAt(si);
+        if (!wasReturn && state.awakenings.tide) {
+          spawnC5SurgeWave(retDirX, retDirY, true, retOriginX, retOriginY, retDmg, retWidth);
+        }
+      }
+    }
+
+    // 4) ebb_undertow periodic spawn & pool updates
+    if (c5.levels.ebb_undertow) {
+      if (state.time >= c5.ebbAt) {
+        c5.ebbAt = state.time + c5.levels.ebb_undertow.every;
+        var nearE = findNearestEnemy(p.x, p.y, 260);
+        var tx = nearE ? nearE.x : (p.x + p.faceX * 150);
+        var ty = nearE ? nearE.y : (p.y + p.faceY * 150);
+        spawnC5TidePool(tx, ty);
+      }
+    }
+    for (var pi = c5TidePools.count - 1; pi >= 0; pi--) {
+      if (pi >= c5TidePools.count) continue;
+      var pool = c5TidePools.items[pi];
+      pool.phase += dt * 4.5;
+      pool.life -= dt;
+      for (var pei = 0; pei < enemyPool.count; pei++) {
+        var pe = enemyPool.items[pei];
+        if (pe.burrowed) continue;
+        var pdx = pool.x - pe.x, pdy = pool.y - pe.y;
+        var pd = Math.hypot(pdx, pdy);
+        if (pd <= pool.radius + pe.radius) {
+          c5Foe(pe).ebbUntil = Math.max(c5Foe(pe).ebbUntil, state.time + 0.12);
+          if (pd > 6) {
+            var pullStep = Math.min(pd - 4, ((pe.isElite || pe.type === 'boss') ? 14 : 42) * dt);
+            pe.x = clamp(pe.x + (pdx / pd) * pullStep, 12, W - 12);
+            pe.y = clamp(pe.y + (pdy / pd) * pullStep, 76, H - 12);
+          }
+        }
+      }
+      if (pool.life <= 0) {
+        var px = pool.x, py = pool.y, pr = pool.radius, pdmg = pool.damage;
+        c5TidePools.freeAt(pi);
+        c5Count('tideEbbPops');
+        c5Sound('tideEbbPop', 2, 0.14, 1.0, 0.85);
+        spawnRingFx(px, py, pr, '#E6F4FF', 0.30, 4.5, 'ring');
+        spawnRingFx(px, py, pr * 0.72, '#3B82FF', 0.24, 3.5, 'ring');
+        spawnParticles(px, py, 10, '#3B82FF', 55, 165, 2.5, 4.5, { decorative: true });
+        for (var kei = enemyPool.count - 1; kei >= 0; kei--) {
+          var ke = enemyPool.items[kei];
+          if (ke.burrowed) continue;
+          var kdx = ke.x - px, kdy = ke.y - py;
+          var kd = Math.hypot(kdx, kdy);
+          if (kd <= pr + 20 + ke.radius) {
+            var knx = kd > 0.01 ? kdx / kd : 1, kny = kd > 0.01 ? kdy / kd : 0;
+            damageEnemy(kei, pdmg, false, knx * 120, kny * 120, { isC5Wave: true });
+          }
+        }
+        // Sweep XP gems within pool + 180px directly toward player's feet
+        var sweepR = pr + 180;
+        var sweepR2 = sweepR * sweepR;
+        for (var gi = 0; gi < gemPool.count; gi++) {
+          var g = gemPool.items[gi];
+          if (g.kind !== 'xp') continue;
+          var gdx = g.x - px, gdy = g.y - py;
+          if (gdx * gdx + gdy * gdy <= sweepR2) {
+            g.magnetized = true;
+            g.magSpeed = Math.max(g.magSpeed || 0, 540);
+          }
+        }
+        // Slack phase bonus: condense 2 free XP gems at center
+        if (snap.enabled && snap.phaseId === 'slack') {
+          spawnGem(px - 8, py, 1, 'xp');
+          spawnGem(px + 8, py, 1, 'xp');
+          c5Count('tideSlackGems');
+        }
+        // Awakening: extra 150px shore-crash outward push wave
+        if (state.awakenings.tide) {
+          var shoreR = 150;
+          spawnRingFx(px, py, shoreR, '#3B82FF', 0.36, 5, 'ring');
+          for (var sei = enemyPool.count - 1; sei >= 0; sei--) {
+            var se = enemyPool.items[sei];
+            if (se.burrowed) continue;
+            var sdx = se.x - px, sdy = se.y - py;
+            var sd = Math.hypot(sdx, sdy);
+            if (sd <= shoreR + se.radius) {
+              var snx = sd > 0.01 ? sdx / sd : 1, sny = sd > 0.01 ? sdy / sd : 0;
+              damageEnemy(sei, state.stats.damage * 0.65, false, snx * 165, sny * 165, { isC5Derived: true });
+            }
+          }
+          c5Count('tideShoreWaves');
+        }
+      }
+    }
+
+    // 5) Update pain_tether links
+    for (var ti = c5Tethers.count - 1; ti >= 0; ti--) {
+      if (ti >= c5Tethers.count) continue;
+      var t = c5Tethers.items[ti];
+      t.life -= dt;
+      if (t.pulse > 0) t.pulse = Math.max(0, t.pulse - dt * 3.8);
+      if (t.flash > 0) t.flash = Math.max(0, t.flash - dt);
+      if (t.life <= 0) { c5Tethers.freeAt(ti); continue; }
+      if (t.demo) continue;
+      var aIdx = c5FindEnemyIdxById(t.aId);
+      var bIdx = c5FindEnemyIdxById(t.bId);
+      if (aIdx < 0 || bIdx < 0) { c5Tethers.freeAt(ti); continue; }
+      var ea = enemyPool.items[aIdx], eb = enemyPool.items[bIdx];
+      if (Math.hypot(ea.x - eb.x, ea.y - eb.y) > 260) { c5Tethers.freeAt(ti); }
+    }
+
+    // 6) Update snare_line elastic tethers
+    if (c5.levels.snare_line) {
+      var sLevel = c5.levels.snare_line;
+      for (var sni = c5Snares.count - 1; sni >= 0; sni--) {
+        if (sni >= c5Snares.count) continue;
+        var sn = c5Snares.items[sni];
+        if (sn.demo) {
+          sn.life -= dt;
+          if (sn.life <= 0) {
+            var dmx = p.x + sn.dx * 0.5, dmy = p.y + sn.dy * 0.5;
+            c5Snares.freeAt(sni);
+            c5DetonateSnareSnap(-1, dmx, dmy, state.stats.damage * sLevel.damage / 100, -1, p.x + sn.dx, p.y + sn.dy);
+          }
+          continue;
+        }
+        var seIdx = c5FindEnemyIdxById(sn.enemyId);
+        if (seIdx < 0 || enemyPool.items[seIdx].burrowed) {
+          c5Snares.freeAt(sni);
+          continue;
+        }
+        var seObj = enemyPool.items[seIdx];
+        var sDist = Math.hypot(seObj.x - p.x, seObj.y - p.y);
+        if (sDist > 215) {
+          var sEid = seObj.id;
+          c5Snares.freeAt(sni);
+          c5Foe(seObj).snareCdUntil = state.time + 2.5;
+          var mx = (p.x + seObj.x) * 0.5, my = (p.y + seObj.y) * 0.5;
+          if (!seObj.isElite && seObj.type !== 'boss') {
+            var pullD = Math.min(70, Math.max(0, sDist - p.radius - seObj.radius - 4));
+            var pnx = (p.x - seObj.x) / (sDist || 1), pny = (p.y - seObj.y) / (sDist || 1);
+            seObj.x = clamp(seObj.x + pnx * pullD, 12, W - 12);
+            seObj.y = clamp(seObj.y + pny * pullD, 76, H - 12);
+          }
+          applyEnemyStatus(seObj, 'unbalance', 0.7);
+          c5DetonateSnareSnap(seIdx, mx, my, state.stats.damage * sLevel.damage / 100, sEid, seObj.x, seObj.y);
+        }
+      }
+      // Attach new snares up to sLevel.count within 155px
+      var liveSnares = 0;
+      for (var lsi = 0; lsi < c5Snares.count; lsi++) if (!c5Snares.items[lsi].demo) liveSnares++;
+      while (liveSnares < sLevel.count && c5Snares.count < c5Snares.cap) {
+        var bestSn = null, bestSnD2 = 155 * 155;
+        for (var cei = 0; cei < enemyPool.count; cei++) {
+          var ce = enemyPool.items[cei];
+          if (ce.burrowed || ce.hp <= 0) continue;
+          if (c5Foe(ce).snareCdUntil > state.time) continue;
+          var alreadySn = false;
+          for (var asi = 0; asi < c5Snares.count; asi++) {
+            if (!c5Snares.items[asi].demo && c5Snares.items[asi].enemyId === ce.id) { alreadySn = true; break; }
+          }
+          if (alreadySn) continue;
+          var cdx = ce.x - p.x, cdy = ce.y - p.y;
+          var cd2 = cdx * cdx + cdy * cdy;
+          if (cd2 < bestSnD2) { bestSnD2 = cd2; bestSn = ce; }
+        }
+        if (!bestSn) break;
+        var ns = c5Snares.alloc();
+        if (!ns) break;
+        ns.enemyId = bestSn.id;
+        ns.demo = false;
+        ns.life = 0;
+        ns.maxLife = 0;
+        liveSnares++;
+        c5Sound('tetherSnap', 3, 0.07, 1.08, 0.72);
+      }
+    }
+
+    // 7) Update C5 floating texts & cross blasts
+    for (var fi = c5FloatTexts.count - 1; fi >= 0; fi--) {
+      var ft = c5FloatTexts.items[fi];
+      ft.life -= dt;
+      ft.y += ft.vy * dt;
+      if (ft.life <= 0) c5FloatTexts.freeAt(fi);
+    }
+    for (var cbi = c5CrossBlasts.count - 1; cbi >= 0; cbi--) {
+      var cb = c5CrossBlasts.items[cbi];
+      cb.life -= dt;
+      if (cb.life <= 0) c5CrossBlasts.freeAt(cbi);
+    }
+  }
+
+  function updateC5Graze() {
+    if (!c5 || !c5.levels.graze_spark) return;
+    var p = state.player;
+    if (c5.hurtThisFrame || state.time < c5.grazeReadyAt) return;
+    if (p.invuln > 0 && !state.dash.dashing) return;
+    var grazeR = p.radius + 40;
+    var threatX = 0, threatY = 0, grazed = false;
+
+    for (var bi = 0; bi < eBulletPool.count; bi++) {
+      var b = eBulletPool.items[bi];
+      var d = Math.hypot(b.x - p.x, b.y - p.y);
+      if (d <= grazeR + (b.radius || 0)) {
+        grazed = true;
+        threatX = b.x; threatY = b.y;
+        break;
+      }
+    }
+    if (!grazed) {
+      for (var ei = 0; ei < enemyPool.count; ei++) {
+        var e = enemyPool.items[ei];
+        if (e.burrowed || e.hp <= 0) continue;
+        var ed = Math.hypot(e.x - p.x, e.y - p.y);
+        if (ed <= grazeR + e.radius) {
+          grazed = true;
+          threatX = e.x; threatY = e.y;
+          break;
+        }
+      }
+    }
+    if (!grazed) return;
+
+    var level = c5.levels.graze_spark;
+    c5.grazeReadyAt = state.time + 0.35;
+    c5.grazeFlash = 0.28;
+    var targetIdx = -1, bestD2 = 260 * 260;
+    for (var ti = 0; ti < enemyPool.count; ti++) {
+      var te = enemyPool.items[ti];
+      if (te.burrowed || te.hp <= 0) continue;
+      var tdx = te.x - p.x, tdy = te.y - p.y;
+      var td2 = tdx * tdx + tdy * tdy;
+      if (td2 < bestD2) { bestD2 = td2; targetIdx = ti; }
+    }
+    if (targetIdx >= 0) {
+      var tgt = enemyPool.items[targetIdx];
+      var gx = tgt.x, gy = tgt.y;
+      var gd = Math.hypot(gx - p.x, gy - p.y) || 1;
+      spawnLightningArc([{ x: p.x, y: p.y }, { x: gx, y: gy }], true, false, '#E83B68');
+      damageEnemy(targetIdx, state.stats.damage * level.damage / 100, false, ((gx - p.x) / gd) * 75, ((gy - p.y) / gd) * 75, { isC5Wave: true });
+    } else {
+      spawnLightningArc([{ x: p.x, y: p.y }, { x: threatX, y: threatY }], true, false, '#E83B68');
+    }
+    spawnGem(clamp(p.x + p.faceX * 16, 14, W - 14), clamp(p.y + p.faceY * 16, 78, H - 14), 1, 'xp');
+    spawnRingFx(p.x, p.y, grazeR, '#E83B68', 0.24, 3.5, 'ring');
+    c5Count('grazeProcs');
+    c5Sound('grazeSnap', 2, 0.14, 1.0, 0.85);
+    if (state.awakenings.gambit) triggerC5GambitCrystal();
+  }
+
+  function showcaseC5Buff(id) {
+    if (!c5) refreshC5BuffStats(state.buffs);
+    if (!c5) return;
+    var p = state.player;
+    var ax = p.faceX, ay = p.faceY;
+    if (id === 'surge_crest') {
+      c5.surgeCycleTimer = 0;
+      triggerC5SurgeCrest();
+    } else if (id === 'ebb_undertow') {
+      var near = findNearestEnemy(p.x, p.y, 260);
+      spawnC5TidePool(near ? near.x : (p.x + ax * 150), near ? near.y : (p.y + ay * 150));
+      c5.ebbAt = state.time + c5.levels.ebb_undertow.every;
+    } else if (id === 'graze_spark') {
+      c5.grazeFlash = 0.36;
+      var gTgtIdx = -1, gBestD2 = 260 * 260;
+      for (var gi = 0; gi < enemyPool.count; gi++) {
+        var ge = enemyPool.items[gi];
+        if (ge.burrowed || ge.hp <= 0) continue;
+        var gd2 = (ge.x - p.x) * (ge.x - p.x) + (ge.y - p.y) * (ge.y - p.y);
+        if (gd2 < gBestD2) { gBestD2 = gd2; gTgtIdx = gi; }
+      }
+      if (gTgtIdx >= 0) {
+        var gTgt = enemyPool.items[gTgtIdx];
+        spawnLightningArc([{ x: p.x, y: p.y }, { x: gTgt.x, y: gTgt.y }], true, false, '#E83B68');
+        damageEnemy(gTgtIdx, state.stats.damage * c5.levels.graze_spark.damage / 100, false, ax * 60, ay * 60, { isC5Wave: true });
+      } else {
+        spawnLightningArc([{ x: p.x, y: p.y }, { x: p.x + ax * 115, y: p.y + ay * 115 }], true, false, '#E83B68');
+      }
+      spawnRingFx(p.x, p.y, p.radius + 40, '#E83B68', 0.34, 4, 'ring');
+      c5Sound('grazeSnap', 2, 0.14, 1.0, 0.85);
+    } else if (id === 'blood_pact') {
+      firePlayerVolley(true, 'blood_pact');
+    } else if (id === 'pain_tether') {
+      var linked = 0;
+      var used = {};
+      for (var a = 0; a < enemyPool.count && linked < 2; a++) {
+        var ea = enemyPool.items[a];
+        if (ea.burrowed || ea.hp <= 0 || used[ea.id]) continue;
+        var bestB = null, bestBD2 = 240 * 240;
+        for (var b = a + 1; b < enemyPool.count; b++) {
+          var eb = enemyPool.items[b];
+          if (eb.burrowed || eb.hp <= 0 || used[eb.id]) continue;
+          var d2 = (ea.x - eb.x) * (ea.x - eb.x) + (ea.y - eb.y) * (ea.y - eb.y);
+          if (d2 < bestBD2) { bestBD2 = d2; bestB = eb; }
+        }
+        if (bestB && c5AddPainTether(ea.id, bestB.id)) {
+          used[ea.id] = true; used[bestB.id] = true;
+          linked++;
+        }
+      }
+      if (linked === 0) {
+        var dt = c5Tethers.alloc();
+        if (dt) {
+          dt.aId = -1; dt.bId = -1; dt.demo = true;
+          dt.ax = clamp(p.x + ax * 65 - ay * 42, 20, W - 20);
+          dt.ay = clamp(p.y + ay * 65 + ax * 42, 82, H - 20);
+          dt.bx = clamp(p.x + ax * 95 + ay * 42, 20, W - 20);
+          dt.by = clamp(p.y + ay * 95 - ax * 42, 82, H - 20);
+          dt.maxLife = 1.6; dt.life = 1.6; dt.pulse = 1.0; dt.pulseFromA = true; dt.flash = 0.4;
+          c5Sound('tetherSnap', 3, 0.07, 1.0, 0.72);
+        }
+      }
+    } else if (id === 'snare_line') {
+      var bestS = null, bestSD2 = 155 * 155;
+      for (var si = 0; si < enemyPool.count; si++) {
+        var se = enemyPool.items[si];
+        if (se.burrowed || se.hp <= 0) continue;
+        var sd2 = (se.x - p.x) * (se.x - p.x) + (se.y - p.y) * (se.y - p.y);
+        if (sd2 < bestSD2) { bestSD2 = sd2; bestS = se; }
+      }
+      if (bestS && c5Snares.count < c5Snares.cap) {
+        var sn = c5Snares.alloc();
+        if (sn) { sn.enemyId = bestS.id; sn.demo = false; sn.life = 0; sn.maxLife = 0; c5Sound('tetherSnap', 3, 0.07, 1.08, 0.72); }
+      } else if (c5Snares.count < c5Snares.cap) {
+        var dsn = c5Snares.alloc();
+        if (dsn) {
+          dsn.enemyId = -1; dsn.demo = true;
+          dsn.dx = ax * 130; dsn.dy = ay * 130;
+          dsn.maxLife = 0.75; dsn.life = 0.75;
+          c5Sound('tetherSnap', 3, 0.07, 1.08, 0.72);
+        }
+      }
+    }
+  }
+
   function spawnTurretAtPlayer() {
     // Enforce cap = 3 active turrets
     var activeTurrets = 0;
@@ -6842,7 +9746,7 @@
       }
     }
     if (activeTurrets >= 3 && oldestIdx >= 0) {
-      deployPool.freeAt(oldestIdx);
+      retireC1Building(deployPool, oldestIdx);
     }
 
     var t = deployPool.alloc();
@@ -6873,6 +9777,10 @@
     addTrauma(0.22);
     spawnRingFx(t.x, t.y, 48, '#E8A33D', 0.28, 4, 'ring');
     spawnParticles(t.x, t.y, 8, '#E8A33D', 60, 150, 3, 5, { decorative: true });
+    t.evoRootBonus = 0;
+    t.evoExtended = false;
+    t.evoAim = Math.atan2(state.player.faceY, state.player.faceX);
+    return t;
   }
 
   function spawnTreeAtPlayer() {
@@ -6910,6 +9818,10 @@
     addTrauma(0.16);
     spawnRingFx(tr.x, tr.y, 44, '#8BD450', 0.28, 3, 'ring');
     spawnParticles(tr.x, tr.y, 8, '#3CF0B0', 50, 130, 3, 5, { decorative: true });
+    tr.evoBiteLoss = 0;
+    tr.evoEmergencyFruits = 0;
+    tr.evoShake = 0;
+    return tr;
   }
 
   function updateMoneytreeHpField() {
@@ -6935,36 +9847,31 @@
       var d = deployPool.items[i];
       if (d.hitFlash > 0) d.hitFlash = Math.max(0, d.hitFlash - dt);
 
-      // Resonance res_sapper (工兵加速): player within 100px grants 2s haste (+40% fire/spawn rate)
-      if (state.resonances.res_sapper) {
-        var spDx = state.player.x - d.x;
-        var spDy = state.player.y - d.y;
-        if (spDx * spDx + spDy * spDy <= 100 * 100) {
-          if (d.hasteTimer <= 0) {
-            state.resonanceFx.sapperHasteProcs++;
-            spawnRingFx(d.x, d.y, 28, '#2EE6C8', 0.24, 3, 'ring');
-          }
-          d.hasteTimer = 2.0;
-        } else if (d.hasteTimer > 0) {
-          d.hasteTimer = Math.max(0, d.hasteTimer - dt);
-        }
-      } else if (d.hasteTimer > 0) {
-        d.hasteTimer = Math.max(0, d.hasteTimer - dt);
-      }
+      updateSapperHaste(d, dt);
       var sapperMul = d.hasteTimer > 0 ? 1.40 : 1.0;
+      if (c1Pylons.count) sapperMul *= c1PylonRate(d.x, d.y);
 
       if (d.kind === 'turret') {
         activeTurrets++;
         d.life -= dt;
-        if (d.life <= 0) {
+        if (d.life <= 0 || (d.hp <= 0 && (c1 || isWeaponEvolved('w_nailturret')))) {
           spawnParticles(d.x, d.y, 6, '#E8A33D', 40, 100, 2, 4, { decorative: true });
-          deployPool.freeAt(i);
+          retireC1Building(deployPool, i);
           activeTurrets--;
           continue;
         }
         // Rooting growth: +12% dmg per 5s alive, cap +60% (5 layers, ROUND4 §1.6)
         var aliveSec = Math.max(0, state.time - d.plantedAt);
-        d.rootLayers = Math.min(5, Math.floor(aliveSec / 5));
+        var evoTurret = isWeaponEvolved('w_nailturret');
+        d.rootLayers = Math.min(5, Math.floor(aliveSec / 5) + (evoTurret ? d.evoRootBonus : 0));
+        if (evoTurret && d.rootLayers === 5 && !d.evoExtended) {
+          d.evoExtended = true;
+          d.life += 8;
+          d.maxLife += 8;
+          state.evo.fx.turretExtensions++;
+          spawnRingFx(d.x, d.y, 37, '#FFD23C', 0.42, 4, 'ring');
+        }
+        if (state.forcedRunIndex === null && d.rootLayers >= 3) recordWeaponEvoProf('w_nailturret', d.rootLayers, 'max');
         var rootBonus = d.rootLayers * 0.12;
         if (rootBonus > maxRootBonus) maxRootBonus = rootBonus;
 
@@ -6979,7 +9886,22 @@
             var dist = Math.hypot(dx, dy) || 1;
             var tDmg = state.stats.damage * 0.60 * getWeaponStackDmgMul(turretStacks) * (1 + rootBonus) * turretMods.staticDmgMul;
             state.weaponFx.turretLastShotDmg = Number((tDmg * getBuildAwakeningDmgMul()).toFixed(2));
-            spawnPlayerBullet(
+            if (evoTurret && d.rootLayers >= 2) {
+              var turretAim = Math.atan2(dy, dx);
+              d.evoAim = turretAim;
+              var turretShotSpeed = state.stats.projSpeed * 0.92;
+              for (var barrel = -1; barrel <= 1; barrel += 2) {
+                var turretAng = turretAim + barrel * 0.035;
+                spawnPlayerBullet(
+                  d.x - Math.sin(turretAim) * barrel * 5, d.y + Math.cos(turretAim) * barrel * 5,
+                  Math.cos(turretAng) * turretShotSpeed, Math.sin(turretAng) * turretShotSpeed,
+                  tDmg * 0.62, Math.max(4.5, state.stats.projSize * 0.85),
+                  state.stats.pierce + turretMods.extraPierce, state.stats.knockback * 0.65,
+                  true, { weaponId: 'w_nailturret', critChance: turretMods.extraCrit, isEvoDerived: barrel > 0 }
+                );
+              }
+              state.evo.fx.turretTwinShots++;
+            } else spawnPlayerBullet(
               d.x, d.y,
               (dx / dist) * (state.stats.projSpeed * 0.92),
               (dy / dist) * (state.stats.projSpeed * 0.92),
@@ -7000,10 +9922,11 @@
         if (d.hp <= 0) {
           spawnRingFx(d.x, d.y, 38, '#FF8C24', 0.25, 3, 'ring');
           spawnParticles(d.x, d.y, 6, '#8BD450', 40, 110, 2, 4, { decorative: true });
-          deployPool.freeAt(i);
+          retireC1Building(deployPool, i);
           continue;
         }
         activeTrees++;
+        if (d.evoShake > 0) d.evoShake = Math.max(0, d.evoShake - dt);
         var age = Math.max(0, state.time - d.plantedAt);
         var newStage = Math.min(3, Math.floor(age / 10)); // 3 stages, 10s each (§6)
         if (newStage > d.stage) {
@@ -7019,13 +9942,18 @@
           d.fruitTimer += dt * treeMods.fireRateMul * sapperMul;
           if (d.fruitTimer >= 8.0) { // Mature: drops 1 crystal fruit (= 3 XP) every 8s
             d.fruitTimer -= 8.0;
-            var fa = simRng() * Math.PI * 2;
-            spawnGem(
-              clamp(d.x + Math.cos(fa) * 22, 16, W - 16),
-              clamp(d.y + Math.sin(fa) * 22, 80, H - 16),
-              3,
-              'fruit'
-            );
+            if (isWeaponEvolved('w_moneytree')) {
+              dropEvoTreeFruit(d, false);
+            } else {
+              var fa = simRng() * Math.PI * 2;
+              var normalFruit = spawnGem(
+                clamp(d.x + Math.cos(fa) * 22, 16, W - 16),
+                clamp(d.y + Math.sin(fa) * 22, 80, H - 16),
+                3,
+                'fruit'
+              );
+              if (normalFruit && state.forcedRunIndex === null) recordWeaponEvoProf('w_moneytree', 1);
+            }
             state.weaponFx.moneytreeFruits++;
             spawnParticles(d.x, d.y - 8, 6, '#3CF0B0', 40, 110, 2, 4, { decorative: true });
           }
@@ -7040,7 +9968,7 @@
           var deadX = d.x;
           var deadY = d.y;
           var deadKind = d.kind;
-          deployPool.freeAt(i);
+          retireC1Building(deployPool, i);
           if (deadKind === 'bombtower') {
             triggerBombtowerExplosion(deadX, deadY, bStacks, bMods);
           } else {
@@ -7067,8 +9995,16 @@
               var teslaCritCh = clamp(state.stats.critChance + bMods.extraCrit, 0, 0.95);
               var teslaCrit = teslaCritCh > 0 && simRng() < teslaCritCh;
               var teslaDmg = teslaCrit ? teslaBase * state.stats.critMul : teslaBase;
-              if (te.isElite || te.type === 'boss') {
-                state.weaponFx.teslaEliteStrikes++;
+              var priorityStrike = te.isElite || te.type === 'boss';
+              if (priorityStrike) state.weaponFx.teslaEliteStrikes++;
+              if (state.forcedRunIndex === null) recordWeaponEvoProf('w_tesla', 1);
+              var evoTesla = isWeaponEvolved('w_tesla');
+              if (evoTesla && !priorityStrike) {
+                state.evo.delayed.push({ kind: 'tesla', time: 0.25, x: tx, y: ty,
+                  targetId: teId, damage: teslaDmg * 0.60, crit: teslaCrit });
+                spawnRingFx(tx, ty - 24, 15, '#C1F6FF', 0.25, 3, 'ring');
+                spawnDmgNum(tx, ty - 29, 'ϟ', false, -1, 'pickup');
+                continue;
               }
               var teDead = damageEnemy(tRes.idx, teslaDmg, teslaCrit, 0, 0, { weaponId: 'w_tesla' });
               if (!teDead && tRes.idx < enemyPool.count && enemyPool.items[tRes.idx].id === teId) {
@@ -7077,7 +10013,7 @@
               spawnLightningArc([
                 { x: tx, y: Math.max(24, ty - 150) },
                 { x: tx, y: ty }
-              ], !!(te.isElite || te.type === 'boss'));
+              ], evoTesla ? priorityStrike : !!(te.isElite || te.type === 'boss'));
               spawnLightningArc([
                 { x: d.x, y: d.y - 16 },
                 { x: tx, y: ty }
@@ -7085,6 +10021,7 @@
               spawnRingFx(tx, ty, 32, '#6BE0FF', 0.24, 3.5, 'ring');
               spawnParticles(tx, ty, 5, '#6BE0FF', 50, 140, 2.5, 4.5, { decorative: true });
               AudioEngine.playSfx('teslaStrike', 2);
+              if (evoTesla && priorityStrike) resolveTeslaEvoStrike(tx, ty, teslaDmg, teslaCrit, teId, true);
             } else {
               d.fireTimer = 0.14;
             }
@@ -7100,6 +10037,11 @@
               var my = mTarget.y;
               var mDist = Math.hypot(mx - d.x, my - d.y);
               var mDur = clamp(mDist / 380, 0.34, 0.68);
+              if (d.evoMortarShowcase) {
+                // First echo fits in 1.20s including the 0.25s reset and 0.45s echo delay.
+                mDur = Math.min(mDur, 1.20 - 0.25 - 0.45);
+                d.evoMortarShowcase = false;
+              }
               var mDmg = state.stats.damage * 1.30 * getWeaponStackDmgMul(bStacks) * bMods.staticDmgMul;
               var mCritCh = clamp(state.stats.critChance + bMods.extraCrit, 0, 0.95);
               spawnPlayerBullet(
@@ -7110,6 +10052,7 @@
                 {
                   weaponId: 'w_mortar',
                   kind: 'mortar_shell',
+                  evoFlight: isWeaponEvolved('w_mortar'),
                   color: '#E8A33D',
                   critChance: mCritCh,
                   lobStartX: d.x, lobStartY: d.y - 10,
@@ -7119,6 +10062,8 @@
                 }
               );
               state.weaponFx.mortarShots++;
+              if (state.forcedRunIndex === null) recordWeaponEvoProf('w_mortar', 1);
+              if (isWeaponEvolved('w_mortar')) spawnRingFx(d.x, d.y, 180, '#E8A33D', 0.25, 1.5, 'ring');
               d.popScale = 1.24;
               new window.TWEEN.Tween(d, tweenGroup)
                 .to({ popScale: 1.0 }, 200)
@@ -7148,6 +10093,11 @@
             }
             if (d.pulseTimer <= 0) {
               d.pulseTimer = 0;
+              if (state.forcedRunIndex === null) recordWeaponEvoProf('w_vacuum', 1);
+              if (isWeaponEvolved('w_vacuum')) {
+                state.evo.fields.push({ kind: 'vacuum', x: d.x, y: d.y, time: 1.4, duration: 1.4 });
+                state.evo.fx.vacuumEyes++;
+              }
               var vacBase = state.stats.damage * 0.40 * getWeaponStackDmgMul(bStacks) * bMods.staticDmgMul;
               var vacCritCh = clamp(state.stats.critChance + bMods.extraCrit, 0, 0.95);
               for (var vi2 = enemyPool.count - 1; vi2 >= 0; vi2--) {
@@ -7258,6 +10208,9 @@
       if (ownedB && !stageCActive[bk]) {
         respMap[bk] = (respMap[bk] || 0) + dt;
         var respDelay = ((bk === 'wall') ? 8.0 : 6.0) * redeployMul;
+        // The core must have detonated before its time credit is applied.
+        if (bk === 'bombtower' && isWeaponEvolved('w_bombtower') &&
+            state.evo.delayed.some(function (fx) { return fx.kind === 'bombcore'; })) continue;
         if (respMap[bk] >= respDelay) {
           respMap[bk] = 0;
           spawnStageCBuilding(bk);
@@ -7393,7 +10346,9 @@
     var p = state.player;
     var offDist = (kind === 'wall') ? 36 : 26;
     var ang;
-    if (kind === 'wall') {
+    if (kind === 'wall' && isWeaponEvolved('w_wall')) {
+      ang = Math.atan2(p.faceY, p.faceX);
+    } else if (kind === 'wall') {
       var ne = findNearestEnemy(p.x, p.y, 400);
       ang = ne ? Math.atan2(ne.y - p.y, ne.x - p.x) : Math.atan2(p.faceY, p.faceX);
     } else {
@@ -7415,6 +10370,8 @@
     d.hasteTimer = 0;
     d.pulseTimer = 0;
     d.pulseDur = 0.80;
+    d.evoFuseGlow = 0;
+    d.evoMortarShowcase = false;
     d.radius = (kind === 'wall') ? 22 : 16;
     d.popScale = 0.3;
 
@@ -7446,6 +10403,12 @@
     var critCh = clamp(state.stats.critChance + (mods ? mods.extraCrit : 0), 0, 0.95);
 
     state.weaponFx.bombtowerBlasts++;
+    if (state.forcedRunIndex === null) recordWeaponEvoProf('w_bombtower', 1, 'max');
+    if (isWeaponEvolved('w_bombtower')) {
+      state.evo.delayed.push({ kind: 'bombcore', time: 0.75, x: bx, y: by,
+        damage: baseDmg * 0.55, critChance: critCh, knockback: 240, weaponId: 'w_bombtower', isEvoDerived: true });
+      state.evo.fx.bombtowerCores++;
+    }
     spawnRingFx(bx, by, radius, '#FF5436', 0.38, 7, 'ring');
     spawnRingFx(bx, by, radius * 0.60, '#FFD23C', 0.26, 4.5, 'ring');
     spawnParticles(bx, by, getParticleBudget().killCount, '#FF7A36', 80, 250, 4, 7.5, { isKill: true });
@@ -7505,12 +10468,12 @@
     var mods = getWeaponAffixMods('w_mines');
     var pSpd = Math.hypot(p.vx, p.vy);
     var mx, my;
-    if (pSpd > 25) {
+    if (pSpd > 25 && atExactOffset !== 'left' && atExactOffset !== 'right') {
       // Along player's movement trail (slightly behind travel direction)
       mx = p.x - (p.vx / pSpd) * 16;
       my = p.y - (p.vy / pSpd) * 16;
     } else if (atExactOffset) {
-      mx = p.x + 18;
+      mx = p.x + (atExactOffset === 'left' ? -18 : 18);
       my = p.y;
     } else {
       var ang = simRng() * Math.PI * 2;
@@ -7522,6 +10485,7 @@
     m.y = clamp(my, 82, H - 20);
     m.plantedAt = state.time + minePool.count * 0.0001;
     m.armTimer = 0.08;
+    m.evoProficiency = !atExactOffset;
     m.triggerDelay = -1;
     m.radius = 52 * mods.rangeMul;
     m.dmg = state.stats.damage * 1.00 * getWeaponStackDmgMul(wMine.stacks) * mods.staticDmgMul;
@@ -7534,6 +10498,13 @@
       .easing(window.TWEEN.Easing.Back.Out)
       .start(tweenClockMs);
 
+    if (!atExactOffset && state.forcedRunIndex === null && !state.evo.triggered) {
+      state.evo.minesPlanted++;
+      if (state.evo.mineDetonated) recordWeaponEvoProf('w_mines', state.evo.minesPlanted, 'max');
+    }
+    if (isWeaponEvolved('w_mines')) {
+      visitEvoMineNeighbors(m, function () { state.evo.fx.mineFuses++; });
+    }
     AudioEngine.playSfx('minePlant', 3, { rand: fxRng() });
     return m;
   }
@@ -7547,12 +10518,22 @@
     var baseDmg = m.dmg;
     var critCh = m.critChance;
     var kb = m.knockback;
+    if (isWeaponEvolved('w_mines')) {
+      visitEvoMineNeighbors(m, function (neighbor) {
+        if (neighbor.triggerDelay >= 0) return;
+        neighbor.triggerDelay = 0.15;
+        igniteEvoMineFuse(mx, my, neighbor.x, neighbor.y, baseDmg, critCh, kb);
+      });
+    } else if (state.forcedRunIndex === null && m.evoProficiency) {
+      state.evo.mineDetonated = true;
+      recordWeaponEvoProf('w_mines', state.evo.minesPlanted, 'max');
+    }
     minePool.freeAt(idx);
 
     // Chain explosions: stagger nearby armed mines by 0.15s (ROUND4 §3)
     var chainR = rad * 1.55;
     var chainR2 = chainR * chainR;
-    for (var ci = 0; ci < minePool.count; ci++) {
+    for (var ci = 0; !isWeaponEvolved('w_mines') && ci < minePool.count; ci++) {
       var om = minePool.items[ci];
       if (om.triggerDelay < 0) {
         var cdx = om.x - mx;
@@ -7665,6 +10646,7 @@
     sp.cooldown = 0;
     sp.radius = 22;
     sp.bounceAnim = 0;
+    sp.evoAngle = ang;
     sp.popScale = 0.35;
 
     new window.TWEEN.Tween(sp, tweenGroup)
@@ -7699,8 +10681,6 @@
     var mods = getWeaponAffixMods('w_spring');
     var fallBase = state.stats.damage * 0.90 * getWeaponStackDmgMul(stacks) * mods.staticDmgMul;
     var critCh = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
-    var p2 = state.player;
-
     for (var i = 0; i < springPool.count; i++) {
       var pad = springPool.items[i];
       if (pad.cooldown > 0) pad.cooldown = Math.max(0, pad.cooldown - dt);
@@ -7719,42 +10699,27 @@
             var eIdx = gridBuckets[base + k];
             if (eIdx >= enemyPool.count) continue;
             var e = enemyPool.items[eIdx];
-            if (e.airTimer > 0) continue;
+            if (e.airTimer > 0 || (e.burrowed && isWeaponEvolved('w_spring'))) continue;
             var dx = e.x - pad.x;
             var dy = e.y - pad.y;
             var trigR = pad.radius + e.radius;
             if (dx * dx + dy * dy <= trigR * trigR) {
               launchedAny = true;
-              pad.cooldown = 1.00 / mods.fireRateMul;
-              pad.bounceAnim = 1.0;
-
-              var kdx = e.x - p2.x;
-              var kdy = e.y - p2.y;
-              var kd = Math.hypot(kdx, kdy);
-              var nx = kd > 0.1 ? kdx / kd : 1;
-              var ny = kd > 0.1 ? kdy / kd : 0;
-
-              if (e.isElite || e.type === 'boss') {
-                // Elites / Boss: knockback ONLY (no launch, no unbalance)
-                e.vx += nx * 240 * e.kbRes;
-                e.vy += ny * 240 * e.kbRes;
+              if (e.frenzyUnstoppableTimer > 0 && !e.isElite && e.type !== 'boss') {
+                pad.cooldown = 1.00 / mods.fireRateMul;
+                pad.bounceAnim = 1.0;
+                var isCritU = critCh > 0 && simRng() < critCh;
+                var dmgU = isCritU ? fallBase * state.stats.critMul : fallBase;
+                var diedU = damageEnemy(eIdx, dmgU, isCritU, 0, 0, { weaponId: 'w_spring' });
+                if (diedU) {
+                  gridClear();
+                  for (var giU = 0; giU < enemyPool.count; giU++) {
+                    gridInsert(giU, enemyPool.items[giU].x, enemyPool.items[giU].y);
+                  }
+                }
               } else {
-                // Small / normal enemy: launch (unbalance status) + fall damage on landing + knockback
-                applyEnemyStatus(e, 'unbalance', 1.15, { weaponId: 'w_spring' });
-                var isCrit = critCh > 0 && simRng() < critCh;
-                e.airDur = 0.42;
-                e.airTimer = 0.42;
-                e.airLandDmg = isCrit ? fallBase * state.stats.critMul : fallBase;
-                e.airLandCrit = isCrit;
-                e.airKbX = nx * 210;
-                e.airKbY = ny * 210;
-                e.vx += nx * 130 * e.kbRes;
-                e.vy += ny * 130 * e.kbRes;
-                state.weaponFx.springLaunches++;
+                launchFromSpring(pad, e, fallBase, critCh, mods.fireRateMul, false);
               }
-              spawnRingFx(pad.x, pad.y, 38, '#FFD23C', 0.24, 3.5, 'ring');
-              spawnParticles(pad.x, pad.y, 4, '#FFD23C', 45, 130, 2, 4, { decorative: true });
-              AudioEngine.playSfx('springBoing', 3, { rand: fxRng() });
               break;
             }
           }
@@ -7763,7 +10728,44 @@
     }
   }
 
-  function spawnMinionFromBarracks(bx, by, stacks) {
+  function launchFromSpring(pad, e, fallBase, critCh, fireRateMul, relay) {
+    pad.cooldown = 1.00 / fireRateMul;
+    pad.bounceAnim = 1.0;
+
+    var kdx = e.x - state.player.x;
+    var kdy = e.y - state.player.y;
+    if (isWeaponEvolved('w_spring')) pad.evoAngle = Math.atan2(kdy, kdx);
+    var kd = Math.hypot(kdx, kdy);
+    var nx = kd > 0.1 ? kdx / kd : 1;
+    var ny = kd > 0.1 ? kdy / kd : 0;
+
+    if (e.isElite || e.type === 'boss') {
+      // Elites / Boss: knockback ONLY (no launch, no unbalance)
+      e.vx += nx * 240 * e.kbRes;
+      e.vy += ny * 240 * e.kbRes;
+    } else {
+      // Small / normal enemy: launch (unbalance status) + fall damage on landing + knockback
+      applyEnemyStatus(e, 'unbalance', 1.15, { weaponId: 'w_spring' });
+      var isCrit = critCh > 0 && simRng() < critCh;
+      e.springLaunch = isWeaponEvolved('w_spring') ? { pad: pad.plantedAt, relay: relay,
+        fallBase: fallBase, critCh: critCh, fireRateMul: fireRateMul } : null;
+      e.airDur = 0.42;
+      e.airTimer = 0.42;
+      e.airLandDmg = isCrit ? fallBase * state.stats.critMul : fallBase;
+      e.airLandCrit = isCrit;
+      e.airKbX = nx * 210;
+      e.airKbY = ny * 210;
+      e.vx += nx * 130 * e.kbRes;
+      e.vy += ny * 130 * e.kbRes;
+      state.weaponFx.springLaunches++;
+      if (!relay && !e.burrowed && state.forcedRunIndex === null) recordWeaponEvoProf('w_spring', 1);
+    }
+    spawnRingFx(pad.x, pad.y, 38, '#FFD23C', 0.24, 3.5, 'ring');
+    spawnParticles(pad.x, pad.y, 4, '#FFD23C', 45, 130, 2, 4, { decorative: true });
+    AudioEngine.playSfx('springBoing', 3, { rand: fxRng() });
+  }
+
+  function spawnMinionFromBarracks(bx, by, stacks, showcase) {
     // HARD CAP 5 robot minions total
     if (minionPool.count >= 5) return null;
     var m = minionPool.alloc();
@@ -7780,6 +10782,8 @@
     m.hitCd = 0;
     m.hitFlash = 0;
     m.faceX = 1;
+    m.evoShield = isWeaponEvolved('w_barracks');
+    m.evoCharge = false;
     m.popScale = 0.35;
 
     new window.TWEEN.Tween(m, tweenGroup)
@@ -7788,6 +10792,7 @@
       .start(tweenClockMs);
 
     state.weaponFx.minionsAlive = minionPool.count;
+    if (!showcase && state.forcedRunIndex === null) recordWeaponEvoProf('w_barracks', 1);
     spawnParticles(m.x, m.y, 4, '#E8A33D', 35, 95, 2, 3.5, { decorative: true });
     AudioEngine.playSfx('barracksSpawn', 3, { rand: fxRng() });
     return m;
@@ -7816,11 +10821,12 @@
       }
 
       var target = findNearestEnemy(m.x, m.y, seekRange);
+      m.evoCharge = !!(target && m.evoShield);
       if (target) {
         var dx = target.x - m.x;
         var dy = target.y - m.y;
         var dist = Math.hypot(dx, dy) || 1;
-        var spd = 195;
+        var spd = m.evoCharge ? 285 : 195;
         m.vx = (dx / dist) * spd;
         m.vy = (dy / dist) * spd;
         if (Math.abs(dx) > 1) m.faceX = dx >= 0 ? 1 : -1;
@@ -7856,6 +10862,7 @@
               var eIdx = gridBuckets[base + k];
               if (eIdx >= enemyPool.count) continue;
               var e = enemyPool.items[eIdx];
+              if (m.evoShield && e.burrowed) continue;
               var edx = e.x - m.x;
               var edy = e.y - m.y;
               var hitR = m.radius + e.radius + 3;
@@ -7866,8 +10873,17 @@
                 var isCrit = critCh > 0 && simRng() < critCh;
                 var dmg = isCrit ? baseDmg * state.stats.critMul : baseDmg;
                 var enemyRetaliate = Math.max(4, Math.round(e.dmg * 0.55));
-                damageEnemy(eIdx, dmg, isCrit, (edx / ed) * 90, (edy / ed) * 90, { weaponId: 'w_barracks' });
-                m.hp = Math.max(0, m.hp - enemyRetaliate);
+                var minionKb = m.evoShield ? 210 : 90;
+                damageEnemy(eIdx, m.evoShield ? dmg * 1.35 : dmg, isCrit,
+                  (edx / ed) * minionKb, (edy / ed) * minionKb, { weaponId: 'w_barracks' });
+                if (m.evoShield) {
+                  m.evoShield = false;
+                  m.evoCharge = false;
+                  state.evo.fx.barracksCharges++;
+                  spawnRingFx(m.x, m.y, 27, '#FFA13F', 0.28, 4, 'ring');
+                } else {
+                  m.hp = Math.max(0, m.hp - enemyRetaliate);
+                }
                 m.hitFlash = 0.12;
                 spawnParticles(m.x, m.y, 3, '#6BE0FF', 30, 90, 2, 3.5, { decorative: true });
                 break;
@@ -7979,7 +10995,7 @@
     return { x: bestX, y: bestY, edgeX: bestX, edgeY: bestY, side: -1 };
   }
 
-  function queueEnemySpawn(type, x, y, edgeX, edgeY, isElite, isBoss, eventElite, eliteId) {
+  function queueEnemySpawn(type, x, y, edgeX, edgeY, isElite, isBoss, eventElite, eliteId, opts, synergyMeta) {
     if (enemyPool.count + spawnWarnPool.count >= MAX_ENEMIES && !isBoss && !isElite) return false;
     var sw = spawnWarnPool.alloc();
     if (!sw) return false;
@@ -7989,13 +11005,15 @@
     sw.edgeX = edgeX;
     sw.edgeY = edgeY;
     sw.type = type;
-    sw.duration = isBoss ? 0.50 : 0.36;
-    sw.timer = sw.duration;
+    sw.isBossAdd = !!(opts && opts.isBossAdd);
+    sw.duration = isBoss ? 0.50 : (sw.isBossAdd ? 0.55 : 0.36);
+    sw.timer = sw.duration + (sw.isBossAdd || (isBoss && !debugBossActDisabled && state.directorUpdating) ? FIXED_DT : 0);
     sw.isElite = !!isElite;
     sw.isBoss = !!isBoss;
     sw.eventElite = !!eventElite; // ROUND 5.6: 1:30 elite-event marker
     sw.eliteId = (isElite && isEliteId(eliteId)) ? eliteId : '';
     sw.color = isBoss ? BOSS_BY_ID[state.bossId].color : (isElite ? (sw.eliteId ? ELITE_BY_ID[sw.eliteId].stroke : '#FFD23C') : def.color);
+    sw.synergyMeta = synergyMeta || null;
     state.fx.spawnFx++;
     return true;
   }
@@ -8008,6 +11026,11 @@
     var e = enemyPool.alloc();
     if (!e) return null;
 
+    e.isBossAdd = !!opts.isBossAdd;
+    e.isBossVanguard = false;
+    e.vanguard = null;
+    e.vanguardBossId = '';
+    e.actTelegraphs = type === 'boss' || opts.bossVanguard ? [] : null;
     var def = ENEMY_DEFS[type] || ENEMY_DEFS.chaser;
     var hpMul = 1 + (Math.min(state.time, MATCH_DURATION) / MATCH_DURATION) * 0.6;
     // ROUND 5.7/5.8 rule 'regen': hardier swarm (daily rule or run mutator)
@@ -8044,7 +11067,7 @@
       // here: the cal-E evidence came from the retired three-group harness,
       // never from this strong-bot table. If this reads >= 85 the cap goes
       // back to 1.20 and the plateau is escalated as-is.
-      hpMul *= 1 + Math.min(1.40, (state.time - 90) / 90 * 1.40);
+      hpMul *= 1 + Math.min(1.65, (state.time - 90) / 90 * 1.65);
     }
     if (state.runIndex === 3 && state.time > 90 && type !== 'elite' && type !== 'boss') {
       // 5.5 cal6: Run 3 measured 90% (band 50–85) on the re-review-fixed
@@ -8053,21 +11076,21 @@
       // taxes the late game without feeding the XP economy.
       // 5.6 cal-A: cap 0.35 -> 0.60 — same lift as Run 2 (elite-event draft
       // + first-band XP) floated both Run 3 groups to 90%.
-      hpMul *= 1 + Math.min(0.60, (state.time - 90) / 90 * 0.60);
+      hpMul *= 1 + Math.min(1.00, (state.time - 90) / 90 * 1.00);
     }
     // Round 5.1 calibration (coordinator, enemy-only knob): the dash round's two
     // pool buffs count toward family stacks, so bots incidentally reach family
     // awakenings/resonances more often and every tier lifted (even the no-dash
     // control group hit 100% on Run 1). Compensation is HP-sponge based (slows
     // kill throughput and gem income without feeding XP): Run 1 gets a late ramp
-    // (+0% @90s to +45% @180s), non-elite/non-boss. (Run 3's 5.1-era ramp was
+    // (originally +0% @90s to +45% @180s), non-elite/non-boss. (Run 3's 5.1-era ramp was
     // reverted in 5.1 cal4; a new Run 3 ramp arrived in 5.5 cal6, above.)
     // Run 1's early tutorial game (0-90s) is untouched.
     if (state.runIndex === 1 && state.time > 90 && type !== 'elite' && type !== 'boss') {
       // 5.5 cal4 tried ramp cap 0.45 -> 0.60: it flipped the no-dash group's
       // last death seed to a win (95% -> 100%) without touching the dash
       // group — reverted in cal5, which moves the speed knob instead.
-      hpMul *= 1 + Math.min(0.45, (state.time - 90) / 90 * 0.45);
+      hpMul *= 1 + Math.min(0.65, (state.time - 90) / 90 * 0.65);
     }
     // (Round 5.1 cal4: a Run 3 HP ramp here coincided with a no-dash spike to
     // 95% and was reverted; Run 3 pressure stayed on the contact-damage knob
@@ -8088,12 +11111,49 @@
     e.affix = '';
     e.shieldHp = 0;
     e.buffedByPriest = false;
+    // Wave 1-D synergy fields reset (unconditional for pool reuse)
+    e.isBossAdd = !!opts.isBossAdd;
+    e.isBossVanguard = !!opts.isBossVanguard;
+    e.synergyKind = '';
+    e.synergySpawnTime = 0;
+    e.bulwarkCd = 0;
+    e.bulwarkWindup = 0;
+    e.bulwarkPulseFx = 0;
+    e.bulwarkUnbalanceDur = 0;
+    e.bulwarkActive = false;
+    e.bulwarkSourceId = 0;
+    e.bulwarkShieldTimer = 0;
+    e.bulwarkShieldMax = 0;
+    e.bulwarkClusterIds = null;
+    e.bondGroupId = 0;
+    e.bondPartnerId = 0;
+    e.bondState = '';
+    e.bondGraceTimer = 0;
+    e.bondEmpoweredTimer = 0;
+    e.bondSrcX = 0;
+    e.bondSrcY = 0;
+    e.bondPartnerDiedAt = -1;
+    e.frenzyTimer = 0;
+    e.frenzyUnstoppableTimer = 0;
+    e.frenzyClusterCount = 0;
+    e.frenzyClusterMax = 0;
+    e.formationId = 0;
+    e.formationRole = '';
+    e.phalanxPanicTimer = 0;
+    e.phalanxLungeTimer = 0;
+    e.phalanxLungeDirX = 0;
+    e.phalanxLungeDirY = 0;
     e.flashTimer = 0;
     e.aiState = 0;
     e.aiTimer = 0;
     e.aiCooldown = 1.0 + simRng() * 1.2;
     e.dashDirX = 0;
     e.dashDirY = 0;
+    e.aimAngle = 0;
+    e.blinkDestX = 0;
+    e.blinkDestY = 0;
+    e.surgeStage = 0;
+    e.windupTotal = 0;
     e.fuseActive = false;
     e.fuseTimer = 0;
     e.burnTimer = 0;
@@ -8103,6 +11163,8 @@
     e.shockTimer = 0;
     e.markTimer = 0;
     e.unbalanceTimer = 0;
+    e.burnIsEvoDerived = false;
+    e.springLaunch = null;
     e.airTimer = 0;
     e.airDur = 0.45;
     e.airLandDmg = 0;
@@ -8126,6 +11188,7 @@
     e.faceX = spDx / spD;
     e.faceY = spDy / spD;
     e.burrowed = false;
+    e.defeated = false;
     e.enteredArena = false;
     e.bossId = '';
     e.bossForm = '';
@@ -8145,13 +11208,18 @@
     if (e.isMini) {
       e.hp = Math.round(4 * hpMul);
       e.maxHp = e.hp;
-      e.speed = 105;
+      var splitSpdMul = getTideBehaviorMod('death_split', e).speedMul;
+      e.speed = 105 * splitSpdMul;
       e.dmg = 7;
       e.radius = 7;
       e.xp = 1;
       e.kbRes = 1.1;
       e.color = '#6DF798';
       e.stroke = '#0D4722';
+    } else if (type === 'elite' && opts.bossVanguard) {
+      e.baseType = 'elite';
+      e.kbRes = def.kbRes;
+      e.affix = 'tank';
     } else if (type === 'elite' && opts.eliteId && isEliteId(opts.eliteId)) {
       var eDef = ELITE_BY_ID[opts.eliteId];
       e.eliteId = eDef.id;
@@ -8160,7 +11228,7 @@
       e.hp = eDef.hp;
       e.eventElite = !!opts.eventElite;
       if (e.eventElite) {
-        var evMulSig = state.runIndex === 1 ? 1.0 : (state.runIndex === 2 ? 1.7 : 1.3);
+        var evMulSig = state.runIndex === 1 ? 1.0 : (state.runIndex === 2 ? 1.9 : 1.5);
         e.hp = Math.round(e.hp * evMulSig);
       }
       e.maxHp = e.hp;
@@ -8190,7 +11258,7 @@
         // seed over band under cal-B while dash Run 2 had margin (75%) — a
         // tankier Run 2 event gate taxes exactly the facetank groups that
         // farm the draft fastest, at the moment the lift is handed out.
-        var evMul = state.runIndex === 1 ? 1.0 : (state.runIndex === 2 ? 1.7 : 1.3);
+        var evMul = state.runIndex === 1 ? 1.0 : (state.runIndex === 2 ? 1.9 : 1.5);
         e.hp = Math.round(e.hp * evMul);
       }
       e.maxHp = e.hp;
@@ -8211,12 +11279,26 @@
       // 5.6 cal-C (REVERTED in cal-D): Run 2 boss 820 -> 950 backfired —
       // no-dash Run 2 went 90% -> 95% (the marginal seed's cal-B death was
       // at the 162s entrance, before boss HP could matter; the longer fight
-      // only reshuffled trajectories). Boss HP is back to 820; cal-D moves
+      // only reshuffled trajectories). Cal-D restored Boss HP to 820 and moved
       // the pressure to the 1:30 event elite instead (see elite branch).
       e.bossId = state.bossId;
       var bossDef = BOSS_BY_ID[e.bossId];
       var tier = Math.min(3, state.runIndex) - 1;
-      var bossHp = bossDef.hpByTier[tier];
+      var levelAtEntry = forcedBossLevel === null ? state.level : forcedBossLevel;
+      var levelScale = debugBossActDisabled ? 1 : clamp(1 + 0.12 * (levelAtEntry - 8), 0.64, 2.20);
+      var bossHp = Math.round(bossDef.hpByTier[tier] * levelScale);
+      e.bossPhaseStartedAt = state.time;
+      e.bossInvulnTimer = 0;
+      e.bossTargetPhase = 0;
+      e.debugPinnedPhase = false;
+      e.bossAttackGapUntil = 0;
+      e.bossPostHitUntil = 0;
+      e.bossRush = null;
+      e.lizardLeftShade = null;
+      state.bossActFx.entry = { bossId: e.bossId, bossForm: state.bossForm.formId, entranceAt: state.time,
+        playerLevelAtEntry: levelAtEntry, playerHpAtEntry: state.player.hp, baseHpAnchor: bossDef.hpByTier[tier],
+        levelScaleMul: levelScale, scaledMaxHp: bossHp };
+      state.bossActFx.phases.reachedPhase = 1;
       e.hp = bossHp;
       e.maxHp = bossHp;
       e.speed = def.speed;
@@ -8308,7 +11390,8 @@
     // Uses state.runIndex >= 3 intentionally (Run 3+ tier scope, matching the
     // density knob and boss tables).
     if (state.runIndex >= 3 && type !== 'boss' && state.time > 120) {
-      e.dmg = Math.round(e.dmg * 1.55);
+      // Wave 1 raises the regular-enemy step. Template elites keep their existing step.
+      e.dmg = Math.round(e.dmg * (type === 'elite' ? 1.55 : 2.00));
       // 5.6 cal-B: speed x1.12 joins the damage step — cal-A's HP ramp
       // landed no-dash Run 3 (80%) but the dash group stayed at 90%; speed
       // taxes the kiting/dashing bot's contact rate. No-dash sits mid-band
@@ -8318,7 +11401,7 @@
       // band edge) — specialist floods closed + runner chest economy paying
       // out as designed. One shared late-contact step: dmg 1.40 -> 1.55,
       // speed 1.12 -> 1.20. Fixes are NOT rolled back; monster-side only.
-      e.speed = Math.round(e.speed * 1.20);
+      e.speed = Math.round(e.speed * (type === 'elite' ? 1.20 : 1.32));
     }
     // Round 5.1 calibration (cont.): Run 1 contact damage x1.45 + speed x1.12
     // after 130s — HP sponge alone does not create deaths (round 5 lesson), and
@@ -8344,8 +11427,8 @@
       // but the dash group still ran 20/20 (it dashes through the contact
       // damage); speed is the lever that converts to contacts between
       // dashes (cal5 lesson). No-dash has floor headroom (80%).
-      e.dmg = Math.round(e.dmg * 1.85);
-      e.speed = Math.round(e.speed * 1.38);
+      e.dmg = Math.round(e.dmg * 2.15);
+      e.speed = Math.round(e.speed * 1.46);
     }
     if (state.runIndex === 2 && type !== 'boss') {
       // 5.12a cal1 (calibration micro-order, user-ruled 2026-12-01): Run 2
@@ -8358,8 +11441,8 @@
       // band); R3 converged into band on its own cal1 step and is frozen.
       // cal2: one more notch on the same Run 2 levers — dmg 1.40 -> 1.50
       // (>120s), 1.55 -> 1.70 (>160s), speed below 1.26 -> 1.34.
-      if (state.time > 160) e.dmg = Math.round(e.dmg * 1.70);
-      else if (state.time > 120) e.dmg = Math.round(e.dmg * 1.50);
+      if (state.time > 160) e.dmg = Math.round(e.dmg * 2.25);
+      else if (state.time > 120) e.dmg = Math.round(e.dmg * 2.00);
       // Speed joins the same late-game window: kiting bots otherwise convert the
       // HP/damage pressure into zero extra contacts (0.4s invuln caps intake rate).
       // (Round 5.1: damage/speed were pushed higher in cal2 and overshot the
@@ -8371,27 +11454,33 @@
       // points away), so a moderate speed step is the shared lever.
       // 5.12a cal1: speed 1.16 -> 1.26 (see the cal1 note at the dmg step).
       // 5.12a cal2: speed 1.26 -> 1.34 (same note, second notch).
-      if (state.time > 120) e.speed = Math.round(e.speed * 1.34);
+      if (state.time > 120) e.speed = Math.round(e.speed * 1.48);
     }
 
-    // Named elites retain the late-spawn contact and speed from their
-    // implementation tree. The mainline steps above still govern the roster
-    // and the template elite, and the Run 1 step matches both trees.
+    // Named elites use their own late-spawn contact and speed multipliers.
+    // The mainline steps above still govern the roster and the template elite,
+    // and the Run 1 step also covers named elites.
     if (e.eliteId && state.time > 120) {
       var signatureDef = ELITE_BY_ID[e.eliteId];
       if (state.runIndex >= 3) {
-        e.dmg = Math.round(signatureDef.dmg * 1.4);
+        e.dmg = Math.round(signatureDef.dmg * 1.55);
         e.speed = Math.round(signatureDef.speed * 1.12);
       } else if (state.runIndex === 2) {
-        e.dmg = Math.round(signatureDef.dmg * (state.time > 160 ? 1.4 : 1.25));
+        e.dmg = Math.round(signatureDef.dmg * (state.time > 160 ? 1.55 : 1.40));
         e.speed = Math.round(signatureDef.speed * 1.16);
       }
     }
 
-    recordMonsterSeen(type === 'boss' ? BOSS_BY_ID[e.bossId].codexId :
+    if (!opts.bossVanguard) recordMonsterSeen(type === 'boss' ? BOSS_BY_ID[e.bossId].codexId :
       (type === 'elite' && e.eliteId && ELITE_BY_ID[e.eliteId] ? ELITE_BY_ID[e.eliteId].codexId : type));
     // Immediately trim live particles whenever enemy density crosses into a tighter tier (FINISH2-ORDER #3)
     enforceParticleCap();
+    if (e.isElite && !e.eventElite) {
+      state.synergy.naturalEliteLandedAt = state.time;
+    }
+    if (opts.synergyMeta) {
+      attachSynergyOnSpawn(e, opts.synergyMeta);
+    }
     return e;
   }
 
@@ -8560,6 +11649,14 @@
         profile.codex.resonances[rfid] = true;
       }
     }
+    if (!profile.codex.evolutions) profile.codex.evolutions = {};
+    for (var evfi = 0; evfi < WEAPON_EVOLUTIONS.length; evfi++) {
+      var evfid = WEAPON_EVOLUTIONS[evfi].id;
+      if (state.runCodex.evolutions && state.runCodex.evolutions[evfid]) {
+        if (!profile.codex.evolutions[evfid]) hasAnyNew = true;
+        profile.codex.evolutions[evfid] = true;
+      }
+    }
     if (profile.codex.characters[state.character]) {
       profile.codex.characters[state.character].used = true;
       if (outcome === 'won') {
@@ -8640,6 +11737,15 @@
       if (rsDone) resonancesSeen++;
     }
 
+    var evolutions = {};
+    var evolutionsSeen = 0;
+    for (var evsi = 0; evsi < WEAPON_EVOLUTIONS.length; evsi++) {
+      var evsid = WEAPON_EVOLUTIONS[evsi].id;
+      var evDone = !!((profile.codex.evolutions && profile.codex.evolutions[evsid]) || (state.runCodex.evolutions && state.runCodex.evolutions[evsid]));
+      evolutions[evsid] = evDone;
+      if (evDone) evolutionsSeen++;
+    }
+
     var ch1 = true;
     for (var c1 = 0; c1 < CHAPTER_1_MONSTERS.length; c1++) {
       if (!monsters[CHAPTER_1_MONSTERS[c1]].seen) { ch1 = false; break; }
@@ -8674,6 +11780,8 @@
       awakeningsTotal: FAMILY_ORDER.length,
       resonancesSeen: resonancesSeen,
       resonancesTotal: RESONANCES.length,
+      evolutionsSeen: evolutionsSeen,
+      evolutionsTotal: WEAPON_EVOLUTIONS.length,
       chapters: { 1: ch1, 2: ch2 },
       monsters: monsters,
       buffs: buffs,
@@ -8682,6 +11790,7 @@
       affixes: affixes,
       awakenings: awakenings,
       resonances: resonances,
+      evolutions: evolutions,
       characters: JSON.parse(JSON.stringify(profile.codex.characters))
     };
   }
@@ -8712,6 +11821,7 @@
     state.director.debutMixReadyAt[type] = state.time + 20; // Delay mixing ≥20s (§3)
 
     if (type === 'elite') {
+      if (!debugBossActDisabled && isBossAlive()) return;
       state.director.eliteSpawned = true;
       var ptE = pickEdgePoint(260);
       var natEliteId = (state.elitePlan && isEliteId(state.elitePlan.naturalId)) ? state.elitePlan.naturalId : '';
@@ -8731,6 +11841,7 @@
 
     if (type === 'boss') {
       state.director.bossSpawned = true;
+      state.bossActFx.queuedAt = state.time;
       var ptB = pickBossLandingPoint(280);
       if (!queueEnemySpawn('boss', ptB.x, ptB.y, ptB.edgeX, ptB.edgeY, false, true)) {
         state.director.pendingBossPoint = ptB;
@@ -8739,9 +11850,14 @@
       addTrauma(0.55);
       var boss = describeBoss(state.bossId, state.bossForm.formId);
       var entranceTip = boss.formName
-        ? (state.runIndex === 1 ? '首局弱化 · ' + boss.formName : boss.formName + ' · 两阶段强敌')
+        ? (state.runIndex === 1 ? '首局弱化 · ' + boss.formName : boss.formName + (debugBossActDisabled ? ' · 两阶段强敌' : ' · 三阶段强敌'))
         : boss.counterTip;
-      showBanner('警告 · ' + boss.name + '降临', entranceTip + ' · 击杀即胜', BOSS_BY_ID[boss.bossId].color, 1.5);
+      if (debugBossActDisabled) {
+        showBanner('警告 · ' + boss.name + '降临', entranceTip + ' · 击杀即胜', BOSS_BY_ID[boss.bossId].color, 1.5);
+      } else {
+        state.director.actShown = 3;
+        fireBossActHeadBanner(boss, entranceTip);
+      }
       return;
     }
 
@@ -9073,10 +12189,18 @@
     // Acts 2/3 get a longer hold (1.6s) plus a restrained slow-mo beat so
     // the act change registers mid-combat; act 1 keeps its original form.
     var lateAct = actIdx > 1;
+    var tideSub = '';
+    if (state.tidePhase && state.tidePhase.enabled) {
+      var tpDef = TIDE_PHASE_BY_ID[state.tidePhase.phaseId];
+      if (tpDef) {
+        tideSub = tpDef.name + (lateAct ? '起' : '') + ' · ' + tpDef.summary;
+      }
+    }
     celebrateQualitative({
       icon: def.icon,
-      name: def.name,
+      name: def.name + (actIdx === 2 && bossActTideName() ? ' · ' + bossActTideName() + '起' : ''),
       label: def.label,
+      sub: tideSub,
       color: def.color,
       dur: lateAct ? 1.6 : 1.2,
       durCap: lateAct ? 1.6 : 1.2,
@@ -9085,6 +12209,33 @@
       ringRadius: 150,
       actBanner: true
     });
+  }
+
+  function bossActTideName() {
+    var tide = typeof getTidePhaseSnapshot === 'function' ? getTidePhaseSnapshot() : null;
+    if (!tide || tide.enabled === false) return null;
+    // The boss act opens segment 3 (120s, BOSSACT-DESIGN 7.2A time-slot alignment):
+    // name the phase that starts with the act. Within the boundary frame the
+    // director update runs before the tide advance, so the snapshot may still
+    // show the outgoing segment; the drawn order already knows segment 3.
+    if (tide.order && tide.order.length > 2) {
+      var actDef = TIDE_PHASE_BY_ID[tide.order[2]];
+      if (actDef) return actDef.name;
+    }
+    return tide.phaseName || tide.name || tide.label;
+  }
+
+  function fireBossActHeadBanner(boss, entranceTip) {
+    var tideName = bossActTideName();
+
+    var sub = (tideName ? tideName + ' · ' : '') + boss.name + '降临';
+    celebrateQualitative({
+      icon: ACT_DEFS[2].icon, name: ACT_DEFS[2].name + ' · ' + sub, label: ACT_DEFS[2].label, sub: entranceTip,
+      color: ACT_DEFS[2].color, dur: 1.6, durCap: 1.6, slowMoDur: 0.35,
+      slowMoScale: 0.35, ringRadius: 150, actBanner: true
+    });
+    state.director.bannerSub = entranceTip;
+    state.bossActFx.actBannerCount = (state.bossActFx.actBannerCount || 0) + 1;
   }
 
   // Advance the arena palette toward the current act's target (~1.6s sweep).
@@ -9114,6 +12265,694 @@
 
   function rgbString(arr) {
     return 'rgb(' + Math.round(arr[0]) + ',' + Math.round(arr[1]) + ',' + Math.round(arr[2]) + ')';
+  }
+
+  // =========================================================================
+  // WAVE 1-H: TIDE SCENERY (潮景四变) — PURE PRESENTATION LAYER
+  // Zero gameplay impact, zero simRng / fxRng consumption, zero full-screen
+  // fillRect calls on game-canvas (19c clean). All atmosphere, fog, ground
+  // reflection, and water-level / reef-reveal bands render strictly UNDER
+  // gameplay entities.
+  // =========================================================================
+  var SCENERY_BG_ASSET_PATHS = {
+    dawn_tide: 'assets/scenery/bg-dawn-tide.png',
+    dusk_tide: 'assets/scenery/bg-dusk-tide.png',
+    night_tide: 'assets/scenery/bg-night-tide.png',
+    fog_tide: 'assets/scenery/bg-fog-tide.png'
+  };
+
+  var SCENERY_DEFS = [
+    {
+      id: 'dawn_tide',
+      name: '晨潮',
+      briefTag: '破晓暖金 · 晨光微澜',
+      briefColor: '#FFCC7A',
+      bgAssetPath: SCENERY_BG_ASSET_PATHS.dawn_tide,
+      skyTint: [255, 194, 128],
+      overlayColor: [188, 118, 62],
+      overlayAlpha: 0.16,
+      centerCapAlpha: 0.09,
+      horizonTop: 'rgba(255, 198, 122, 0.28)',
+      horizonMid: 'rgba(255, 146, 98, 0.14)',
+      fogColor: [255, 214, 168],
+      fogDensity: 0.24,
+      reflectionColor: [255, 216, 140],
+      reflectionIntensity: 0.44,
+      reflectionPeriod: 3.8,
+      waterDeep: 'rgba(26, 86, 108, 0.84)',
+      waterMid: 'rgba(48, 134, 152, 0.66)',
+      waterEdge: 'rgba(132, 198, 204, 0.48)',
+      waterFoam: 'rgba(255, 232, 186, 0.82)',
+      reefBase: 'rgba(116, 84, 54, 0.78)',
+      reefWet: 'rgba(154, 114, 72, 0.56)',
+      reefRock: 'rgba(72, 52, 36, 0.90)',
+      reefAccent: 'rgba(196, 158, 108, 0.66)'
+    },
+    {
+      id: 'dusk_tide',
+      name: '暮潮',
+      briefTag: '赤霞晚照 · 暮浪回光',
+      briefColor: '#FF9478',
+      bgAssetPath: SCENERY_BG_ASSET_PATHS.dusk_tide,
+      skyTint: [235, 96, 112],
+      overlayColor: [168, 56, 82],
+      overlayAlpha: 0.18,
+      centerCapAlpha: 0.10,
+      horizonTop: 'rgba(255, 112, 82, 0.30)',
+      horizonMid: 'rgba(164, 58, 126, 0.18)',
+      fogColor: [216, 118, 138],
+      fogDensity: 0.28,
+      reflectionColor: [255, 142, 94],
+      reflectionIntensity: 0.50,
+      reflectionPeriod: 4.4,
+      waterDeep: 'rgba(46, 30, 78, 0.86)',
+      waterMid: 'rgba(84, 48, 108, 0.68)',
+      waterEdge: 'rgba(186, 98, 116, 0.46)',
+      waterFoam: 'rgba(255, 174, 132, 0.80)',
+      reefBase: 'rgba(94, 50, 52, 0.80)',
+      reefWet: 'rgba(138, 72, 68, 0.56)',
+      reefRock: 'rgba(54, 28, 34, 0.92)',
+      reefAccent: 'rgba(188, 108, 92, 0.62)'
+    },
+    {
+      id: 'night_tide',
+      name: '夜潮',
+      briefTag: '星渊寒夜 · 银波清映',
+      briefColor: '#8CC8FF',
+      bgAssetPath: SCENERY_BG_ASSET_PATHS.night_tide,
+      skyTint: [78, 128, 220],
+      overlayColor: [30, 62, 138],
+      overlayAlpha: 0.22,
+      centerCapAlpha: 0.12,
+      horizonTop: 'rgba(96, 162, 255, 0.26)',
+      horizonMid: 'rgba(36, 70, 146, 0.18)',
+      fogColor: [112, 158, 226],
+      fogDensity: 0.18,
+      reflectionColor: [168, 228, 255],
+      reflectionIntensity: 0.56,
+      reflectionPeriod: 3.1,
+      waterDeep: 'rgba(14, 34, 78, 0.88)',
+      waterMid: 'rgba(28, 66, 124, 0.72)',
+      waterEdge: 'rgba(96, 164, 226, 0.48)',
+      waterFoam: 'rgba(176, 232, 255, 0.84)',
+      reefBase: 'rgba(42, 54, 78, 0.82)',
+      reefWet: 'rgba(66, 88, 122, 0.58)',
+      reefRock: 'rgba(24, 32, 50, 0.92)',
+      reefAccent: 'rgba(128, 174, 220, 0.58)'
+    },
+    {
+      id: 'fog_tide',
+      name: '雾潮',
+      briefTag: '苍岚海雾 · 远潮隐现',
+      briefColor: '#9CE0D4',
+      bgAssetPath: SCENERY_BG_ASSET_PATHS.fog_tide,
+      skyTint: [142, 194, 186],
+      overlayColor: [84, 136, 132],
+      overlayAlpha: 0.18,
+      centerCapAlpha: 0.10,
+      horizonTop: 'rgba(174, 224, 216, 0.28)',
+      horizonMid: 'rgba(104, 156, 150, 0.18)',
+      fogColor: [182, 220, 214],
+      fogDensity: 0.64,
+      reflectionColor: [176, 226, 216],
+      reflectionIntensity: 0.28,
+      reflectionPeriod: 5.2,
+      waterDeep: 'rgba(28, 68, 72, 0.86)',
+      waterMid: 'rgba(54, 108, 110, 0.68)',
+      waterEdge: 'rgba(138, 188, 184, 0.48)',
+      waterFoam: 'rgba(204, 236, 230, 0.78)',
+      reefBase: 'rgba(66, 84, 80, 0.82)',
+      reefWet: 'rgba(98, 124, 118, 0.56)',
+      reefRock: 'rgba(40, 54, 52, 0.90)',
+      reefAccent: 'rgba(148, 180, 172, 0.60)'
+    }
+  ];
+
+  var SCENERY_IDS = [];
+  var SCENERY_BY_ID = {};
+  for (var sci0 = 0; sci0 < SCENERY_DEFS.length; sci0++) {
+    SCENERY_IDS.push(SCENERY_DEFS[sci0].id);
+    SCENERY_BY_ID[SCENERY_DEFS[sci0].id] = SCENERY_DEFS[sci0];
+  }
+
+  var debugForcedSceneryId = '';
+  var debugSceneryPhaseOverride = null;
+  var lastNaturalSceneryId = '';
+  var sceneryBgImages = {};
+  var sceneryGradeCanvas = null;
+  var sceneryGradeCacheKey = '';
+
+  function ensureSceneryBgImage(def) {
+    if (!def || !def.bgAssetPath || typeof Image === 'undefined') return null;
+    var entry = sceneryBgImages[def.id];
+    if (!entry) {
+      var img = new Image();
+      entry = { img: img, path: def.bgAssetPath, loaded: false, isRealArt: false };
+      img.onload = function () {
+        entry.loaded = true;
+        entry.isRealArt = (img.naturalWidth > 1 && img.naturalHeight > 1);
+        if (entry.isRealArt) sceneryGradeCacheKey = '';
+      };
+      img.onerror = function () {
+        entry.loaded = false;
+        entry.isRealArt = false;
+      };
+      img.src = def.bgAssetPath;
+      sceneryBgImages[def.id] = entry;
+    } else if (entry.img.complete && entry.img.naturalWidth > 1 && entry.img.naturalHeight > 1) {
+      entry.loaded = true;
+      entry.isRealArt = true;
+    }
+    return entry;
+  }
+
+  function ensureSceneryGradeCanvas(def) {
+    if (typeof document === 'undefined' || !def) return null;
+    var bgEntry = ensureSceneryBgImage(def);
+    var realArt = !!(bgEntry && bgEntry.isRealArt);
+    var key = def.id + ':' + (realArt ? 'art' : 'interim');
+    if (sceneryGradeCanvas && sceneryGradeCacheKey === key) return sceneryGradeCanvas;
+    if (!sceneryGradeCanvas) {
+      sceneryGradeCanvas = document.createElement('canvas');
+      sceneryGradeCanvas.width = W;
+      sceneryGradeCanvas.height = H;
+    }
+    var g = sceneryGradeCanvas.getContext('2d');
+    g.clearRect(0, 0, W, H);
+    g.imageSmoothingEnabled = false;
+
+    if (realArt && bgEntry && bgEntry.img) {
+      // Swapped-in Nano-generated scenery art (file replacement only, zero code change)
+      g.drawImage(bgEntry.img, 0, 0, W, H);
+      g.fillStyle = 'rgba(' + def.overlayColor[0] + ',' + def.overlayColor[1] + ',' + def.overlayColor[2] + ',' + (def.centerCapAlpha * 0.6).toFixed(3) + ')';
+      g.fillRect(0, 0, W, H);
+    } else {
+      // Interim procedural atmosphere backdrop: sky horizon tone + outer rim mood + dark readable combat core
+      var topGrad = g.createLinearGradient(0, 0, 0, 340);
+      topGrad.addColorStop(0, def.horizonTop);
+      topGrad.addColorStop(0.52, def.horizonMid);
+      topGrad.addColorStop(1, 'rgba(' + def.overlayColor[0] + ',' + def.overlayColor[1] + ',' + def.overlayColor[2] + ',' + def.centerCapAlpha.toFixed(3) + ')');
+      g.fillStyle = topGrad;
+      g.fillRect(0, 0, W, 340);
+
+      // Combat center core: capped low alpha so entities/telegraphs remain razor-sharp
+      g.fillStyle = 'rgba(' + def.overlayColor[0] + ',' + def.overlayColor[1] + ',' + def.overlayColor[2] + ',' + def.centerCapAlpha.toFixed(3) + ')';
+      g.fillRect(0, 340, W, H - 560);
+
+      // Lower water-light sky reflection gradient
+      var botGrad = g.createLinearGradient(0, H - 220, 0, H);
+      botGrad.addColorStop(0, 'rgba(' + def.overlayColor[0] + ',' + def.overlayColor[1] + ',' + def.overlayColor[2] + ',' + def.centerCapAlpha.toFixed(3) + ')');
+      botGrad.addColorStop(0.6, 'rgba(' + def.skyTint[0] + ',' + def.skyTint[1] + ',' + def.skyTint[2] + ',' + (def.overlayAlpha * 0.85).toFixed(3) + ')');
+      botGrad.addColorStop(1, 'rgba(' + def.skyTint[0] + ',' + def.skyTint[1] + ',' + def.skyTint[2] + ',' + (def.overlayAlpha * 1.25).toFixed(3) + ')');
+      g.fillStyle = botGrad;
+      g.fillRect(0, H - 220, W, 220);
+
+      // Subtle pixel-art horizon light bands along upper sky zone
+      g.fillStyle = 'rgba(' + def.skyTint[0] + ',' + def.skyTint[1] + ',' + def.skyTint[2] + ',0.075)';
+      for (var hy = 16; hy < 190; hy += 22) {
+        var bw = W - ((hy * 3) % 140);
+        g.fillRect(Math.round((W - bw) * 0.5), hy, bw, 4);
+      }
+
+      // Subtle atmospheric side-rim vignette tint (keeps edges moody and tied to scenery tone)
+      var leftGrad = g.createLinearGradient(0, 0, 96, 0);
+      leftGrad.addColorStop(0, 'rgba(' + def.overlayColor[0] + ',' + def.overlayColor[1] + ',' + def.overlayColor[2] + ',' + (def.overlayAlpha * 1.15).toFixed(3) + ')');
+      leftGrad.addColorStop(1, 'rgba(' + def.overlayColor[0] + ',' + def.overlayColor[1] + ',' + def.overlayColor[2] + ',0)');
+      g.fillStyle = leftGrad;
+      g.fillRect(0, 0, 96, H);
+
+      var rightGrad = g.createLinearGradient(W, 0, W - 96, 0);
+      rightGrad.addColorStop(0, 'rgba(' + def.overlayColor[0] + ',' + def.overlayColor[1] + ',' + def.overlayColor[2] + ',' + (def.overlayAlpha * 1.15).toFixed(3) + ')');
+      rightGrad.addColorStop(1, 'rgba(' + def.overlayColor[0] + ',' + def.overlayColor[1] + ',' + def.overlayColor[2] + ',0)');
+      g.fillStyle = rightGrad;
+      g.fillRect(W - 96, 0, 96, H);
+    }
+
+    sceneryGradeCacheKey = key;
+    return sceneryGradeCanvas;
+  }
+
+  // =========================================================================
+  // TIDE-PHASE ADAPTER (WAVE 1-H <-> BLOCK 1-E BRIDGE)
+  // Contract: BEHAVIOR-DESIGN.md Part 3.4:
+  //   - state.tidePhase
+  //   - getTidePhaseSnapshot()
+  //   - sceneryOnTidePhaseTransition(evt) / onTidePhaseEnter(evt)
+  // Block 1-E is not yet landed in this side-clone. When 1-E lands on the main
+  // tree, this adapter automatically detects getTidePhaseSnapshot() /
+  // state.tidePhase; ONLY this adapter needs wiring/swap on main-tree merge.
+  // =========================================================================
+  var TIDE_PHASE_FALLBACK_ORDER = ['slack_tide', 'rising_tide', 'ebb_tide'];
+  var TIDE_PHASE_NAMES = {
+    rising_tide: '涨潮',
+    slack_tide: '平潮',
+    ebb_tide: '退潮'
+  };
+
+  function sceneryNormalizePhaseId(pid) {
+    return (pid === 'rising_tide' || pid === 'slack_tide' || pid === 'ebb_tide') ? pid : 'slack_tide';
+  }
+
+  function readTidePhaseAdapter() {
+    var dur = 60;
+    // 1) Presentation debug/test override (highest priority for deterministic smoke & shots)
+    if (debugSceneryPhaseOverride && debugSceneryPhaseOverride.phaseId) {
+      var oPid = sceneryNormalizePhaseId(debugSceneryPhaseOverride.phaseId);
+      var oDur = Math.max(1, Number(debugSceneryPhaseOverride.durationSec) || dur);
+      var oElap = clamp(Number(debugSceneryPhaseOverride.elapsedInPhase || 0), 0, oDur);
+      return {
+        source: 'debug_override',
+        enabled: true,
+        phaseId: oPid,
+        phaseName: debugSceneryPhaseOverride.phaseName || TIDE_PHASE_NAMES[oPid],
+        index: typeof debugSceneryPhaseOverride.index === 'number' ? debugSceneryPhaseOverride.index : 0,
+        elapsedInPhase: oElap,
+        remainingSec: Math.max(0, oDur - oElap),
+        durationSec: oDur,
+        progress: clamp(oElap / oDur, 0, 1)
+      };
+    }
+
+    // 2) Block 1-E interface: getTidePhaseSnapshot() if present on scope/window
+    var snapFn = (typeof getTidePhaseSnapshot === 'function')
+      ? getTidePhaseSnapshot
+      : (typeof window !== 'undefined' && typeof window.getTidePhaseSnapshot === 'function' ? window.getTidePhaseSnapshot : null);
+    if (snapFn) {
+      var extSnap = snapFn();
+      if (extSnap && extSnap.enabled !== false && extSnap.phaseId) {
+        var sPid = sceneryNormalizePhaseId(extSnap.phaseId);
+        var sDur = Math.max(1, Number(extSnap.durationSec) || dur);
+        var sElap = clamp(Number(extSnap.elapsedInPhase || 0), 0, sDur);
+        return {
+          source: 'snapshot_fn',
+          enabled: true,
+          phaseId: sPid,
+          phaseName: extSnap.phaseName || TIDE_PHASE_NAMES[sPid],
+          index: typeof extSnap.index === 'number' ? extSnap.index : 0,
+          elapsedInPhase: sElap,
+          remainingSec: typeof extSnap.remainingSec === 'number' ? Math.max(0, extSnap.remainingSec) : Math.max(0, sDur - sElap),
+          durationSec: sDur,
+          progress: clamp(sElap / sDur, 0, 1)
+        };
+      }
+    }
+
+    // 3) Block 1-E interface: state.tidePhase if present & enabled
+    if (state.tidePhase && state.tidePhase.enabled !== false && state.tidePhase.phaseId) {
+      var tp = state.tidePhase;
+      var tPid = sceneryNormalizePhaseId(tp.phaseId);
+      var tDur = Math.max(1, Number(tp.durationSec) || dur);
+      var tElap = clamp(Number(tp.elapsedInPhase || 0), 0, tDur);
+      return {
+        source: 'state_tidePhase',
+        enabled: true,
+        phaseId: tPid,
+        phaseName: tp.phaseName || TIDE_PHASE_NAMES[tPid],
+        index: typeof tp.index === 'number' ? tp.index : 0,
+        elapsedInPhase: tElap,
+        remainingSec: typeof tp.remainingSec === 'number' ? Math.max(0, tp.remainingSec) : Math.max(0, tDur - tElap),
+        durationSec: tDur,
+        progress: clamp(tElap / tDur, 0, 1)
+      };
+    }
+
+    // 4) Fallback time-thirds default (0..60s slack, 60..120s rising, 120..180s ebb)
+    var t = Math.max(0, state.time || 0);
+    var idx = t >= 120 ? 2 : (t >= 60 ? 1 : 0);
+    var fbPid = TIDE_PHASE_FALLBACK_ORDER[idx];
+    var fbElap = clamp(t - idx * dur, 0, dur);
+    return {
+      source: 'fallback_time_thirds',
+      enabled: true,
+      phaseId: fbPid,
+      phaseName: TIDE_PHASE_NAMES[fbPid],
+      index: idx,
+      elapsedInPhase: fbElap,
+      remainingSec: Math.max(0, dur - fbElap),
+      durationSec: dur,
+      progress: clamp(fbElap / dur, 0, 1)
+    };
+  }
+
+  function computeWaterTargets(phaseId, progress, animTime) {
+    var p = clamp(Number(progress) || 0, 0, 1);
+    if (phaseId === 'rising_tide') {
+      // Rising tide: water climbs steadily from 0.62 -> 1.00 across phase; reef submerged
+      return { waterLevel: 0.62 + 0.38 * p, reefReveal: 0 };
+    }
+    if (phaseId === 'ebb_tide') {
+      // Ebb tide: water recedes from 0.34 -> 0.06; reef/beach band progressively uncovered (0.48 -> 1.00)
+      return { waterLevel: 0.34 - 0.28 * p, reefReveal: 0.48 + 0.52 * p };
+    }
+    // Slack tide: calm mid-level water with gentle breathing, thin damp shoreline
+    return {
+      waterLevel: 0.46 + 0.04 * Math.sin((animTime || 0) * 1.4),
+      reefReveal: 0.14
+    };
+  }
+
+  // Presentation transition listener: supports both sceneryOnTidePhaseTransition (prompt)
+  // and onTidePhaseEnter (BEHAVIOR-DESIGN.md Part 3.4) via alias.
+  function sceneryOnTidePhaseTransition(evt) {
+    evt = evt || {};
+    var sc = state.scenery;
+    var nextPid = sceneryNormalizePhaseId(evt.nextPhaseId || evt.phaseId || sc.phaseId);
+    var idx = typeof evt.index === 'number' ? evt.index : sc.phaseIndex;
+    var prog = typeof evt.progress === 'number' ? clamp(evt.progress, 0, 1) : 0;
+    sc.phaseId = nextPid;
+    sc.phaseName = evt.phaseName || TIDE_PHASE_NAMES[nextPid];
+    sc.phaseIndex = idx;
+    sc.phaseProgress = prog;
+    sc.transitionCount = (sc.transitionCount || 0) + 1;
+    sc.transitionPulse = 1.0;
+    var targets = computeWaterTargets(nextPid, prog, sc.lastAnimTime || state.time || 0);
+    sc.targetWaterLevel = targets.waterLevel;
+    sc.targetReefReveal = targets.reefReveal;
+    return getScenerySnapshot();
+  }
+  var sceneryOnTidePhaseEnter = sceneryOnTidePhaseTransition;
+
+  function syncSceneryPresentation(snapImmediately) {
+    var sc = state.scenery;
+    var def = SCENERY_BY_ID[sc.id] || SCENERY_DEFS[0];
+    var bgEntry = ensureSceneryBgImage(def);
+    sc.bgAssetPath = def.bgAssetPath;
+    sc.bgAssetReady = !!(bgEntry && bgEntry.isRealArt);
+
+    var animTime = (state.phase === 'playing' || state.phase === 'draft')
+      ? (state.time || 0)
+      : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0);
+    var rawDt = animTime - (sc.lastAnimTime || 0);
+    var jumped = rawDt < -0.05 || rawDt > 1.5;
+    var dt = jumped ? 0.05 : clamp(rawDt, 0, 0.1);
+    sc.lastAnimTime = animTime;
+
+    var snap = readTidePhaseAdapter();
+    var phaseChanged = sc.phaseId !== snap.phaseId;
+    sc.phaseSource = snap.source;
+    if (phaseChanged && !snapImmediately) {
+      sceneryOnTidePhaseTransition({
+        prevPhaseId: sc.phaseId,
+        nextPhaseId: snap.phaseId,
+        phaseName: snap.phaseName,
+        index: snap.index,
+        progress: snap.progress
+      });
+    } else {
+      sc.phaseId = snap.phaseId;
+      sc.phaseName = snap.phaseName;
+      sc.phaseIndex = snap.index;
+      sc.phaseProgress = snap.progress;
+    }
+
+    var targets = computeWaterTargets(sc.phaseId, sc.phaseProgress, animTime);
+    sc.targetWaterLevel = targets.waterLevel;
+    sc.targetReefReveal = targets.reefReveal;
+
+    if (snapImmediately || jumped) {
+      sc.waterLevel = targets.waterLevel;
+      sc.reefReveal = targets.reefReveal;
+      if (snapImmediately) sc.transitionPulse = 0;
+    } else {
+      var lerpK = Math.min(1, Math.max(0.06, dt * 2.4));
+      sc.waterLevel += (targets.waterLevel - sc.waterLevel) * lerpK;
+      sc.reefReveal += (targets.reefReveal - sc.reefReveal) * lerpK;
+      if (sc.transitionPulse > 0) {
+        sc.transitionPulse = Math.max(0, sc.transitionPulse - Math.max(0.012, dt / 1.4));
+      }
+    }
+    return def;
+  }
+
+  function drawRunScenery(runSeed, isNaturalUnpinned) {
+    var prevId = state.scenery.id || '';
+    var pickedId = '';
+    var scSeed = (((runSeed >>> 0) ^ 0x5C3E1E27) >>> 0) || 1;
+    if (debugForcedSceneryId && SCENERY_BY_ID[debugForcedSceneryId]) {
+      pickedId = debugForcedSceneryId;
+    } else {
+      // Dedicated presentation-only deterministic stream (0 simRng, 0 fxRng)
+      var scRng = createMulberry32(scSeed);
+      var idx = Math.floor(scRng() * SCENERY_IDS.length);
+      pickedId = SCENERY_IDS[idx] || SCENERY_IDS[0];
+      if (isNaturalUnpinned && lastNaturalSceneryId && pickedId === lastNaturalSceneryId && SCENERY_IDS.length > 1) {
+        pickedId = SCENERY_IDS[(idx + 1 + Math.floor(scRng() * (SCENERY_IDS.length - 1))) % SCENERY_IDS.length];
+      }
+    }
+    if (isNaturalUnpinned) lastNaturalSceneryId = pickedId;
+
+    var def = SCENERY_BY_ID[pickedId] || SCENERY_DEFS[0];
+    state.scenery.prevId = isNaturalUnpinned ? prevId : '';
+    state.scenery.id = def.id;
+    state.scenery.name = def.name;
+    state.scenery.seed = scSeed;
+    state.scenery.bgAssetPath = def.bgAssetPath;
+    state.scenery.transitionCount = 0;
+    state.scenery.transitionPulse = 0;
+    state.scenery.lastAnimTime = 0;
+    sceneryGradeCacheKey = '';
+    ensureSceneryBgImage(def);
+    syncSceneryPresentation(true);
+    return def;
+  }
+
+  function getScenerySnapshot() {
+    var sc = state.scenery;
+    var def = SCENERY_BY_ID[sc.id] || SCENERY_DEFS[0];
+    return {
+      id: def.id,
+      name: def.name,
+      prevId: sc.prevId || '',
+      seed: sc.seed || 0,
+      bgAssetPath: def.bgAssetPath,
+      bgAssetReady: !!sc.bgAssetReady,
+      phaseId: sc.phaseId,
+      phaseName: sc.phaseName,
+      phaseIndex: sc.phaseIndex,
+      phaseProgress: Number((sc.phaseProgress || 0).toFixed(3)),
+      phaseSource: sc.phaseSource,
+      waterLevel: Number((sc.waterLevel || 0).toFixed(3)),
+      targetWaterLevel: Number((sc.targetWaterLevel || 0).toFixed(3)),
+      reefReveal: Number((sc.reefReveal || 0).toFixed(3)),
+      transitionPulse: Number((sc.transitionPulse || 0).toFixed(3)),
+      transitionCount: sc.transitionCount || 0,
+      grading: {
+        skyTint: def.skyTint.slice(),
+        overlayColor: def.overlayColor.slice(),
+        overlayAlpha: def.overlayAlpha,
+        fogDensity: def.fogDensity,
+        reflectionIntensity: def.reflectionIntensity,
+        reflectionPeriod: def.reflectionPeriod
+      }
+    };
+  }
+
+  // Pure-presentation scenery renderer: called strictly AFTER arena floor/grid
+  // and BEFORE all gameplay entities, telegraphs, gems, bullets, and HUD.
+  function renderSceneryAtmosphere(c, vfxLevel) {
+    var def = syncSceneryPresentation(false);
+    var sc = state.scenery;
+    var animT = sc.lastAnimTime || 0;
+
+    c.save();
+
+    // 1) Cached offscreen atmosphere grading / swapped-in background art (drawImage -> zero 19c fillRect flash)
+    var gradeCanvas = ensureSceneryGradeCanvas(def);
+    if (gradeCanvas) {
+      c.drawImage(gradeCanvas, 0, 0, W, H);
+    }
+
+    // 2) Ground water-light reflection shimmer (deterministic pixel caustics, zero RNG)
+    var reflCount = vfxLevel === 'off' ? 10 : (vfxLevel === 'reduced' ? 18 : 28);
+    var omega = (Math.PI * 2) / Math.max(1, def.reflectionPeriod);
+    for (var ri = 0; ri < reflCount; ri++) {
+      var rxBase = ((ri * 137 + 41) % (W - 96)) + 48;
+      var ryBase = ((ri * 97 + 68) % (H - 180)) + 90;
+      var pulse = 0.5 + 0.5 * Math.sin(animT * omega + ri * 1.37);
+      // Stronger reflection near upper & lower tidal rims, softer across central combat core
+      var edgeBias = (ryBase < 250 || ryBase > H - 250) ? 1.0 : 0.52;
+      var ra = def.reflectionIntensity * edgeBias * (0.08 + 0.14 * pulse);
+      if (ra <= 0.01) continue;
+      var rw = 16 + ((ri * 13) % 34);
+      var driftX = vfxLevel === 'off' ? 0 : Math.round(Math.sin(animT * 0.9 + ri * 0.8) * 6);
+      c.fillStyle = 'rgba(' + def.reflectionColor[0] + ',' + def.reflectionColor[1] + ',' + def.reflectionColor[2] + ',' + ra.toFixed(3) + ')';
+      c.fillRect(Math.round(rxBase + driftX - rw * 0.5), ryBase, rw, 2);
+      if (pulse > 0.72 && vfxLevel !== 'off') {
+        c.fillRect(Math.round(rxBase + driftX - rw * 0.25), ryBase + 3, Math.max(6, Math.round(rw * 0.5)), 2);
+      }
+    }
+
+    // 3) Bounded background fog ribbons (strictly UNDER entities, hard-capped alpha so entities stay 100% readable)
+    if (def.fogDensity > 0.01) {
+      var fogBands = vfxLevel === 'off' ? 4 : (def.fogDensity > 0.45 ? 10 : 6);
+      for (var fi = 0; fi < fogBands; fi++) {
+        var fy = Math.round(78 + (fi / Math.max(1, fogBands - 1)) * (H - 170));
+        var inCore = (fy > 230 && fy < H - 230);
+        // Cap fog opacity in central combat core (<= 0.125) and outer horizon (<= 0.22)
+        var maxBandAlpha = inCore ? 0.125 : 0.22;
+        var bandAlpha = Math.min(maxBandAlpha, def.fogDensity * (inCore ? 0.19 : 0.34));
+        var bandH = inCore ? 22 : 32;
+        var bandW = 210 + ((fi * 53) % 130); // max 340px << 432px (never triggers 19c fullscreen check)
+        var speed = (fi % 2 === 0 ? 1 : -1) * (10 + (fi % 4) * 5);
+        var span = W + bandW;
+        var fxRaw = ((fi * 173) + (vfxLevel === 'off' ? 0 : animT * speed)) % span;
+        var fx = Math.round((fxRaw < 0 ? fxRaw + span : fxRaw) - bandW);
+        var fGrad = c.createLinearGradient(fx, fy, fx + bandW, fy);
+        var fRgb = def.fogColor[0] + ',' + def.fogColor[1] + ',' + def.fogColor[2];
+        fGrad.addColorStop(0, 'rgba(' + fRgb + ',0)');
+        fGrad.addColorStop(0.28, 'rgba(' + fRgb + ',' + bandAlpha.toFixed(3) + ')');
+        fGrad.addColorStop(0.72, 'rgba(' + fRgb + ',' + bandAlpha.toFixed(3) + ')');
+        fGrad.addColorStop(1, 'rgba(' + fRgb + ',0)');
+        c.fillStyle = fGrad;
+        c.fillRect(fx, fy, bandW, bandH);
+      }
+    }
+
+    // 4) Visible Water Level + Ebb Reef/Beach Reveal Band (environment doubles as phase timer)
+    var wl = clamp(sc.waterLevel, 0.05, 1.0);
+    var reefFrac = clamp(sc.reefReveal, 0, 1.0);
+    var sideMax = 46;
+    var botMax = 56;
+    var topMax = 26;
+    var sideWater = Math.round(5 + wl * (sideMax - 5));
+    var botWater = Math.round(7 + wl * (botMax - 7));
+    var topWater = Math.round(4 + wl * (topMax - 4));
+    var waveDir = sc.phaseId === 'rising_tide' ? 1 : (sc.phaseId === 'ebb_tide' ? -1 : 0);
+    var wavePhase = animT * (waveDir === 0 ? 1.8 : 3.2);
+    var surgeBoost = sc.transitionPulse > 0 ? sc.transitionPulse * 0.25 : 0;
+
+    // 4a) Exposed Reef / Wet-Beach Band (revealed along perimeter as water falls in ebb_tide, thin damp rim in slack_tide)
+    if (reefFrac > 0.02) {
+      var sideReef = Math.round(reefFrac * (sideMax - sideWater + 12));
+      var botReef = Math.round(reefFrac * (botMax - botWater + 14));
+      if (sideReef > 2) {
+        // Left & Right exposed beach/reef shelves
+        c.fillStyle = def.reefBase;
+        c.fillRect(sideWater, 0, sideReef, H);
+        c.fillRect(W - sideWater - sideReef, 0, sideReef, H);
+        // Glistening wet-sand inner margin right next to receding surf
+        var wetStrip = Math.max(3, Math.round(sideReef * 0.36));
+        c.fillStyle = def.reefWet;
+        c.fillRect(sideWater, 0, wetStrip, H);
+        c.fillRect(W - sideWater - wetStrip, 0, wetStrip, H);
+      }
+      if (botReef > 2) {
+        // Bottom exposed beach/reef shelf
+        c.fillStyle = def.reefBase;
+        c.fillRect(0, H - botWater - botReef, W, botReef);
+        var botWet = Math.max(3, Math.round(botReef * 0.38));
+        c.fillStyle = def.reefWet;
+        c.fillRect(0, H - botWater - botWet, W, botWet);
+      }
+
+      // Deterministic pixel-art reef rock clusters & glistening tide-pools on exposed shelves
+      if (reefFrac >= 0.22) {
+        for (var rk = 0; rk < 18; rk++) {
+          var ryRock = 112 + rk * 44 + ((rk * 17) % 15);
+          if (ryRock > H - botWater - 12) continue;
+          var rxOff = 4 + ((rk * 11) % Math.max(4, sideReef - 8));
+          var rockW = 6 + (rk % 3) * 3;
+          var rockH = 5 + ((rk + 1) % 3) * 2;
+          // Left shelf rock
+          if (sideReef >= 10) {
+            var lx = sideWater + rxOff;
+            c.fillStyle = def.reefRock;
+            c.fillRect(lx, ryRock, rockW, rockH);
+            c.fillStyle = def.reefAccent;
+            c.fillRect(lx + 1, ryRock + 1, Math.max(2, rockW - 3), 2);
+            if (rk % 3 === 0) {
+              c.fillStyle = def.waterMid;
+              c.fillRect(lx + rockW + 2, ryRock + 3, 4, 3);
+            }
+          }
+          // Right shelf rock
+          if (sideReef >= 10) {
+            var rx = W - sideWater - rxOff - rockW;
+            c.fillStyle = def.reefRock;
+            c.fillRect(rx, ryRock + 10, rockW, rockH);
+            c.fillStyle = def.reefAccent;
+            c.fillRect(rx + 1, ryRock + 11, Math.max(2, rockW - 3), 2);
+            if (rk % 3 === 1) {
+              c.fillStyle = def.waterMid;
+              c.fillRect(rx - 6, ryRock + 12, 4, 3);
+            }
+          }
+        }
+        // Bottom shelf reef clusters
+        if (botReef >= 12) {
+          for (var bk = 0; bk < 12; bk++) {
+            var bx = 36 + bk * 42 + ((bk * 13) % 14);
+            var by = H - botWater - Math.min(botReef - 6, 8 + ((bk * 7) % Math.max(4, botReef - 10)));
+            var bw2 = 8 + (bk % 3) * 4;
+            var bh2 = 5 + (bk % 2) * 3;
+            c.fillStyle = def.reefRock;
+            c.fillRect(bx, by, bw2, bh2);
+            c.fillStyle = def.reefAccent;
+            c.fillRect(bx + 2, by + 1, Math.max(3, bw2 - 4), 2);
+          }
+        }
+      }
+    }
+
+    // 4b) Edge Water Band (deep outer water -> mid swell -> stepped animated pixel foam crest)
+    var sideDeep = Math.max(3, Math.round(sideWater * 0.52));
+    var botDeep = Math.max(4, Math.round(botWater * 0.54));
+    var topDeep = Math.max(2, Math.round(topWater * 0.52));
+
+    // Mid water swell
+    c.fillStyle = def.waterMid;
+    c.fillRect(0, 0, sideWater, H);
+    c.fillRect(W - sideWater, 0, sideWater, H);
+    c.fillRect(0, H - botWater, W, botWater);
+    c.fillRect(0, 0, W, topWater);
+
+    // Deeper outer tide body
+    c.fillStyle = def.waterDeep;
+    c.fillRect(0, 0, sideDeep, H);
+    c.fillRect(W - sideDeep, 0, sideDeep, H);
+    c.fillRect(0, H - botDeep, W, botDeep);
+    c.fillRect(0, 0, W, topDeep);
+
+    // Animated pixel wave crests & shoreline foam line (left, right, bottom, top)
+    c.fillStyle = def.waterFoam;
+    var segStep = 16;
+    for (var wy = 0; wy < H; wy += segStep) {
+      var jitterL = Math.round(Math.sin(wy * 0.045 + wavePhase * (waveDir || 1)) * 3);
+      var jitterR = Math.round(Math.cos(wy * 0.045 + wavePhase * (waveDir || 1)) * 3);
+      var foamW = 3 + (surgeBoost > 0 ? 2 : 0);
+      c.fillRect(Math.max(2, sideWater + jitterL - 2), wy, foamW, segStep - 3);
+      c.fillRect(Math.min(W - foamW - 2, W - sideWater - jitterR - foamW + 2), wy, foamW, segStep - 3);
+      // Secondary translucent inner water ripple on rising tide
+      if (sc.phaseId === 'rising_tide' && (wy % 32 === 0)) {
+        c.fillStyle = def.waterEdge;
+        c.fillRect(Math.max(2, sideWater + jitterL + 4), wy + 4, 4, 10);
+        c.fillRect(Math.min(W - 8, W - sideWater - jitterR - 8), wy + 4, 4, 10);
+        c.fillStyle = def.waterFoam;
+      }
+    }
+    for (var wx = 0; wx < W; wx += segStep) {
+      var jitterB = Math.round(Math.sin(wx * 0.05 + wavePhase * (waveDir || 1)) * 3);
+      var jitterT = Math.round(Math.cos(wx * 0.05 + wavePhase * (waveDir || 1)) * 2);
+      var foamH = 3 + (surgeBoost > 0 ? 2 : 0);
+      c.fillRect(wx, Math.min(H - foamH - 2, H - botWater - jitterB - foamH + 2), segStep - 3, foamH);
+      c.fillRect(wx, Math.max(2, topWater + jitterT - 2), segStep - 3, 2);
+      if (sc.phaseId === 'rising_tide' && (wx % 32 === 0)) {
+        c.fillStyle = def.waterEdge;
+        c.fillRect(wx + 3, H - botWater - jitterB - 8, 10, 4);
+        c.fillStyle = def.waterFoam;
+      }
+    }
+
+    // Transition shoreline pulse highlight (localized to shoreline band only, never full-screen)
+    if (sc.transitionPulse > 0.02) {
+      c.globalAlpha = clamp(sc.transitionPulse * 0.55, 0, 0.55);
+      c.fillStyle = def.waterFoam;
+      c.fillRect(sideWater - 2, 0, 5, H);
+      c.fillRect(W - sideWater - 3, 0, 5, H);
+      c.fillRect(0, H - botWater - 3, W, 5);
+    }
+
+    c.restore();
   }
 
   // ROUND 5.6: 1:30 elite event — one enhanced elite (bigger silhouette, gold
@@ -9150,15 +12989,15 @@
     var actNow = actIndexForTime(t);
     if (state.director.actShown < actNow && (actNow > 1 || t >= 0.5)) {
       state.director.actShown = actNow;
-      fireActBanner(actNow);
+      if (actNow !== 3 || debugBossActDisabled) fireActBanner(actNow);
     }
     if (state.acts.current !== actNow) state.acts.current = actNow;
 
-    // ROUND 5.6: 1:30 elite event — only inside its window [90, 150): if the
-    // clock arrives past 150 (debug time jump), the beat is skipped rather
-    // than colliding with the boss warning/entrance set-piece.
+    if (!debugBossActDisabled && t >= 60.8 - 1e-8 && t < 90 && !state.bossAct.vanguardDone) spawnBossVanguard();
+
+    // Keep a late event retry inside the pre-Boss window.
     if (!state.director.eliteEventDone && t >= 90) {
-      if (t < 150) {
+      if (t < (debugBossActDisabled ? 150 : 117)) {
         triggerEliteEvent();
       } else if (!state.director.eliteEventQueued) {
         state.director.eliteEventDone = true;
@@ -9171,7 +13010,7 @@
     // entrance slam lands exactly 3.0s after the banner, as announced
     // (Codex 5.6 finding: at debut-3 the slam trailed the countdown by 0.5s).
     if (!state.director.bossWarned && !state.director.bossSpawned &&
-        state.runIndex >= ENEMY_DEFS.boss.minRun && t >= ENEMY_DEFS.boss.debut - 2.5) {
+        state.runIndex >= ENEMY_DEFS.boss.minRun && t >= rosterDebutAt('boss') - 2.5 - 1e-8) {
       state.director.bossWarned = true;
       state.bossEvent.warnedAt = t;
       AudioEngine.playSfx('bossWarn', 1);
@@ -9183,7 +13022,7 @@
       if (!warningBoss.formName) formSub = warningBoss.counterTip;
       var bossTeachSub = '3 秒后入场 · ' + formSub;
       if (state.forcedRunIndex === null && profile.teach && !profile.teach.boss) {
-        bossTeachSub = '3 秒后入场 · 最后一只，打死通关！';
+        bossTeachSub = debugBossActDisabled ? '3 秒后入场 · 最后一只，打死通关！' : '3 秒后入场 · 击杀获完胜材料！';
         profile.teach.boss = true;
         saveProfile(profile);
       }
@@ -9197,6 +13036,7 @@
       triggerTeachingEncirclement();
     }
 
+    state.directorUpdating = true;
     // Trigger debut beats on schedule. ROUND 5.12a: under a latched roster,
     // members debut at their re-timed act-window second and non-members
     // never debut (which also keeps them out of the mix — pickMixEnemyType
@@ -9205,20 +13045,25 @@
       var type = DEBUT_ORDER[i];
       var def = ENEMY_DEFS[type];
       var debutAt = rosterDebutAt(type);
-      if (debutAt >= 0 && state.runIndex >= def.minRun && t >= debutAt && !state.director.debutDone[type]) {
+      if (debutAt >= 0 && state.runIndex >= def.minRun && t >= debutAt - (type === 'boss' ? 1e-8 : 0) && !state.director.debutDone[type]) {
         triggerDebut(type);
       }
     }
 
+    state.directorUpdating = false;
     // Update pending spawn warnings
     for (var w = spawnWarnPool.count - 1; w >= 0; w--) {
       var sw = spawnWarnPool.items[w];
       sw.timer -= dt;
-      if (sw.timer <= 0) {
-        var spawnedEv = spawnEnemyImmediate(sw.type, sw.x, sw.y, { forceCap: sw.isBoss || sw.isElite, eventElite: sw.eventElite, eliteId: sw.eliteId });
+      if (sw.timer <= (sw.isBoss || sw.isBossAdd ? 1e-8 : 0)) {
+        var spawnedEv = spawnEnemyImmediate(sw.type, sw.x, sw.y, { forceCap: sw.isBoss || sw.isElite, eventElite: sw.eventElite, eliteId: sw.eliteId, isBossAdd: sw.isBossAdd, synergyMeta: sw.synergyMeta });
+        if (spawnedEv && sw.isBossAdd) state.bossActFx.phases.addsSpawnedTotal++;
         if ((sw.isBoss || (sw.isElite && !sw.eventElite && sw.eliteId)) && !spawnedEv) {
           sw.timer = 0;
           continue;
+        }
+        if (!spawnedEv && sw.synergyMeta) {
+          cleanupOrphanPendingSynergy(sw);
         }
         if (sw.eventElite) {
           // ROUND 5.6 (Codex fix): the elite event completes only on actual
@@ -9227,6 +13072,7 @@
           if (spawnedEv) state.director.eliteEventDone = true;
           else state.director.eliteEventQueued = false;
         }
+        sw.synergyMeta = null;
         spawnWarnPool.freeAt(w);
       }
     }
@@ -9257,13 +13103,16 @@
       // (a full step to 1.10 overshot: no-dash 85% / dash 90%).
       // 5.5 cal3: tried back at 1.18 — no-dash fell to 85% but the dash group
       // ROSE to 100%: density feeds the dash bot's XP economy (round-5 lesson).
-      // Density stays 1.14; the replacement pressure is the Run 2 HP ramp in
+      // In 5.5 cal4, density stayed at 1.14; pressure came from the Run 2 HP ramp in
       // spawnEnemyImmediate (cal4), which taxes kill throughput instead.
-      targetMin = Math.round(band.min * 1.14);
-      targetMax = Math.round(band.max * 1.14);
+      targetMin = Math.round(band.min * 1.20);
+      targetMax = Math.round(band.max * 1.20);
     } else if (state.runIndex >= 3) {
-      targetMin = Math.round(band.min * 1.16);
-      targetMax = Math.round(band.max * 1.16);
+      targetMin = Math.round(band.min * 1.12);
+      targetMax = Math.round(band.max * 1.12);
+    } else if (state.runIndex === 1) {
+      targetMin = Math.round(band.min * 0.88);
+      targetMax = Math.round(band.max * 0.88);
     }
     if (state.legacyApplied) {
       targetMin = Math.round(targetMin * 1.10);
@@ -9278,7 +13127,7 @@
 
     // ROUND 5.11 (ruling C, light A): while the boss is alive the ambient
     // pack director yields — density targets halve so the boss itself stays
-    // readable in its own window (final band 110-140 -> ~55-70 before the
+    // readable in its own window (final band 118-146 -> 59-73 before the
     // run-index/legacy/rule multipliers above compound). ONLY this branch:
     // boss summons queue directly from the boss AI and never pass through
     // this block, debut beats and the elite event run on their own paths,
@@ -9297,6 +13146,7 @@
         if (t >= 100 && totalPresent < targetMin) packSize = Math.min(8, packSize + 2);
         var anchor = pickEdgePoint(242);
         var packType = pickMixEnemyType();
+        var synPlan = isAnySynergyEnabled() ? planPackSynergy(packSize, Math.max(0, targetMax - (enemyPool.count + spawnWarnPool.count)), anchor) : null;
         for (var p = 0; p < packSize; p++) {
           if (enemyPool.count + spawnWarnPool.count >= targetMax) break;
           // Mix chasers with specialty enemy inside packs for readable formations
@@ -9310,7 +13160,17 @@
           sy = clamp(sy, -24, H + 24);
           var ex = clamp(anchor.edgeX + ((anchor.side === 0 || anchor.side === 2) ? jitter : 0), 8, W - 8);
           var ey = clamp(anchor.edgeY + ((anchor.side === 1 || anchor.side === 3) ? jitter : 0), 8, H - 8);
-          queueEnemySpawn(unitType, sx, sy, ex, ey, false, false);
+          var synMeta = null;
+          if (synPlan && synPlan.overrides && synPlan.overrides[p]) {
+            var ov = synPlan.overrides[p];
+            if (ov.unitType) unitType = ov.unitType;
+            if (typeof ov.sx === 'number') sx = ov.sx;
+            if (typeof ov.sy === 'number') sy = ov.sy;
+            if (typeof ov.ex === 'number') ex = ov.ex;
+            if (typeof ov.ey === 'number') ey = ov.ey;
+            synMeta = ov.synergyMeta || null;
+          }
+          queueEnemySpawn(unitType, sx, sy, ex, ey, false, false, false, '', null, synMeta);
         }
       }
       var intMul = 1.0; // Round 4 calibration: Run 1 pack-interval relief (was 1.11) removed
@@ -9409,6 +13269,22 @@
     b.lobTime = 0;
     b.lobDur = opts.lobDur || 0.4;
     b.lobArcH = opts.lobArcH || 40;
+    b.isEvoDerived = !!opts.isEvoDerived;
+    b.evoFlight = !!opts.evoFlight;
+    b.evoProficiency = !!opts.evoProficiency;
+    b.isEvoSweep = !!opts.isEvoSweep;
+    b.duetCurveSide = opts.duetCurveSide || 0;
+    b.duetCurveRate = opts.duetCurveRate || 0;
+    b.duetCrossTimer = opts.duetCrossTimer || 0;
+    b.duetCanCross = !!opts.duetCanCross;
+    b.popcornVolleyId = opts.popcornVolleyId || 0;
+    b.isEvoCaramel = !!opts.isEvoCaramel;
+    b.isEvoCloud = !!opts.isEvoCloud;
+    b.cloudPrevX = x;
+    b.cloudPrevY = y;
+    b.scatterWaveId = opts.scatterWaveId || '';
+    b.rollcallRedirected = false;
+    b.rollcallTargetId = (typeof opts.rollcallTargetId === 'number') ? opts.rollcallTargetId : -1;
     b.hitIds0 = -1; b.hitIds1 = -1; b.hitIds2 = -1; b.hitIds3 = -1;
     b.hitCount = 0;
     b.hitExtra.length = 0;
@@ -9433,7 +13309,36 @@
 
     // Projectile awakening (母弹): every 8th projectile (base gun + gun weapons) splits mid-flight into 3 at 60% dmg (ROUND4 §4.1)
     var isGunProj = (weaponId === 'base_gun') || (WEAPON_BY_ID[weaponId] && WEAPON_BY_ID[weaponId].family === 'gun');
-    if (state.awakenings.projectile && isGunProj && !b.isMotherChild && !b.isPhantom && !b.isMiniPopcorn && !isTurret && b.kind !== 'scatter_mini') {
+    b.c1Heavy = !!opts.c1Heavy;
+    b.c1Echo = !!opts.c1Echo;
+    b.c5BloodPact = !!opts.c5BloodPact;
+    b.isTideCrest = !!(c5 && c5.crestTimer > 0 && isGunProj && !b.isEvoDerived);
+    if (b.isTideCrest) b.damage *= 1.30;
+    b.c1Pause = 0;
+    b.returning = false;
+    b.c1Bounces = 0;
+    b.c1Ricochet = false;
+    b.c1ReturnMul = 0;
+    if (c1 && isGunProj && !b.isPhantom && !b.isMiniPopcorn &&
+        b.kind !== 'bbq_lob' && b.kind !== 'scatter_main' && b.kind !== 'scatter_mini') {
+      var prism = c1.levels.ricochet_prism;
+      var boomerang = c1.levels.boomerang_core;
+      if (prism) {
+        b.c1Ricochet = true;
+        b.c1Bounces = b.isMotherChild ? 1 : prism.bounces;
+      }
+      if (boomerang && weaponId === 'base_gun' && !b.isMotherChild) {
+        b.c1ReturnMul = boomerang.damage / 100;
+        b.life = (opts.c1Preview === 'boomerang_core' ? 260 : 330) * getTailwindRangeMul() / Math.max(1, Math.hypot(vx, vy));
+      }
+      if (b.c1Bounces || opts.c1Preview === 'boomerang_core') b.color = '#70EDFF';
+    }
+    if (b.c1Heavy) b.color = '#FF6A41';
+    if (b.c1Echo) b.color = '#FFE06A';
+    if (b.c5BloodPact) b.color = '#E83B68';
+    var countsForGunProcs = isGunProj && !b.isMotherChild && !b.isPhantom && !b.isMiniPopcorn && !b.isEvoDerived && !isTurret && b.kind !== 'scatter_mini' &&
+      (!b.c1Echo || !isC6CombatEnabled());
+    if (state.awakenings.projectile && countsForGunProcs) {
       state.awakeningFx.motherShotCount++;
       if (state.awakeningFx.motherShotCount % 8 === 0) {
         b.isMotherBullet = true;
@@ -9443,7 +13348,7 @@
     }
 
     // Resonance res_phantom (幻影弹幕): every 6th projectile spawns 1 extra homing phantom shot at 60% dmg (ROUND5 §1.1)
-    if (state.resonances.res_phantom && isGunProj && !b.isMotherChild && !b.isPhantom && !b.isMiniPopcorn && !isTurret && b.kind !== 'scatter_mini') {
+    if (state.resonances.res_phantom && countsForGunProcs) {
       state.resonanceFx.phantomShotCount++;
       if (state.resonanceFx.phantomShotCount % 6 === 0) {
         var phTarget = findNearestEnemy(x, y, 480);
@@ -9475,11 +13380,95 @@
     return b;
   }
 
-  function firePlayerVolley(isShowcase) {
-    var p = state.player;
-    var target = findNearestEnemy(p.x, p.y, 330 * getTailwindRangeMul());
-    var baseAng;
+  function c1StartReturn(b) {
+    if (!b.c1ReturnMul || b.returning || b.c1Pause > 0) return false;
+    b.c1Pause = 0.12;
+    b.c1Speed = Math.hypot(b.vx, b.vy);
+    b.isMotherBullet = false;
+    spawnRingFx(b.x, b.y, 26, '#BDFBFF', 0.34, 4, 'ring');
+    c1Sound('boomerangReturn', 3, 0.055, 1, 0.70);
+    return true;
+  }
+
+  function c1UpdateReturn(b, dt) {
+    if (b.c1Pause > 0) {
+      b.c1Pause = Math.max(0, b.c1Pause - dt);
+      if (b.c1Pause > 1e-9) return 'pause';
+      b.c1Pause = 0;
+      b.returning = true;
+      b.life = 1.2;
+      b.color = '#BDFBFF';
+      b.damage *= b.c1ReturnMul;
+      b.baseDmg *= b.c1ReturnMul;
+      b.hitCount = 0;
+      b.hitExtra.length = 0;
+      c1Count('boomerangReturns');
+    }
+    if (b.returning) {
+      var dx = state.player.x - b.x, dy = state.player.y - b.y;
+      var distance = Math.hypot(dx, dy);
+      if (distance <= 24 || b.life <= dt) return 'free';
+      b.vx = dx / distance * b.c1Speed;
+      b.vy = dy / distance * b.c1Speed;
+    }
+    return '';
+  }
+
+  function c1Bounce(b, wallX, wallY) {
+    if (!b.c1Bounces || b.returning) return false;
+    var target = c1Near(b.x, b.y, 230, null, b);
+    if (!target && !wallX && !wallY) return false;
+    var vx = b.vx, vy = b.vy;
     if (target) {
+      var distance = Math.hypot(target.x - b.x, target.y - b.y) || 1;
+      var speed = Math.hypot(vx, vy);
+      b.vx = (target.x - b.x) / distance * speed;
+      b.vy = (target.y - b.y) / distance * speed;
+    } else {
+      if (wallX) b.vx = -vx;
+      if (wallY) b.vy = -vy;
+    }
+    b.c1Bounces--;
+    b.life = Math.max(b.life, 0.48);
+    b.damage *= 0.8;
+    b.baseDmg *= 0.8;
+    b.color = '#74F5FF';
+    c1Count('ricochetBounces');
+    var rotation = Math.atan2(b.vy, b.vx) - Math.atan2(vy, vx);
+    c1.counters.ricochetAngle = Math.abs(Math.atan2(Math.sin(rotation), Math.cos(rotation)));
+    spawnRingFx(b.x, b.y, 22, '#92F8FF', 0.3, 4, 'ring');
+    spawnParticles(b.x, b.y, 5, '#A7F8FF', 55, 135, 3, 5, { decorative: true });
+    c1Sound('ricochetTick', 3, 0.04, 1, 0.60);
+    return true;
+  }
+
+  function c1HeavyImpact(x, y, enemyId, damage) {
+    c1Count('heavyRoundBlasts');
+    spawnRingFx(x, y, 65, '#FF5A3C', 0.35, 5, 'ring');
+    spawnRingFx(x, y, 65, '#FFD09A', 0.30, 5, 'c1_cross');
+    spawnParticles(x, y, 9, '#FF7749', 70, 190, 3, 6, { decorative: true });
+    c1Sound('explosion', 2, 0.08, 1.25, 0.55);
+    c1Area(x, y, 65, damage * 0.5, 140, { skipId: enemyId, hit: { isC1HeavySplash: true } });
+  }
+
+  function c1EmitEchoes() {
+    for (var i = c1Echoes.count - 1; i >= 0; i--) {
+      var echo = c1Echoes.items[i];
+      if (echo.at > state.time + 1e-9) continue;
+      var angle = echo.angle;
+      c1Echoes.freeAt(i);
+      firePlayerVolley(false, null, angle);
+    }
+  }
+
+  function firePlayerVolley(isShowcase, preview, echoAngle) {
+    var p = state.player;
+    var isEcho = typeof echoAngle === 'number';
+    var target = isEcho ? null : findNearestEnemy(p.x, p.y, 330 * getTailwindRangeMul());
+    var baseAng;
+    if (isEcho) {
+      baseAng = echoAngle;
+    } else if (target) {
       baseAng = Math.atan2(target.y - p.y, target.x - p.x);
     } else if (isShowcase) {
       baseAng = Math.atan2(p.faceY, p.faceX);
@@ -9489,25 +13478,86 @@
 
     var n = state.stats.projectiles;
     var spread = n > 1 ? Math.min(0.65, 0.14 * (n - 1)) : 0;
+    var heavy = preview === 'heavy_round';
+    if (c1 && !isShowcase && !isEcho) {
+      c1Count('baseVolleyCount');
+      var heavyLevel = c1.levels.heavy_round;
+      if (heavyLevel && ++c1.heavy >= heavyLevel.every) heavy = true;
+    }
+    if (heavy) {
+      c1.heavy = 0;
+      spawnRingFx(p.x, p.y, p.radius + 15, '#FF5A3C', 0.20, 4, 'ring');
+      c1Sound('explosion', 2, 0.08, 1.25, 0.55);
+    }
+    var bloodPact = preview === 'blood_pact';
+    if (c5 && !isShowcase && !isEcho) {
+      var bpLevel = c5.levels.blood_pact;
+      if (bpLevel && ++c5.bloodVolleyCount >= bpLevel.every) bloodPact = true;
+    }
+    if (bloodPact && c5) {
+      c5.bloodVolleyCount = 0;
+      if (preview !== 'blood_pact') {
+        if (p.hp > p.maxHp * 0.30 && p.hp > 4) {
+          var wasBf = isBloodfuryActive();
+          p.hp = Math.max(1, p.hp - 3);
+          state.hudDirty = true;
+          if (isBloodfuryActive() !== wasBf) recalcStats(0);
+          c5AddFloatText(p.x, p.y - p.radius - 14, '-3', '#E83B68');
+          spawnRingFx(p.x, p.y, p.radius + 18, '#E83B68', 0.24, 4, 'ring');
+        } else {
+          c5AddFloatText(p.x, p.y - p.radius - 14, '免契', '#FFD23C');
+          spawnRingFx(p.x, p.y, p.radius + 20, '#FFD23C', 0.24, 3.5, 'ring');
+        }
+      } else {
+        spawnRingFx(p.x, p.y, p.radius + 18, '#E83B68', 0.24, 4, 'ring');
+      }
+      c5Sound('bloodPactFire', 2, 0.18, 1.0, 0.85);
+    }
+    var echoLevel = c1 && c1.levels.double_tap;
+    if (!isEcho && echoLevel && (preview === 'double_tap' ||
+        (!isShowcase && (echoLevel.chance === 100 || simRng() < echoLevel.chance / 100)))) {
+      var echo = c1Echoes.alloc();
+      if (echo) {
+        echo.angle = baseAng;
+        echo.at = state.time + 0.08;
+        c1Count('doubleTapQueued');
+      }
+    }
     for (var i = 0; i < n; i++) {
       var frac = n > 1 ? (i / (n - 1) - 0.5) : 0;
       var ang = baseAng + frac * spread;
       var spd = state.stats.projSpeed;
-      spawnPlayerBullet(
+      var mainHeavy = heavy && i === Math.floor((n - 1) / 2);
+      var mainBloodPact = bloodPact && i === Math.floor((n - 1) / 2);
+      var shotDmgMul = (mainHeavy ? 2.5 : isEcho ? 0.65 : 1) * (mainBloodPact ? 2.8 : 1);
+      var shotSizeMul = (mainHeavy ? 2.2 : isEcho ? 0.74 : 1) * (mainBloodPact ? 2.3 : 1);
+      var shotPierce = state.stats.pierce + (mainBloodPact ? 2 : 0);
+      var shot = spawnPlayerBullet(
         p.x + Math.cos(ang) * (p.radius + 4),
         p.y + Math.sin(ang) * (p.radius + 4),
         Math.cos(ang) * spd,
         Math.sin(ang) * spd,
-        state.stats.damage,
-        state.stats.projSize,
-        state.stats.pierce,
+        state.stats.damage * shotDmgMul,
+        state.stats.projSize * shotSizeMul,
+        shotPierce,
         state.stats.knockback,
         false,
-        { weaponId: 'base_gun' }
+        { weaponId: 'base_gun', c1Heavy: mainHeavy, c1Echo: isEcho, c1Preview: preview, c5BloodPact: mainBloodPact }
       );
+      if (shot && mainHeavy) c1Count('heavyRoundShots');
+      if (shot && mainBloodPact) {
+        c5Count('bloodPactShots');
+        if (state.awakenings.gambit && preview !== 'blood_pact') triggerC5GambitCrystal();
+      }
     }
     if (!isShowcase) notifyPlayerFired();
-    AudioEngine.playSfx('playerShoot', 3, { rand: fxRng() });
+    if (isEcho) {
+      c1Count('doubleTapProcs');
+      spawnRingFx(p.x, p.y, p.radius + 14, '#FFD23C', 0.18, 3, 'ring');
+      AudioEngine.playSfx('playerShoot', 3, { rand: fxRng(), rate: 1.18, vol: 0.65 });
+    } else {
+      AudioEngine.playSfx('playerShoot', 3, { rand: fxRng() });
+    }
     return true;
   }
 
@@ -9532,8 +13582,10 @@
     var count = 1 + mods.extraProj;
     var spread = count > 1 ? 0.14 : 0;
     var heat = p.beeHeat;
+    var isEvoBee = isWeaponEvolved('w_bee');
+    var isEvoSweepMode = isEvoBee && heat >= 0.75;
     // Heat-driven bolt color: warm yellow -> amber -> fiery orange (NEVER magenta!)
-    var boltCol = heat >= 0.72 ? '#FF5A3C' : (heat >= 0.35 ? '#FF9E2C' : '#FFE066');
+    var boltCol = isEvoSweepMode ? '#FF7030' : (heat >= 0.72 ? '#FF5A3C' : (heat >= 0.35 ? '#FF9E2C' : '#FFE066'));
     var boltDmg = state.stats.damage * 0.55 * getWeaponStackDmgMul(wBee.stacks) * mods.staticDmgMul;
     var boltSpd = state.stats.projSpeed * (1.05 + heat * 0.15);
     var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
@@ -9543,22 +13595,51 @@
     var muzzleX = p.x + mountOffX + Math.cos(baseAng) * 10;
     var muzzleY = p.y + mountOffY + Math.sin(baseAng) * 10;
 
-    for (var i = 0; i < count; i++) {
-      var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
-      var jitter = (simRng() - 0.5) * (0.04 + heat * 0.04);
-      var ang = baseAng + frac * spread + jitter;
-      spawnPlayerBullet(
-        muzzleX,
-        muzzleY,
-        Math.cos(ang) * boltSpd,
-        Math.sin(ang) * boltSpd,
-        boltDmg,
-        4.2 + heat * 1.1,
-        mods.extraPierce,
-        state.stats.knockback * 0.55,
-        false,
-        { weaponId: 'w_bee', color: boltCol, critChance: critChance }
-      );
+    if (isEvoSweepMode) {
+      // Evolved w_bee (熔芯蜂巢): dual-line sinusoidal ±18° fan sweep at high heat
+      state.evo.beeSweepPhase += 0.95;
+      var sweepAng = baseAng + Math.sin(state.evo.beeSweepPhase) * 0.314;
+      var perpSX = -Math.sin(sweepAng) * 6;
+      var perpSY = Math.cos(sweepAng) * 6;
+      var sweepDmg = boltDmg * 0.62;
+      for (var i = 0; i < count; i++) {
+        var fracS = count > 1 ? (i / (count - 1) - 0.5) : 0;
+        var angS = sweepAng + fracS * spread;
+        for (var lineSide = -1; lineSide <= 1; lineSide += 2) {
+          spawnPlayerBullet(
+            muzzleX + perpSX * lineSide,
+            muzzleY + perpSY * lineSide,
+            Math.cos(angS) * (boltSpd * 1.06),
+            Math.sin(angS) * (boltSpd * 1.06),
+            sweepDmg,
+            4.8 + heat * 1.1,
+            mods.extraPierce,
+            state.stats.knockback * 0.45,
+            false,
+            { weaponId: 'w_bee', color: lineSide < 0 ? '#FF5A3C' : '#FFD23C', critChance: critChance, isEvoSweep: true, isEvoDerived: lineSide > 0 }
+          );
+        }
+      }
+      state.evo.beeAfterburstPending = true;
+      state.evo.fx.beeSweeps++;
+    } else {
+      for (var i = 0; i < count; i++) {
+        var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
+        var jitter = (simRng() - 0.5) * (0.04 + heat * 0.04);
+        var ang = baseAng + frac * spread + jitter;
+        spawnPlayerBullet(
+          muzzleX,
+          muzzleY,
+          Math.cos(ang) * boltSpd,
+          Math.sin(ang) * boltSpd,
+          boltDmg,
+          4.2 + heat * 1.1,
+          mods.extraPierce,
+          state.stats.knockback * 0.55,
+          false,
+          { weaponId: 'w_bee', color: boltCol, critChance: critChance }
+        );
+      }
     }
     if (!isShowcase) notifyPlayerFired();
     AudioEngine.playSfx('beeShoot', 3, { rand: fxRng(), rate: 0.85 + heat * 0.65 });
@@ -9581,6 +13662,7 @@
       p.beeAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
       // Ramp heat 0 -> 1 over 2.5s sustained firing
       p.beeHeat = Math.min(1, p.beeHeat + dt / 2.5);
+      if (p.beeHeat >= 1.0) recordWeaponEvoProf('w_bee', dt, 'add');
       p.beeBarrelAngle += dt * (4.0 + p.beeHeat * 24.0);
       p.beeFireCd -= dt;
       if (p.beeFireCd <= 0) {
@@ -9592,6 +13674,33 @@
       }
     } else {
       p.beeIdleTimer += dt;
+      // Evolved w_bee (熔芯蜂巢): 3-shot residual heat afterburst within 0.8s stop window
+      if (isWeaponEvolved('w_bee') && state.evo) {
+        if (state.evo.beeAfterburstPending && p.beeHeat >= 0.45 && p.beeIdleTimer >= 0.08 && p.beeIdleTimer <= 0.80) {
+          state.evo.beeAfterburstPending = false;
+          state.evo.beeAfterburstLeft = 3;
+          state.evo.beeAfterburstCd = 0;
+        }
+        if (state.evo.beeAfterburstLeft > 0) {
+          state.evo.beeAfterburstCd -= dt;
+          if (state.evo.beeAfterburstCd <= 0) {
+            state.evo.beeAfterburstLeft--;
+            state.evo.beeAfterburstCd = 0.12;
+            var abAng = (p.beeAimAngle || Math.atan2(p.faceY, p.faceX)) + (state.evo.beeAfterburstLeft - 1) * 0.14;
+            var abDmg = state.stats.damage * 0.55 * getWeaponStackDmgMul(wBee.stacks) * mods.staticDmgMul * 0.70;
+            var abSpd = state.stats.projSpeed * 1.18;
+            spawnPlayerBullet(
+              p.x + Math.cos(abAng) * (p.radius + 8),
+              p.y + Math.sin(abAng) * (p.radius + 8),
+              Math.cos(abAng) * abSpd, Math.sin(abAng) * abSpd,
+              abDmg, 5.2, mods.extraPierce, state.stats.knockback * 0.45, false,
+              { weaponId: 'w_bee', color: '#FFD23C', critChance: 0, forceNoCrit: true, isEvoSweep: true, isEvoDerived: true }
+            );
+            state.evo.fx.beeAfterbursts++;
+            AudioEngine.playSfx('beeShoot', 3, { rand: fxRng(), rate: 1.35 });
+          }
+        }
+      }
       // Decay heat after 1.0s idle
       if (p.beeIdleTimer >= 1.0) {
         p.beeHeat = Math.max(0, p.beeHeat - dt * 0.50);
@@ -9686,7 +13795,48 @@
     return best;
   }
 
-  function spawnFireZone(x, y, radius, duration, burnDps, weaponId) {
+  function findSecondStrongestLivingEnemy(excludeId) {
+    var best = null;
+    var bestRank = -1;
+    var bestMaxHp = -1;
+    var bestHp = -1;
+    var bestDist2 = 1e15;
+    var p = state.player;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.isMirage || e.id === excludeId) continue;
+      var rank = getEnemyStrengthRank(e);
+      var dx = e.x - p.x;
+      var dy = e.y - p.y;
+      var d2 = dx * dx + dy * dy;
+      var better = false;
+      if (rank !== bestRank) better = rank > bestRank;
+      else if (e.maxHp !== bestMaxHp) better = e.maxHp > bestMaxHp;
+      else if (e.hp !== bestHp) better = e.hp > bestHp;
+      else if (d2 !== bestDist2) better = d2 < bestDist2;
+      else if (best && e.id < best.id) better = true;
+      if (better) {
+        best = e;
+        bestRank = rank;
+        bestMaxHp = e.maxHp;
+        bestHp = e.hp;
+        bestDist2 = d2;
+      }
+    }
+    return best;
+  }
+
+  function pointToSegDistSq(px, py, ax, ay, bx, by) {
+    var vx = bx - ax, vy = by - ay;
+    var wx = px - ax, wy = py - ay;
+    var len2 = vx * vx + vy * vy;
+    var t = len2 > 0.0001 ? clamp((wx * vx + wy * vy) / len2, 0, 1) : 0;
+    var cx = ax + vx * t, cy = ay + vy * t;
+    var dx = px - cx, dy = py - cy;
+    return dx * dx + dy * dy;
+  }
+
+  function spawnFireZone(x, y, radius, duration, burnDps, weaponId, evoOpts) {
     var z = fireZonePool.alloc();
     if (!z) {
       // Replace oldest zone cleanly if pool full
@@ -9702,6 +13852,26 @@
     z.burnDps = burnDps || 3;
     z.weaponId = weaponId || 'w_bbq';
     z.tickCd = 0;
+    z.isEvoDerived = !!(evoOpts && evoOpts.isEvoDerived);
+    if (evoOpts && evoOpts.isEvoStrip) {
+      z.isEvoStrip = true;
+      z.startX = z.x;
+      z.startY = z.y;
+      z.dirX = evoOpts.dirX || 1;
+      z.dirY = evoOpts.dirY || 0;
+      z.rollTime = 0;
+      z.rollDur = evoOpts.rollDur || 0.55;
+      z.maxRollDist = evoOpts.maxRollDist || 70;
+    } else {
+      z.isEvoStrip = false;
+      z.startX = z.x;
+      z.startY = z.y;
+      z.dirX = 1;
+      z.dirY = 0;
+      z.rollTime = 0;
+      z.rollDur = 0.55;
+      z.maxRollDist = 0;
+    }
     return z;
   }
 
@@ -9713,23 +13883,30 @@
         fireZonePool.freeAt(i);
         continue;
       }
+      if (z.isEvoStrip && z.rollTime < z.rollDur) {
+        z.rollTime = Math.min(z.rollDur, z.rollTime + dt);
+        var rFrac = z.rollTime / Math.max(0.05, z.rollDur);
+        z.x = clamp(z.startX + z.dirX * z.maxRollDist * rFrac, 16, W - 16);
+        z.y = clamp(z.startY + z.dirY * z.maxRollDist * rFrac, 76, H - 16);
+      }
       z.tickCd -= dt;
       if (z.tickCd <= 0) {
         z.tickCd = 0.20;
         for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
           var e = enemyPool.items[ei];
-          var dx = e.x - z.x;
-          var dy = e.y - z.y;
           var rr = z.radius + e.radius;
-          if (dx * dx + dy * dy <= rr * rr) {
-            applyEnemyStatus(e, 'burn', 3.0, { dps: z.burnDps, weaponId: z.weaponId });
+          var hitDist2 = z.isEvoStrip
+            ? pointToSegDistSq(e.x, e.y, z.startX, z.startY, z.x, z.y)
+            : ((e.x - z.x) * (e.x - z.x) + (e.y - z.y) * (e.y - z.y));
+          if (hitDist2 <= rr * rr) {
+            applyEnemyStatus(e, 'burn', 3.0, { dps: z.burnDps, weaponId: z.weaponId, isEvoDerived: z.isEvoDerived });
           }
         }
       }
     }
   }
 
-  function spawnLightningArc(pts, isSuper) {
+  function spawnLightningArc(pts, isSuper, isClosedLoop, color) {
     var arc = lightningArcPool.alloc();
     if (!arc) {
       lightningArcPool.freeAt(0);
@@ -9737,9 +13914,11 @@
     }
     if (!arc) return;
     arc.points = pts;
-    arc.life = isSuper ? 0.26 : 0.19;
+    arc.life = isClosedLoop ? 0.34 : (isSuper ? 0.26 : 0.19);
     arc.maxLife = arc.life;
     arc.isSuper = !!isSuper;
+    arc.isClosedLoop = !!isClosedLoop;
+    arc.color = color || null;
   }
 
   function updateLightningArcs(dt) {
@@ -9780,10 +13959,12 @@
       } else {
         // Same-side double-fire resets stack
         p.duetStacks = 0;
+        if (state.evo) state.evo.duetLastShot = null;
       }
     }
     p.duetLastSide = side;
     state.weaponFx.duetStacks = p.duetStacks;
+    if (!isShowcase) recordWeaponEvoProf('w_duet', p.duetStacks, 'max');
 
     var stackMul = 1 + p.duetStacks * 0.04; // up to 1.60 (+60%)
     var dmg = state.stats.damage * 0.80 * getWeaponStackDmgMul(wDuet.stacks) * mods.staticDmgMul * stackMul;
@@ -9798,15 +13979,30 @@
     var muzzleY = p.y + perpY + Math.sin(baseAng) * 10;
     var boltCol = side < 0 ? '#3CC8FF' : '#FFD23C'; // Left cyan / Right gold, never magenta
 
+    var isEvoDuet = isWeaponEvolved('w_duet') && (p.duetStacks > 0 || isShowcase);
+    var duetCanCross = false;
+    if (isEvoDuet && state.evo) {
+      if (state.evo.duetLastShot && state.evo.duetLastShot.side === -side && (state.time - state.evo.duetLastShot.t) <= 0.75) {
+        duetCanCross = true;
+      }
+      state.evo.duetLastShot = { side: side, t: state.time };
+    }
+
     for (var i = 0; i < count; i++) {
       var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
-      var ang = baseAng + frac * spread;
+      var ang = baseAng + frac * spread + (isEvoDuet ? (side * 0.34) : 0);
       spawnPlayerBullet(
         muzzleX, muzzleY,
         Math.cos(ang) * spd, Math.sin(ang) * spd,
-        dmg, 4.6, mods.extraPierce, state.stats.knockback * 0.65,
+        dmg, isEvoDuet ? 5.2 : 4.6, mods.extraPierce, state.stats.knockback * 0.65,
         false,
-        { weaponId: 'w_duet', kind: 'duet', color: boltCol, critChance: critChance }
+        {
+          weaponId: 'w_duet', kind: 'duet', color: boltCol, critChance: critChance,
+          duetCurveSide: isEvoDuet ? side : 0,
+          duetCurveRate: isEvoDuet ? 2.65 : 0,
+          duetCanCross: isEvoDuet && duetCanCross && i === 0,
+          duetCrossTimer: (isEvoDuet && duetCanCross && i === 0) ? 0.24 : 0
+        }
       );
     }
     if (!isShowcase) notifyPlayerFired();
@@ -9840,6 +14036,7 @@
       if (p.duetIdleTimer >= 2.0) {
         p.duetStacks = 0;
         p.duetLastSide = 0;
+        if (state.evo) state.evo.duetLastShot = null;
       }
       if (p.duetFireCd > 0) p.duetFireCd = Math.max(0, p.duetFireCd - dt);
     }
@@ -9872,6 +14069,7 @@
     var muzzleX = p.x + Math.cos(baseAng) * (p.radius + 8);
     var muzzleY = p.y + Math.sin(baseAng) * (p.radius + 8);
 
+    var popVolleyId = (isWeaponEvolved('w_popcorn') && state.evo) ? (++state.evo.popcornVolleyId) : 0;
     for (var i = 0; i < count; i++) {
       var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
       var ang = baseAng + frac * spread;
@@ -9880,7 +14078,10 @@
         Math.cos(ang) * spd, Math.sin(ang) * spd,
         dmg, 5.2, mods.extraPierce, state.stats.knockback * 0.85,
         false,
-        { weaponId: 'w_popcorn', kind: 'popcorn', color: '#FF9E2C', critChance: critChance, life: 0.72 * mods.rangeMul }
+        {
+          weaponId: 'w_popcorn', kind: 'popcorn', color: '#FF9E2C', critChance: critChance,
+          life: 0.72 * mods.rangeMul, popcornVolleyId: popVolleyId
+        }
       );
     }
     if (!isShowcase) notifyPlayerFired();
@@ -9934,6 +14135,7 @@
     var muzzleX = p.x + Math.cos(baseAng) * (p.radius + 10);
     var muzzleY = p.y + Math.sin(baseAng) * (p.radius + 10);
 
+    var isEvoCloud = isWeaponEvolved('w_cloudline');
     for (var i = 0; i < count; i++) {
       var frac = count > 1 ? (i / (count - 1) - 0.5) : 0;
       var ang = baseAng + frac * spread;
@@ -9942,7 +14144,7 @@
         Math.cos(ang) * spd, Math.sin(ang) * spd,
         dmg, 5.0, 9999, state.stats.knockback * 0.55,
         false,
-        { weaponId: 'w_cloudline', kind: 'cloudline', color: '#6BE0FF', critChance: critChance, life: 1.25 }
+        { weaponId: 'w_cloudline', kind: 'cloudline', color: '#6BE0FF', critChance: critChance, life: 1.25, isEvoCloud: isEvoCloud }
       );
     }
     if (!isShowcase) notifyPlayerFired();
@@ -9996,13 +14198,17 @@
     p.voltAimAngle = Math.atan2(first.y - p.y, first.x - p.x);
     var isSuper = p.voltCharge >= 5;
     var maxJumps = isSuper ? 5 : 3;
-    if (isSuper) p.voltCharge = 0;
+    if (isSuper) {
+      p.voltCharge = 0;
+      if (!isShowcase) recordWeaponEvoProf('w_jumpvolt', 1, 'add');
+    }
 
     var baseDmg = state.stats.damage * 0.70 * getWeaponStackDmgMul(wVolt.stacks) * mods.staticDmgMul;
     var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
     var muzzleX = p.x + Math.cos(p.voltAimAngle) * (p.radius + 8);
     var muzzleY = p.y + Math.sin(p.voltAimAngle) * (p.radius + 8);
     var arcPts = [{ x: muzzleX, y: muzzleY }];
+    var chainNodes = [];
     var hitIds = {};
     var curTargetId = first.id;
 
@@ -10015,6 +14221,7 @@
       var ty = e.y;
       hitIds[e.id] = true;
       arcPts.push({ x: tx, y: ty });
+      chainNodes.push({ id: e.id, x: tx, y: ty });
 
       var jumpBase = baseDmg * Math.pow(0.85, j);
       var isCrit = critChance > 0 && simRng() < critChance;
@@ -10048,9 +14255,41 @@
       curTargetId = nextBest.id;
     }
 
-    spawnLightningArc(arcPts, isSuper);
+    // Evolved w_jumpvolt (闭环高压): on 5/5 super arc, close polygon back to node 0 (<=260px) or rebound reverse path for 45% shock-resonance pulse (no recharge on derived kills)
+    var didClosedLoop = false;
+    if (isWeaponEvolved('w_jumpvolt') && isSuper && chainNodes.length >= 1) {
+      var resDmg = baseDmg * 0.45;
+      var firstAliveIdx = findEnemyIndexById(chainNodes[0].id);
+      var lastAliveIdx = findEnemyIndexById(chainNodes[chainNodes.length - 1].id);
+      var canClosePoly = chainNodes.length >= 3 && firstAliveIdx >= 0 && lastAliveIdx >= 0 &&
+        Math.hypot(enemyPool.items[lastAliveIdx].x - enemyPool.items[firstAliveIdx].x,
+                   enemyPool.items[lastAliveIdx].y - enemyPool.items[firstAliveIdx].y) <= 260;
+      if (canClosePoly) {
+        arcPts.push({ x: enemyPool.items[firstAliveIdx].x, y: enemyPool.items[firstAliveIdx].y });
+        didClosedLoop = true;
+      } else {
+        // Rebound along the visited chain back to node 0 when <3 living nodes or endpoints >260px
+        for (var rbi = chainNodes.length - 2; rbi >= 0; rbi--) {
+          arcPts.push({ x: chainNodes[rbi].x, y: chainNodes[rbi].y });
+        }
+        didClosedLoop = true;
+      }
+      for (var cni = 0; cni < chainNodes.length; cni++) {
+        var cnIdx = findEnemyIndexById(chainNodes[cni].id);
+        if (cnIdx < 0) continue;
+        var cne = enemyPool.items[cnIdx];
+        var cnKilled = damageEnemy(cnIdx, resDmg, false, 0, 0, { weaponId: 'w_jumpvolt', isEvoDerived: true });
+        if (!cnKilled && cnIdx < enemyPool.count && enemyPool.items[cnIdx].id === chainNodes[cni].id) {
+          applyEnemyStatus(enemyPool.items[cnIdx], 'shock', 2.0, { weaponId: 'w_jumpvolt' });
+        }
+        spawnRingFx(chainNodes[cni].x, chainNodes[cni].y, 26, '#5AD2FF', 0.24, 2.5, 'ring');
+      }
+      state.evo.fx.jumpvoltClosedLoops++;
+    }
+
+    spawnLightningArc(arcPts, isSuper, didClosedLoop);
     if (isSuper) {
-      spawnRingFx(arcPts[1].x, arcPts[1].y, 44, '#5AD2FF', 0.22, 3, 'ring');
+      spawnRingFx(arcPts[1].x, arcPts[1].y, didClosedLoop ? 56 : 44, didClosedLoop ? '#FFD23C' : '#5AD2FF', 0.26, 3.5, 'ring');
     }
     state.weaponFx.voltCharge = p.voltCharge;
     if (!isShowcase) notifyPlayerFired();
@@ -10128,6 +14367,7 @@
         {
           weaponId: 'w_bbq',
           kind: 'bbq_lob',
+          evoFlight: isWeaponEvolved('w_bbq'),
           color: '#FF6B3C',
           critChance: critChance,
           burnDps: burnDps,
@@ -10209,6 +14449,7 @@
         {
           weaponId: 'w_scatter',
           kind: 'scatter_main',
+          evoFlight: isWeaponEvolved('w_scatter'),
           color: '#FF8A5C',
           critChance: critChance,
           miniDmg: miniDmg,
@@ -10247,18 +14488,56 @@
   // 7) w_rollcall 点名册: auto-marks strongest living enemy (mark status), fires only at marked target, relays on death
   function ensureRollcallMark() {
     var p = state.player;
-    var idx = findEnemyIndexById(p.rollcallTargetId);
+    var prevTargetId = p.rollcallTargetId;
+    var idx = findEnemyIndexById(prevTargetId);
     var target = idx >= 0 ? enemyPool.items[idx] : null;
+    var relayed = false;
     if (!target) {
       target = findStrongestLivingEnemy();
       p.rollcallTargetId = target ? target.id : -1;
+      if (prevTargetId >= 0 && target && target.id !== prevTargetId) {
+        relayed = true;
+        recordWeaponEvoProf('w_rollcall', 1, 'add');
+      }
     }
     if (target) {
       applyEnemyStatus(target, 'mark', 1.5, { weaponId: 'w_rollcall' });
       state.weaponFx.markedTargetId = target.id;
       state.weaponFx.markedHp = Number(Math.max(0, target.hp).toFixed(1));
       state.weaponFx.markedMaxHp = Number(target.maxHp.toFixed(1));
+
+      // Evolved w_rollcall (预签传票): pre-designate 2nd strongest backup target & redirect in-flight bullets on relay
+      if (isWeaponEvolved('w_rollcall')) {
+        if (relayed && state.evo) {
+          var fromX = p.rollcallLastTargetX || p.x;
+          var fromY = p.rollcallLastTargetY || p.y;
+          state.evo.rollcallRelayFlashes.push({
+            x1: fromX, y1: fromY, x2: target.x, y2: target.y, life: 0.34, maxLife: 0.34
+          });
+          spawnRingFx(target.x, target.y, target.radius + 14, '#FF5A78', 0.26, 3, 'ring');
+          for (var rbi = 0; rbi < pBulletPool.count; rbi++) {
+            var rb = pBulletPool.items[rbi];
+            if (rb.kind !== 'rollcall' || rb.rollcallRedirected) continue;
+            var rSpd = Math.hypot(rb.vx, rb.vy) || (state.stats.projSpeed * 1.25);
+            var rAngNew = Math.atan2(target.y - rb.y, target.x - rb.x);
+            rb.vx = Math.cos(rAngNew) * rSpd;
+            rb.vy = Math.sin(rAngNew) * rSpd;
+            rb.rollcallRedirected = true;
+            rb.rollcallTargetId = target.id;
+            rb.color = '#FFD23C';
+            spawnRingFx(rb.x, rb.y, 14, '#FFD23C', 0.18, 2, 'ring');
+            state.evo.fx.rollcallRedirects++;
+          }
+        }
+        var subT = findSecondStrongestLivingEnemy(target.id);
+        p.rollcallSubTargetId = subT ? subT.id : -1;
+      } else {
+        p.rollcallSubTargetId = -1;
+      }
+      p.rollcallLastTargetX = target.x;
+      p.rollcallLastTargetY = target.y;
     } else {
+      p.rollcallSubTargetId = -1;
       state.weaponFx.markedTargetId = -1;
       state.weaponFx.markedHp = 0;
       state.weaponFx.markedMaxHp = 0;
@@ -10356,6 +14635,7 @@
       p.onelineActive = false;
       p.onelineFocus = 0;
       p.onelineTargetId = -1;
+      if (state.evo) state.evo.onelineBeadTimer = 0;
       state.weaponFx.onelineFocus = 0;
       return;
     }
@@ -10372,11 +14652,13 @@
         // Left range -> target lost, reset focus
         p.onelineFocus = 0;
         p.onelineTargetId = -1;
+        if (state.evo) state.evo.onelineBeadTimer = 0;
       }
     } else if (p.onelineTargetId >= 0) {
       // Previous target died -> reset focus
       p.onelineFocus = 0;
       p.onelineTargetId = -1;
+      if (state.evo) state.evo.onelineBeadTimer = 0;
     }
 
     if (!target) {
@@ -10392,9 +14674,33 @@
     if (target && tIdx >= 0) {
       p.onelineActive = true;
       p.onelineFocus = Math.min(1.50, p.onelineFocus + dt * 0.20); // +20%/s, cap +150%
+      recordWeaponEvoProf('w_oneline', p.onelineFocus, 'max');
       p.onelineAimAngle = Math.atan2(target.y - p.y, target.x - p.x);
       p.onelineEndX = target.x;
       p.onelineEndY = target.y;
+
+      // Evolved w_oneline (过焦聚爆): every 1.0s of continuous focus launches a blazing white-gold bead along the beam
+      if (isWeaponEvolved('w_oneline') && state.evo) {
+        state.evo.onelineBeadTimer += dt;
+        if (state.evo.onelineBeadTimer >= 1.0) {
+          state.evo.onelineBeadTimer -= 1.0;
+          var bStartX = p.x + Math.cos(p.onelineAimAngle) * (p.radius + 10);
+          var bStartY = p.y + Math.sin(p.onelineAimAngle) * (p.radius + 10);
+          var tickBaseEvo = state.stats.damage * 0.16 * getWeaponStackDmgMul(wOne.stacks) * mods.staticDmgMul * (1 + p.onelineFocus);
+          // Compress next 0.3s (3 ticks) + 35% overfocus pulse into a crisp single-target focus bead
+          state.evo.onelineBeadsInFlight.push({
+            targetId: target.id,
+            startX: bStartX, startY: bStartY,
+            endX: target.x, endY: target.y,
+            t: 0, dur: 0.16,
+            dmg: tickBaseEvo * 4.05,
+            kb: state.stats.knockback * 0.25
+          });
+          p.onelineTickCd = Math.max(p.onelineTickCd, 0) + (0.30 / mods.fireRateMul);
+          state.evo.fx.onelineBeads++;
+          AudioEngine.playSfx('onelineBeam', 3, { rand: fxRng(), rate: 1.55 });
+        }
+      }
 
       p.onelineSfxCd -= dt;
       if (p.onelineSfxCd <= 0) {
@@ -10418,15 +14724,100 @@
           p.onelineFocus = 0;
           p.onelineTargetId = -1;
           p.onelineActive = false;
+          if (state.evo) state.evo.onelineBeadTimer = 0;
         }
       }
     } else {
       p.onelineActive = false;
       p.onelineFocus = 0;
       p.onelineTargetId = -1;
+      if (state.evo) state.evo.onelineBeadTimer = 0;
       if (p.onelineTickCd > 0) p.onelineTickCd = Math.max(0, p.onelineTickCd - dt);
     }
     state.weaponFx.onelineFocus = Number(p.onelineFocus.toFixed(3));
+  }
+
+  function detonatePopcornCaramelPop(cx, cy, dmg, kb) {
+    var popR = 22;
+    damageRampartsInRadius(cx, cy, popR, dmg);
+    for (var ci = enemyPool.count - 1; ci >= 0; ci--) {
+      var ce = enemyPool.items[ci];
+      var cdx = ce.x - cx, cdy = ce.y - cy;
+      var cDist = Math.hypot(cdx, cdy);
+      if (cDist <= popR + ce.radius) {
+        var cnx = cDist > 0.1 ? cdx / cDist : 1;
+        var cny = cDist > 0.1 ? cdy / cDist : 0;
+        damageEnemy(ci, dmg, false, cnx * kb, cny * kb, { weaponId: 'w_popcorn', isEvoDerived: true });
+      }
+    }
+    spawnRingFx(cx, cy, popR, '#FFE066', 0.20, 2.5, 'ring');
+    spawnParticles(cx, cy, 4, '#FF9E2C', 40, 110, 2, 3.5, { decorative: true });
+    if (state.evo) state.evo.fx.popcornEndPops++;
+  }
+
+  function triggerDuetScissorBurst(cx, cy, dmg, kb) {
+    var scR = 28;
+    damageRampartsInRadius(cx, cy, scR, dmg);
+    for (var di = enemyPool.count - 1; di >= 0; di--) {
+      var de = enemyPool.items[di];
+      var ddx = de.x - cx, ddy = de.y - cy;
+      var dDist = Math.hypot(ddx, ddy);
+      if (dDist <= scR + de.radius) {
+        var dnx = dDist > 0.1 ? ddx / dDist : 1;
+        var dny = dDist > 0.1 ? ddy / dDist : 0;
+        damageEnemy(di, dmg, false, dnx * kb, dny * kb, { weaponId: 'w_duet', isEvoDerived: true });
+      }
+    }
+    spawnRingFx(cx, cy, scR, '#3CC8FF', 0.22, 3, 'ring');
+    spawnRingFx(cx, cy, scR * 0.65, '#FFD23C', 0.20, 2.5, 'ring');
+    spawnParticles(cx, cy, 5, '#3CC8FF', 45, 130, 2, 4, { decorative: true });
+    spawnParticles(cx, cy, 5, '#FFD23C', 45, 130, 2, 4, { decorative: true });
+    if (state.evo) state.evo.fx.duetScissorCrosses++;
+  }
+
+  function updateEvoGunTransientFx(dt) {
+    if (!state.evo) return;
+    // 1) Cloudline ground cloud-scars (0.35s)
+    var ct = state.evo.cloudlineTrails;
+    for (var ci = ct.length - 1; ci >= 0; ci--) {
+      ct[ci].life -= dt;
+      if (ct[ci].life <= 0) ct.splice(ci, 1);
+    }
+    // 2) Scatter dual concentric preview rings
+    var sr = state.evo.scatterEchoRings;
+    for (var si = sr.length - 1; si >= 0; si--) {
+      sr[si].life -= dt;
+      if (sr[si].life <= 0) sr.splice(si, 1);
+    }
+    // 3) Rollcall crimson-gold relay streaks
+    var rf = state.evo.rollcallRelayFlashes;
+    for (var ri = rf.length - 1; ri >= 0; ri--) {
+      rf[ri].life -= dt;
+      if (rf[ri].life <= 0) rf.splice(ri, 1);
+    }
+    // 4) Oneline sliding overfocus light beads
+    var ob = state.evo.onelineBeadsInFlight;
+    for (var oi = ob.length - 1; oi >= 0; oi--) {
+      var bead = ob[oi];
+      bead.t += dt;
+      var tIdx = findEnemyIndexById(bead.targetId);
+      if (tIdx >= 0) {
+        bead.endX = enemyPool.items[tIdx].x;
+        bead.endY = enemyPool.items[tIdx].y;
+      }
+      if (bead.t >= bead.dur) {
+        ob.splice(oi, 1);
+        if (tIdx >= 0) {
+          var te = enemyPool.items[tIdx];
+          var bdx = te.x - bead.startX, bdy = te.y - bead.startY;
+          var bd = Math.hypot(bdx, bdy) || 1;
+          damageEnemy(tIdx, bead.dmg, true, (bdx / bd) * bead.kb, (bdy / bd) * bead.kb, { weaponId: 'w_oneline', isEvoDerived: true });
+        }
+        spawnRingFx(bead.endX, bead.endY, 24, '#FFFFFF', 0.22, 3.5, 'ring');
+        spawnRingFx(bead.endX, bead.endY, 16, '#FFD23C', 0.18, 2.5, 'ring');
+        spawnParticles(bead.endX, bead.endY, 6, '#FFF8D6', 50, 140, 2, 4, { decorative: true });
+      }
+    }
   }
 
   function updateStageBGunWeapons(dt) {
@@ -10481,10 +14872,53 @@
     sc.critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
     sc.knockback = state.stats.knockback * 0.90;
     sc.returned = false;
+    sc.countProficiency = !isShowcase && state.forcedRunIndex === null;
+    sc.evoFlight = isWeaponEvolved('w_reaper');
+    sc.hover = 0;
+    sc.held = false;
     sc.hitIds.length = 0;
 
     AudioEngine.playSfx('reaperThrow', 3, { rand: fxRng() });
     return true;
+  }
+
+  function isReaperExecuteTarget(e) {
+    return !e.isElite && e.type !== 'boss' && !e.isMirage && !e.burrowed && e.hp > 0 && e.hp < e.maxHp * 0.15;
+  }
+
+  function onReaperExecute(sc, x, y) {
+    state.weaponFx.reaperExecutes++;
+    if (sc.countProficiency) recordWeaponEvoProf('w_reaper', 1);
+    spawnRingFx(x, y, 34, '#78E870', 0.24, 4, 'ring');
+    spawnParticles(x, y, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
+    AudioEngine.playSfx('reaperExecute', 2);
+    if (!sc.evoFlight || sc.held) return false;
+    sc.held = true;
+    sc.hover = 0.35;
+    sc.x = x;
+    sc.y = y;
+    state.evo.fx.reaperHovers++;
+    spawnRingFx(x, y, 44, '#94FC58', 0.35, 5, 'ring');
+    return true;
+  }
+
+  function updateReaperHold(sc, dt, p) {
+    sc.hover = Math.max(0, sc.hover - dt);
+    sc.rot += dt * 42;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (!isReaperExecuteTarget(e) || Math.hypot(e.x - sc.x, e.y - sc.y) > 44) continue;
+      if (damageEnemy(i, Math.max(sc.dmg, e.hp + e.shieldHp + 1), true, 0, 0,
+          { weaponId: 'w_reaper', isEvoDerived: true })) state.evo.fx.reaperSweepKills++;
+    }
+    if (sc.hover === 0) {
+      sc.returnX = sc.x - p.x;
+      sc.returnY = sc.y - p.y;
+      sc.time = 0;
+      sc.dur = 0.28;
+      sc.returned = true;
+      sc.hitIds.length = 0;
+    }
   }
 
   function updateReaperWeapon(dt) {
@@ -10504,8 +14938,12 @@
 
     if (reaperPool.count <= 0) return;
 
-    for (var i = reaperPool.count - 1; i >= 0; i--) {
+    scytheFlight: for (var i = reaperPool.count - 1; i >= 0; i--) {
       var sc = reaperPool.items[i];
+      if (sc.hover > 0) {
+        updateReaperHold(sc, dt, p);
+        continue;
+      }
       sc.time += dt;
       sc.rot += dt * 18.0;
       var u = sc.time / Math.max(0.1, sc.dur);
@@ -10524,6 +14962,10 @@
       var lat = Math.sin(u * Math.PI * 2) * 30 * sc.side;
       sc.x = p.x + sc.dirX * sc.reach * fwd + sc.perpX * lat;
       sc.y = p.y + sc.dirY * sc.reach * fwd + sc.perpY * lat;
+      if (sc.held) {
+        sc.x = p.x + sc.returnX * (1 - u);
+        sc.y = p.y + sc.returnY * (1 - u);
+      }
 
       var scx = clamp(Math.floor(sc.x / GRID_CELL), 0, GRID_COLS - 1);
       var scy = clamp(Math.floor(sc.y / GRID_CELL), 0, GRID_ROWS - 1);
@@ -10555,10 +14997,7 @@
               if (wasBelow15) {
                 var execAmt = Math.max(sc.dmg, e.hp + e.shieldHp + 1);
                 if (damageEnemy(eIdx, execAmt, true, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' })) {
-                  state.weaponFx.reaperExecutes++;
-                  spawnRingFx(ex, ey, 34, '#78E870', 0.24, 4, 'ring');
-                  spawnParticles(ex, ey, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
-                  AudioEngine.playSfx('reaperExecute', 2);
+                  if (onReaperExecute(sc, ex, ey)) continue scytheFlight;
                 }
               } else {
                 var isCrit = sc.critChance > 0 && simRng() < sc.critChance;
@@ -10569,10 +15008,7 @@
                   if (eAfter.hp > 0 && eAfter.hp < eAfter.maxHp * 0.15) {
                     var finAmt = eAfter.hp + eAfter.shieldHp + 1;
                     if (damageEnemy(eIdx, finAmt, true, nx * sc.knockback, ny * sc.knockback, { weaponId: 'w_reaper' })) {
-                      state.weaponFx.reaperExecutes++;
-                      spawnRingFx(ex, ey, 34, '#78E870', 0.24, 4, 'ring');
-                      spawnParticles(ex, ey, 5, '#78E870', 55, 160, 2.5, 4.5, { decorative: true });
-                      AudioEngine.playSfx('reaperExecute', 2);
+                      if (onReaperExecute(sc, ex, ey)) continue scytheFlight;
                     }
                   }
                 }
@@ -10636,11 +15072,34 @@
         Math.cos(ang) * spd, Math.sin(ang) * spd,
         dmg, 4.8, mods.extraPierce, state.stats.knockback * 0.55,
         false,
-        { weaponId: 'w_sidekick', kind: 'sidekick', color: '#B98CFF', critChance: critCh, life: 1.6 }
+        { weaponId: 'w_sidekick', kind: 'sidekick', color: '#B98CFF', critChance: critCh, life: 1.6,
+          evoProficiency: !isShowcase && state.forcedRunIndex === null && !state.evo.triggered }
       );
+    }
+    if (!isShowcase && isWeaponEvolved('w_sidekick') && res && res.dist >= 240) {
+      state.evo.sidekickFollowup = { time: 0.14, angle: baseAng, targetId: res.enemy.id,
+        damage: dmg * 0.55, speed: spd, critChance: critCh, pierce: mods.extraPierce };
+      state.evo.fx.sidekickIntercepts++;
     }
     AudioEngine.playSfx('sidekickShoot', 3, { rand: fxRng() });
     return true;
+  }
+
+  function updateSidekickFollowup(dt, p) {
+    var shot = state.evo.sidekickFollowup;
+    shot.time -= dt;
+    if (shot.time > 1e-9) return;
+    state.evo.sidekickFollowup = null;
+    var idx = findEnemyIndexById(shot.targetId);
+    var target = idx >= 0 ? enemyPool.items[idx] : null;
+    var angle = target ? Math.atan2(target.y - p.sidekickY, target.x - p.sidekickX) : shot.angle;
+    if (spawnPlayerBullet(p.sidekickX, p.sidekickY, Math.cos(angle) * shot.speed, Math.sin(angle) * shot.speed,
+      shot.damage, 4.8, shot.pierce, state.stats.knockback * 0.55, false,
+      { weaponId: 'w_sidekick', kind: 'sidekick', color: '#E4BDFF', life: 1.6,
+        critChance: shot.critChance, isEvoDerived: true })) {
+      state.evo.fx.sidekickFollowups++;
+      AudioEngine.playSfx('sidekickShoot', 3, { rand: fxRng() });
+    }
   }
 
   function updateSidekickWeapon(dt) {
@@ -10658,18 +15117,26 @@
     p.sidekickAngle += dt * 1.65;
     var goalX = clamp(p.x + Math.cos(p.sidekickAngle) * 34, 18, W - 18);
     var goalY = clamp(p.y + Math.sin(p.sidekickAngle) * 28 - 10, 78, H - 18);
-    var follow = Math.min(1, dt * 10);
-    p.sidekickX += (goalX - p.sidekickX) * follow;
-    p.sidekickY += (goalY - p.sidekickY) * follow;
-
     var mods = getWeaponAffixMods('w_sidekick');
     var range = 520 * mods.rangeMul;
     var res = findFarthestEnemyFromPlayer(range);
+    if (isWeaponEvolved('w_sidekick')) {
+      state.evo.sidekickTarget = res && res.dist >= 240 ? res.enemy.id : null;
+      if (state.evo.sidekickTarget !== null) {
+        goalX = clamp(p.x + (res.enemy.x - p.x) * 95 / res.dist, 18, W - 18);
+        goalY = clamp(p.y + (res.enemy.y - p.y) * 95 / res.dist, 78, H - 18);
+      }
+    }
+    var follow = Math.min(1, dt * 10);
+    p.sidekickX += (goalX - p.sidekickX) * follow;
+    p.sidekickY += (goalY - p.sidekickY) * follow;
+    if (state.evo.sidekickFollowup) updateSidekickFollowup(dt, p);
     if (res && res.enemy) {
       state.weaponFx.sidekickTargetDist = Number(res.dist.toFixed(1));
       p.sidekickAimAngle = Math.atan2(res.enemy.y - p.sidekickY, res.enemy.x - p.sidekickX);
       p.sidekickFireCd -= dt;
-      if (p.sidekickFireCd <= 0) {
+      if (p.sidekickFireCd <= 0 &&
+          (state.evo.sidekickTarget == null || Math.hypot(goalX - p.sidekickX, goalY - p.sidekickY) <= 12)) {
         if (fireSidekickBolt(false)) {
           p.sidekickFireCd = 0.70 / mods.fireRateMul;
         }
@@ -10702,8 +15169,11 @@
         var nx = dist > 0.001 ? dx / dist : 1;
         var ny = dist > 0.001 ? dy / dist : 0;
         var eId = e.id;
-        e.vx += nx * kbForce * e.kbRes;
-        e.vy += ny * kbForce * e.kbRes;
+        if (e.frenzyUnstoppableTimer <= 0) {
+          e.vx += nx * kbForce * e.kbRes;
+          e.vy += ny * kbForce * e.kbRes;
+        }
+        if (c1 && kbForce >= 30) queueC1Arc(e);
         var died = false;
         if (dmg > 0) {
           died = damageEnemy(i, dmg, false, nx * kbForce * 0.5, ny * kbForce * 0.5);
@@ -10739,35 +15209,55 @@
     AudioEngine.playSfx('giantStomp', 2);
     damageRampartsInRadius(p.x, p.y, stompR, stompDmg);
     var stompHits = emitRadialKnockback(p.x, p.y, stompR, state.stats.knockback * 1.85, stompDmg, state.awakenings.giant ? { unbalanceDur: 0.6 } : null);
-    // Resonance res_mountain (不动如山): +0.4 HP per enemy hit by stomp ripple (token bucket 4 HP/s, cap 4, rolling 1s <= 4)
+    applyMountainStompHeal(stompHits);
+  }
+
+  // Both stomps share +0.4 HP per enemy and one rolling 4 HP/s budget.
+  function applyMountainStompHeal(stompHits) {
     if (state.resonances.res_mountain && stompHits > 0) {
       var rfx = state.resonanceFx;
-      if (!rfx.stompHealLog) rfx.stompHealLog = [];
+      var sharedWindow = isC6CombatEnabled();
+      var healLog = rfx.stompHealLog;
       var usedInRollingSec = 0;
-      for (var hi = 0; hi < rfx.stompHealLog.length; hi++) {
-        usedInRollingSec += rfx.stompHealLog[hi].amt;
+      var writeIdx = 0;
+      // Draft previews may stomp between ticks. Age entries from the actual heal time.
+      for (var hi = 0; hi < healLog.length; hi++) {
+        var entry = healLog[hi];
+        if (sharedWindow && state.time - entry.at >= 1.0 - 1e-9) continue;
+        usedInRollingSec += entry.amt;
+        healLog[writeIdx++] = entry;
       }
+      healLog.length = writeIdx;
       var windowRem = Math.max(0, 4.0 - usedInRollingSec);
       var capRem = Math.min(Math.max(0, rfx.stompHealBudget), windowRem);
       var reqHeal = Math.min(capRem, stompHits * 0.4);
       if (reqHeal > 0) {
+        var c6ShieldBefore = state.player.shield;
         var didHeal = healPlayer(reqHeal);
-        if (didHeal > 0) {
-          rfx.stompHealBudget = Math.max(0, rfx.stompHealBudget - didHeal);
-          rfx.stompHealLog.push({ age: 0, amt: didHeal });
+        var c6HealUsed = didHeal + (sharedWindow ? state.player.shield - c6ShieldBefore : 0);
+        if (c6HealUsed > 0) {
+          rfx.stompHealBudget = Math.max(0, rfx.stompHealBudget - c6HealUsed);
+          healLog.push(sharedWindow ? { at: state.time, amt: c6HealUsed } : { age: 0, amt: c6HealUsed });
           rfx.stompHealed = Number((rfx.stompHealed + didHeal).toFixed(2));
         }
       }
     }
   }
 
-  function executeHalfmoonPass(baseAng, range, halfArc, dmg, isCrit, dirX, dirY, kbForce, isReturn) {
+  function satelliteEvoOffset(ellipse, angle) {
+    var forward = Math.cos(angle) * ellipse.forward;
+    var side = Math.sin(angle) * ellipse.side;
+    var cos = Math.cos(ellipse.angle), sin = Math.sin(ellipse.angle);
+    return { x: forward * cos - side * sin, y: forward * sin + side * cos };
+  }
+
+  function executeHalfmoonPass(baseAng, range, halfArc, dmg, isCrit, dirX, dirY, kbForce, isReturn, source) {
     var p = state.player;
     spawnRingFx(
       p.x, p.y, range,
       isReturn ? '#FFD23C' : '#A8F564',
       0.24,
-      isReturn ? 17 : 15,
+      source && source.isEvoDerived ? 23 : (isReturn ? 17 : 15),
       isReturn ? 'slash_return' : 'slash',
       baseAng,
       halfArc * 2
@@ -10800,11 +15290,344 @@
         if (diff <= halfArc + 0.18) {
           var nx = dist > 0.1 ? dx / dist : dirX;
           var ny = dist > 0.1 ? dy / dist : dirY;
-          if (isReturn) state.weaponFx.halfmoonReturnHits++;
-          damageEnemy(i, dmg, isCrit, nx * kbForce, ny * kbForce, { weaponId: 'w_halfmoon' });
+          if (isReturn) {
+            state.weaponFx.halfmoonReturnHits++;
+            if (source && source.countProficiency && !e.burrowed) recordWeaponEvoProf('w_halfmoon', 1);
+          }
+          damageEnemy(i, dmg, isCrit, nx * kbForce, ny * kbForce, source || { weaponId: 'w_halfmoon' });
         }
       }
     }
+  }
+
+  // Combat-source data outlives the projectile or deployable that created it.
+  function showcaseEvoWeapon(wid) {
+    var p = state.player;
+    if (wid === 'w_halfmoon') {
+      performArcSlash(true);
+      p.slashCd = 1.35;
+    } else if (wid === 'w_reaper') {
+      fireReaperScythe(true);
+      p.reaperFireCd = 1.60 / getWeaponAffixMods(wid).fireRateMul;
+    } else if (wid === 'w_mines') {
+      for (var i = 0; i < minePool.count; i++) {
+        visitEvoMineNeighbors(minePool.items[i], function () { state.evo.fx.mineFuses++; }, true);
+      }
+      if (state.evo.fx.mineFuses === 0) {
+        spawnMineAtPlayer('left');
+        if (state.evo.fx.mineFuses === 0) spawnMineAtPlayer('right');
+      }
+      p.mineLayCd = Math.min(p.mineLayCd, 1.20);
+    } else if (wid === 'w_spring') {
+      if (springPool.count === 0) spawnSpringAtPlayer();
+      for (var j = 0; j < springPool.count; j++) {
+        var pad = springPool.items[j];
+        pad.cooldown = 0;
+        spawnRingFx(pad.x, pad.y, 32, '#FFD23C', 0.4, 3, 'ring');
+      }
+    } else if (wid === 'w_sidekick') {
+      p.sidekickFireCd = 0;
+    } else if (wid !== 'w_satellite') {
+      showcaseEvoDeployable(wid);
+    }
+  }
+
+  function showcaseEvoDeployable(wid) {
+    var kind = wid === 'w_nailturret' ? 'turret' : (wid === 'w_moneytree' ? 'tree' : wid.slice(2));
+    var buildings = [];
+    for (var i = 0; i < deployPool.count; i++) {
+      var d = deployPool.items[i];
+      if (d.kind === kind && d.hp > 0 && d.life > 0) buildings.push(d);
+    }
+    if (buildings.length === 0) {
+      var fresh = kind === 'turret' ? spawnTurretAtPlayer()
+        : (kind === 'tree' ? spawnTreeAtPlayer() : spawnStageCBuilding(kind));
+      if (!fresh) return;
+      buildings.push(fresh);
+      if (kind === 'tree') {
+        fresh.plantedAt = state.time - 30;
+        fresh.stage = 3;
+      }
+    }
+
+    for (var j = 0; j < buildings.length; j++) {
+      var b = buildings[j];
+      if (kind === 'turret') {
+        b.evoRootBonus = 2;
+        b.rootLayers = Math.min(5, b.rootLayers + 2);
+        b.fireTimer = 0;
+        spawnRingFx(b.x, b.y, 30, '#FFD23C', 0.38, 4, 'ring');
+      } else if (kind === 'tree') {
+        dropEvoTreeFruit(b, false);
+      } else if (kind === 'tesla') {
+        b.fireTimer = 0.20;
+        spawnRingFx(b.x, b.y, 28, '#A4F4FF', 0.38, 3, 'ring');
+      } else if (kind === 'mortar') {
+        b.fireTimer = 0.25;
+        b.evoMortarShowcase = true;
+        spawnRingFx(b.x, b.y, 180, '#E8A33D', 0.35, 1.5, 'ring');
+      } else if (kind === 'vacuum') {
+        var mods = getWeaponAffixMods(wid);
+        b.fireTimer = 5 / mods.fireRateMul;
+        b.pulseTimer = b.pulseDur = 0.80;
+        spawnRingFx(b.x, b.y, 170 * mods.rangeMul, '#6BE0FF', 0.40, 2.5, 'ring');
+        AudioEngine.playSfx('vacuumPull', 3, { rand: fxRng() });
+      } else if (kind === 'bombtower') {
+        b.evoFuseGlow = state.time + 1.4;
+        spawnRingFx(b.x, b.y, 110, '#FF5436', 0.42, 3, 'ring');
+      } else if (kind === 'barracks') {
+        if (minionPool.count < 5) {
+          if (spawnMinionFromBarracks(b.x, b.y, state.weapons[wid].stacks, true)) {
+            b.fireTimer = 4 / getWeaponAffixMods(wid).fireRateMul;
+            state.evo.fx.barracksShielded++;
+          }
+        } else {
+          for (var k = 0; k < minionPool.count; k++) {
+            var unit = minionPool.items[k];
+            if (unit.hp <= 0) continue;
+            unit.evoShield = true;
+            state.evo.fx.barracksShielded++;
+          }
+        }
+      } else if (kind === 'wall') {
+        state.evo.fx.wallSpikes++;
+        spawnRingFx(b.x, b.y, 43, '#FFE0A8', 0.42, 4, 'ring');
+      }
+    }
+  }
+
+  function updateEvoWeaponEffects(dt) {
+    var delayed = state.evo.delayed;
+    for (var i = delayed.length - 1; i >= 0; i--) {
+      var hit = delayed[i];
+      hit.time -= dt;
+      if (hit.time > 1e-9) continue;
+      delayed.splice(i, 1);
+      if (hit.kind === 'tesla') {
+        resolveTeslaEvoStrike(hit.x, hit.y, hit.damage, hit.crit, hit.targetId, false);
+      } else if (hit.kind === 'mortar') {
+        spawnRingFx(hit.x, hit.y, 96, '#FFE7A3', 0.34, 6, 'ring');
+        spawnRingFx(hit.x, hit.y, 64, '#E8A33D', 0.28, 2, 'ring');
+        damageEvoBlast(hit, 64, 96);
+        state.evo.fx.mortarEchoes++;
+      } else if (hit.kind === 'bombcore') {
+        spawnRingFx(hit.x, hit.y, 115, '#FF5449', 0.38, 7, 'ring');
+        spawnRingFx(hit.x, hit.y, 55, '#FFD23C', 0.25, 4, 'ring');
+        AudioEngine.playSfx('explosion', 2);
+        damageRampartsInRadius(hit.x, hit.y, 115, hit.damage);
+        damageEvoBlast(hit, 0, 115);
+        var p = state.player;
+        var dx = p.x - hit.x, dy = p.y - hit.y;
+        var dist = Math.hypot(dx, dy);
+        if (dist <= 115 + p.radius) {
+          p.vx += (dist > 0.1 ? dx / dist : 1) * hit.knockback;
+          p.vy += (dist > 0.1 ? dy / dist : 0) * hit.knockback;
+        }
+        p.buildRespawn.bombtower = (p.buildRespawn.bombtower || 0) + 2;
+        state.evo.fx.bombtowerCoreBlasts++;
+      }
+    }
+
+    var fields = state.evo.fields;
+    for (var j = fields.length - 1; j >= 0; j--) {
+      fields[j].time -= dt;
+      if (fields[j].time <= 1e-9) fields.splice(j, 1);
+    }
+  }
+
+  function damageEvoBlast(hit, innerRadius, radius) {
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (e.burrowed) continue;
+      var dx = e.x - hit.x, dy = e.y - hit.y;
+      var dist = Math.hypot(dx, dy);
+      if (dist > radius || (innerRadius > 0 && dist <= innerRadius)) continue;
+      var crit = hit.crit || (hit.critChance > 0 && simRng() < hit.critChance);
+      var dmg = crit && !hit.crit ? hit.damage * state.stats.critMul : hit.damage;
+      damageEnemy(i, dmg, crit, dx / (dist || 1) * hit.knockback, dy / (dist || 1) * hit.knockback, hit);
+      if (hit.kind === 'mortar') state.evo.fx.mortarEchoHits++;
+    }
+  }
+
+  function dropEvoTreeFruit(d, emergency) {
+    var p = state.player;
+    var dx = p.x - d.x, dy = p.y - d.y;
+    var dist = Math.hypot(dx, dy) || 1;
+    var travel = emergency ? 0 : 36;
+    var x = clamp(d.x + dx / dist * travel, 16, W - 16);
+    var y = clamp(d.y + dy / dist * travel, 80, H - 16);
+    var fruit = spawnGem(d.x, d.y, emergency ? 2 : 3, 'fruit', false,
+      { x: d.x, y: d.y, toX: x, toY: y, remaining: emergency ? 0 : 0.20 });
+    if (fruit) {
+      if (emergency) state.evo.fx.treeEmergencyFruits++;
+      else state.evo.fx.treeGoldenFruits++;
+    }
+    d.evoShake = 0.34;
+    spawnRingFx(d.x, d.y, 40, '#FFE047', 0.34, 3.5, 'ring');
+    spawnParticles(d.x, d.y - 8, 6, '#FFE047', 38, 110, 2, 4.5, { decorative: true });
+    return !!fruit;
+  }
+
+  function shakeEvoTreeFromBite(tree, enemy, loss) {
+    tree.evoBiteLoss += loss;
+    var threshold = tree.maxHp * 0.25;
+    var shook = false;
+    while (tree.evoBiteLoss >= threshold && tree.evoEmergencyFruits < 3) {
+      if (!dropEvoTreeFruit(tree, true)) break;
+      tree.evoBiteLoss -= threshold;
+      tree.evoEmergencyFruits++;
+      shook = true;
+    }
+    if (shook) {
+      var dx = enemy.x - tree.x, dy = enemy.y - tree.y;
+      var dist = Math.hypot(dx, dy) || 1;
+      var shove = enemy.isElite || enemy.type === 'boss' ? 28 * enemy.kbRes : 28;
+      enemy.x += dx / dist * shove;
+      enemy.y += dy / dist * shove;
+    }
+  }
+
+  function resolveTeslaEvoStrike(x, y, dmg, crit, targetId, groundFork) {
+    var source = { weaponId: 'w_tesla', isEvoDerived: true };
+    if (groundFork) {
+      state.evo.fx.teslaGroundForks++;
+      for (var axis = 0; axis < 2; axis++) {
+        var dx = axis === 0 ? 65 : 0;
+        var dy = axis === 1 ? 65 : 0;
+        spawnLightningArc([{ x: x - dx, y: y - dy }, { x: x, y: y }, { x: x + dx, y: y + dy }], false);
+      }
+      spawnRingFx(x, y, 65, '#71DFFF', 0.28, 3, 'ring');
+      for (var i = enemyPool.count - 1; i >= 0; i--) {
+        var e = enemyPool.items[i];
+        if (e.id === targetId || e.isElite || e.type === 'boss' || e.burrowed || Math.hypot(e.x - x, e.y - y) > 65) continue;
+        if (!damageEnemy(i, dmg * 0.40, crit, 0, 0, source)) applyEnemyStatus(e, 'shock', 1.5, source);
+      }
+      return;
+    }
+    var idx = findEnemyIndexById(targetId);
+    if (idx >= 0) {
+      var target = enemyPool.items[idx];
+      x = target.x;
+      y = target.y;
+      if (!target.burrowed && !damageEnemy(idx, dmg, crit, 0, 0, { weaponId: source.weaponId })) {
+        if (!damageEnemy(idx, dmg, crit, 0, 0, source)) applyEnemyStatus(target, 'shock', 1.5, source);
+      }
+    }
+    for (var side = -1; side <= 1; side += 2) {
+      spawnLightningArc([{ x: x + side * 14, y: Math.max(24, y - 150) }, { x: x + side * 5, y: y }], false);
+    }
+    spawnRingFx(x, y, 32, '#C1F6FF', 0.28, 4, 'ring');
+    AudioEngine.playSfx('teslaStrike', 2);
+    state.evo.fx.teslaDoubleStrikes++;
+  }
+
+  function visitEvoMineNeighbors(mine, visit, nextOnly) {
+    var prev = null, next = null;
+    for (var i = 0; i < minePool.count; i++) {
+      var other = minePool.items[i];
+      if (other.plantedAt < mine.plantedAt && (!prev || other.plantedAt > prev.plantedAt)) prev = other;
+      if (other.plantedAt > mine.plantedAt && (!next || other.plantedAt < next.plantedAt)) next = other;
+    }
+    if (!nextOnly && prev && Math.hypot(prev.x - mine.x, prev.y - mine.y) <= 95) visit(prev);
+    if (next && Math.hypot(next.x - mine.x, next.y - mine.y) <= 95) visit(next);
+  }
+
+  function igniteEvoMineFuse(x, y, tx, ty, base, critChance, kb) {
+    state.evo.fields.push({ kind: 'fuse', x: x, y: y, tx: tx, ty: ty, time: 0.15, duration: 0.15 });
+    state.evo.fx.mineFuses++;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (e.burrowed || pointToSegDistSq(e.x, e.y, x, y, tx, ty) > 8 * 8) continue;
+      var crit = critChance > 0 && simRng() < critChance;
+      var dmg = base * 0.45 * (crit ? state.stats.critMul : 1);
+      var dx = e.x - x, dy = e.y - y;
+      var dist = Math.hypot(dx, dy) || 1;
+      damageEnemy(i, dmg, crit, dx / dist * kb, dy / dist * kb, { weaponId: 'w_mines', isEvoDerived: true });
+      state.evo.fx.mineFuseHits++;
+    }
+  }
+
+  function resolveSpringEvoLanding(x, y, landedId, dmg, crit, launch) {
+    var source = { weaponId: 'w_spring', isEvoDerived: true };
+    state.evo.fx.springWaves++;
+    spawnRingFx(x, y, 44, '#FFE36A', 0.32, 5, 'ring');
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (e.id === landedId || e.isElite || e.type === 'boss' || e.burrowed) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var dist = Math.hypot(dx, dy);
+      if (dist <= 44 && !damageEnemy(i, dmg * 0.40, crit, dx / (dist || 1) * 120, dy / (dist || 1) * 120, source)) {
+        applyEnemyStatus(e, 'unbalance', 0.5, source);
+      }
+    }
+    if (launch.relay) return;
+    var idx = findEnemyIndexById(landedId);
+    if (idx < 0) return;
+    var target = enemyPool.items[idx];
+    for (var j = 0; j < springPool.count; j++) {
+      var pad = springPool.items[j];
+      if (pad.plantedAt !== launch.pad && Math.hypot(x - pad.x, y - pad.y) <= pad.radius + target.radius) {
+        launchFromSpring(pad, target, launch.fallBase, launch.critCh, launch.fireRateMul, true);
+        state.evo.fx.springRelays++;
+        break;
+      }
+    }
+  }
+
+  function getEvoVacuumSlow(enemy) {
+    var fields = state.evo.fields;
+    for (var i = 0; i < fields.length; i++) {
+      var eye = fields[i];
+      if (eye.kind === 'vacuum' && Math.hypot(enemy.x - eye.x, enemy.y - eye.y) <= 54) {
+        return enemy.isElite || enemy.type === 'boss' ? 0.80 : 0.45;
+      }
+    }
+    return 1;
+  }
+
+  function findNearestCriticalBombtower(x, y) {
+    var best = null, distance = 110;
+    for (var i = 0; i < deployPool.count; i++) {
+      var d = deployPool.items[i];
+      if (d.kind !== 'bombtower' || d.hp <= 0 || d.hp >= d.maxHp * 0.35) continue;
+      var dist = Math.hypot(d.x - x, d.y - y);
+      if (dist <= distance) {
+        best = d;
+        distance = dist;
+      }
+    }
+    return best;
+  }
+
+  function recordEvoBuildingDamage(building, loss) {
+    if (state.forcedRunIndex !== null || state.evo.triggered) return;
+    if (building.kind === 'wall' && state.weaponFx.wallHpLost + loss >= 80) {
+      recordWeaponEvoProf('w_wall', 12, 'max');
+    } else if (building.kind === 'bombtower') {
+      state.evo.bombtowerHpLost += loss;
+      if (state.evo.bombtowerHpLost >= 60) recordWeaponEvoProf('w_bombtower', 1, 'max');
+    }
+  }
+
+  function hitEvoWallThorns(wall, index) {
+    var e = enemyPool.items[index];
+    var dx = e.x - wall.x, dy = e.y - wall.y;
+    var dist = Math.hypot(dx, dy) || 1;
+    var mods = getWeaponAffixMods('w_wall');
+    var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
+    var crit = critChance > 0 && simRng() < critChance;
+    var dmg = state.stats.damage * 0.35 * mods.staticDmgMul * (crit ? state.stats.critMul : 1);
+    spawnRingFx(wall.x, wall.y, 36, '#FFE0A8', 0.23, 3.5, 'ring');
+    state.evo.fx.wallThorns++;
+    return damageEnemy(index, dmg, crit, dx / dist * 48, dy / dist * 48, { weaponId: 'w_wall', isEvoDerived: true });
+  }
+
+  function shatterEvoWallBullet(wall, x, y, vx, vy) {
+    var speed = Math.hypot(vx, vy) || 1;
+    var dx = -vx / speed, dy = -vy / speed;
+    state.evo.fields.push({ kind: 'shatter', x: x, y: y, tx: x + dx * 45, ty: y + dy * 45, time: 0.24, duration: 0.24 });
+    state.evo.fx.wallShatters++;
+    spawnRingFx(wall.x, wall.y, 32, '#FFE0A8', 0.22, 3, 'ring');
   }
 
   function getHalfmoonRange(stacks) {
@@ -10828,6 +15651,10 @@
     var baseAng = Math.atan2(dirY, dirX);
     var halfArc = (Math.PI * 140 / 180) * 0.5;
     var outBaseDmg = state.stats.damage * 1.10 * getWeaponStackDmgMul(stacks) * mods.staticDmgMul;
+    if (c5 && c5.crestTimer > 0) {
+      outBaseDmg *= 1.30;
+      spawnRingFx(p.x, p.y, range, '#E6F4FF', 0.22, 3, 'arc', baseAng, halfArc * 2);
+    }
     var critChance = clamp(state.stats.critChance + mods.extraCrit, 0, 0.95);
     var outCrit = simRng() < critChance;
     var outDmg = outCrit ? outBaseDmg * state.stats.critMul : outBaseDmg;
@@ -10839,6 +15666,9 @@
     // Schedule Halfmoon Return Pass (回斩: x1.6 dmg, distinct golden return color, deterministic sim timer)
     state.pendingSlashes.push({
       timer: 0.18,
+      weaponId: 'w_halfmoon',
+      isEvoDerived: isWeaponEvolved('w_halfmoon'),
+      countProficiency: !isDemo && state.forcedRunIndex === null,
       baseAng: baseAng,
       range: range + 4,
       halfArc: halfArc,
@@ -10858,13 +15688,37 @@
         state.pendingSlashes.splice(i, 1);
         var retCrit = simRng() < ps.critChance;
         var retDmg = retCrit ? ps.baseDmg * state.stats.critMul : ps.baseDmg;
-        executeHalfmoonPass(ps.baseAng, ps.range, ps.halfArc, retDmg, retCrit, ps.dirX, ps.dirY, ps.kbForce, true);
+        var angle = ps.baseAng;
+        var range = ps.range;
+        if (ps.isEvoDerived) {
+          var vx = state.player.vx;
+          var vy = state.player.vy;
+          var turn = Math.atan2(vy, vx) - angle;
+          var offset = Math.hypot(vx, vy) > 1
+            ? clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -Math.PI * 5 / 12, Math.PI * 5 / 12)
+            : Math.PI / 4;
+          angle += offset;
+          range += 18;
+          state.evo.fx.halfmoonFolds++;
+          state.evo.halfmoonFold = { offset: offset, range: range };
+        }
+        executeHalfmoonPass(angle, range, ps.halfArc, retDmg, retCrit, ps.dirX, ps.dirY, ps.kbForce, true, ps);
       }
     }
   }
 
-  function spawnGem(x, y, value, kind) {
+  function spawnGem(x, y, value, kind, evoEligible, goldOrigin) {
     var g = gemPool.alloc();
+    if (!g && kind === 'chest' && evoEligible) {
+      // Never silently drop an evo-eligible 1:30 event-elite chest when gemPool (360) is full: evict oldest xp gem
+      for (var eviG = 0; eviG < gemPool.count; eviG++) {
+        if (gemPool.items[eviG].kind === 'xp') {
+          gemPool.freeAt(eviG);
+          g = gemPool.alloc();
+          break;
+        }
+      }
+    }
     if (!g) return;
     g.x = clamp(x, 12, W - 12);
     g.y = clamp(y, 76, H - 12);
@@ -10872,6 +15726,8 @@
     g.vy = (simRng() - 0.5) * 45;
     g.value = value || 1;
     g.kind = kind || 'xp';
+    g.evoEligible = (g.kind === 'chest' && !!evoEligible);
+    g.goldOrigin = goldOrigin || null;
     g.magnetized = false;
     g.magSpeed = 0;
     g.phase = fxRng() * Math.PI * 2;
@@ -10892,6 +15748,7 @@
         queueTeachToast('gem', '晶片！走过去吃掉，集满就升级', 3);
       }
     }
+    return g;
   }
 
   function triggerBomberExplosion(bx, by, radius, damage) {
@@ -10903,7 +15760,7 @@
     // Damages player if inside
     var p = state.player;
     if (Math.hypot(p.x - bx, p.y - by) <= radius + p.radius) {
-      hurtPlayer(damage);
+      hurtPlayer(damage, false, 'self_destruct');
     }
 
     // Also damages nearby living deployables (wall/bombtower/tree/buildings)
@@ -10911,9 +15768,11 @@
       var dep = deployPool.items[di];
       if (dep.hp <= 0 || dep.kind === 'turret') continue;
       if (Math.hypot(dep.x - bx, dep.y - by) <= radius + (dep.radius || 16)) {
-        var bLost = Math.min(dep.hp, damage);
-        dep.hp = Math.max(0, dep.hp - damage);
+        var buildDamage = c1BuildingDamage(dep, damage);
+        var bLost = Math.min(dep.hp, buildDamage);
+        dep.hp = Math.max(0, dep.hp - buildDamage);
         dep.hitFlash = 0.14;
+        recordEvoBuildingDamage(dep, bLost);
         if (dep.kind === 'wall') {
           state.weaponFx.wallHpLost += bLost;
           updateWallHpField();
@@ -10937,14 +15796,28 @@
     }
   }
 
-  function removeDefeatedEnemy(idx, codexId) {
-    var e = enemyPool.items[idx];
+  function removeDefeatedEnemy(e, idx, codexId) {
+    var curIdx = (idx >= 0 && idx < enemyPool.count && enemyPool.items[idx] === e) ? idx : -1;
+    if (curIdx < 0) {
+      for (var ri = 0; ri < enemyPool.count; ri++) {
+        if (enemyPool.items[ri] === e) {
+          curIdx = ri;
+          break;
+        }
+      }
+    }
+    if (curIdx < 0) return getParticleBudget();
     var wasAegisLinked = e.aegisLinked;
     e.aegisLinked = false;
-    enemyPool.freeAt(idx);
+    enemyPool.freeAt(curIdx);
     if (wasAegisLinked) syncAegisLinks();
     state.kills++;
-    recordMonsterKill(codexId);
+    if (e.isBossAdd) {
+      state.bossActFx.phases.addsKilledTotal++;
+      tideSealWindow('col_add_breaker', 4);
+    }
+    if (c1) c1KillAt(e.x, e.y);
+    if (codexId) recordMonsterKill(codexId);
     onResonanceEnemyKilled();
     state.hudDirty = true;
 
@@ -10956,7 +15829,14 @@
   }
 
   function defeatBoss(idx) {
+    if (idx < 0 || idx >= enemyPool.count) return false;
     var e = enemyPool.items[idx];
+    if (!e || e.defeated) return false;
+    if (!debugBossActDisabled && (e.bossInvulnTimer > 0 || e.bossPhase !== 3)) return false;
+    e.defeated = true;
+    state.bossActFx.outcome.killPhase = e.bossPhase;
+    state.bossActFx.phases.phaseDwellSec[e.bossPhase - 1] += state.time - e.bossPhaseStartedAt;
+    if (!debugBossActDisabled) clearBossActAttacks(e, 'defeat');
     var ex = e.x, ey = e.y;
     var defeatedBoss = BOSS_BY_ID[e.bossId];
     if (e.snail) e.snail.pulse = null;
@@ -10967,7 +15847,7 @@
     if (e.whale) cancelTideWhale(e, 'defeat');
     if (e.siphon) cancelSiphonJelly(e, 'defeat');
     if (e.kirin) cancelMirrorKirin(e, 'defeat');
-    removeDefeatedEnemy(idx, defeatedBoss.codexId);
+    removeDefeatedEnemy(e, idx, defeatedBoss.codexId);
     addTrauma(0.85);
     state.juice.hitstop = Math.max(state.juice.hitstop, 0.14);
     spawnRingFx(ex, ey, 165, defeatedBoss.color, 0.48, 7, 'ring');
@@ -10986,14 +15866,28 @@
   function damageEnemy(idx, amount, isCrit, kbX, kbY, meta) {
     if (idx < 0 || idx >= enemyPool.count) return false;
     var e = enemyPool.items[idx];
+    if (e.type === 'boss' && e.bossInvulnTimer > 0) {
+      if (state.time - e.lastImmuneAt >= 0.25) {
+        e.lastImmuneAt = state.time;
+        spawnDmgNum(e.x, e.y - e.radius, '免疫', false, e.id, 'pickup');
+      }
+      return false;
+    }
     var weaponId = (meta && meta.weaponId) ? meta.weaponId : null;
-    var isDerivedHit = !!(meta && (meta.isOverflow || meta.isEcho || meta.isChainExec || meta.isChainBlast));
+    var isDerivedHit = !!(meta && (meta.isOverflow || meta.isEcho || meta.isChainExec ||
+      meta.isChainBlast || meta.isTetherDerived || meta.isC5Derived ||
+      (isC6CombatEnabled() && (meta.isC1Arc || meta.isC1HeavySplash || meta.isEmberDerived))));
+    // Evolution follow-ups carry pre-hit damage. Apply awakening multipliers once
+    // while keeping those follow-ups out of awakening, affix and tether procs.
+    var appliesAwakeningDamage = !isDerivedHit && (!(meta && meta.isEvoDerived) || isC6CombatEnabled());
+    isDerivedHit = isDerivedHit || !!(meta && meta.isEvoDerived);
     var chainDepth = (meta && typeof meta.chainDepth === 'number') ? meta.chainDepth : 0;
     var wasUnbalanced = e.unbalanceTimer > 0;
 
     // ROUND 5.5: burrower underground phase is fully untargetable (no damage,
     // no flash, no status) — every damage path funnels through here.
     if (e.burrowed) return false;
+    if (e.defeated) return false;
 
     // ROUND 5.5: shieldbearer frontal block. The bearer always faces the player;
     // a hit whose travel direction runs against that facing (dot < -0.45) lands
@@ -11018,18 +15912,18 @@
 
     // Unified status, affix synergy & awakening damage resolution (ROUND4 §1.2, §1.4 & §4.1)
     var finalAmt = amount;
-    if (e.markTimer > 0) {
+    if (!(meta && meta.bossTrueDamage) && e.markTimer > 0) {
       finalAmt *= 1.10; // Marked enemies take +10% damage
     }
     if (weaponId && WEAPON_BY_ID[weaponId]) {
-      finalAmt *= evalSynergyAffixMultiplier(weaponId, e);
+      finalAmt *= evalSynergyAffixMultiplier(weaponId, e, meta);
     }
     // firerate 暴走: +25% damage for ALL weapons while in Frenzy
-    if (state.awakenings.firerate && state.awakeningFx.frenzyActive && weaponId && !isDerivedHit) {
+    if (state.awakenings.firerate && state.awakeningFx.frenzyActive && weaponId && appliesAwakeningDamage) {
       finalAmt *= 1.25;
     }
     // build 联防: +10% building damage per build-family stack and per owned building weapon
-    if (state.awakenings.build && weaponId && WEAPON_BY_ID[weaponId] && WEAPON_BY_ID[weaponId].family === 'build' && !isDerivedHit) {
+    if (state.awakenings.build && weaponId && WEAPON_BY_ID[weaponId] && WEAPON_BY_ID[weaponId].family === 'build' && appliesAwakeningDamage) {
       finalAmt *= getBuildAwakeningDmgMul();
     }
     if (e.isMirage) return damageMirage(idx, finalAmt);
@@ -11040,11 +15934,13 @@
     e.flashTimer = ENEMY_HIT_FLASH_SEC; // Strictly <= 2 rendered frames at 60fps (§2.6 / FINISH2-ORDER #7)
 
     var kbMag = (kbX || kbY) ? Math.hypot(kbX || 0, kbY || 0) : 0;
-    if (shieldBlocked) kbMag = 0; // shield eats the shove: no knockback, no echo
-    if (!shieldBlocked && (kbX || kbY)) {
+    if (shieldBlocked || e.frenzyUnstoppableTimer > 0) kbMag = 0; // shield / frenzy unstoppable eats the shove
+    if (!shieldBlocked && e.frenzyUnstoppableTimer <= 0 && (kbX || kbY)) {
       e.vx += (kbX || 0) * e.kbRes;
       e.vy += (kbY || 0) * e.kbRes;
     }
+
+    if (c1 && kbMag >= 30 && !(meta && meta.isC1Arc)) queueC1Arc(e);
 
     // control 回响: knockback hits have 25% chance (simRng) to emit an echo shockwave (r=70, 30% dmg + knockback)
     var triggerEcho = !!(
@@ -11063,6 +15959,7 @@
     }
 
     finalAmt *= furnaceDamageMul(e);
+    if (e.type === 'boss' && !(meta && meta.bossTrueDamage)) finalAmt *= tideSealBossDamage(e);
     if (e.aegisLinked) finalAmt *= 0.35;
     if (e.eliteId === 'aegis_bell' && e.eliteState && e.eliteState.channeling) finalAmt *= 1.25;
     if (e.aegisLinked) spawnParticles(e.x, e.y, 4, '#FFF6CC', 45, 125, 2, 3.5, { decorative: true });
@@ -11071,8 +15968,17 @@
       var absorbed = Math.min(e.shieldHp, rem);
       e.shieldHp -= absorbed;
       rem -= absorbed;
+      if (e.bulwarkSourceId > 0 && absorbed > 0) {
+        state.synergyFx.bulwark.shieldAbsorbed = Number((state.synergyFx.bulwark.shieldAbsorbed + absorbed).toFixed(2));
+        if (e.shieldHp <= 0) {
+          spawnParticles(e.x, e.y, 4, '#5CE1FF', 50, 140, 2.5, 4, { decorative: true });
+          clearBulwarkShield(e);
+        }
+      }
     }
-    e.hp -= rem;
+    var hpBeforeHit = e.hp;
+    bossDamageThroughPhaseGate(e, rem);
+    if (e.type === 'boss' && e.bossInvulnTimer > 0) finalAmt = Math.min(finalAmt, hpBeforeHit - e.hp);
     if (e.eliteId === 'mirage_fox') trackMirageDamage(e, rem);
     var overkill = e.hp < 0 ? (-e.hp) : 0;
 
@@ -11083,19 +15989,21 @@
       }
     }
 
-    spawnDmgNum(e.x, e.y - e.radius * 0.5, finalAmt, isCrit, e.id);
+    if (!(meta && meta.skipDmgNum)) {
+      spawnDmgNum(e.x, e.y - e.radius * 0.5, finalAmt, isCrit, e.id);
+    }
 
     if (e.type === 'charger' || e.type === 'elite' || e.type === 'boss') {
       if (finalAmt >= 14 || isCrit) addTrauma(0.11);
     }
 
     if (e.hp > 0) {
-      if ((e.snail || e.owl || e.sundial || e.whale || e.siphon || e.kirin) && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
-      if (e.lizard && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+      if (debugBossActDisabled && (e.snail || e.owl || e.sundial || e.whale || e.siphon || e.kirin) && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+      if (debugBossActDisabled && e.lizard && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
         if (e.unbalanceTimer <= 0) enterBossPhase2(e);
         else cancelLizardGaze(e, 'phase2');
       }
-      if (e.antelope && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+      if (debugBossActDisabled && e.antelope && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
         if (e.unbalanceTimer <= 0) enterBossPhase2(e);
         else cancelAntelopeStamp(e, 'phase2');
       }
@@ -11106,16 +16014,28 @@
       if (triggerEcho) {
         emitControlEchoWave(hitX, hitY, finalAmt * 0.30, targetId);
       }
+      if (c5 && c5.levels.pain_tether && !isDerivedHit && !(meta && meta.isStatusTick)) {
+        c5OnDirectEnemyHit(e, finalAmt);
+      }
       return false;
     }
 
     if (e.type === 'boss') return defeatBoss(idx);
+    e.defeated = true;
     var ex = e.x, ey = e.y, etype = e.type, exp = e.xp, wasMini = e.isMini, emaxHp = e.maxHp;
+    var wasEventElite = !!(etype === 'elite' && e.eventElite);
     var killCodexId = (etype === 'elite' && e.eliteId && ELITE_BY_ID[e.eliteId]) ? ELITE_BY_ID[e.eliteId].codexId : etype;
     if (e.eliteState) cancelSignatureEliteCast(e, 'defeat');
     if (e.eliteId === 'rampart_mammoth') removeOwnedRampart(e.id);
     if (e.eliteId === 'mire_slug') evaporateOwnedMirePools(e.id);
-    var killBudget = removeDefeatedEnemy(idx, killCodexId);
+    var wasVanguard = e.isBossVanguard;
+    var c5DirectShareKill = !!(c5 && c5.levels.pain_tether && !isDerivedHit && !(meta && meta.isStatusTick));
+    onSynergyEnemyKilled(e, { selfDestruct: false });
+    var killBudget = removeDefeatedEnemy(e, idx, wasVanguard ? '' : killCodexId);
+    if (c5) {
+      if (c5DirectShareKill) c5OnDirectEnemyHit({ id: targetId, x: ex, y: ey }, finalAmt, false);
+      c5OnEnemyKilled(targetId, ex, ey);
+    }
 
     // Tank-grade death shake + Boss/Elite non-particle ring/pulse ceremony (§7.1, §2.6)
     if (etype === 'charger') addTrauma(0.32);
@@ -11127,8 +16047,10 @@
     }
 
     // Drops
-    if (etype === 'elite') {
-      spawnGem(ex, ey, 5, 'chest'); // 100% chest drop (§3)
+    if (wasVanguard) {
+      dropVanguardRewards(ex, ey);
+    } else if (etype === 'elite') {
+      spawnGem(ex, ey, 5, 'chest', wasEventElite); // 100% chest drop (§3); only 1:30 event elite opens weapon evolution
     } else {
       for (var g = 0; g < exp; g++) {
         spawnGem(ex + (simRng() - 0.5) * 14, ey + (simRng() - 0.5) * 14, 1, 'xp');
@@ -11137,17 +16059,60 @@
       // xp gems — the chase has a price or nobody runs it.
       if (etype === 'runner') {
         state.monsterFx.runnerKilled++;
-        spawnGem(ex, ey, 5, 'chest');
+        spawnGem(ex, ey, 5, 'chest', false);
         spawnRingFx(ex, ey, 44, '#FFC93C', 0.30, 4, 'ring');
       }
     }
 
     // Splitter spawns 2 mini-slimes (respects 150 cap, 1 generation only, §3)
     if (etype === 'splitter' && !wasMini) {
+      var splitSpread = 14 * getTideBehaviorMod('death_split').splitSpreadMul;
       for (var m = 0; m < 2; m++) {
         var ang = simRng() * Math.PI * 2;
-        spawnEnemyImmediate('splitter', clamp(ex + Math.cos(ang) * 14, 10, W - 10), clamp(ey + Math.sin(ang) * 14, 72, H - 10), { isMini: true });
+        spawnEnemyImmediate('splitter', clamp(ex + Math.cos(ang) * splitSpread, 10, W - 10), clamp(ey + Math.sin(ang) * splitSpread, 72, H - 10), { isMini: true });
       }
+    }
+
+    // Wave 1-E behavior mutator 1: death_tide_pool (残潮留池) — non-fodder ordinary kills drop a 0.50s forming -> 3.0s corrode pool (FIFO cap 10)
+    if (hasActiveBehaviorMutator('death_tide_pool') && !wasMini && !DEATH_TIDE_POOL_EXCLUDED[etype]) {
+      var dtpDef = BEHAVIOR_MODULES.mod_ground_zone.instances.death_tide_pool;
+      var dtpMod = getTideBehaviorMod('ground_zone');
+      spawnGroundZone({
+        zoneKind: dtpDef.zoneKind,
+        x: ex, y: ey,
+        radius: dtpDef.radius * dtpMod.radiusMul,
+        windupSec: dtpDef.windupSec,
+        durationSec: dtpDef.durationSec * dtpMod.durMul,
+        burstDmg: 0,
+        tickDmg: dtpDef.tickDmg,
+        slowPct: dtpDef.slowPct,
+        pullSpeed: 0,
+        maxActivePerKind: dtpDef.maxActivePerKind,
+        sourceArchetype: 'mutator_fx'
+      });
+      state.monsterFx.mutatorTriggers.death_tide_pool++;
+    }
+
+    // Wave 1-E behavior mutator 2: volcanic_fuse (危潮引信) — heavy ordinary & elite kills ignite 0.90s friendly-fire fuse core (r=72)
+    if (hasActiveBehaviorMutator('volcanic_fuse') && VOLCANIC_FUSE_HEAVY_TYPES[etype]) {
+      var vfDef = BEHAVIOR_MODULES.mod_self_destruct.instances.volcanic_fuse;
+      spawnGroundZone({
+        zoneKind: 'volcanic_fuse',
+        x: ex, y: ey,
+        radius: vfDef.blastRadius,
+        windupSec: vfDef.fuseSec,
+        durationSec: 0,
+        burstDmg: vfDef.playerDmg,
+        tickDmg: 0,
+        slowPct: 0,
+        pullSpeed: 0,
+        allyDmg: vfDef.allyDmg,
+        allyKnockback: vfDef.allyKnockback,
+        maxActivePerKind: 8,
+        sourceArchetype: 'mutator_fx'
+      });
+      AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+      state.monsterFx.mutatorTriggers.volcanic_fuse++;
     }
 
     // attack 溢流: on kill, 60% of overkill damage transfers to nearest other enemy within 120px (ROUND4 §4.1)
@@ -11187,7 +16152,7 @@
     }
 
     // Affix af_ember (余烬): 10% chance on weapon kill -> small explosion (r=40, 50% weapon dmg)
-    if (weaponId && WEAPON_BY_ID[weaponId] && !(meta && meta.skipEmber)) {
+    if (weaponId && WEAPON_BY_ID[weaponId] && canTriggerWeaponAffix(meta) && !(meta && meta.skipEmber)) {
       var wOw = state.weapons[weaponId];
       if (wOw && wOw.affix === 'af_ember' && simRng() < 0.10) {
         var emR = 40;
@@ -11202,7 +16167,7 @@
           if (ed <= emR + ee.radius) {
             var enx = ed > 0.1 ? edx / ed : 1;
             var eny = ed > 0.1 ? edy / ed : 0;
-            damageEnemy(ei2, emDmg, false, enx * 60, eny * 60, { weaponId: weaponId, skipEmber: true });
+            damageEnemy(ei2, emDmg, false, enx * 60, eny * 60, { weaponId: weaponId, skipEmber: true, isEmberDerived: true });
           }
         }
       }
@@ -11255,34 +16220,56 @@
     }
 
     // Blast Core splash on kill (§6)
-    if (state.stats.splash > 0) {
+    if (state.stats.splash > 0 && !(meta && meta.isBossSplash)) {
       var spR = 48 + (state.stats.splash - 1) * 12;
       var spMul = 0.50 + (state.stats.splash - 1) * 0.25;
       var spDmg = state.stats.damage * spMul;
       damageRampartsInRadius(ex, ey, spR, spDmg);
       spawnRingFx(ex, ey, spR, '#FF5A3C', 0.24, 4, 'ring');
       for (var si = enemyPool.count - 1; si >= 0; si--) {
+        if (si >= enemyPool.count) continue;
         var se = enemyPool.items[si];
         var sdx = se.x - ex;
         var sdy = se.y - ey;
         var sd = Math.hypot(sdx, sdy);
         if (sd <= spR + se.radius) {
-          if (se.burrowed) continue; // ROUND 5.5 re-review: splash bypassed damageEnemy's burrowed guard
+          if (se.burrowed || se.defeated) continue; // ROUND 5.5 re-review: splash bypassed damageEnemy's burrowed guard
           if (se.isMirage) {
             damageMirage(si, spDmg);
             continue;
           }
           var snx = sd > 0.1 ? sdx / sd : 1;
           var sny = sd > 0.1 ? sdy / sd : 0;
+          if (!debugBossActDisabled && (se.type === 'boss' || se.isBossVanguard || se.isBossAdd)) {
+            if (damageEnemy(si, spDmg, false, snx * state.stats.knockback * 0.9, sny * state.stats.knockback * 0.9, { isBossSplash: true }) &&
+                state.phase !== 'playing') return true;
+            continue;
+          }
           var splashDamage = spDmg * furnaceDamageMul(se);
           if (se.aegisLinked) splashDamage *= 0.35;
           if (se.eliteId === 'aegis_bell' && se.eliteState && se.eliteState.channeling) splashDamage *= 1.25;
           if (se.aegisLinked) spawnParticles(se.x, se.y, 3, '#FFF6CC', 40, 115, 2, 3.5, { decorative: true });
-          se.hp -= splashDamage;
-          if (se.eliteId === 'mirage_fox') trackMirageDamage(se, splashDamage);
+          if (c1 && state.stats.knockback * 0.9 >= 30) queueC1Arc(se);
+          var spRem = splashDamage;
+          if (se.shieldHp > 0 && (se.bulwarkSourceId > 0 || se.bondEmpoweredTimer > 0)) {
+            var spAbs = Math.min(se.shieldHp, spRem);
+            se.shieldHp -= spAbs;
+            spRem -= spAbs;
+            if (se.bulwarkSourceId > 0 && spAbs > 0) {
+              state.synergyFx.bulwark.shieldAbsorbed = Number((state.synergyFx.bulwark.shieldAbsorbed + spAbs).toFixed(2));
+              if (se.shieldHp <= 0) {
+                spawnParticles(se.x, se.y, 4, '#5CE1FF', 50, 140, 2.5, 4, { decorative: true });
+                clearBulwarkShield(se);
+              }
+            }
+          }
+          se.hp -= spRem;
+          if (se.eliteId === 'mirage_fox') trackMirageDamage(se, spRem);
           se.flashTimer = ENEMY_HIT_FLASH_SEC;
-          se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
-          se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
+          if (se.frenzyUnstoppableTimer <= 0) {
+            se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
+            se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
+          }
           spawnDmgNum(se.x, se.y - se.radius * 0.5, splashDamage, false, se.id);
           if (se.snail || se.owl || se.lizard || se.antelope || se.sundial || se.whale || se.siphon || se.kirin) {
             if (se.hp <= 0) return defeatBoss(si);
@@ -11295,7 +16282,9 @@
           if (se.hp <= 0) {
             // Avoid deep recursive stack: drop gem & free cleanly
             var sx2 = se.x, sy2 = se.y, sc2 = se.color, sxp = se.xp, st2 = se.type;
+            var wasSplashEventElite = !!(st2 === 'elite' && se.eventElite);
             if (st2 !== 'boss') {
+              se.defeated = true;
               var splashCodexId = st2;
               if (se.eliteId === 'rampart_mammoth') {
                 cancelSignatureEliteCast(se, 'defeat');
@@ -11312,13 +16301,25 @@
               }
               var wasSplashLinked = se.aegisLinked;
               se.aegisLinked = false;
-              enemyPool.freeAt(si);
+              onSynergyEnemyKilled(se, { selfDestruct: false });
+              var sCurIdx = (si >= 0 && si < enemyPool.count && enemyPool.items[si] === se) ? si : -1;
+              if (sCurIdx < 0) {
+                for (var sri = 0; sri < enemyPool.count; sri++) {
+                  if (enemyPool.items[sri] === se) {
+                    sCurIdx = sri;
+                    break;
+                  }
+                }
+              }
+              if (sCurIdx < 0) continue;
+              enemyPool.freeAt(sCurIdx);
               if (wasSplashLinked) syncAegisLinks();
               state.kills++;
+              if (c1) c1KillAt(sx2, sy2);
               recordMonsterKill(splashCodexId);
               onResonanceEnemyKilled();
               spawnParticles(sx2, sy2, killBudget.killCount, sc2, 60, 160, 2.5, 5, { isKill: true });
-              if (st2 === 'elite') spawnGem(sx2, sy2, 5, 'chest');
+              if (st2 === 'elite') spawnGem(sx2, sy2, 5, 'chest', wasSplashEventElite);
               else spawnGem(sx2, sy2, sxp, 'xp');
             }
           }
@@ -11342,7 +16343,7 @@
     spawnDmgNum(p.x, p.y - p.radius - 16, '闪避！', false, -1, 'pickup');
   }
 
-  function hurtPlayer(amount) {
+  function hurtPlayer(amount, contactOrProjectile, sourceArchetype, meta) {
     if (state.phase !== 'playing') return;
     // ROUND 5.7/5.8 rule 'greed': all enemy-sourced damage +20% (daily rule or run mutator)
     var dailyModsP = getActiveRuleMods();
@@ -11352,11 +16353,16 @@
       if (state.dash.dashing) spawnDodgeFloater();
       return;
     }
+    if (c1 && contactOrProjectile && c1BlockPlayerHit()) return 0;
+    var archKey = (typeof sourceArchetype === 'string' && Object.prototype.hasOwnProperty.call(state.monsterFx.hitsByArchetype, sourceArchetype))
+      ? sourceArchetype : 'contact_base';
     var hadShield = state.player.shield > 0;
     var wasBloodfury = isBloodfuryActive();
     var remDmg = amount;
+    var shieldAbsorbed = 0;
     if (state.player.shield > 0) {
       var absorbed = Math.min(state.player.shield, remDmg);
+      shieldAbsorbed = absorbed;
       state.player.shield = Math.max(0, state.player.shield - absorbed);
       remDmg -= absorbed;
       spawnRingFx(state.player.x, state.player.y, state.player.radius + 18, '#FF7AB0', 0.22, 3, 'ring');
@@ -11366,6 +16372,12 @@
       state.player.hp = Math.max(0, state.player.hp - remDmg);
     }
     var hpLost = hpBefore - state.player.hp;
+    state.monsterFx.hitsByArchetype[archKey] = (state.monsterFx.hitsByArchetype[archKey] || 0) + 1;
+    state.monsterFx.dmgByArchetype[archKey] = Number(((state.monsterFx.dmgByArchetype[archKey] || 0) + amount).toFixed(2));
+    if (state.player.hp <= 0) {
+      state.monsterFx.killingBlowByArchetype[archKey] = (state.monsterFx.killingBlowByArchetype[archKey] || 0) + 1;
+    }
+    if (c5 && (hpLost > 0 || shieldAbsorbed > 0)) c5.hurtThisFrame = true;
     if ((state.player.shield > 0) !== hadShield || isBloodfuryActive() !== wasBloodfury) {
       recalcStats(0);
     }
@@ -11380,6 +16392,10 @@
     addTrauma(remDmg > 0 ? 0.32 : 0.14);
     AudioEngine.playSfx('playerHurt', 3, { rand: fxRng() });
     state.hudDirty = true;
+
+    if (hpLost > 0 && meta && meta.synergySourceKind) {
+      onSynergyPlayerHit(hpLost, meta.synergySourceKind);
+    }
 
     if (state.player.hp <= 0) {
       if ((state.buffs.rb_second || 0) > 0 && !state.rareFx.secondHeartUsed) {
@@ -11397,6 +16413,7 @@
 
   // Rare rule rb_second (第二心脏): revive once per run at 50% HP + 2s invuln, strictly independent of ad revive (ROUND5 §2.1)
   function triggerSecondHeartRevive() {
+    if (!debugBossActDisabled) clearBossActTransients('revive');
     // ROUND 5.6b (Codex re-check #5): second-heart revive is still a death —
     // end an active lesson like the other two revive/death paths do.
     if (state.teachDash.phase === 'prompt') resolveTeachDashLesson('ended');
@@ -11435,6 +16452,7 @@
   }
 
   function openRevivePrompt() {
+    if (!debugBossActDisabled) clearBossActTransients('revive');
     cancelFurnacePulses();
     cancelOwlGroup(findStepOwl());
     var lizPrompt = findShadeLizard();
@@ -11530,7 +16548,7 @@
       AudioEngine.playSfx('levelUp', 1);
     }
     state.hudDirty = true;
-    if (state.phase === 'playing' && state.pendingDrafts > 0) {
+    if (state.phase === 'playing' && state.pendingDrafts > 0 && !(state.evo && state.evo.showcaseTimer > 0)) {
       openDraftScreen(false);
     }
   }
@@ -11538,6 +16556,40 @@
   // =========================================================================
   // 12. DRAFT GENERATION & SELECTION (§6 & ROUND4 §1.5)
   // =========================================================================
+  function c1DraftFamilyCardCounts() {
+    var counts = {};
+    for (var i = 0; i < BUFFS.length; i++) {
+      var buff = BUFFS[i];
+      if (buff.tier !== 'rare') counts[buff.family] = (counts[buff.family] || 0) + 1;
+    }
+    return counts;
+  }
+
+  function c1DraftWeight(buff, counts, distinct, meleeOwned, giantCount, pity, drafts) {
+    var tier = buff.tier;
+    if (tier === 'rare') {
+      var rareWeight = drafts < 2 ? 0 : RARE_BUFF_WEIGHT * pity;
+      return { familyBase: 1, tierMul: drafts < 2 ? 0 : RARE_BUFF_WEIGHT, affinity: 1, pity: pity, weight: rareWeight };
+    }
+    var selfStacks = state.buffs[buff.id] || 0;
+    var repeatMul = selfStacks >= 2 ? 0.55 : selfStacks === 1 ? 0.80 : 1;
+    var familyStacks = computeFamilyStacks()[buff.family] || 0;
+    var awakeningMul = familyStacks === AWAKENING_STACK_THRESHOLD - 1 ? 1.8 : 1;
+    if (buff.id === 'splitter' && drafts < 2) {
+      return { familyBase: 1, tierMul: 3, affinity: 1, pity: 1, weight: 3 * repeatMul * awakeningMul };
+    }
+    var familyBase = ({ 2: 2.45, 4: 1.25, 5: 0.95 })[counts[buff.family]] || 1;
+    var tierMul = tier === 'complex'
+      ? (drafts < 2 ? 0 : drafts < 4 ? 1.15 : 1.20)
+      : (drafts < 4 ? 1 : 0.90);
+    var commitment = distinct[buff.family] || 0;
+    var affinity = 1 + 0.35 * commitment;
+    if (meleeOwned && (buff.family === 'giant' || buff.id === 'shockwave')) affinity *= 1.5;
+    if (giantCount >= 2 && (buff.id === 'arc_slash' || buff.id === 'orbit_blade')) affinity *= 1.5;
+    affinity = Math.min(2.0, affinity);
+    return { familyBase: familyBase, tierMul: tierMul, affinity: affinity, pity: pity, weight: familyBase * tierMul * affinity * pity * repeatMul * awakeningMul };
+  }
+
   function generateDraftOptions() {
     var isEarly = state.drafts < 2; // First 2 drafts: intuitive only + splitter ×3 (buff slots only)
     var wantWeaponSlot = state.drafts >= 1; // From 2nd draft onward: 1 weapon card (random slot) while pool non-empty
@@ -11551,6 +16603,7 @@
     var eligibleBuffs = [];
     for (var i = 0; i < BUFFS.length; i++) {
       var b = BUFFS[i];
+      if ((b.c1Levels || b.c5Levels) && !state.pacingFx && b.id !== forcedId) continue;
       var stacks = state.buffs[b.id] || 0;
       if (b.tier === 'rare') {
         if (stacks >= b.max) continue;
@@ -11650,13 +16703,16 @@
 
     var targetBuffCount = weaponPick ? (totalSlots - 1) : totalSlots;
 
-    // 3) Guarantee at least 1 firepower item ({splitter, rapid_mod, power_core}) in buff slots (§6)
+    // 3) Guarantee one firepower buff while paced runs are early and have fewer than two firepower stacks.
     var fpIds = ['splitter', 'rapid_mod', 'power_core'];
+    var allowFpGuarantee = !state.pacingFx || (state.drafts < 5 && fpIds.reduce(function (total, id) {
+      return total + (state.buffs[id] || 0);
+    }, 0) < 2);
     var hasFp = false;
     for (var p = 0; p < buffPicks.length; p++) {
       if (fpIds.indexOf(buffPicks[p].id) >= 0) hasFp = true;
     }
-    if (!hasFp && buffPicks.length < targetBuffCount) {
+    if (allowFpGuarantee && !hasFp && buffPicks.length < targetBuffCount) {
       var fpPool = [];
       for (var fi = 0; fi < fpIds.length; fi++) {
         var fb = BUFF_BY_ID[fpIds[fi]];
@@ -11694,6 +16750,8 @@
     }
     var meleeOwned = hasMeleeWeapon();
     var giantCount = state.buffs.giant || 0;
+    var familyCardCounts = state.pacingFx ? c1DraftFamilyCardCounts() : null;
+    var familyDistinct = state.pacingFx ? computeFamilyDistinct() : null;
     var safety = 0;
     while (buffPicks.length < targetBuffCount && safety < 50) {
       safety++;
@@ -11703,10 +16761,12 @@
         var eb = eligibleBuffs[ei];
         if (hasBuffPick(eb.id) || conflictsWithWeaponPick(eb.id)) continue;
         if (eb.tier === 'rare' && !allowRarePool) continue;
-        var weight = eb.tier === 'rare' ? RARE_BUFF_WEIGHT * (state.pacingFx ? getRarePityMul(eb.id) : 1) : 1;
-        if (eb.tier !== 'rare') {
+        var weight = eb.tier === 'rare' ? RARE_BUFF_WEIGHT : 1;
+        if (state.pacingFx) {
+          var pity = eb.tier === 'rare' ? getRarePityMul(eb.id) : (resPityFams[eb.family] ? RESONANCE_PITY_MUL : 1);
+          weight = c1DraftWeight(eb, familyCardCounts, familyDistinct, meleeOwned, giantCount, pity, state.drafts).weight;
+        } else if (eb.tier !== 'rare') {
           if (eb.id === 'splitter' && isEarly) weight = 3; // §6: splitter ×3 in first two rounds
-          if (state.pacingFx && resPityFams[eb.family]) weight *= RESONANCE_PITY_MUL; // ROUND 5.9 resonance pity
           // Bidirectional melee <-> giant x1.5 weighting (WEAPONS-ORDER §3.5 / ROUND4 §1.5)
           if (meleeOwned && (eb.family === 'giant' || eb.id === 'shockwave')) {
             weight *= 1.5;
@@ -12160,7 +17220,12 @@
     return true;
   }
 
-  function openDraftScreen(isChest) {
+  function openDraftScreen(isChest, isEvoChest) {
+    if (!isEvoChest && state.evo && state.evo.pendingEvoChest && !state.evo.triggered) {
+      state.evo.pendingEvoChest = false;
+      isEvoChest = true;
+      isChest = true;
+    }
     var picks = generateDraftOptions();
     if (picks.length === 0) {
       state.pendingDrafts = Math.max(0, state.pendingDrafts - 1);
@@ -12168,6 +17233,10 @@
     }
     initDraftGuardUi();
     state.phase = 'draft';
+    syncTideSealBar();
+    if (state.evo) {
+      state.evo.draftIsEvoChest = !!(isChest && isEvoChest && !state.evo.triggered);
+    }
     state.draftOptions = picks.map(function (b) { return b.id; });
     state.draftRecycled = picks.map(function (b) { return !!b.recycled; });
     state.input.keys = {};
@@ -12190,8 +17259,21 @@
     draftGuard.ringCircles = [];
 
     var draftPickLabel = picks.length >= 4 ? '四选一' : '三选一';
+    var isEvoChestDraft = !!(state.evo && state.evo.draftIsEvoChest);
     elDraftTitle.textContent = isChest ? ('宝箱奖励 · 额外' + draftPickLabel) : ('兽能升级 Lv.' + state.level + ' · ' + draftPickLabel);
-    elDraftSub.textContent = state.drafts < 2 ? '前期核心强化（点选立即实演）' : '全流派强化与稀有规则已解锁（点选立即实演）';
+    if (isEvoChestDraft) {
+      var preEvoCand = selectEvoCandidate();
+      if (preEvoCand && WEAPON_BY_ID[preEvoCand] && WEAPON_EVO_BY_ID[preEvoCand]) {
+        elDraftSub.textContent = '✦ 宝箱共鸣进化：选完后【' + WEAPON_BY_ID[preEvoCand].name + ' → ' + WEAPON_EVO_BY_ID[preEvoCand].evoName + '】立即生效';
+        elDraftSub.dataset.evoPreview = preEvoCand;
+      } else {
+        elDraftSub.textContent = '✦ 强化精英进化宝箱：选到 2 层武器可立即触发武器进化';
+        elDraftSub.dataset.evoPreview = '';
+      }
+    } else {
+      elDraftSub.textContent = state.drafts < 2 ? '前期核心强化（点选立即实演）' : '全流派强化与稀有规则已解锁（点选立即实演）';
+      delete elDraftSub.dataset.evoPreview;
+    }
     // ROUND 5.6c T-03: one-time teaching title line on the account's first draft
     if (elDraftTeachLine) {
       var showDraftTeach = !!(profile.teach && !profile.teach.draft && state.forcedRunIndex === null);
@@ -12286,6 +17368,19 @@
                 ' style="--res-col-a:' + rHint.famA.color + ';--res-col-b:' + rHint.famB.color + ';">' +
                 rHintText +
               '</div>';
+          }
+        }
+        // Weapon Evolution card-level trigger hint inside an evo-eligible elite chest draft
+        if (isEvoChestDraft && !isRecycled) {
+          var evoCardWid = isWeaponCard ? wDef.id : (buff && LEGACY_BUFF_TO_WEAPON[buff.id] ? LEGACY_BUFF_TO_WEAPON[buff.id] : null);
+          if (evoCardWid && !isWeaponEvoReady(evoCardWid, 0) && isWeaponEvoReady(evoCardWid, 1)) {
+            var evoCardDef = WEAPON_EVO_BY_ID[evoCardWid];
+            if (evoCardDef) {
+              resHintHtml +=
+                '<div class="card-resonance-hint is-trigger" data-evo-hint="trigger" data-evo-weapon="' + evoCardWid + '" style="--res-col-a:#FFD23C;--res-col-b:#3CC8FF;">' +
+                  '✦ 选此卡触发进化 · ' + evoCardDef.evoName +
+                '</div>';
+            }
           }
         }
 
@@ -12567,6 +17662,9 @@
       applyMirrorDraftBonus();
     }
 
+    var wasEvoChestDraft = !!(state.evo && state.evo.draftIsEvoChest);
+    if (state.evo) state.evo.draftIsEvoChest = false;
+
     elDraftOverlay.classList.add('hidden');
     resetDraftGuard();
     state.draftOptions = [];
@@ -12586,12 +17684,26 @@
     checkFamilyAwakenings();
     // Check dual-family resonances (both families total stacks >= 2 -> once per resonance per run, ROUND5 §1.1)
     checkFamilyResonances();
+
+    // Weapon Evolution check: runs on first combat frame after 1:30 event-elite chest draft (including rb_mirror bonus)
+    var evolvedThisDraft = false;
+    if (wasEvoChestDraft && state.evo && !state.evo.triggered) {
+      var evoWid = selectEvoCandidate();
+      if (evoWid) {
+        evolvedThisDraft = triggerWeaponEvolution(evoWid);
+      }
+    }
+
     renderHudBuffs(null);
     updateHudDom();
 
-    // If another level-up/chest draft is queued, open it cleanly on next tick
+    // If another level-up/chest draft is queued, open it cleanly — except grant a 2.0s playable showcase window right after evolution
     if (state.pendingDrafts > 0) {
-      openDraftScreen(false);
+      if (evolvedThisDraft && state.evo) {
+        state.evo.showcaseTimer = 2.0;
+      } else {
+        openDraftScreen(false);
+      }
     }
   }
 
@@ -12655,7 +17767,13 @@
   // =========================================================================
   function getEffectiveVmax() {
     var ratio = state.stats.moveSpeed / BASE_PLAYER.moveSpeed;
-    return Math.min(TAP_CTRL.vmaxCap, TAP_CTRL.vmaxBase * ratio);
+    var sealMods = state.bossAct && state.bossAct.statMods;
+    var sealMul = sealMods ? 1 + sealMods.speed : 1;
+    var baseV = Math.min(TAP_CTRL.vmaxCap * sealMul, TAP_CTRL.vmaxBase * ratio * sealMul);
+    if (state.playerSlowPct > 0 && !state.dash.dashing) {
+      baseV *= Math.max(0.4, 1 - state.playerSlowPct);
+    }
+    return baseV;
   }
 
   function clampTargetX(x) {
@@ -13084,6 +18202,8 @@
       return;
     }
 
+    updateBossAct(dt);
+
     var p = state.player;
     var st = state.stats;
 
@@ -13136,7 +18256,10 @@
     var mantisSecondHeart = !!state.rareFx.secondHeartUsed;
     var secondHeartAtMovement = !!state.rareFx.secondHeartUsed;
     var siphonStep = state.bossId === 'siphon_jelly' ? { x: p.x, y: p.y } : null;
+    var c1OldX = c1 ? p.x : 0, c1OldY = c1 ? p.y : 0;
+    var c1WasDashing = c1 && state.dash.dashing;
     updatePlayerMovement(dt);
+    if (c1) c1UpdateMovement(dt, c1OldX, c1OldY, c1WasDashing);
     if (siphonStep) {
       siphonStep.endX = p.x;
       siphonStep.endY = p.y;
@@ -13151,6 +18274,10 @@
       stepOwl.samples++;
     }
 
+    // 1b) Wave 1-E: Tide Phase state machine advances synchronously BEFORE updateDirector
+    // so act-2/act-3 banner transitions at 60s/120s merge the new tide phase in 1 banner (LEG-05)
+    updateTidePhase(dt);
+
     // 2) Spawn director
     updateDirector(dt);
 
@@ -13161,7 +18288,8 @@
     updateActPalette(dt);
 
     // 3) Auto-fire base weapon (脉冲发射器)
-    p.fireCd -= dt;
+    if (c1Echoes.count) c1EmitEchoes();
+    p.fireCd -= c1Pylons.count ? dt * c1PylonRate(p.x, p.y) : dt;
     if (p.fireCd <= 0 && enemyPool.count > 0) {
       if (firePlayerVolley(false)) {
         p.fireCd = 1 / st.fireRate;
@@ -13173,6 +18301,8 @@
     updateStageBGunWeapons(dt);
     updateFireZones(dt);
     updateLightningArcs(dt);
+    updateEvoGunTransientFx(dt);
+    if (state.evo.triggered) updateEvoWeaponEffects(dt);
 
     // 3c) Family awakenings & dual-family resonances runtime updates
     updateAwakenings(dt);
@@ -13191,6 +18321,9 @@
       updatePendingSlashes(dt);
     }
 
+    if (c1) updateC1Cards(dt);
+    if (c5) updateC5PreCombat(dt);
+
     // 5) Rebuild Spatial Hash Grid for enemies
     gridClear();
     for (var gi = 0; gi < enemyPool.count; gi++) {
@@ -13202,20 +18335,25 @@
     }
     syncAegisLinks();
 
-    // 6) Priest aura pass (radius 120 buffs nearby allies +30% speed/dmg, §3)
+    // 6) Priest aura pass (radius 120 buffs nearby allies +30% speed/dmg, §3; slack_tide widens to 140)
     for (var pi = 0; pi < enemyPool.count; pi++) {
       var pe = enemyPool.items[pi];
       if (pe.type !== 'priest') continue;
+      var priestR = 120 * getTideBehaviorMod('priest_aura', pe).radiusMul;
+      var priestR2 = priestR * priestR;
       for (var pj = 0; pj < enemyPool.count; pj++) {
         if (pi === pj) continue;
         var ally = enemyPool.items[pj];
         var adx = ally.x - pe.x;
         var ady = ally.y - pe.y;
-        if (adx * adx + ady * ady <= 120 * 120) {
+        if (adx * adx + ady * ady <= priestR2) {
           ally.buffedByPriest = true;
         }
       }
     }
+
+    // 6b) Wave 1-D Monster Synergy Systems (Bulwark Aura / Soul Bond / Death Frenzy / Phalanx Volley)
+    updateSynergySystems(dt);
 
     // 7) Update Deployables (Nailturret, Moneytree, Stage C Buildings) & Stage C Weapons
     updateDeployables(dt);
@@ -13232,6 +18370,16 @@
       var targetOrbR = Math.max(40 + 45 * speedFrac, p.radius + 14);
       p.orbitRadius += (targetOrbR - p.orbitRadius) * Math.min(1, dt * 8.5);
       var orbR = p.orbitRadius;
+      var ellipse = isWeaponEvolved('w_satellite') ? state.evo.satellite : null;
+      if (ellipse) {
+        var orbitBlend = Math.min(1, dt * 8.5);
+        if (pSpd > 1) ellipse.angle = Math.atan2(p.vy, p.vx);
+        ellipse.forward += (40 + 68 * speedFrac - ellipse.forward) * orbitBlend;
+        ellipse.side += (40 + 22 * speedFrac - ellipse.side) * orbitBlend;
+        if (ellipse.forward - ellipse.side >= 16) state.evo.fx.satelliteEllipses++;
+      } else if (state.forcedRunIndex === null && orbR >= 72) {
+        recordWeaponEvoProf('w_satellite', dt);
+      }
       state.weaponFx.satelliteRadius = Number(orbR.toFixed(1));
       var orbBaseDmg = st.damage * 0.85 * getWeaponStackDmgMul(satStacks) * satMods.staticDmgMul;
       var satCritChance = clamp(st.critChance + satMods.extraCrit, 0, 0.95);
@@ -13241,6 +18389,11 @@
         var oa = p.orbitAngle + (oi * Math.PI * 2) / st.orbit;
         var ox = p.x + Math.cos(oa) * orbR;
         var oy = p.y + Math.sin(oa) * orbR;
+        if (ellipse) {
+          var orbOffset = satelliteEvoOffset(ellipse, oa);
+          ox = p.x + orbOffset.x;
+          oy = p.y + orbOffset.y;
+        }
         // Check nearby enemies via spatial grid
         var ocx = clamp(Math.floor(ox / GRID_CELL), 0, GRID_COLS - 1);
         var ocy = clamp(Math.floor(oy / GRID_CELL), 0, GRID_ROWS - 1);
@@ -13284,7 +18437,17 @@
     var kirin = state.bossId === 'mirror_kirin' ? findMirrorKirin() : null;
     var kirinId = kirin && kirin.id;
     var secondHeartBefore = !!state.rareFx.secondHeartUsed;
+    if (c1) c1ApplyMovementSlows();
+    if (c5) c5ApplyMovementSlows();
     updateEnemies(dt);
+    if (c5) c5RestoreMovementSlows();
+    if (c1) c1RestoreMovementSlows();
+    var landings = state.evo.springLandings;
+    for (var li = 0; li < landings.length; li++) {
+      var landing = landings[li];
+      resolveSpringEvoLanding(landing.x, landing.y, landing.id, landing.damage, landing.crit, landing.launch);
+    }
+    landings.length = 0;
     resolveFurnacePulses();
     resolveOwlBeat(owlEnemy, owlId);
     resolveShadeLizardGaze(lizardEnemy, lizardId, secondHeartBefore);
@@ -13296,6 +18459,8 @@
 
     // 9b) ROUND 5.12a: miner ground-strike telegraphs tick & detonate
     updateGroundHazards(dt);
+    // 9b2) Wave 1-E: mod_ground_zone (hazard_pool / gravity_pool / tide_corrode / volcanic_fuse)
+    updateGroundZones(dt);
     // 9c) Signature Elite #6 (蚀迹蛞): acid pool forming -> active -> evaporating lifecycle
     updateAcidPools(dt);
 
@@ -13305,6 +18470,7 @@
 
     // 11) Update Enemy Bullets (Magenta orbs + Signature Elite ricochet needles)
     updateEnemyBullets(dt);
+    if (c5) updateC5Graze();
     updateEliteBounceFlashes(dt);
 
     // 12) Update Gems (magnetized acceleration, no teleporting, §7.1)
@@ -13313,6 +18479,14 @@
     // 13) Update VFX & Audio Intensity
     updateJuiceOnly(dt);
     AudioEngine.updateIntensity(state.time, enemyPool.count, p.hp / p.maxHp);
+
+    // 14) Weapon Evolution 2.0s playable showcase window before opening queued pendingDrafts
+    if (state.evo && state.evo.showcaseTimer > 0) {
+      state.evo.showcaseTimer = Math.max(0, state.evo.showcaseTimer - dt);
+      if (state.evo.showcaseTimer <= 0 && state.pendingDrafts > 0 && state.phase === 'playing') {
+        openDraftScreen(false);
+      }
+    }
   }
 
   function findNearestLivingBuilding(kind, x, y, maxRange) {
@@ -13363,8 +18537,1401 @@
       addTrauma(0.12);
       if (Math.hypot(p.x - hx, p.y - hy) <= hr + p.radius * 0.5) {
         if (p.invuln <= 0) state.monsterFx.minerHits++;
-        hurtPlayer(hd);
+        hurtPlayer(hd, false, 'ground_zone');
       }
+    }
+  }
+
+  // Wave 1-E: Tide Phase state machine tick (fixed step, 0 simRng)
+  function updateTidePhase(dt) {
+    var tp = state.tidePhase;
+    if (!tp || !tp.enabled) return;
+    var newIdx = state.time >= 120 ? 2 : (state.time >= 60 ? 1 : 0);
+    var newScale = newIdx === 0 ? 0.5 : (newIdx === 1 ? 0.85 : 1.0);
+    tp.elapsedInPhase = Math.max(0, state.time - newIdx * 60);
+    tp.remainingSec = Math.max(0, tp.durationSec - tp.elapsedInPhase);
+    if (newIdx !== tp.index) {
+      var prevId = tp.phaseId;
+      tp.index = newIdx;
+      tp.phaseId = tp.order[newIdx] || 'slack_tide';
+      tp.phaseName = (TIDE_PHASE_BY_ID[tp.phaseId] && TIDE_PHASE_BY_ID[tp.phaseId].name) || '平潮';
+      tp.minuteScale = newScale;
+      tp.nextPhaseId = newIdx < 2 ? (tp.order[newIdx + 1] || null) : null;
+      tp.transitionCount++;
+      state.hudDirty = true;
+      emitTidePhaseEnter({
+        prevPhaseId: prevId,
+        nextPhaseId: tp.phaseId,
+        index: newIdx,
+        minuteBand: newIdx + 1,
+        minuteScale: newScale,
+        time: Number(state.time.toFixed(3))
+      });
+    }
+  }
+
+  // Wave 1-E: mod_ground_zone spawner with strict per-kind hard cap & FIFO eviction (LEG-04)
+  function spawnGroundZone(cfg) {
+    var kind = cfg.zoneKind || 'hazard_pool';
+    var cap = Math.max(1, cfg.maxActivePerKind || 5);
+    var sameCount = 0;
+    var oldestIdx = -1;
+    var oldestSeq = 1e15;
+    for (var i = 0; i < groundZonePool.count; i++) {
+      var existing = groundZonePool.items[i];
+      if (existing.zoneKind === kind) {
+        sameCount++;
+        if (existing.seq < oldestSeq) {
+          oldestSeq = existing.seq;
+          oldestIdx = i;
+        }
+      }
+    }
+    if (sameCount >= cap && oldestIdx >= 0) {
+      groundZonePool.freeAt(oldestIdx);
+    }
+    var z = groundZonePool.alloc();
+    if (!z) {
+      // Pool saturated: evict globally oldest zone (FIFO)
+      var gOldIdx = 0;
+      var gOldSeq = groundZonePool.items[0] ? groundZonePool.items[0].seq : 0;
+      for (var gi = 1; gi < groundZonePool.count; gi++) {
+        if (groundZonePool.items[gi].seq < gOldSeq) {
+          gOldSeq = groundZonePool.items[gi].seq;
+          gOldIdx = gi;
+        }
+      }
+      groundZonePool.freeAt(gOldIdx);
+      z = groundZonePool.alloc();
+      if (!z) return null;
+    }
+    var margin = Math.min(44, Math.max(18, (cfg.radius || 40) * 0.55));
+    z.id = nextGroundZoneSeq;
+    z.seq = nextGroundZoneSeq++;
+    z.zoneKind = kind;
+    z.phase = 'windup';
+    z.x = clamp(cfg.x, margin, W - margin);
+    z.y = clamp(cfg.y, 72 + margin * 0.6, H - margin);
+    z.r = cfg.radius || 60;
+    z.windupSec = Math.max(0.50, cfg.windupSec || 0.70);
+    z.windupLeft = z.windupSec + (cfg.offsetDt || 0);
+    z.durationSec = Math.max(0, cfg.durationSec || 0);
+    z.lifeLeft = z.durationSec;
+    z.burstDmg = cfg.burstDmg || 0;
+    z.tickDmg = cfg.tickDmg || 0;
+    z.tickAccum = 0;
+    z.slowPct = cfg.slowPct || 0;
+    z.pullSpeed = cfg.pullSpeed || 0;
+    z.allyDmg = cfg.allyDmg || 0;
+    z.allyKnockback = cfg.allyKnockback || 0;
+    z.sourceArchetype = cfg.sourceArchetype || 'ground_zone';
+    return z;
+  }
+
+  function updateGroundZones(dt) {
+    state.playerSlowPct = 0;
+    if (groundZonePool.count <= 0) return;
+    var p = state.player;
+    for (var i = groundZonePool.count - 1; i >= 0; i--) {
+      var z = groundZonePool.items[i];
+      if (z.phase === 'windup') {
+        z.windupLeft -= dt;
+        if (z.windupLeft > 0) continue;
+        if (z.zoneKind === 'volcanic_fuse') {
+          var vx = z.x, vy = z.y, vr = z.r, vDmg = z.burstDmg, vAlly = z.allyDmg, vKb = z.allyKnockback;
+          groundZonePool.freeAt(i);
+          spawnRingFx(vx, vy, vr, '#FF3040', 0.36, 7, 'ring');
+          spawnParticles(vx, vy, getParticleBudget().killCount, '#FF6838', 80, 240, 4, 7, { isKill: true });
+          addTrauma(0.45);
+          AudioEngine.playSfx('explosion', 2);
+          if (Math.hypot(p.x - vx, p.y - vy) <= vr + p.radius) {
+            hurtPlayer(vDmg, false, 'mutator_fx');
+          }
+          for (var di = 0; di < deployPool.count; di++) {
+            var dep = deployPool.items[di];
+            if (dep.hp <= 0 || dep.kind === 'turret') continue;
+            if (Math.hypot(dep.x - vx, dep.y - vy) <= vr + (dep.radius || 16)) {
+              var lost = Math.min(dep.hp, vDmg);
+              dep.hp = Math.max(0, dep.hp - vDmg);
+              dep.hitFlash = 0.14;
+              if (dep.kind === 'wall') { state.weaponFx.wallHpLost += lost; updateWallHpField(); }
+              else if (dep.kind === 'tree') updateMoneytreeHpField();
+            }
+          }
+          for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+            var en = enemyPool.items[ei];
+            var edx = en.x - vx, edy = en.y - vy;
+            var ed = Math.hypot(edx, edy);
+            if (ed <= vr + en.radius) {
+              var enx = ed > 0.1 ? edx / ed : 1;
+              var eny = ed > 0.1 ? edy / ed : 0;
+              var killedAlly = damageEnemy(ei, vAlly, false, enx * vKb, eny * vKb);
+              if (killedAlly) state.monsterFx.volcanicAllyKills++;
+            }
+          }
+          continue;
+        }
+        // Detonate burst if configured (miner hazard_pool)
+        if (z.burstDmg > 0) {
+          state.monsterFx.minerStrikes++;
+          spawnRingFx(z.x, z.y, z.r, '#FF5430', 0.30, 5, 'ring');
+          spawnParticles(z.x, z.y, 8, '#FF7A36', 60, 190, 3, 5.5, { decorative: true });
+          AudioEngine.playSfx('explosion', 3, { rand: fxRng() });
+          addTrauma(0.12);
+          if (Math.hypot(p.x - z.x, p.y - z.y) <= z.r + p.radius * 0.5) {
+            if (p.invuln <= 0) state.monsterFx.minerHits++;
+            hurtPlayer(z.burstDmg, false, z.sourceArchetype);
+          }
+        } else if (z.zoneKind === 'gravity_pool') {
+          spawnRingFx(z.x, z.y, z.r, '#FFB84D', 0.30, 4, 'ring');
+        }
+        if (z.durationSec <= 0) {
+          groundZonePool.freeAt(i);
+          continue;
+        }
+        z.phase = 'active';
+        z.lifeLeft = z.durationSec;
+        // tide_corrode has no initial burst; prime tick so standing inside ticks immediately after 0.50s forming
+        z.tickAccum = z.burstDmg > 0 ? 0 : 0.50;
+        continue;
+      }
+
+      // Active persistent pool phase
+      z.lifeLeft -= dt;
+      if (z.lifeLeft <= 0) {
+        groundZonePool.freeAt(i);
+        continue;
+      }
+      var pdx = p.x - z.x;
+      var pdy = p.y - z.y;
+      var pDist = Math.hypot(pdx, pdy);
+      var inside = pDist <= z.r + p.radius * 0.5;
+      // Dash i-frames cleanly ignore ground zone slow, pull, and tick damage
+      if (inside && !state.dash.dashing) {
+        if (z.slowPct > state.playerSlowPct) state.playerSlowPct = z.slowPct;
+        if (z.pullSpeed > 0 && pDist > 2) {
+          var bpx = p.x, bpy = p.y;
+          p.x = clamp(p.x - (pdx / pDist) * z.pullSpeed * dt, p.radius + 4, W - p.radius - 4);
+          p.y = clamp(p.y - (pdy / pDist) * z.pullSpeed * dt, p.radius + 4, H - p.radius - 4);
+          if (eliteBarricades.length) resolveRampartMovement(p, bpx, bpy);
+        }
+        if (z.tickDmg > 0) {
+          z.tickAccum += dt;
+          if (z.tickAccum >= 0.50) {
+            z.tickAccum -= 0.50;
+            hurtPlayer(z.tickDmg, false, z.sourceArchetype);
+          }
+        }
+      } else if (z.tickDmg > 0) {
+        z.tickAccum = Math.min(z.tickAccum, 0.35);
+      }
+    }
+  }
+
+  // Wave 1-E: compute arena-wall reflection point for ricochet_echo ordinary bullets
+  function computeOrdinaryWallBounce(x, y, vx, vy) {
+    var minX = 12, maxX = W - 12, minY = 74, maxY = H - 12;
+    var bestT = 1e9;
+    var hitVert = false;
+    if (vx < -1e-4) {
+      var txL = (minX - x) / vx;
+      if (txL > 0 && txL < bestT) { bestT = txL; hitVert = true; }
+    } else if (vx > 1e-4) {
+      var txR = (maxX - x) / vx;
+      if (txR > 0 && txR < bestT) { bestT = txR; hitVert = true; }
+    }
+    if (vy < -1e-4) {
+      var tyT = (minY - y) / vy;
+      if (tyT > 0 && tyT < bestT) { bestT = tyT; hitVert = false; }
+    } else if (vy > 1e-4) {
+      var tyB = (maxY - y) / vy;
+      if (tyB > 0 && tyB < bestT) { bestT = tyB; hitVert = false; }
+    }
+    if (bestT >= 1e8) return null;
+    var bx = clamp(x + vx * bestT, minX, maxX);
+    var by = clamp(y + vy * bestT, minY, maxY);
+    var rvx = (hitVert ? -vx : vx) * 0.85;
+    var rvy = (hitVert ? vy : -vy) * 0.85;
+    return { bx: bx, by: by, rvx: rvx, rvy: rvy, tHit: bestT };
+  }
+
+  // Wave 1-E: compute guaranteed-safe blinker destination >= 46px from player (LEG-03)
+  function computeBlinkerDest(px, py, nx, ny, behindDist, minSep) {
+    var dx = clamp(px + nx * behindDist, 18, W - 18);
+    var dy = clamp(py + ny * behindDist, 84, H - 18);
+    var bdx = dx - px;
+    var bdy = dy - py;
+    var bd = Math.hypot(bdx, bdy);
+    if (bd < minSep) {
+      if (bd < 0.01) { bdx = -nx; bdy = -ny; bd = Math.hypot(bdx, bdy) || 1; }
+      dx = clamp(px + (bdx / bd) * minSep, 18, W - 18);
+      dy = clamp(py + (bdy / bd) * minSep, 84, H - 18);
+      if (Math.hypot(dx - px, dy - py) < minSep) {
+        dx = clamp(px - (bdx / bd) * minSep, 18, W - 18);
+        dy = clamp(py - (bdy / bd) * minSep, 84, H - 18);
+      }
+      if (Math.hypot(dx - px, dy - py) < minSep) {
+        // Corner fallback: push toward arena center
+        var cx = W * 0.5 - px, cy = H * 0.5 - py;
+        var cd = Math.hypot(cx, cy) || 1;
+        dx = clamp(px + (cx / cd) * minSep, 18, W - 18);
+        dy = clamp(py + (cy / cd) * minSep, 84, H - 18);
+      }
+    }
+    return { x: dx, y: dy };
+  }
+
+  var BOSS_INVULN_SEC = 3.5;
+  var BOSS_RESTART_SEC = 1.6;
+  var MIN_PHASE_DWELL_SEC = 4;
+  var BOSS_PHASE_FLOORS = [0.66, 0.33, 0];
+  var BOSS_PHASE_TIMES = [140, 160];
+  var BOSS_BOUNTIES = [[6, 80], [10, 120], [15, 180], [25, 280]];
+  var BOSS_DRIPS = [[2, 30, 1], [4, 50, 1], [6, 75, 2], [9, 110, 2]];
+  // The last member of each tuple is the lowest tier using that archetype.
+  var BOSS_TRANSITION_ADDS = {
+    colossus: [[['chaser', 4], ['dog', 2]], [['chaser', 3], ['charger', 2, 2], ['spitter', 1]]],
+    loom_spider: [[['chaser', 4], ['orbiter', 2, 2]], [['dog', 3], ['spitter', 2]]],
+    furnace_snail: [[['chaser', 4], ['shieldbearer', 2, 2, 'charger']], [['chaser', 3], ['bomber', 2, 3]]],
+    step_owl: [[['chaser', 4], ['dog', 2]], [['chaser', 3], ['kiter', 2]]],
+    shade_lizard: [[['chaser', 4], ['dog', 2]], [['chaser', 3], ['spitter', 2]]],
+    wind_antelope: [[['chaser', 4], ['dog', 2]], [['dog', 3], ['orbiter', 2, 2, 'chaser']]],
+    sundial_mantis: [[['chaser', 4], ['shieldbearer', 2, 2]], [['dog', 3], ['kiter', 2]]],
+    tide_whale: [[['chaser', 4], ['dog', 2]], [['chaser', 3], ['spitter', 2, 2]]],
+    siphon_jelly: [[['chaser', 4], ['splitter', 2, 2]], [['chaser', 3], ['orbiter', 2]]],
+    mirror_kirin: [[['chaser', 4], ['blinker', 2, 2]], [['chaser', 3], ['spitter', 2, 2]]]
+  };
+
+  var TIDE_SEALS = {
+    colossus: [
+      [
+        { id: "ts_col_sidestep", name: "侧步卸势", tell: "下阶段：连环冲锋与环弹", effect: "移速 +25%，冲刺冷却 -35%", cost: "无" },
+        { id: "ts_col_add_breaker", name: "破潮回能", tell: "下阶段：清杂并抢输出", effect: "击杀转场召唤怪后 4s 内对 Boss 伤害 +35%", cost: "无" },
+        { id: "ts_col_glass_fang", name: "裂空重炮", tell: "下阶段：高压冲锋与弹幕", effect: "对 Boss 伤害 +45%、射速 +20%", cost: "受到 Boss 招式伤害 +30%" },
+      ],
+      [
+        { id: "ts_col_bulwark", name: "余震护膜", tell: "下阶段：落点重踏与终局合击", effect: "立即获 30 点护盾，受 Boss 重踏/弹幕伤 -35%", cost: "无" },
+        { id: "ts_col_punish", name: "破绽追击", tell: "下阶段：冲锋后硬直窗口", effect: "Boss 冲锋/发弹后 2.5s 内受到伤害 +40%", cost: "无" },
+        { id: "ts_col_blood_rush", name: "燃血决死", tell: "下阶段：终局抢杀竞速", effect: "对 Boss 伤害 +55%、移速 +20%", cost: "立即扣除 20% 当前生命（保底留 1 HP）" },
+      ],
+    ],
+    loom_spider: [
+      [
+        { id: "ts_spi_diag", name: "斜切步法", tell: "下阶段：十字双线交织", effect: "移速 +28%，脱出织带后 1.5s 获 20% 加速", cost: "无" },
+        { id: "ts_spi_sever", name: "断丝反击", tell: "下阶段：躲双线赢输出窗", effect: "每次无伤躲过织带后 3.5s 内对 Boss 伤害 +35%", cost: "无" },
+        { id: "ts_spi_razor", name: "逆纬锋刃", tell: "下阶段：双线压迫抢输出", effect: "暴击率 +30%、对 Boss 伤害 +40%", cost: "冲刺冷却 +30%" },
+      ],
+      [
+        { id: "ts_spi_silkward", name: "韧丝缓冲", tell: "下阶段：十字接追切连织", effect: "立即获 25 护盾，织带伤害 -40%", cost: "无" },
+        { id: "ts_spi_pierce", name: "破网穿射", tell: "下阶段：终局织网追杀", effect: "全弹道射速 +30%、对 Boss 伤害 +30%", cost: "无" },
+        { id: "ts_spi_gambit", name: "裂茧孤注", tell: "下阶段：连织高压决死", effect: "对 Boss 伤害 +55%，织带前摇期间额外 +20%", cost: "立即扣除 20% 当前生命（保底 1 HP）" },
+      ],
+    ],
+    furnace_snail: [
+      [
+        { id: "ts_sna_retreat", name: "听炉疾退", tell: "下阶段：炉压加快·吹灰出圈", effect: "移速 +25%，吹灰圈伤害 -35%", cost: "无" },
+        { id: "ts_sna_corehit", name: "露芯重击", tell: "下阶段：漏压敞炉爆发窗", effect: "锁炉螺处于「敞炉」状态时，对其伤害 +40%", cost: "无" },
+        { id: "ts_sna_crack", name: "破壳熔穿", tell: "下阶段：闭炉减伤强拆", effect: "无视闭炉 0.80× 减伤且对 Boss 伤害 +35%", cost: "移动速度 -15%" },
+      ],
+      [
+        { id: "ts_sna_ashcloak", name: "耐热鳞衣", tell: "下阶段：吹灰接外环熔渣", effect: "立即获 30 护盾，冲刺冷却 -35%", cost: "无" },
+        { id: "ts_sna_overheat", name: "乘压追烧", tell: "下阶段：躲渣回压抢杀", effect: "触发漏压后 4s 内射速 +35%、伤害 +30%", cost: "无" },
+        { id: "ts_sna_furnace", name: "以身淬火", tell: "下阶段：终局双环强杀", effect: "对 Boss 伤害 +55%（敞炉时叠加至 +75%）", cost: "受到吹灰/熔渣伤害 +40%" },
+      ],
+    ],
+    step_owl: [
+      [
+        { id: "ts_owl_feather", name: "轻步消声", tell: "下阶段：双拍连听停步", effect: "听步允许位移预算放宽 +50%（24→36px）", cost: "无" },
+        { id: "ts_owl_stillfire", name: "静立齐射", tell: "下阶段：双拍停步反击", effect: "停步期间（移速 <20px/s）射速 +45%、对 Boss 伤害 +25%", cost: "无" },
+        { id: "ts_owl_silence", name: "绝响狙杀", tell: "下阶段：双听高精度决战", effect: "每次完美躲过听步，下 4s 对 Boss 伤害 +55%", cost: "超步吃拍伤害 +50%" },
+      ],
+      [
+        { id: "ts_owl_cloak", name: "息声护盾", tell: "下阶段：双听夹落羽逼位", effect: "每次成功躲过拍①即获 12 护盾并推开 90px 内小怪", cost: "无" },
+        { id: "ts_owl_snap", name: "间拍疾影", tell: "下阶段：拍间出圈再急停", effect: "拍间换位移速 +35%、对 Boss 伤害 +30%", cost: "无" },
+        { id: "ts_owl_bet", name: "断律强攻", tell: "下阶段：终局抢杀", effect: "全武器伤害 +50%、暴击率 +25%", cost: "立即扣除 20% 当前生命（保底 1 HP）" },
+      ],
+    ],
+    shade_lizard: [
+      [
+        { id: "ts_liz_wideshade", name: "广影折屏", tell: "下阶段：双眼返照寻重影", effect: "鳞屏遮蔽宽度 +25%（重影区显著扩大）", cost: "无" },
+        { id: "ts_liz_ambush", name: "影中冷枪", tell: "下阶段：重影内安全输出", effect: "身处阴影区内时，对 Boss 伤害 +40%、射速 +20%", cost: "无" },
+        { id: "ts_liz_sunburn", name: "迎光强袭", tell: "下阶段：双影高压抢输出", effect: "对 Boss 伤害 +50%、移速 +20%", cost: "落照未躲入阴影的伤害 +45%" },
+      ],
+      [
+        { id: "ts_liz_coolscale", name: "寒鳞抵灼", tell: "下阶段：避光后防重影余热", effect: "立即获 30 护盾，离影后 1.5s 移速 +30%", cost: "无" },
+        { id: "ts_liz_flash", name: "落照破防", tell: "下阶段：余热撤离反打", effect: "每次无伤躲过返照，Boss 3.5s 内受击 +35%", cost: "无" },
+        { id: "ts_liz_scorch", name: "烈日焚契", tell: "下阶段：终局抢杀", effect: "暴击率 +35%、对 Boss 伤害 +50%", cost: "立即扣除 20% 当前生命（保底 1 HP）" },
+      ],
+    ],
+    wind_antelope: [
+      [
+        { id: "ts_ant_widearc", name: "宽口风舵", tell: "下阶段：横侧折旗对箭", effect: "折旗白箭安全容差角放宽 +20°（35°→55°）", cost: "无" },
+        { id: "ts_ant_tailwind", name: "顺风连射", tell: "下阶段：对箭成功获爆发", effect: "每次完美对箭躲过踏风，下 3.5s 射速 +40%、移速 +20%", cost: "无" },
+        { id: "ts_ant_headwind", name: "逆风重矢", tell: "下阶段：横折高压强攻", effect: "对 Boss 伤害 +45%、弹速 +30%", cost: "未对准白箭吃踏伤害 +50%" },
+      ],
+      [
+        { id: "ts_ant_galeward", name: "风障护步", tell: "下阶段：折旗接直线羚冲", effect: "立即获 30 护盾，冲刺冷却 -35%", cost: "无" },
+        { id: "ts_ant_matador", name: "侧闪回锋", tell: "下阶段：躲过羚冲反击", effect: "折风羚冲锋结束后 3s 内受击 +40%", cost: "无" },
+        { id: "ts_ant_stormpact", name: "疾风血誓", tell: "下阶段：终局抢杀", effect: "对 Boss 伤害 +55%、移速 +25%", cost: "立即扣除 20% 当前生命（保底 1 HP）" },
+      ],
+    ],
+    sundial_mantis: [
+      [
+        { id: "ts_man_pivot", name: "贴枢滑步", tell: "下阶段：双针剪晷穿窄隙", effect: "距 Boss ≤180px 内圈时移速 +32%", cost: "无" },
+        { id: "ts_man_closecut", name: "近轴破晷", tell: "下阶段：贴近轴心抢输出", effect: "距 Boss ≤180px 时对 Boss 伤害 +40%", cost: "无" },
+        { id: "ts_man_bladeedge", name: "刃锋博弈", tell: "下阶段：双针高压强杀", effect: "对 Boss 伤害 +50%、暴击率 +25%", cost: "镰针命中伤害 +45%" },
+      ],
+      [
+        { id: "ts_man_chronoshield", name: "时隙护膜", tell: "下阶段：剪晷尾段接枢心爆", effect: "立即获 30 护盾，冲刺冷却 -35%", cost: "无" },
+        { id: "ts_man_aftershock", name: "停针追斩", tell: "下阶段：撤出枢心反打", effect: "每次扫晷结束后 3s 内全武器射速 +40%、伤害 +25%", cost: "无" },
+        { id: "ts_man_overclock", name: "折时燃命", tell: "下阶段：终局极速抢杀", effect: "对 Boss 伤害 +55%、移速 +20%", cost: "立即扣除 20% 当前生命（保底 1 HP）" },
+      ],
+    ],
+    tide_whale: [
+      [
+        { id: "ts_wha_anchor", name: "镇潮重靴", tell: "下阶段：倒汐换岸强风推挤", effect: "受鼓潮鲸潮风推力 -45%，冲刺免风后移速 +20% (1.5s)", cost: "无" },
+        { id: "ts_wha_midline", name: "中流砥柱", tell: "下阶段：守中线防反吹", effect: "距四壁 ≥130px 中线区时，对 Boss 伤害 +35%、射速 +20%", cost: "无" },
+        { id: "ts_wha_harpoon", name: "逆浪重叉", tell: "下阶段：强风换岸抢输出", effect: "对 Boss 伤害 +50%、暴击率 +20%", cost: "触及沸岸伤害 +50%" },
+      ],
+      [
+        { id: "ts_wha_foamward", name: "避浪水盾", tell: "下阶段：换岸夹中线浪柱", effect: "立即获 30 护盾，受沸岸与浪柱伤害 -35%", cost: "无" },
+        { id: "ts_wha_ebbstrike", name: "退汐追击", tell: "下阶段：风息后抢爆发", effect: "每次潮风停息后 3.5s 内对 Boss 伤害 +45%", cost: "无" },
+        { id: "ts_wha_abyss", name: "深海血契", tell: "下阶段：终局竞速击杀", effect: "对 Boss 伤害 +55%、冲刺冷却 -40%", cost: "立即扣除 20% 当前生命（保底 1 HP）" },
+      ],
+    ],
+    siphon_jelly: [
+      [
+        { id: "ts_sip_glide", name: "断流疾行", tell: "下阶段：双轨错时截核", effect: "移速 +25%，撞碎潮核后 1.5s 移速再 +25% 并获 1s 小怪穿身免撞", cost: "无" },
+        { id: "ts_sip_overload", name: "逆汲反冲", tell: "下阶段：双核全截打爆发", effect: "每撞碎 1 枚潮核，对 Boss 造成 5% 最大生命真实反冲伤并获 3s 攻击 +25%", cost: "无" },
+        { id: "ts_sip_magnet", name: "过载强截", tell: "下阶段：双脉高压抢输出", effect: "潮核撞碎判定半径 +60%、对 Boss 伤害 +45%", cost: "漏核引爆全场伤害 +50%" },
+      ],
+      [
+        { id: "ts_sip_shell", name: "绝缘水膜", tell: "下阶段：截核后防本体反震", effect: "撞碎潮核立即获 15 护盾，冲刺冷却 -35%", cost: "无" },
+        { id: "ts_sip_shatter", name: "破核强击", tell: "下阶段：终局断流追杀", effect: "双核全截后 4s 内对 Boss 伤害 +45%、射速 +25%", cost: "无" },
+        { id: "ts_sip_drain", name: "同汲血脉", tell: "下阶段：终局抢杀", effect: "对 Boss 伤害 +55%、移速 +20%", cost: "立即扣除 20% 当前生命（保底 1 HP）" },
+      ],
+    ],
+    mirror_kirin: [
+      [
+        { id: "ts_kir_narrowseal", name: "缩印明镜", tell: "下阶段：现世镜界双印齐落", effect: "镜印判定半径 -18%（78→64px），脱印容错大幅提升", cost: "无" },
+        { id: "ts_kir_syncshot", name: "双影合击", tell: "下阶段：双身同步脱印反打", effect: "每次双身完美脱印，下 3.5s 对 Boss 伤害 +40%、射速 +20%", cost: "无" },
+        { id: "ts_kir_prism", name: "折光重炮", tell: "下阶段：双印高压抢输出", effect: "对 Boss 伤害 +50%、暴击率 +20%", cost: "踩中镜印伤害 +50%" },
+      ],
+      [
+        { id: "ts_kir_mirrorward", name: "镜壁护身", tell: "下阶段：双印接镜轴裂斩", effect: "立即获 30 护盾，移速 +22%", cost: "无" },
+        { id: "ts_kir_shatteraxis", name: "裂轴强袭", tell: "下阶段：远离中轴爆发输出", effect: "镜轴裂斩结束后 3.5s 内对 Boss 伤害 +45%", cost: "无" },
+        { id: "ts_kir_glassoath", name: "碎镜孤注", tell: "下阶段：终局抢杀", effect: "对 Boss 伤害 +55%、冲刺冷却 -35%", cost: "立即扣除 20% 当前生命（保底 1 HP）" },
+      ],
+    ],
+  };
+
+  function hasTideSeal(id) {
+    return !!state.bossAct && state.bossAct.activeSeals.indexOf('ts_' + id) !== -1;
+  }
+
+  function tideSealWindow(id, duration) {
+    if (hasTideSeal(id)) state.bossAct.windows[id] = state.time + duration;
+  }
+
+  function tideSealWindowActive(id) {
+    return !!state.bossAct && (state.bossAct.windows[id] || 0) > state.time;
+  }
+
+  function inWhaleMidfield(p) {
+    return Math.min(p.x, W - p.x, p.y, H - p.y) >= 130;
+  }
+
+  function inLizardShade(e, p) {
+    var cast = e && e.lizard && e.lizard.cast;
+    return !!cast && shadeLizardOcclusionCount(cast, p.x, p.y, p.radius) === cast.sources.length;
+  }
+
+  function getTideSealStatMods(e) {
+    var m = { speed: 0, rate: 0, crit: 0, damage: 0, projectile: 0, dash: 0 };
+    if (!state.bossAct || !state.bossAct.activeSeals.length) return m;
+    var p = state.player;
+    for (var id of state.bossAct.activeSeals) {
+      var row = TIDE_SEAL_STATS[id];
+      if (row) for (var key in row) m[key] += row[key];
+    }
+    if (hasTideSeal('owl_stillfire') && Math.hypot(p.vx, p.vy) < 20) m.rate += 0.45;
+    if (hasTideSeal('owl_snap') && e && e.owl.move === 'gap') m.speed += 0.35;
+    if (hasTideSeal('liz_ambush') && inLizardShade(e, p)) m.rate += 0.20;
+    if (hasTideSeal('man_pivot') && e && Math.hypot(p.x - e.x, p.y - e.y) <= 180) m.speed += 0.32;
+    if (hasTideSeal('wha_midline') && inWhaleMidfield(p)) m.rate += 0.20;
+    var windows = state.bossAct.windows;
+    if (windows.spi_diag > state.time) m.speed += 0.20;
+    if (windows.sna_overheat > state.time) { m.rate += 0.35; m.damage += 0.30; }
+    if (windows.liz_coolscale > state.time) m.speed += 0.30;
+    if (windows.ant_tailwind > state.time) { m.rate += 0.40; m.speed += 0.20; }
+    if (windows.man_aftershock > state.time) { m.rate += 0.40; m.damage += 0.25; }
+    if (windows.wha_anchor > state.time) m.speed += 0.20;
+    if (windows.sip_glide > state.time) m.speed += 0.25;
+    if (windows.sip_overload > state.time) m.damage += 0.25;
+    if (windows.sip_shatter > state.time) m.rate += 0.25;
+    if (windows.kir_syncshot > state.time) m.rate += 0.20;
+    return m;
+  }
+
+  var TIDE_SEAL_STATS = {
+    ts_col_sidestep: { speed: 0.25, dash: -0.35 }, ts_col_glass_fang: { rate: 0.20 }, ts_col_blood_rush: { speed: 0.20 },
+    ts_spi_diag: { speed: 0.28 }, ts_spi_razor: { crit: 0.30, dash: 0.30 }, ts_spi_pierce: { rate: 0.30 },
+    ts_sna_retreat: { speed: 0.25 }, ts_sna_crack: { speed: -0.15 }, ts_sna_ashcloak: { dash: -0.35 },
+    ts_owl_bet: { damage: 0.50, crit: 0.25 },
+    ts_liz_sunburn: { speed: 0.20 }, ts_liz_scorch: { crit: 0.35 },
+    ts_ant_headwind: { projectile: 0.30 }, ts_ant_galeward: { dash: -0.35 }, ts_ant_stormpact: { speed: 0.25 },
+    ts_man_bladeedge: { crit: 0.25 }, ts_man_chronoshield: { dash: -0.35 }, ts_man_overclock: { speed: 0.20 },
+    ts_wha_harpoon: { crit: 0.20 }, ts_wha_abyss: { dash: -0.40 },
+    ts_sip_glide: { speed: 0.25 }, ts_sip_shell: { dash: -0.35 }, ts_sip_drain: { speed: 0.20 },
+    ts_kir_prism: { crit: 0.20 }, ts_kir_mirrorward: { speed: 0.22 }, ts_kir_glassoath: { dash: -0.35 }
+  };
+  var TIDE_SEAL_BOSS_DAMAGE = {
+    ts_col_glass_fang: 0.45, ts_col_blood_rush: 0.55, ts_spi_razor: 0.40, ts_spi_pierce: 0.30, ts_spi_gambit: 0.55,
+    ts_sna_crack: 0.35, ts_sna_furnace: 0.55, ts_liz_sunburn: 0.50, ts_liz_scorch: 0.50,
+    ts_ant_headwind: 0.45, ts_ant_stormpact: 0.55, ts_man_bladeedge: 0.50, ts_man_overclock: 0.55,
+    ts_wha_harpoon: 0.50, ts_wha_abyss: 0.55, ts_sip_magnet: 0.45, ts_sip_drain: 0.55,
+    ts_kir_prism: 0.50, ts_kir_glassoath: 0.55
+  };
+
+  function tideSealBossDamage(e) {
+    var bonus = 0;
+    if (e.snail && e.snail.leakUntil > state.time) bonus += e.bossPhase === 3 ? 0.25 : 0.15;
+    if (e.bossPostHitUntil > state.time) bonus += 0.20;
+    var act = state.bossAct;
+    if (!act || !act.activeSeals.length) return 1 + bonus;
+    var p = state.player;
+    for (var id of act.activeSeals) bonus += TIDE_SEAL_BOSS_DAMAGE[id] || 0;
+    if (hasTideSeal('spi_gambit') && (e.spider.bands || e.actTelegraphs.length)) bonus += 0.20;
+    if (e.snail && e.snail.move === 'open') {
+      if (hasTideSeal('sna_corehit')) bonus += 0.40;
+      if (hasTideSeal('sna_furnace')) bonus += 0.20;
+    }
+    if (hasTideSeal('owl_stillfire') && Math.hypot(p.vx, p.vy) < 20) bonus += 0.25;
+    if (hasTideSeal('owl_snap') && e.owl.move === 'gap') bonus += 0.30;
+    if (hasTideSeal('liz_ambush') && inLizardShade(e, p)) bonus += 0.40;
+    if (hasTideSeal('man_closecut') && Math.hypot(p.x - e.x, p.y - e.y) <= 180) bonus += 0.40;
+    if (hasTideSeal('wha_midline') && inWhaleMidfield(p)) bonus += 0.35;
+    var windows = { col_add_breaker: 0.35, col_punish: 0.40, spi_sever: 0.35, owl_silence: 0.55,
+      liz_flash: 0.35, ant_matador: 0.40, wha_ebbstrike: 0.45, sip_shatter: 0.45, kir_syncshot: 0.40, kir_shatteraxis: 0.45 };
+    for (var key in windows) if (tideSealWindowActive(key)) bonus += windows[key];
+    return 1 + bonus;
+  }
+
+  function bossMoveDamage(amount, move, contactOrProjectile) {
+    if (hasTideSeal('col_glass_fang')) amount *= 1.30;
+    if (hasTideSeal('col_bulwark') && (move === 'stomp' || move === 'ring')) amount *= 0.65;
+    if (hasTideSeal('spi_silkward') && move === 'silk') amount *= 0.60;
+    if (hasTideSeal('sna_retreat') && move === 'ash') amount *= 0.65;
+    if (hasTideSeal('sna_furnace') && (move === 'ash' || move === 'slag')) amount *= 1.40;
+    if (hasTideSeal('owl_silence') && move === 'beat') amount *= 1.50;
+    if (hasTideSeal('liz_sunburn') && move === 'gaze') amount *= 1.45;
+    if (hasTideSeal('ant_headwind') && move === 'stamp') amount *= 1.50;
+    if (hasTideSeal('man_bladeedge') && move === 'needle') amount *= 1.45;
+    if (hasTideSeal('wha_harpoon') && move === 'shore') amount *= 1.50;
+    if (hasTideSeal('wha_foamward') && (move === 'shore' || move === 'pillar')) amount *= 0.65;
+    if (hasTideSeal('sip_magnet') && move === 'orb') amount *= 1.50;
+    if (hasTideSeal('kir_prism') && move === 'seal') amount *= 1.50;
+    return hurtPlayer(amount, contactOrProjectile);
+  }
+
+  function offerTideSeal(e) {
+    // Every slot currently has one candidate. Draw in slot order so a future
+    // card in the same slot still uses the isolated seal stream.
+    var row = TIDE_SEALS[e.bossId][e.bossTargetPhase - 2];
+    var simBefore = simRng.snapshot(), fxBefore = fxRng.snapshot();
+    var cards = row.map(function (candidate) {
+      var pool = [candidate];
+      return pool[Math.floor(state.bossAct.sealRng() * pool.length)];
+    });
+    state.bossAct.pending = { cards: cards, offeredAt: state.time, expiresAt: state.time + 5, armedAt: performance.now() + 350 };
+    state.bossActFx.tideSeals.offered.push(cards.map(function (card) { return card.id; }));
+    if (simRng.snapshot() !== simBefore || fxRng.snapshot() !== fxBefore) state.bossActFx.tideSeals.rngIsolationViolations++;
+    if (!elTideSealBar) return;
+    var buttons = elTideSealBar.querySelectorAll('button');
+    cards.forEach(function (card, i) {
+      var button = buttons[i];
+      if (!button) return;
+      button.children[0].textContent = card.tell;
+      button.children[1].textContent = card.name + [' · 稳 / 默认', ' · 攻', ' · 魔'][i];
+      button.children[2].textContent = card.effect;
+      button.children[3].textContent = card.cost === '无' ? '' : '代价 ' + card.cost;
+    });
+    syncTideSealBar();
+  }
+
+  var TIDE_SEAL_SHIELDS = {
+    ts_col_bulwark: 30, ts_spi_silkward: 25, ts_sna_ashcloak: 30, ts_liz_coolscale: 30,
+    ts_ant_galeward: 30, ts_man_chronoshield: 30, ts_wha_foamward: 30, ts_kir_mirrorward: 30
+  };
+  function pickTideSeal(index, automatic) {
+    var pending = state.bossAct && state.bossAct.pending;
+    if (!pending || state.phase !== 'playing' || !Number.isInteger(index) ||
+        !pending.cards[index] || (!automatic && performance.now() < pending.armedAt)) return false;
+    var card = pending.cards[index];
+    state.bossAct.pending = null;
+    state.bossAct.activeSeals.push(card.id);
+    var telemetry = state.bossActFx.tideSeals;
+    telemetry.picked.push(card.id);
+    telemetry.pickLatencySec.push(state.time - pending.offeredAt);
+    if (index === 2) telemetry.devilPickedCount++;
+    if (automatic) {
+      telemetry.autoPickedCount++;
+      state.bossAct.note = '潮印自动生效 · ' + card.name;
+      state.bossAct.noteUntil = state.time + 1.2;
+    }
+    if (TIDE_SEAL_SHIELDS[card.id]) state.player.shield += TIDE_SEAL_SHIELDS[card.id];
+    if (index === 2 && card.cost.indexOf('当前生命') !== -1) state.player.hp = Math.max(1, state.player.hp * 0.8);
+    refreshTideSealStats(findBossForAct());
+    state.hudDirty = true;
+    syncTideSealBar();
+    return true;
+  }
+
+  function refreshTideSealStats(e) {
+    var mods = getTideSealStatMods(e);
+    var old = state.bossAct.statMods;
+    if (old && Object.keys(mods).every(function (key) { return mods[key] === old[key]; })) return;
+    state.bossAct.statMods = mods;
+    recalcStats(0);
+  }
+
+  function syncTideSealBar() {
+    if (!elTideSealBar) return;
+    var act = state.bossAct;
+    var pending = state.phase === 'playing' && !state.adPaused && act && act.pending;
+    elTideSealBar.classList.toggle('hidden', !pending);
+    if (pending) {
+      elTideSealBar.style.setProperty('--seal-progress', clamp((pending.expiresAt - state.time) / 5, 0, 1));
+      var armed = performance.now() >= pending.armedAt;
+      var buttons = elTideSealBar.querySelectorAll('button');
+      for (var button of buttons) button.disabled = !armed;
+    }
+    var note = document.getElementById('tide-seal-note');
+    var text = state.phase === 'playing' && act && act.noteUntil > state.time ? act.note : '';
+    if (note) {
+      note.classList.toggle('hidden', !text);
+      note.textContent = text || '';
+    }
+  }
+
+  function isPointInTideSealBar(x, y) {
+    if (!elTideSealBar || elTideSealBar.classList.contains('hidden')) return false;
+    var rect = elTideSealBar.getBoundingClientRect();
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  }
+
+  if (elTideSealBar) {
+    elTideSealBar.addEventListener('click', function (event) {
+      var button = event.target.closest('button[data-seal-slot]');
+      if (button) pickTideSeal(Number(button.dataset.sealSlot), false);
+    });
+  }
+
+  function newBossActFx() {
+    return {
+      enabled: !debugBossActDisabled,
+      vanguard: { bossId: '', spawnedAt: -1, killedAt: -1, ttlSec: 0, castsFired: 0, hitsOnPlayer: 0, hpLostToVanguard: 0 },
+      entry: null,
+      phases: { reachedPhase: 0, phaseDwellSec: [0, 0, 0], invulnTotalSec: 0, p2Trigger: null, p3Trigger: null,
+        addsSpawnedTotal: 0, addsKilledTotal: 0 },
+      tideSeals: { offered: [], picked: [], autoPickedCount: 0, devilPickedCount: 0, pickLatencySec: [], rngIsolationViolations: 0 },
+      outcome: { clearGrade: '', killPhase: 0, timeoutPhase: 0, deathPhase: 0, bossHpRemainPctAtEnd: 0,
+        fightDurationSec: 0, shardsEarned: 0, bountyStepClaimed: '', bountyClaimed: false }
+    };
+  }
+
+  function findBossForAct() {
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].type === 'boss') return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function bossPhaseFloor(e) {
+    return Math.ceil(e.maxHp * BOSS_PHASE_FLOORS[e.bossPhase - 1]);
+  }
+
+  function clearBossActAttacks(e, reason) {
+    if (!e) return;
+    e.actTelegraphs = [];
+    e.bossRush = null;
+    e.aiState = 0;
+    e.aiTimer = 0;
+    e.ringEchoTimer = -1;
+    e.chargeStage = 0;
+    if (e.spider) e.spider.bands = null;
+    if (e.snail) openFurnace(e, BOSS_BY_ID[e.bossId].initialOpen);
+    if (e.owl) cancelOwlGroup(e);
+    if (e.lizard) cancelLizardGaze(e, reason);
+    if (e.antelope) cancelAntelopeStamp(e, reason);
+    if (e.sundial) cancelSundialSweep(e, reason);
+    if (e.whale) cancelTideWhale(e, reason);
+    if (e.siphon) cancelSiphonJelly(e, reason);
+    if (e.kirin) cancelMirrorKirin(e, reason);
+    for (var i = eBulletPool.count - 1; i >= 0; i--) {
+      if (eBulletPool.items[i].ownerId === e.id) eBulletPool.freeAt(i);
+    }
+  }
+
+  function clearBossActTransients(reason) {
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.type === 'boss') clearBossActAttacks(e, reason);
+      if (e.isBossVanguard) { e.vanguard.cast = null; e.vanguard.nextAt = state.time + 1.6; }
+    }
+    for (var i = eBulletPool.count - 1; i >= 0; i--) {
+      if (eBulletPool.items[i].kind === 'vanguard_ring') eBulletPool.freeAt(i);
+    }
+  }
+
+  function enterBossTransition(e, nextPhase, source) {
+    if (e.bossInvulnTimer > 0 || e.bossPhase + 1 !== nextPhase) return;
+    var phases = state.bossActFx.phases;
+    phases.phaseDwellSec[e.bossPhase - 1] += state.time - e.bossPhaseStartedAt;
+    phases[nextPhase === 2 ? 'p2Trigger' : 'p3Trigger'] = { at: state.time, source: source, bossHpPct: e.hp / e.maxHp };
+    clearBossActAttacks(e, 'phase' + nextPhase);
+    e.bossTransitionAt = state.time;
+    e.bossInvulnTimer = BOSS_INVULN_SEC;
+    e.bossTargetPhase = nextPhase;
+    e.vx = e.vy = 0;
+    e.bossSealOffered = false;
+    e.bossAddsQueued = false;
+    e.bossPostHitUntil = 0;
+    e.lizardLeftShade = null;
+    e.lastImmuneAt = -Infinity;
+    var cfg = BOSS_BY_ID[e.bossId];
+    spawnRingFx(e.x, e.y, 140, '#FFF6D0', 0.55, 6, 'ring');
+    spawnRingFx(e.x, e.y, 96, cfg.phase2Color, 0.42, 4, 'ring');
+    addTrauma(0.38);
+    showBanner(cfg.name + ' · 转阶段', '无敌蓄势 · 准备选择决战潮印', '#FFF6D0', 1.5);
+    var now = performance.now();
+    state.juice.slowMoStartMs = now;
+    state.juice.slowMoExpiresAtMs = Math.max(state.juice.slowMoExpiresAtMs, now + 250);
+    state.juice.slowMoScale = 0.30;
+    state.juice.slowMoTimer = (state.juice.slowMoExpiresAtMs - now) / 1000;
+    if (nextPhase === 2) state.bossEvent.phase2SlowMo++;
+  }
+
+  function beginBossPhase(e, nextPhase) {
+    e.bossPhase = nextPhase;
+    e.bossPhaseStartedAt = state.time;
+    e.bossInvulnTimer = 0;
+    e.bossTargetPhase = 0;
+    state.bossActFx.phases.reachedPhase = nextPhase;
+    if (e.spider) e.spider.nextWeave = BOSS_RESTART_SEC;
+    if (e.snail) { openFurnace(e, BOSS_RESTART_SEC); e.snail.resetAt = state.time; }
+    for (var group of [e.owl, e.lizard, e.antelope]) {
+      if (group) { group.nextGroup = BOSS_RESTART_SEC; group.resetAt = state.time; }
+    }
+    for (var cast of [e.sundial, e.whale, e.siphon, e.kirin]) {
+      if (cast) { cast.nextCast = BOSS_RESTART_SEC; cast.resetAt = state.time; }
+    }
+    e.bossChargeTimer = BOSS_RESTART_SEC;
+    e.bossRingTimer = BOSS_RESTART_SEC;
+    e.bossAttackGapUntil = state.time;
+  }
+
+  function reserveBossAddSlots(count) {
+    var budget = Math.min(6, count);
+    while (budget-- > 0 && enemyPool.count + spawnWarnPool.count + count > MAX_ENEMIES) {
+      var farthest = -1, distance = -1;
+      for (var i = 0; i < enemyPool.count; i++) {
+        var e = enemyPool.items[i];
+        if (e.type !== 'chaser' || e.isElite || e.isBossAdd) continue;
+        var d = Math.hypot(e.x - state.player.x, e.y - state.player.y);
+        if (d > distance) { distance = d; farthest = i; }
+      }
+      if (farthest < 0) break;
+      enemyPool.freeAt(farthest);
+    }
+  }
+
+  function queueBossAdds(e, wave, transition) {
+    var count = wave.reduce(function (sum, row) { return sum + row[1]; }, 0);
+    if (transition) reserveBossAddSlots(count);
+    var j = 0, queued = 0;
+    for (var row of wave) {
+      var type = row[2] && state.runIndex < row[2] ? (row[3] || 'dog') : row[0];
+      for (var i = 0; i < row[1]; i++, j++) {
+        var a = Math.PI * (0.15 + j * 1.7 / count);
+        var r = transition ? 95 + (j % 3) * 20 : e.radius + 26;
+        var x = clamp(e.x + Math.cos(a) * r, 16, W - 16);
+        var y = clamp(e.y + Math.sin(a) * r, 80, H - 16);
+        if (queueEnemySpawn(type, x, y, x, y, false, false, false, '', { isBossAdd: true })) queued++;
+      }
+    }
+    return queued;
+  }
+
+  function updateBossAct(dt) {
+    if (debugBossActDisabled || !state.bossActFx.entry) return;
+    var e = findBossForAct();
+    if (!e) return;
+    if (state.bossAct.pending && state.time >= state.bossAct.pending.expiresAt - 1e-8) pickTideSeal(0, true);
+    if (e.bossInvulnTimer > 0) {
+      var elapsed = state.time - e.bossTransitionAt;
+      e.bossInvulnTimer = Math.max(0, BOSS_INVULN_SEC - elapsed);
+      var dx = 270 - e.x, dy = 320 - e.y;
+      var distance = Math.hypot(dx, dy) || 1;
+      var step = Math.min(distance, e.speed * 0.45 * dt);
+      e.x += dx / distance * step;
+      e.y += dy / distance * step;
+      if (!e.bossSealOffered && !state.bossAct.pending && elapsed >= 0.20 - 1e-8) {
+        e.bossSealOffered = true;
+        offerTideSeal(e);
+      }
+      if (!e.bossAddsQueued && elapsed >= 0.50 - 1e-8) {
+        e.bossAddsQueued = true;
+        queueBossAdds(e, BOSS_TRANSITION_ADDS[e.bossId][e.bossTargetPhase - 2], true);
+      }
+      if (e.bossInvulnTimer <= 1e-8) {
+        state.bossActFx.phases.invulnTotalSec += BOSS_INVULN_SEC;
+        e.debugPinnedPhase = false;
+        beginBossPhase(e, e.bossTargetPhase);
+      }
+    } else if (!e.debugPinnedPhase && e.bossPhase < 3) {
+      var timeDue = state.time >= BOSS_PHASE_TIMES[e.bossPhase - 1] - 1e-8 &&
+        state.time - e.bossPhaseStartedAt >= MIN_PHASE_DWELL_SEC - 1e-8;
+      var floor = bossPhaseFloor(e);
+      if (e.hp <= floor) {
+        e.hp = floor;
+        enterBossTransition(e, e.bossPhase + 1, 'hp');
+      } else if (timeDue) {
+        enterBossTransition(e, e.bossPhase + 1, 'time');
+      }
+    }
+    if (e.lizardLeftShade && shadeLizardOcclusionCount(e.lizardLeftShade, state.player.x, state.player.y, state.player.radius) < e.lizardLeftShade.sources.length) {
+      e.lizardLeftShade = null;
+      tideSealWindow('liz_coolscale', 1.5);
+    }
+    if (state.bossAct.activeSeals.length) refreshTideSealStats(e);
+  }
+
+  function bossDamageThroughPhaseGate(e, amount) {
+    if (debugBossActDisabled || e.type !== 'boss' || e.bossPhase === 3) {
+      e.hp -= amount;
+      return;
+    }
+    var floor = bossPhaseFloor(e);
+    if (e.hp - amount > floor) {
+      e.hp -= amount;
+      return;
+    }
+    e.hp = floor;
+    enterBossTransition(e, e.bossPhase + 1, 'hp');
+  }
+
+  function finishBossAct(outcome) {
+    var fx = state.bossActFx;
+    var out = fx.outcome;
+    var e = findBossForAct();
+    state.clearGrade = outcome === 'dead' ? 'defeat' : (state.bossKilled ? 'decisive' : 'narrow');
+    out.clearGrade = state.clearGrade;
+    if (fx.entry) {
+      out.fightDurationSec = state.time - fx.entry.entranceAt;
+      if (e) {
+        out.bossHpRemainPctAtEnd = Math.max(0, e.hp / e.maxHp);
+        if (e.bossInvulnTimer > 0) fx.phases.invulnTotalSec += state.time - e.bossTransitionAt;
+        else fx.phases.phaseDwellSec[e.bossPhase - 1] += state.time - e.bossPhaseStartedAt;
+        if (outcome === 'dead') out.deathPhase = e.bossPhase;
+        else out.timeoutPhase = e.bossPhase;
+      }
+    }
+    if (!debugBossActDisabled) clearBossActTransients('end');
+    state.bossAct.pending = null;
+    state.bossAct.activeSeals = [];
+    state.bossAct.statMods = null;
+    state.bossAct.note = '';
+    recalcStats(0);
+    syncTideSealBar();
+    if (debugBossActDisabled || state.clearGrade !== 'decisive') return;
+
+    var tier = state.daily.active ? (state.daily.hard ? 4 : 2) : Math.min(3, state.runIndex);
+    var ledger = profile.bossAct;
+    var cleared = ledger.bountyCleared[state.bossId] || (ledger.bountyCleared[state.bossId] = {});
+    var drip = BOSS_DRIPS[tier - 1];
+    var shards = drip[0] + (state.time <= 165 + 1e-8 ? drip[2] : 0);
+    var gems = drip[1];
+    for (var i = 1; i <= tier; i++) {
+      var key = 'T' + i;
+      if (cleared[key]) continue;
+      cleared[key] = true;
+      shards += BOSS_BOUNTIES[i - 1][0];
+      gems += BOSS_BOUNTIES[i - 1][1];
+      out.bountyStepClaimed = key;
+    }
+    var form = state.bossForm.formId;
+    if (state.bossId === 'colossus' && (form === 'charge' || form === 'barrage') && !ledger.forms[form]) {
+      ledger.forms[form] = true;
+      shards += 8;
+      gems += 100;
+      if (!out.bountyStepClaimed) out.bountyStepClaimed = form;
+    }
+    if (state.daily.active && state.daily.bossId === state.bossId && ledger.dailyRewardDate !== state.daily.dateStr) {
+      ledger.dailyRewardDate = state.daily.dateStr;
+      shards += state.daily.hard ? 6 : 4;
+      gems += state.daily.hard ? 100 : 60;
+    }
+    out.bountyClaimed = !!out.bountyStepClaimed;
+    out.shardsEarned = shards;
+    out.gemsEarned = gems;
+    ledger.tideShards += shards;
+    profile.totalGems += gems;
+  }
+
+  function describeBossActSettlement() {
+    var out = state.bossActFx.outcome;
+    var boss = '【' + BOSS_BY_ID[state.bossId].name + '】';
+    if (state.clearGrade === 'decisive') return '提前击溃' + BOSS_BY_ID[state.bossId].name + '！潮核结晶 +' + out.shardsEarned +
+      ' · 档案晶片 +' + out.gemsEarned + (out.bountyClaimed ? ' · 赏金已领' : '');
+    if (state.clearGrade === 'narrow') return '撑满 180 秒，' + boss + '尚余 ' +
+      Math.round(out.bossHpRemainPctAtEnd * 100) + '% 血量逃逸。击杀 Boss 可获完胜材料与赏金。';
+    if (out.deathPhase) return '阵亡于' + boss + '第 ' + out.deathPhase + ' 阶段';
+    return '调整构筑节奏，再来一局撕开包围网';
+  }
+
+  var BOSS_VANGUARDS = {
+    colossus: ['虚空先驱', [85, 105, 120], 58, 0.95, 4.8],
+    loom_spider: ['织线幼蛛', [85, 105, 120], 58, 1.20, 5.2],
+    furnace_snail: ['炉火幼螺', [95, 115, 130], 48, 0.95, 5.6],
+    step_owl: ['斥候夜鸮', [85, 105, 120], 60, 1.20, 5.5],
+    shade_lizard: ['斥光幼蜥', [90, 110, 125], 54, 1.40, 5.8],
+    wind_antelope: ['斥风小羚', [85, 105, 120], 68, 1.20, 5.5],
+    sundial_mantis: ['游晷幼螳', [90, 110, 125], 60, 1.20, 5.6],
+    tide_whale: ['涌潮幼鲸', [95, 115, 130], 52, 1.10, 5.8],
+    siphon_jelly: ['汲流幼母', [90, 110, 125], 52, 0.90, 5.8],
+    mirror_kirin: ['照影幼麒', [90, 110, 125], 58, 1.35, 6.0]
+  };
+
+  function bossDifficultyIndex() {
+    return Math.min(3, state.runIndex) - 1;
+  }
+
+  function bossMoveInterval(e, base) {
+    var tier = bossDifficultyIndex();
+    if (debugBossActDisabled || e.bossPhase === 1) return base[tier];
+    if (e.spider) return (e.bossPhase === 3 ? [5.6, 5.6, 4.6] : [6.0, 6.0, 4.8])[tier];
+    if (e.bossPhase === 2) return base[tier];
+    return (e.owl ? [6.2, 6.2, 5.0] : [6.0, 6.0, 4.8])[tier];
+  }
+
+  function addBossActTell(e, move, kind, duration, geometry, delay) {
+    var startsAt = state.time + (delay || 0);
+    var tell = { move: move, kind: kind, windupSec: duration, startsAt: startsAt, endsAt: startsAt + duration, geometry: geometry };
+    e.actTelegraphs.push(tell);
+    return tell;
+  }
+
+  function bossActCircle(e, move, x, y, r, duration, delay, shadow) {
+    return addBossActTell(e, move, shadow ? 'shadow' : 'red_circle', duration, { x: x, y: y, r: r }, delay);
+  }
+
+  function bossActLine(e, move, x, y, x2, y2, halfWidth, duration, delay) {
+    return addBossActTell(e, move, 'red_line', duration, { x: x, y: y, x2: x2, y2: y2, halfWidth: halfWidth }, delay);
+  }
+
+  function bossActTellHits(tell, p) {
+    var g = tell.geometry;
+    if (tell.kind === 'red_line') {
+      return sundialSegmentDistanceSq(g.x - p.x, g.y - p.y, g.x2 - p.x, g.y2 - p.y) <= Math.pow(g.halfWidth + p.radius, 2);
+    }
+    return Math.hypot(g.x - p.x, g.y - p.y) <= g.r + p.radius;
+  }
+
+  function updateBossActAttacks(e, p) {
+    for (var i = e.actTelegraphs.length - 1; i >= 0; i--) {
+      var tell = e.actTelegraphs[i];
+      if (!tell || state.time < tell.endsAt - 1e-8) continue;
+      e.actTelegraphs.splice(i, 1);
+      var g = tell.geometry;
+      var damage = [6, 11, 7][bossDifficultyIndex()];
+      if (tell.move === 'col_ring' || tell.move === 'col_echo') {
+        var row = state.runIndex >= 3 ? [12, 235] : (e.bossForm === 'summon' && state.runIndex === 1 ? [6, 185] : [8, 195]);
+        fireBossRing(e.x, e.y, row[0], row[1], damage, e, tell.move === 'col_echo');
+        tideSealWindow('col_punish', 2.5);
+        if (e.bossForm === 'barrage' && e.bossPhase >= 2 && tell.move === 'col_ring') {
+          bossActCircle(e, 'col_echo', e.x, e.y, 62, 0.45, FIXED_DT);
+        }
+      } else if (tell.move === 'col_summon') {
+        if (queueBossAdds(e, [['chaser', 3]], false)) state.bossEvent.summons++;
+      } else if (tell.move === 'ant_charge') {
+        e.bossRush = { x: g.dx, y: g.dy, endsAt: state.time + 0.45, hit: false };
+      } else {
+        var hit = bossActTellHits(tell, p);
+        var move = tell.move;
+        if (move === 'silk') {
+          state.bossEvent.bandStrikes++;
+          if (hit) state.bossEvent.bandHits++;
+          else {
+            tideSealWindow('spi_diag', 1.5);
+            tideSealWindow('spi_sever', 3.5);
+          }
+        } else if (move === 'axis') {
+          tideSealWindow('kir_shatteraxis', 3.5);
+        } else if (move === 'slag' && !hit && e.snail.slagHits === 0) {
+          // All three circles resolve at the same timestamp. Award leak only
+          // after the whole set and only if the inner blast was also dodged.
+          e.snail.slagClears++;
+        }
+        if (move === 'slag' && hit) {
+          e.snail.slagHits++;
+          e.snail.leakUntil = 0;
+        }
+        if (move === 'stomp' && g.summon && queueBossAdds(e, [['chaser', 2]], false)) state.bossEvent.summons++;
+        if (move === 'stomp' && g.cross) {
+          state.bossEvent.rings++;
+          for (var angle of [0, Math.PI / 2, Math.PI, Math.PI * 3 / 2, Math.PI / 4, Math.PI * 5 / 4]) {
+            spawnEnemyBullet(g.x, g.y, Math.cos(angle) * 185, Math.sin(angle) * 185, damage, { bossOwner: e });
+          }
+        }
+        if (g.r) spawnRingFx(g.x, g.y, g.r, '#FF5A3C', 0.30, 4, 'ring');
+        if (hit) bossMoveDamage(damage, move);
+        if (move === 'slag' && e.snail.slagClears === 3 && e.snail.slagHits === 0 && state.phase === 'playing') {
+          openFurnace(e, 2.6);
+          e.snail.leakUntil = state.time + 2.6;
+          state.bossEvent.pressureLeaks++;
+          tideSealWindow('sna_overheat', 4);
+        }
+      }
+      if (state.phase !== 'playing' || e.hp <= 0) break;
+    }
+  }
+
+  function updateColossusAct(e, dt, nx, ny) {
+    var form = e.bossForm, phase = e.bossPhase;
+    var canCharge = form === 'charge' || (form === 'summon' && phase >= 2) || (form === 'barrage' && phase === 3);
+    if (e.bossPhaseStartedAt < state.time) {
+      e.bossChargeTimer -= dt;
+      e.bossSummonTimer -= dt;
+      e.bossRingTimer -= dt;
+    }
+    if (e.aiState === 1) {
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 1e-8) {
+        e.aiState = 2;
+        e.aiTimer = 0.48;
+        state.bossEvent.charges++;
+      }
+      return { x: 0, y: 0 };
+    }
+    if (e.aiState === 2) {
+      e.aiTimer -= dt;
+      var vx = e.dashDirX * 390, vy = e.dashDirY * 390;
+      if (e.aiTimer <= 1e-8) {
+        if (form === 'charge' && phase >= 2 && e.chargeStage === 0) {
+          e.chargeStage = 1;
+          startColossusCharge(e, nx, ny, 0.45);
+        } else {
+          e.aiState = 0;
+          e.chargeStage = 0;
+          e.bossChargeTimer = form === 'barrage' ? 5.8 : (form === 'charge' && phase >= 2 ? 3.4 : 4.6);
+          tideSealWindow('col_punish', 2.5);
+          if (phase === 3 && form !== 'barrage') {
+            var landing = bossActCircle(e, 'stomp', e.x + vx * dt, e.y + vy * dt, form === 'charge' ? 110 : 120, 0.70, 0, true);
+            landing.geometry.summon = form === 'summon';
+            landing.geometry.cross = form === 'charge';
+          }
+        }
+      }
+      return { x: vx, y: vy };
+    }
+    if (state.time < e.bossAttackGapUntil) return { x: nx * e.speed, y: ny * e.speed };
+    if (canCharge && e.bossChargeTimer <= 1e-8) {
+      startColossusCharge(e, nx, ny, phase === 1 || form === 'barrage' ? 0.75 : 0.70);
+      e.bossAttackGapUntil = state.time + 1.2;
+      return { x: 0, y: 0 };
+    }
+    if (form === 'summon' && phase === 1) {
+      if (e.bossSummonTimer <= 1e-8) {
+        e.bossSummonTimer += 4;
+        bossActCircle(e, 'col_summon', e.x, e.y, 83, 0.70);
+        e.bossAttackGapUntil = state.time + 1.2;
+      } else if (e.bossRingTimer <= 1e-8) {
+        e.bossRingTimer += 5.2;
+        bossActCircle(e, 'stomp', e.x, e.y, 115, 0.80, 0, true);
+        e.bossAttackGapUntil = state.time + 1.2;
+      }
+    } else if (form !== 'charge' && e.bossRingTimer <= 1e-8) {
+      e.bossRingTimer = state.runIndex >= 3 ? 5 : 6.4;
+      bossActCircle(e, 'col_ring', e.x, e.y, 62, 0.70);
+      e.bossAttackGapUntil = state.time + 1.9;
+    }
+    return { x: nx * e.speed, y: ny * e.speed };
+  }
+
+  function startColossusCharge(e, nx, ny, duration) {
+    e.aiState = 1;
+    e.aiTimer = duration;
+    e.bossChargeWindup = duration;
+    e.dashDirX = nx;
+    e.dashDirY = ny;
+    AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
+  }
+
+  function spawnBossVanguard() {
+    var id = state.bossId;
+    var cfg = BOSS_VANGUARDS[id];
+    var p = state.player;
+    var x = p.x < W / 2 ? W - 110 : 110;
+    var y = clamp(p.y - 225, 160, H - 170);
+    var e = spawnEnemyImmediate('elite', x, y, { forceCap: true, bossVanguard: true });
+    if (!e) return;
+    state.bossAct.vanguardDone = true;
+    e.isBossVanguard = true;
+    e.vanguardBossId = id;
+    e.eventElite = false;
+    e.hp = e.maxHp = cfg[1][bossDifficultyIndex()];
+    e.speed = cfg[2];
+    e.dmg = [7, 8, 10][bossDifficultyIndex()];
+    e.radius = 26;
+    e.speedMul = 1;
+    e.color = BOSS_BY_ID[id].color;
+    e.stroke = BOSS_BY_ID[id].stroke;
+    e.vanguard = { nextAt: state.time + 1.6, cast: null, move: '', parity: 0 };
+    state.bossActFx.vanguard.bossId = id;
+    state.bossActFx.vanguard.spawnedAt = state.time;
+    showVanguardNotice('精英前哨 · ' + cfg[0], 1.8);
+    spawnRingFx(e.x, e.y, 72, e.color, 0.62, 4, 'ring');
+  }
+
+  function showVanguardNotice(text, duration) {
+    state.bossAct.vanguardNotice = text;
+    state.bossAct.vanguardNoticeUntil = state.time + duration;
+  }
+
+  function dropVanguardRewards(x, y) {
+    var fx = state.bossActFx.vanguard;
+    fx.killedAt = state.time;
+    fx.ttlSec = state.time - fx.spawnedAt;
+    spawnGem(x, y, 12, 'xp');
+    spawnGem(x + 16, y, 15, 'vanguardFruit');
+    showVanguardNotice('已识破前哨招式 · 120s 迎战【' + BOSS_BY_ID[state.bossId].name + '】', 2);
+  }
+
+  function startVanguardCast(e, p) {
+    var id = e.vanguardBossId, v = e.vanguard;
+    var cfg = BOSS_VANGUARDS[id];
+    var g = { x: e.x, y: e.y, r: 105 };
+    var kind = 'red_circle', windup = cfg[3], delay = 0;
+    var variant = id === 'colossus' ? state.bossForm.formId : '';
+    var dx = p.x - e.x, dy = p.y - e.y, distance = Math.hypot(dx, dy) || 1;
+    switch (id) {
+      case 'colossus':
+        if (variant === 'barrage') {
+          kind = 'charge_pose'; windup = 0.90; g.r = 32;
+        } else {
+          kind = 'red_line';
+          g.x2 = e.x + dx / distance * 124; g.y2 = e.y + dy / distance * 124; g.halfWidth = 26;
+        }
+        break;
+      case 'loom_spider':
+        kind = 'red_line'; g.halfWidth = 20;
+        if (v.parity++ % 2 === 0) { g.x = 0; g.x2 = W; g.y = g.y2 = p.y; }
+        else { g.y = 0; g.y2 = H; g.x = g.x2 = p.x; }
+        break;
+      case 'furnace_snail':
+        delay = 1.2;
+        break;
+      case 'step_owl':
+        g.x = p.x; g.y = p.y; g.r = 32;
+        break;
+      case 'shade_lizard':
+        kind = 'red_line';
+        var shade = findShadeLizardCandidate(e, p, false, windup, Object.assign({}, BOSS_BY_ID[id], { screenHalfLen: 64 }));
+        if (!shade) { v.nextAt = state.time + 0.25; return; }
+        g.x2 = shade.screen.cx; g.y2 = shade.screen.cy; g.halfWidth = 16;
+        g.safePoly = shade.safePoly;
+        g.safeX = shade.spot.x;
+        g.safeY = shade.spot.y;
+        g.screen = shade.screen;
+        break;
+      case 'wind_antelope':
+        kind = 'charge_pose'; g.r = 26;
+        g.angle = Math.atan2(p.faceY, p.faceX);
+        break;
+      case 'sundial_mantis':
+        kind = 'red_line'; g.angle = Math.atan2(dy, dx) - Math.PI / 3;
+        g.x2 = e.x + Math.cos(g.angle) * 260; g.y2 = e.y + Math.sin(g.angle) * 260; g.halfWidth = 10;
+        break;
+      case 'tide_whale':
+        g.shore = p.x < W / 2 ? -1 : 1; g.r = 72;
+        break;
+      case 'siphon_jelly':
+        kind = 'red_line'; g.halfWidth = 12;
+        g.x2 = clamp(e.x + dx / distance * 205, 30, W - 30);
+        g.y2 = clamp(e.y + dy / distance * 205, 92, H - 30);
+        break;
+      case 'mirror_kirin':
+        g.x = W - p.x; g.y = p.y; g.r = 68; g.mirror = true;
+        break;
+    }
+    v.nextAt = state.time + (variant === 'barrage' ? 5.5 : cfg[4]);
+    v.cast = { move: variant || id, kind: kind, windupSec: windup, startsAt: state.time + delay,
+      endsAt: state.time + delay + windup, geometry: g, shade: shade || null, distance: 0, lastX: p.x, lastY: p.y };
+    state.bossActFx.vanguard.castsFired++;
+    AudioEngine.playSfx('eliteWarn', 3);
+  }
+
+  function hurtFromVanguard() {
+    var hpLost = hurtPlayer([5, 5, 7][bossDifficultyIndex()]) || 0;
+    if (!hpLost) return;
+    state.bossActFx.vanguard.hitsOnPlayer++;
+    state.bossActFx.vanguard.hpLostToVanguard += hpLost;
+  }
+
+  function updateVanguard(e, dt, p) {
+    var v = e.vanguard, cast = v.cast;
+    if (!cast) {
+      if (state.time >= v.nextAt - 1e-8) startVanguardCast(e, p);
+      return false;
+    }
+    var g = cast.geometry, id = e.vanguardBossId;
+    if (id === 'step_owl' && cast.endsAt - state.time <= 0.2 + 1e-8) {
+      cast.distance += Math.hypot(p.x - cast.lastX, p.y - cast.lastY);
+    }
+    cast.lastX = p.x;
+    cast.lastY = p.y;
+    if (state.time < cast.endsAt - 1e-8) return false;
+    var elapsed = state.time - cast.endsAt;
+    var finished = true, hit = false;
+    switch (cast.move) {
+      case 'charge':
+      case 'summon': {
+        var duration = 0.4;
+        var frac = clamp(elapsed / duration, 0, 1);
+        e.x = clamp(g.x + (g.x2 - g.x) * frac, e.radius, W - e.radius);
+        e.y = clamp(g.y + (g.y2 - g.y) * frac, 76, H - e.radius);
+        hit = Math.hypot(p.x - e.x, p.y - e.y) <= e.radius + p.radius;
+        finished = elapsed >= duration - 1e-8;
+        break;
+      }
+      case 'barrage':
+        for (var i = 0; i < 6; i++) {
+          var angle = i * Math.PI / 3;
+          var shot = spawnEnemyBullet(e.x, e.y, Math.cos(angle) * 155, Math.sin(angle) * 155, [5, 5, 7][bossDifficultyIndex()], { bossOwner: e });
+          if (shot) shot.kind = 'vanguard_ring';
+        }
+        break;
+      case 'step_owl':
+        hit = cast.distance > 32;
+        break;
+      case 'shade_lizard':
+        hit = shadeLizardOcclusionCount(cast.shade, p.x, p.y, p.radius) < 1;
+        break;
+      case 'wind_antelope':
+        hit = p.faceX * Math.cos(g.angle) + p.faceY * Math.sin(g.angle) < Math.cos(50 * Math.PI / 180);
+        break;
+      case 'sundial_mantis': {
+        var progress = clamp(elapsed / 1.3, 0, 1);
+        var a = g.angle + progress * 2 * Math.PI / 3;
+        hit = sundialRayTouches(p.x - g.x, p.y - g.y, p.x - g.x, p.y - g.y, a, 260, Math.pow(10 + p.radius, 2));
+        finished = elapsed >= 1.3 - 1e-8;
+        break;
+      }
+      case 'tide_whale':
+        if (!state.dash.dashing) p.x = clamp(p.x + g.shore * 115 * dt, p.radius + 4, W - p.radius - 4);
+        hit = g.shore < 0 ? p.x - p.radius <= 72 : p.x + p.radius >= W - 72;
+        finished = elapsed >= 1.1 - 1e-8;
+        break;
+      case 'siphon_jelly': {
+        var length = Math.hypot(g.x2 - g.x, g.y2 - g.y);
+        var fracLeft = Math.max(0, 1 - elapsed * 88 / Math.max(1, length));
+        cast.orb = { x: g.x + (g.x2 - g.x) * fracLeft, y: g.y + (g.y2 - g.y) * fracLeft };
+        if (Math.hypot(p.x - cast.orb.x, p.y - cast.orb.y) <= p.radius + 26) {
+          v.cast = null;
+          return damageEnemy(enemyPool.items.indexOf(e), 25, false, 0, 0);
+        }
+        hit = fracLeft <= 0;
+        finished = hit;
+        break;
+      }
+      case 'mirror_kirin':
+        hit = Math.hypot(W - p.x - g.x, p.y - g.y) <= g.r + p.radius;
+        break;
+      default:
+        hit = bossActTellHits(cast, p);
+    }
+    if (hit && !cast.hit) {
+      cast.hit = true;
+      hurtFromVanguard();
+    }
+    if (finished) {
+      v.cast = null;
+      if (id === 'furnace_snail') v.nextAt = state.time + 3;
+    }
+    return false;
+  }
+
+  function inspectBossActTelegraphs() {
+    var list = [];
+    function add(e, kind, move, remaining, duration, geometry) {
+      if (remaining < -1e-8) return;
+      list.push({ ownerType: e.isBossVanguard ? 'vanguard' : 'boss', bossId: e.vanguardBossId || e.bossId,
+        phase: e.isBossVanguard ? 0 : e.bossPhase, move: move, kind: kind,
+        remainingSec: Math.max(0, remaining), windupSec: duration, geometry: geometry });
+    }
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if ((!e.isBossVanguard && e.type !== 'boss') || e.bossInvulnTimer > 0 || state.phase === 'won' || state.phase === 'dead') continue;
+      if (e.vanguard && e.vanguard.cast) {
+        var v = e.vanguard.cast;
+        if (state.time < v.startsAt) add(e, 'charge_pose', 'latch', v.startsAt - state.time, 1.2, { x: e.x, y: e.y, r: e.radius });
+        if (state.time >= v.startsAt) add(e, v.kind, v.move, v.endsAt - state.time, v.windupSec, Object.assign({}, v.geometry));
+      }
+      var base = { x: e.x, y: e.y, r: e.radius };
+      for (var t of e.actTelegraphs) {
+        if (t.startsAt <= state.time + 1e-8) add(e, t.kind, t.move, t.endsAt - state.time, t.windupSec, Object.assign({}, t.geometry));
+      }
+      if (e.spider && e.spider.bands) {
+        var b = e.spider.bands;
+        if (b.x !== null) add(e, 'red_line', 'silk', b.remaining, 1, { x: b.x, y: 0, x2: b.x, y2: H, halfWidth: b.halfWidth });
+        if (b.y !== null) add(e, 'red_line', 'silk', b.remaining, 1, { x: 0, y: b.y, x2: W, y2: b.y, halfWidth: b.halfWidth });
+      }
+      if (e.snail && e.snail.pulse) {
+        var pulse = e.snail.pulse;
+        add(e, 'red_circle', 'ash', e.snail.remaining, e.bossPhase === 3 ? 0.75 : 0.70, { x: pulse.x, y: pulse.y, r: pulse.radius });
+      } else if (e.snail && e.snail.move === 'latch') {
+        add(e, 'charge_pose', 'latch', e.snail.remaining, 0.70, base);
+      }
+      if (e.owl && e.owl.move === 'listen') {
+        add(e, 'red_circle', 'beat', e.owl.remaining, 1, { x: state.player.x, y: state.player.y, r: owlStepBudget() });
+      }
+      if (e.lizard && e.lizard.cast) {
+        var gaze = e.lizard.cast;
+        add(e, 'red_line', 'gaze', e.lizard.remaining, gaze.duration, {
+          sources: gaze.sources.map(function (src) { return { x: src.x, y: src.y, polygon: src.safePoly.map(function (point) { return { x: point.x, y: point.y }; }) }; })
+        });
+      }
+      if (e.antelope && e.antelope.cast) {
+        add(e, 'charge_pose', 'stamp', e.antelope.remaining, e.antelope.duration, Object.assign({ arrows: e.antelope.cast.arrows.map(function (a) { return { x: a.x, y: a.y }; }) }, base));
+      }
+      if (e.sundial && e.sundial.cast) {
+        var sweep = e.sundial.cast;
+        add(e, 'red_line', 'needle', (sweep.windupFrames - sweep.frame) * FIXED_DT, sweep.windupFrames * FIXED_DT,
+          { x: sweep.originX, y: sweep.originY, startAngle: sweep.startAngle, arc: sweep.sweepArc, dual: sweep.dual, dir: sweep.dir });
+      }
+      if (e.whale && e.whale.cast && /^(warn|flip)$/.test(e.whale.cast.stage)) {
+        var gust = e.whale.cast;
+        var frames = whaleStageTotal(gust);
+        add(e, 'red_circle', 'shore', (frames - gust.stageFrame) * FIXED_DT, frames * FIXED_DT, Object.assign({}, WHALE_DIRS[gust.dirIdx]));
+      }
+      if (e.siphon && e.siphon.cast) {
+        var flow = e.siphon.cast;
+        for (var orb of flow.orbs) if (!orb.intercepted) {
+          add(e, 'red_line', 'orb', (orb.launchFrame - flow.frame) * FIXED_DT, flow.windupFrames * FIXED_DT,
+            { x: orb.ax, y: orb.ay, x2: flow.originX, y2: flow.originY, halfWidth: 12 });
+        }
+      }
+      if (e.kirin && e.kirin.cast) {
+        var seal = e.kirin.cast;
+        var left = (seal.windupFrames - seal.frame) * FIXED_DT, total = seal.windupFrames * FIXED_DT;
+        add(e, 'red_circle', 'seal', left, total, { x: seal.mirX, y: seal.mirY, r: seal.mirR, axisX: seal.axisX });
+        if (seal.dual) add(e, 'red_circle', 'seal', left, total, { x: seal.realX, y: seal.realY, r: seal.realR, axisX: seal.axisX });
+      }
+      if (e.type === 'boss' && e.bossId === 'colossus' && e.aiState === 1) {
+        add(e, 'red_line', 'charge', e.aiTimer, e.bossChargeWindup || 0.70, {
+          x: e.x, y: e.y, x2: e.x + e.dashDirX * 187.2, y2: e.y + e.dashDirY * 187.2, halfWidth: e.radius
+        });
+      }
+    }
+    return list;
+  }
+
+  function drawBossActTell(c, t) {
+    var g = t.geometry;
+    var progress = clamp(1 - t.remainingSec / t.windupSec, 0, 1);
+    c.save();
+    c.strokeStyle = t.kind === 'charge_pose' ? '#FFF6D0' : '#FF425A';
+    c.lineWidth = 2.5;
+    if (g.safePoly && traceShadePoly(c, g.safePoly)) {
+      if (getVfxLevel() !== 'off') { c.fillStyle = '#1A4E5E'; c.fill(); }
+      c.strokeStyle = '#E6FFF9'; c.stroke();
+      c.beginPath(); c.moveTo(g.screen.ax, g.screen.ay);
+      c.lineTo(g.screen.bx, g.screen.by); c.stroke();
+      c.fillStyle = '#E6FFF9'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center';
+      c.fillText('安全', g.safeX, g.safeY);
+      c.strokeStyle = '#FF425A';
+    }
+    if (g.mirror) {
+      c.beginPath(); c.moveTo(W / 2, 76); c.lineTo(W / 2, H); c.stroke();
+      c.fillStyle = '#E6FFF9';
+      c.beginPath(); c.arc(W - state.player.x, state.player.y, 12, 0, Math.PI * 2); c.fill();
+    }
+    if (g.shore) {
+      var x = g.shore < 0 ? 0 : W - g.r;
+      c.strokeRect(x, 76, g.r, H - 76);
+      for (var y = 90; y < H; y += 26) {
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + g.r, y + 24); c.stroke();
+      }
+    } else if (t.kind === 'red_line') {
+      var lineLength = Math.hypot(g.x2 - g.x, g.y2 - g.y) || 1;
+      var dx = (g.x2 - g.x) / lineLength, dy = (g.y2 - g.y) / lineLength;
+      c.translate(g.x, g.y);
+      c.rotate(Math.atan2(dy, dx));
+      c.strokeRect(0, -g.halfWidth, lineLength, g.halfWidth * 2);
+      if (getVfxLevel() !== 'off') {
+        c.fillStyle = 'rgba(255,61,104,0.18)';
+        c.fillRect(0, -g.halfWidth, lineLength, g.halfWidth * 2);
+      }
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(progress * lineLength, 0); c.stroke();
+      c.beginPath(); c.moveTo(lineLength - 10, -5); c.lineTo(lineLength, 0); c.lineTo(lineLength - 10, 5); c.stroke();
+    } else {
+      if (t.kind === 'shadow' && getVfxLevel() !== 'off') {
+        c.fillStyle = 'rgba(22,10,24,0.62)';
+        c.beginPath(); c.ellipse(g.x, g.y, g.r, g.r * 0.72, 0, 0, Math.PI * 2); c.fill();
+      }
+      c.beginPath(); c.arc(g.x, g.y, g.r, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(g.x, g.y, Math.max(2, g.r * (1 - progress)), 0, Math.PI * 2); c.stroke();
+      if (Number.isFinite(g.angle)) {
+        c.beginPath(); c.moveTo(g.x, g.y);
+        c.lineTo(g.x + 70 * Math.cos(g.angle), g.y + 70 * Math.sin(g.angle)); c.stroke();
+      }
+    }
+    c.restore();
+  }
+
+  function renderBossActTelegraphs(c) {
+    if (debugBossActDisabled || !state.bossAct) return;
+    if (!state.bossAct.vanguardDone && !state.bossActFx.entry) return;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (!e.isBossVanguard && e.type !== 'boss') continue;
+      if (e.bossInvulnTimer > 0 || e.bossPhase === 3) {
+        c.save();
+        c.strokeStyle = e.bossInvulnTimer > 0 ? '#FFF6D0' : '#FF804A';
+        c.globalAlpha = 0.78 + Math.sin(state.time * 14) * 0.20;
+        c.lineWidth = 3;
+        c.beginPath(); c.arc(e.x, e.y, e.radius + 6, 0, Math.PI * 2); c.stroke();
+        c.restore();
+      }
+      if (e.type === 'boss' && e.bossId === 'colossus' && e.aiState === 1) {
+        drawBossActTell(c, { kind: 'red_line', remainingSec: e.aiTimer, windupSec: e.bossChargeWindup,
+          geometry: { x: e.x, y: e.y, x2: e.x + e.dashDirX * 187.2, y2: e.y + e.dashDirY * 187.2, halfWidth: e.radius } });
+      }
+      for (var t of e.actTelegraphs) {
+        if (state.time < t.startsAt) continue;
+        drawBossActTell(c, { kind: t.kind, windupSec: t.windupSec, remainingSec: t.endsAt - state.time, geometry: t.geometry });
+      }
+      if (e.isBossVanguard && e.vanguard.cast) {
+        var cast = e.vanguard.cast;
+        if (state.time < cast.startsAt) drawBossActTell(c, { kind: 'charge_pose', windupSec: 1.2,
+          remainingSec: cast.startsAt - state.time, geometry: { x: e.x, y: e.y, r: e.radius } });
+        else drawBossActTell(c, { kind: cast.kind, windupSec: cast.windupSec,
+          remainingSec: cast.endsAt - state.time, geometry: cast.geometry });
+        if (cast.orb) {
+          c.save(); c.fillStyle = '#FFACB8';
+          c.beginPath(); c.arc(cast.orb.x, cast.orb.y, 26, 0, Math.PI * 2); c.fill(); c.restore();
+        }
+      }
+    }
+    if (state.bossAct.vanguardNoticeUntil > state.time && state.phase === 'playing') {
+      c.save();
+      c.fillStyle = '#211823';
+      roundRect(c, 58, 144, W - 116, 32, 8); c.fill();
+      c.fillStyle = '#FFF6D0'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = 'bold 14px sans-serif';
+      c.fillText(state.bossAct.vanguardNotice, W / 2, 160, W - 132);
+      c.restore();
     }
   }
 
@@ -13452,6 +20019,7 @@
 
   function updateSpiderWeave(e, dt, p) {
     var spider = e.spider;
+    if (!debugBossActDisabled && e.bossPhaseStartedAt === state.time && e.bossPhase > 1) return;
     spider.nextWeave -= dt;
     if (spider.bands) {
       spider.bands.remaining -= dt;
@@ -13460,7 +20028,7 @@
     if (spider.nextWeave > 1e-9) return;
 
     var cfg = BOSS_BY_ID[e.bossId];
-    var crossed = e.bossPhase === 2;
+    var crossed = e.bossPhase >= 2;
     spider.bands = {
       x: crossed || !spider.nextHorizontal ? p.x : null,
       y: crossed || spider.nextHorizontal ? p.y : null,
@@ -13468,7 +20036,7 @@
       remaining: cfg.weaveDuration
     };
     if (!crossed) spider.nextHorizontal = !spider.nextHorizontal;
-    spider.nextWeave += cfg.bandIntervalByTier[Math.min(3, state.runIndex) - 1];
+    spider.nextWeave += bossMoveInterval(e, cfg.bandIntervalByTier);
     AudioEngine.playSfx('loomPluck', 1);
   }
 
@@ -13477,11 +20045,21 @@
     if (!bands || bands.remaining > 1e-9) return;
     e.spider.bands = null;
     state.bossEvent.bandStrikes++;
+    if (e.bossPhase === 3) {
+      var horizontal = e.spider.nextHorizontal;
+      e.spider.nextHorizontal = !horizontal;
+      var flank = horizontal ? (p.y < H / 2 ? 95 : -95) : (p.x < W / 2 ? 95 : -95);
+      if (horizontal) bossActLine(e, 'silk', 0, p.y + flank, W, p.y + flank, 26, 0.85, 0.85);
+      else bossActLine(e, 'silk', p.x + flank, 76, p.x + flank, H, 26, 0.85, 0.85);
+    }
     var reach = bands.halfWidth + p.radius;
     if ((bands.x !== null && Math.abs(p.x - bands.x) <= reach) ||
         (bands.y !== null && Math.abs(p.y - bands.y) <= reach)) {
       state.bossEvent.bandHits++;
-      hurtPlayer(BOSS_BY_ID[e.bossId].bandDamageByTier[Math.min(3, state.runIndex) - 1]);
+      bossMoveDamage(BOSS_BY_ID[e.bossId].bandDamageByTier[bossDifficultyIndex()], 'silk');
+    } else {
+      tideSealWindow('spi_diag', 1.5);
+      tideSealWindow('spi_sever', 3.5);
     }
   }
 
@@ -13491,13 +20069,15 @@
   }
 
   function furnaceDamageMul(e) {
-    return furnaceIsClosed(e) ? BOSS_BY_ID[e.bossId].closedDamageMul : 1;
+    if (e.isBossVanguard && e.vanguardBossId === 'furnace_snail' && e.vanguard.cast) return 0.80;
+    return furnaceIsClosed(e) && !hasTideSeal('sna_crack') ? BOSS_BY_ID[e.bossId].closedDamageMul : 1;
   }
 
   function openFurnace(e, duration) {
     e.snail.move = 'open';
     e.snail.remaining = duration;
     e.snail.pulse = null;
+    e.snail.leakUntil = 0;
     state.hudDirty = true;
   }
 
@@ -13546,14 +20126,15 @@
       snail.move = 'closed';
       snail.remaining = cfg.closedDuration - cfg.ashWindup;
     } else if (snail.move === 'closed') {
-      var exit = findFurnaceExit(p, e.x, e.y, cfg.ashRadius, cfg.ashWindup);
+      var windup = e.bossPhase === 3 ? 0.75 : cfg.ashWindup;
+      var exit = findFurnaceExit(p, e.x, e.y, cfg.ashRadius, windup);
       if (!exit) {
         state.bossEvent.ashSkips++;
-        openFurnace(e, cfg.openByPhase[e.bossPhase - 1]);
+        openFurnace(e, cfg.openByPhase[Math.min(e.bossPhase, 2) - 1]);
         return;
       }
       snail.move = 'ash';
-      snail.remaining = cfg.ashWindup;
+      snail.remaining = windup;
       snail.pulse = { uid: e.id, x: e.x, y: e.y, radius: cfg.ashRadius, exitX: exit.x, exitY: exit.y };
     }
     state.hudDirty = true;
@@ -13570,16 +20151,30 @@
       var cfg = BOSS_BY_ID[e.bossId];
       var hit = Math.hypot(p.x - pulse.x, p.y - pulse.y) <= pulse.radius + p.radius + 1e-9;
       var leak = e.bossPhase === 2 && !hit;
-      openFurnace(e, cfg.openByPhase[e.bossPhase - 1] + (leak ? cfg.leakBonus : 0));
+      openFurnace(e, cfg.openByPhase[Math.min(e.bossPhase, 2) - 1] + (leak ? cfg.leakBonus : 0));
+      if (e.bossPhase === 3) {
+        snail.slagHits = hit ? 1 : 0;
+        snail.slagClears = 0;
+        var angle = Math.atan2(p.y - pulse.y, p.x - pulse.x);
+        for (var k = 0; k < 3; k++) {
+          var a = angle + k * Math.PI * 2 / 3;
+          bossActCircle(e, 'slag', clamp(pulse.x + 190 * Math.cos(a), 58, W - 58),
+            clamp(pulse.y + 190 * Math.sin(a), 134, H - 58), 58, 0.90, 0.85, true);
+        }
+      }
       AudioEngine.playSfx('furnaceAsh', 1);
       state.bossEvent.ashStrikes++;
       if (leak) {
+        if (!debugBossActDisabled) {
+          snail.leakUntil = state.time + snail.remaining;
+          tideSealWindow('sna_overheat', 4);
+        }
         state.bossEvent.pressureLeaks++;
         AudioEngine.playSfx('furnaceLeak', 1);
       }
       if (hit) {
         state.bossEvent.ashHits++;
-        state.bossEvent.ashHpLost += hurtPlayer(cfg.ashDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+        state.bossEvent.ashHpLost += bossMoveDamage(cfg.ashDamageByTier[bossDifficultyIndex()], 'ash') || 0;
       }
     }
   }
@@ -13588,7 +20183,7 @@
     if (state.bossId !== 'furnace_snail') return;
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
-      if (e.snail && e.snail.pulse) openFurnace(e, BOSS_BY_ID[e.bossId].openByPhase[e.bossPhase - 1]);
+      if (e.snail && e.snail.pulse) openFurnace(e, BOSS_BY_ID[e.bossId].openByPhase[Math.min(e.bossPhase, 2) - 1]);
     }
   }
 
@@ -13604,8 +20199,12 @@
     return owl.move === 'listen' && owl.remaining <= BOSS_BY_ID.step_owl.sampleWindow + 1e-9;
   }
 
+  function owlStepBudget() {
+    return BOSS_BY_ID.step_owl.stepBudget * (hasTideSeal('owl_feather') ? 1.5 : 1);
+  }
+
   function owlExceededBudget(owl) {
-    return owl.distance > BOSS_BY_ID.step_owl.stepBudget + 1e-9;
+    return owl.distance > owlStepBudget() + 1e-9;
   }
 
   function setOwlBeat(owl, move, beat, remaining) {
@@ -13633,7 +20232,7 @@
     owl.nextGroup -= dt;
     if (owl.move === 'idle') {
       if (owl.nextGroup > 1e-9) return;
-      owl.nextGroup = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+      owl.nextGroup = bossMoveInterval(e, cfg.groupIntervalByTier);
       setOwlBeat(owl, 'listen', 1, cfg.windup);
     } else {
       var wasSampling = owlIsSampling(owl);
@@ -13647,19 +20246,35 @@
     if (!e || state.phase !== 'playing' || e.id !== id || e.hp <= 0 || !e.owl) return;
     var owl = e.owl;
     if (owl.move !== 'listen' || owl.remaining > 1e-9 || e.unbalanceTimer > 0 || findStepOwl() !== e) return;
-    if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+    if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
       enterBossPhase2(e);
       return;
     }
     var cfg = BOSS_BY_ID.step_owl;
     var hit = owlExceededBudget(owl);
     // Consume the beat before damage can end the run or trigger a revive.
-    if (e.bossPhase === 2 && owl.beat === 1) setOwlBeat(owl, 'gap', 2, cfg.gap);
+    var first = owl.beat === 1;
+    if (first && e.bossPhase === 3) bossActCircle(e, 'feather', state.player.x, state.player.y, 78, 0.95, 0, true);
+    if (!hit) {
+      tideSealWindow('owl_silence', 4);
+      if (first && hasTideSeal('owl_cloak')) {
+        var p = state.player;
+        p.shield += 12;
+        for (var i = 0; i < enemyPool.count; i++) {
+          var nearby = enemyPool.items[i];
+          if (nearby.type === 'boss' || nearby.isElite) continue;
+          var dx = nearby.x - p.x, dy = nearby.y - p.y;
+          var distance = Math.hypot(dx, dy) || 1;
+          if (distance <= 90) { nearby.vx += dx / distance * 145; nearby.vy += dy / distance * 145; }
+        }
+      }
+    }
+    if (e.bossPhase >= 2 && owl.beat === 1) setOwlBeat(owl, 'gap', 2, cfg.gap);
     else setOwlBeat(owl, 'idle', 0, 0);
     state.bossEvent.owlStrikes++;
     if (hit) {
       state.bossEvent.owlHits++;
-      state.bossEvent.owlHpLost += hurtPlayer(cfg.beatDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      state.bossEvent.owlHpLost += bossMoveDamage(cfg.beatDamageByTier[bossDifficultyIndex()], 'beat') || 0;
     }
   }
 
@@ -14001,7 +20616,8 @@
 
   function selectShadeLizardCast(e, p) {
     var cfg = BOSS_BY_ID.shade_lizard;
-    if (e.bossPhase === 2) {
+    if (hasTideSeal('liz_wideshade')) cfg = Object.assign({}, cfg, { screenHalfLen: cfg.screenHalfLen * 1.25 });
+    if (e.bossPhase >= 2) {
       var dualCast = findShadeLizardCandidate(e, p, true, cfg.windupByPhase[1], cfg);
       if (dualCast) return dualCast;
       var singleCast = findShadeLizardCandidate(e, p, false, cfg.windupByPhase[0], cfg);
@@ -14041,7 +20657,7 @@
     liz.nextGroup -= dt;
     if (liz.move === 'idle') {
       if (liz.nextGroup > 1e-9) return;
-      liz.nextGroup = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+      liz.nextGroup = bossMoveInterval(e, cfg.groupIntervalByTier);
       var cast = selectShadeLizardCast(e, p);
       if (!cast) {
         state.bossEvent.lizardSkips++;
@@ -14067,7 +20683,7 @@
     var cast = liz.cast;
     if (liz.move !== 'gaze' || !cast || cast.uid !== e.id || liz.remaining > 1e-9 ||
         e.unbalanceTimer > 0 || findShadeLizard() !== e) return;
-    if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+    if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
       enterBossPhase2(e);
       return;
     }
@@ -14091,9 +20707,14 @@
     spawnRingFx(eye.x, eye.y, 76, cfg.stroke, 0.22, 4, 'ring');
     if (altEye) spawnRingFx(altEye.x, altEye.y, 64, cfg.phase2Color, 0.22, 4, 'ring');
     state.bossEvent.lizardStrikes++;
+    if (!hit) {
+      tideSealWindow('liz_flash', 3.5);
+      if (hasTideSeal('liz_coolscale')) e.lizardLeftShade = cast;
+    }
+    if (e.bossPhase === 3) bossActCircle(e, 'heat', cast.spot.x, cast.spot.y, 70, 0.85, 0.30);
     if (hit) {
       state.bossEvent.lizardHits++;
-      state.bossEvent.lizardHpLost += hurtPlayer(cfg.gazeDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      state.bossEvent.lizardHpLost += bossMoveDamage(cfg.gazeDamageByTier[bossDifficultyIndex()], 'gaze') || 0;
     }
   }
 
@@ -14344,7 +20965,7 @@
     var bearing = Math.atan2(p.y - e.y, p.x - e.x);
     var offset = clamp(120 / Math.max(1, dp), Math.PI / 18, 35 * Math.PI / 180);
     var innerRadius = Math.max(95, dp - 90);
-    for (var mode = e.bossPhase - 1; mode >= 0; mode--) {
+    for (var mode = Math.min(e.bossPhase, 2) - 1; mode >= 0; mode--) {
       for (var side = 1; side >= -1; side -= 2) {
         var dir = e.sundial.nextDir * side;
         var start = bearing - dir * offset;
@@ -14402,7 +21023,7 @@
     }
     if (sundial.nextCast > 1e-9) return;
     var cfg = BOSS_BY_ID.sundial_mantis;
-    sundial.nextCast = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+    sundial.nextCast = bossMoveInterval(e, cfg.groupIntervalByTier);
     sundial.cast = selectSundialCast(e, p);
     if (!sundial.cast) {
       state.bossEvent.sundialSkips++;
@@ -14425,6 +21046,9 @@
       interruptSundialSweep(e, 'radius');
       return;
     }
+    if (e.bossPhase === 3 && cast.frame === cast.windupFrames + cast.sweepFrames / 2) {
+      bossActCircle(e, 'pivot', cast.originX, cast.originY, 95, 0.85, 0, true);
+    }
     var opening = cast.frame === cast.windupFrames;
     if (opening) {
       state.bossEvent.sundialSweeps++;
@@ -14437,11 +21061,12 @@
         cfg.bladeHalfWidth + p.radius)) {
       cast.strikeConsumed = true;
       state.bossEvent.sundialHits++;
-      state.bossEvent.sundialHpLost += hurtPlayer(cfg.sweepDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      state.bossEvent.sundialHpLost += bossMoveDamage(cfg.sweepDamageByTier[bossDifficultyIndex()], 'needle') || 0;
       state.hudDirty = true;
     }
     if (e.sundial.cast === cast && cast.frame >= cast.windupFrames + cast.sweepFrames) {
       e.sundial.cast = null;
+      tideSealWindow('man_aftershock', 3);
       state.hudDirty = true;
     }
   }
@@ -14559,6 +21184,7 @@
 
   function selectSiphonCast(e, p) {
     var cfg = BOSS_BY_ID.siphon_jelly;
+    if (e.bossPhase === 3) cfg = Object.assign({}, cfg, { orbSpeed: 125 });
     var contact = e.radius + p.radius - 1.5 + cfg.safetyMargin;
     var ctx = {
       x: e.x, y: e.y, contact: contact, contactSq: contact * contact, pad: p.radius + 4,
@@ -14639,7 +21265,7 @@
     }
     if (siphon.nextCast > 1e-9) return;
     var cfg = BOSS_BY_ID.siphon_jelly;
-    siphon.nextCast = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+    siphon.nextCast = bossMoveInterval(e, cfg.groupIntervalByTier);
     siphon.cast = selectSiphonCast(e, p);
     if (!siphon.cast) {
       state.bossEvent.siphonSkips++;
@@ -14657,7 +21283,7 @@
         !!state.rareFx.secondHeartUsed !== secondHeartBefore || findSiphonJelly() !== e) return;
     var cast = e.siphon.cast;
     if (!cast || cast.strikeConsumed || cast.frame < cast.windupFrames) return;
-    var p = state.player, cfg = BOSS_BY_ID.siphon_jelly;
+    var p = state.player, cfg = e.bossPhase === 3 ? Object.assign({}, BOSS_BY_ID.siphon_jelly, { orbSpeed: 125 }) : BOSS_BY_ID.siphon_jelly;
     if (p.radius !== cast.radius) {
       interruptSiphonJelly(e, 'radius');
       return;
@@ -14669,10 +21295,22 @@
       var fraction = siphonOrbDistanceAt(orb, cast.frame, cfg) / orb.length;
       orb.x = cast.originX + (orb.ax - cast.originX) * fraction;
       orb.y = cast.originY + (orb.ay - cast.originY) * fraction;
-      if (siphonOrbTouched(cast, orb, cast.frame, step.x, step.y, step.endX, step.endY, cfg.orbRadius + p.radius, cfg)) {
+      if (siphonOrbTouched(cast, orb, cast.frame, step.x, step.y, step.endX, step.endY, cfg.orbRadius * (hasTideSeal('sip_magnet') ? 1.60 : 1) + p.radius, cfg)) {
         orb.intercepted = true;
         cast.intercepted++;
         state.bossEvent.siphonIntercepts++;
+        tideSealWindow('sip_glide', 1.5);
+        if (hasTideSeal('sip_glide')) state.bossAct.windows.sip_intangible = state.time + 1;
+        if (hasTideSeal('sip_shell')) p.shield += 15;
+        if (e.bossPhase === 3 && orb === cast.orbs[1]) {
+          e.bossPostHitUntil = state.time + 1.5;
+          bossActCircle(e, 'rebound', e.x, e.y, 120, 0.85, 0.05);
+        }
+        if (hasTideSeal('sip_overload')) {
+          tideSealWindow('sip_overload', 3);
+          damageEnemy(enemyPool.items.indexOf(e), e.maxHp * 0.05, false, 0, 0, { bossTrueDamage: true });
+          if (e.siphon.cast !== cast || state.phase !== 'playing') return;
+        }
         AudioEngine.playSfx('siphonSnap', 1);
         spawnRingFx(orb.x, orb.y, 44, cfg.stroke, 0.22, 3, 'ring');
         spawnParticles(orb.x, orb.y, 8, cfg.stroke, 100, 170, 2, 5);
@@ -14685,9 +21323,10 @@
     cast.strikeConsumed = true;
     if (arrived) {
       state.bossEvent.siphonBlasts++;
-      state.bossEvent.siphonHpLost += hurtPlayer(cfg.blastDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      state.bossEvent.siphonHpLost += bossMoveDamage(cfg.blastDamageByTier[bossDifficultyIndex()], 'orb') || 0;
     } else {
       state.bossEvent.siphonClears++;
+      if (cast.orbs.length === 2) tideSealWindow('sip_shatter', 4);
     }
     // hurtPlayer may have cancelled the group through revive or settlement.
     if (e.siphon.cast === cast) {
@@ -14771,6 +21410,7 @@
 
   function selectKirinCast(e, p) {
     var cfg = BOSS_BY_ID.mirror_kirin;
+    if (hasTideSeal('kir_narrowseal')) cfg = Object.assign({}, cfg, { radiusByPhase: [86, 64] });
     var contact = e.radius + p.radius - 1.5 + cfg.safetyMargin;
     var ctx = {
       x: e.x, y: e.y, contact: contact, contactSq: contact * contact,
@@ -14787,7 +21427,7 @@
     if (!postRead) return null;
 
     var axisX = W * 0.5;
-    if (e.bossPhase === 2) {
+    if (e.bossPhase >= 2) {
       var p2Windup = Math.round(cfg.windupByPhase[1] / FIXED_DT);
       var p2R = cfg.radiusByPhase[1];
       for (var step = 0; step < 4; step++) {
@@ -14896,7 +21536,7 @@
     }
     if (kirin.nextCast > 1e-9) return;
     var cfg = BOSS_BY_ID.mirror_kirin;
-    kirin.nextCast = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+    kirin.nextCast = bossMoveInterval(e, cfg.groupIntervalByTier);
     kirin.cast = selectKirinCast(e, p);
     if (!kirin.cast) {
       state.bossEvent.kirinSkips++;
@@ -14928,13 +21568,15 @@
     state.hudDirty = true;
     if (hit) {
       state.bossEvent.kirinHits++;
-      state.bossEvent.kirinHpLost += hurtPlayer(cfg.sealDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      state.bossEvent.kirinHpLost += bossMoveDamage(cfg.sealDamageByTier[bossDifficultyIndex()], 'seal') || 0;
     } else {
       state.bossEvent.kirinClears++;
+      if (cast.dual) tideSealWindow('kir_syncshot', 3.5);
     }
     AudioEngine.playSfx('kirinResolve', 1);
     if (state.phase === 'playing' && e.hp > 0 && e.kirin && !!state.rareFx.secondHeartUsed === secondHeartBefore) {
       e.kirin.result = { cast: cast, hit: hit, remaining: cfg.resultDuration };
+      if (e.bossPhase === 3) bossActLine(e, 'axis', cast.axisX, 76, cast.axisX, H, 28, 0.85, 0.25);
     }
   }
 
@@ -15074,7 +21716,7 @@
     var postRead = sundialReadBuffer(p, ctx);
     if (!postRead) return null;
 
-    var dual = e.bossPhase === 2;
+    var dual = e.bossPhase >= 2;
     var modeList = dual ? ['mid', 'upwind'] : ['upwind', 'mid'];
     var angles = cfg.candidateAngles;
     for (var offset = 0; offset < 4; offset++) {
@@ -15106,7 +21748,7 @@
   }
 
   function applyTideWhaleWindDrift(dt) {
-    if (state.phase !== 'playing' || state.dash.dashing) return;
+    if (state.phase !== 'playing') return;
     var e = findTideWhale();
     if (!e || e.hp <= 0 || e.unbalanceTimer > 0) return;
     var cast = e.whale.cast;
@@ -15116,10 +21758,15 @@
       interruptTideWhale(e, 'radius');
       return;
     }
+    if (state.dash.dashing) {
+      tideSealWindow('wha_anchor', 1.5);
+      return;
+    }
     var dir = WHALE_DIRS[cast.dirIdx];
+    var gustSpeed = cast.gustSpeed * (hasTideSeal('wha_anchor') ? 0.55 : 1);
     var x = p.x, y = p.y;
-    p.x = clamp(p.x + dir.x * cast.gustSpeed * dt, p.radius + 4, W - p.radius - 4);
-    p.y = clamp(p.y + dir.y * cast.gustSpeed * dt, p.radius + 4, H - p.radius - 4);
+    p.x = clamp(p.x + dir.x * gustSpeed * dt, p.radius + 4, W - p.radius - 4);
+    p.y = clamp(p.y + dir.y * gustSpeed * dt, p.radius + 4, H - p.radius - 4);
     if (eliteBarricades.length) resolveRampartMovement(p, x, y);
   }
 
@@ -15148,7 +21795,7 @@
     }
     if (whale.nextCast > 1e-9) return;
     var cfg = BOSS_BY_ID.tide_whale;
-    whale.nextCast = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+    whale.nextCast = bossMoveInterval(e, cfg.groupIntervalByTier);
     whale.cast = selectWhaleCast(e, p);
     if (!whale.cast) {
       state.bossEvent.whaleSkips++;
@@ -15176,7 +21823,7 @@
       if (!cast.strikeConsumed && whaleShoreClearance(cast.dirIdx, p.x, p.y, p.radius) <= 0) {
         cast.strikeConsumed = true;
         state.bossEvent.whaleHits++;
-        state.bossEvent.whaleHpLost += hurtPlayer(cfg.shoreDamageByTier[tier]) || 0;
+        state.bossEvent.whaleHpLost += bossMoveDamage(cfg.shoreDamageByTier[tier], 'shore') || 0;
         state.hudDirty = true;
       }
     };
@@ -15200,8 +21847,16 @@
           cast.strikeConsumed = false;
           state.hudDirty = true;
           AudioEngine.playSfx('whaleInhale', 1);
+          if (e.bossPhase === 3) {
+            var dir = WHALE_DIRS[cast.dirIdx];
+            var x = dir.x ? W / 2 : clamp(p.x, 90, W - 90);
+            var y = dir.y ? H / 2 : clamp(p.y, 160, H - 100);
+            bossActCircle(e, 'pillar', x + dir.y * 86, y + dir.x * 86, 64, 0.95, 0, true);
+            bossActCircle(e, 'pillar', x - dir.y * 86, y - dir.x * 86, 64, 0.95, 0, true);
+          }
         } else {
           e.whale.cast = null;
+          tideSealWindow('wha_ebbstrike', 3.5);
           state.hudDirty = true;
         }
       }
@@ -15221,6 +21876,7 @@
       checkShore();
       if (e.whale.cast === cast && cast.stageFrame >= cast.gustFrames) {
         e.whale.cast = null;
+          tideSealWindow('wha_ebbstrike', 3.5);
         state.hudDirty = true;
       }
     }
@@ -15269,7 +21925,7 @@
   function windAntelopeIsAligned(cast, p) {
     if (!cast || !cast.arrows || !cast.arrows.length) return false;
     var f = windAntelopePlayerFace(p);
-    var cosTol = BOSS_BY_ID.wind_antelope.cosTol;
+    var cosTol = hasTideSeal('ant_widearc') ? Math.cos(55 * Math.PI / 180) : BOSS_BY_ID.wind_antelope.cosTol;
     for (var i = 0; i < cast.arrows.length; i++) {
       var a = cast.arrows[i];
       if (f.x * a.x + f.y * a.y >= cosTol - 1e-9) return true;
@@ -15470,7 +22126,7 @@
       var hz = hazardPool.items[hi];
       hazards.push({ x: hz.x, y: hz.y, reach: hz.r + p.radius * 0.5 });
     }
-    if (e.bossPhase === 2) {
+    if (e.bossPhase >= 2) {
       var durP2 = cfg.windupByPhase[1];
       var oldAxis = Math.abs(f.x) >= Math.abs(f.y) ? 'H' : 'V';
       // Check perpendicular axis in fixed N, E, S, W order
@@ -15533,7 +22189,7 @@
     ant.nextGroup -= dt;
     if (ant.move === 'idle') {
       if (ant.nextGroup > 1e-9) return;
-      ant.nextGroup = cfg.groupIntervalByTier[Math.min(3, state.runIndex) - 1];
+      ant.nextGroup = bossMoveInterval(e, cfg.groupIntervalByTier);
       var cast = selectWindAntelopeCast(e, p);
       if (!cast) {
         state.bossEvent.antelopeSkips++;
@@ -15559,7 +22215,7 @@
     var cast = ant.cast;
     if (ant.move !== 'stamp' || !cast || cast.uid !== e.id || ant.remaining > 1e-9 ||
         e.unbalanceTimer > 0 || findWindAntelope() !== e) return;
-    if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+    if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
       enterBossPhase2(e);
       return;
     }
@@ -15571,6 +22227,13 @@
     }
     var cfg = BOSS_BY_ID.wind_antelope;
     var hit = !windAntelopeIsAligned(cast, p);
+    if (!hit) tideSealWindow('ant_tailwind', 3.5);
+    if (e.bossPhase === 3) {
+      var arrow = cast.arrows[0];
+      var rush = bossActLine(e, 'ant_charge', e.x, e.y, e.x - arrow.x * 171, e.y - arrow.y * 171, e.radius, 0.70, 0.50);
+      rush.geometry.dx = -arrow.x;
+      rush.geometry.dy = -arrow.y;
+    }
     // Consume the stamp before damage can end the run or trigger a revive.
     ant.move = 'idle';
     ant.remaining = 0;
@@ -15583,7 +22246,7 @@
     state.bossEvent.antelopeStrikes++;
     if (hit) {
       state.bossEvent.antelopeHits++;
-      state.bossEvent.antelopeHpLost += hurtPlayer(cfg.stampDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+      state.bossEvent.antelopeHpLost += bossMoveDamage(cfg.stampDamageByTier[bossDifficultyIndex()], 'stamp') || 0;
     }
   }
 
@@ -16239,12 +22902,13 @@
     }
   }
 
-  function resolveRampartMovement(p, x, y) {
+  function resolveRampartMovement(p, x, y, opts) {
+    var isEnemy = !!(opts && opts.isEnemy);
     for (var i = eliteBarricades.length - 1; i >= 0; i--) {
       var wall = eliteBarricades[i];
       var fraction = rampartSweep(wall, x, y, p.x, p.y, p.radius);
       if (fraction === Infinity) continue;
-      if (getSizeSteps() > 0 && state.stats.contactDmg > 0 && wall.giantCd <= 0) {
+      if (!isEnemy && getSizeSteps() > 0 && state.stats.contactDmg > 0 && wall.giantCd <= 0) {
         wall.giantCd = 0.35;
         damageRampart(wall, state.stats.contactDmg);
         if (wall.hp <= 0) continue;
@@ -16653,7 +23317,7 @@
         isMini: false, isElite: false, eventElite: false, eliteId: '', eliteState: null, affix: '',
         x: points[j].x, y: points[j].y, vx: 0, vy: 0, hp: 1, maxHp: 1, xp: 0,
         radius: cfg.imageRadius, speed: cfg.imageSpeed, speedMul: 1, dmg: 0, kbRes: 0,
-        burrowed: false, buffedByPriest: false, shieldHp: 0, shieldBlocks: 0, flashTimer: 0,
+        burrowed: false, defeated: false, buffedByPriest: false, shieldHp: 0, shieldBlocks: 0, flashTimer: 0,
         aiState: 0, burnTimer: 0, burnDps: 0, burnTickAccum: 0, burnWeaponId: null,
         shockTimer: 0, markTimer: 0, unbalanceTimer: 0, airTimer: 0, airLandDmg: 0,
         giantHitCd: 0, orbitHitCd: 0, slashHitCd: 0, treeBiteCd: 0, wallBlockCd: 0,
@@ -17526,7 +24190,10 @@
         }
         if (aliveAndLegal && inRange) {
           kept.push(tid);
-          if (es.channeling) t.aegisLinked = true;
+          if (es.channeling) {
+            t.aegisLinked = true;
+            if (t.bulwarkSourceId > 0) clearBulwarkShield(t); // SYNERGY-DESIGN §5.1 #2 mutex
+          }
         } else if (es.channeling) {
           state.aegisFx.linksBroken++;
         }
@@ -17727,6 +24394,1256 @@
     };
   }
 
+  // =========================================================================
+  // 13E. WAVE 1-D MONSTER SYNERGY ENGINE (bulwark_aura / soul_bond_pair /
+  //      death_frenzy / phalanx_volley + Ramp x TidePhase + Telemetry)
+  // =========================================================================
+  function createEmptySynergyBand() {
+    return { spawned: 0, triggered: 0, playerHpLost: 0, deaths: 0, synergyWavePacks: 0, nonSynergyWavePacks: 0 };
+  }
+
+  function createEmptySynergyFx() {
+    return {
+      enabled: isAnySynergyEnabled(),
+      switches: {
+        bulwark_aura: isSynergyEnabled('bulwark_aura'),
+        soul_bond_pair: isSynergyEnabled('soul_bond_pair'),
+        death_frenzy: isSynergyEnabled('death_frenzy'),
+        phalanx_volley: isSynergyEnabled('phalanx_volley')
+      },
+      byBand: {
+        m1_0_60: createEmptySynergyBand(),
+        m2a_60_95: createEmptySynergyBand(),
+        m2b_95_117: createEmptySynergyBand(),
+        m2c_117_120: createEmptySynergyBand(),
+        m3_boss_120_180: createEmptySynergyBand()
+      },
+      bulwark: {
+        hostsSpawned: 0, pulses: 0, shieldGranted: 0, shieldAbsorbed: 0,
+        shatteredByHostKill: 0, shatteredShieldAmt: 0, hostTtlSum: 0, hostKills: 0,
+        killOrder: { hostFirst: 0, hostMid: 0, hostLast: 0 }
+      },
+      bond: {
+        pairsSpawned: 0, pairsResolved: 0, syncKills: 0, empowersTriggered: 0,
+        empoweredDmgToPlayer: 0, killGapSumSec: 0,
+        heteroKillOrder: { highThreatFirst: 0, lowThreatFirst: 0 }
+      },
+      frenzy: {
+        sourcesSpawned: 0, triggered: 0, isolatedCancels: 0, alliesBuffed: 0,
+        frenziedDmgToPlayer: 0, sourceTtlSum: 0, sourceKills: 0,
+        killOrderInCluster: { first: 0, mid: 0, lastOrIsolated: 0 }
+      },
+      phalanx: {
+        spawned: 0, volleysFired: 0, volleyHits: 0, volleyDmgToPlayer: 0,
+        brokenBeforeFirstVolley: 0, brokenByUnbalance: 0, coreTtlSum: 0, coreKills: 0,
+        killOrder: { coreFirst: 0, wingFirst: 0 }
+      },
+      waveTags: {
+        synergyPacks: 0,
+        nonSynergyPacks: 0,
+        activeWaveNow: false
+      },
+      deathContext: {
+        activeSynergyCountAtDeath: 0,
+        hitBySynergyWithin3s: false,
+        lastSynergySourceKind: '',
+        lastSynergyHitAt: -999
+      },
+      capViolations: 0,
+      m1Violations: 0,
+      freezeViolations: 0
+    };
+  }
+
+  state.synergyFx = createEmptySynergyFx();
+
+  function resetSynergyRunState(seedVal) {
+    var s32 = ((seedVal !== undefined ? seedVal : state.seed) >>> 0) || 1;
+    synergyRng = createMulberry32((s32 ^ 0x57AE9911) >>> 0);
+    state.synergy.lastTriggerAt = -999;
+    state.synergy.nextBondGroupId = 1;
+    state.synergy.nextFormationId = 1;
+    state.synergy.pendingBonds = {};
+    state.synergy.formations.length = 0;
+    state.synergy.arcs.length = 0;
+    state.synergy.debris.length = 0;
+    state.synergy.naturalEliteLandedAt = -999;
+    state.synergyFx = createEmptySynergyFx();
+  }
+
+  function getSynergyBandKey(t) {
+    if (t < SYNERGY_CONFIG.minute1EndSec) return 'm1_0_60';
+    if (t < SYNERGY_CONFIG.m2aEndSec) return 'm2a_60_95';
+    if (t < SYNERGY_CONFIG.preClearFreezeAtSec) return 'm2b_95_117';
+    if (t < SYNERGY_CONFIG.bossActFreezeAtSec) return 'm2c_117_120';
+    return 'm3_boss_120_180';
+  }
+
+  function getSynergyTierKey() {
+    if (state.daily && state.daily.active) {
+      return state.daily.hard ? 3 : 2;
+    }
+    return Math.max(1, Math.min(3, state.runIndex || 1));
+  }
+
+  // Safe Tide Phase adapter (BEHAVIOR-DESIGN Part 3.4): reads state.tidePhase when present,
+  // falls back to 3-band time slot + 'slack_tide' baseline weights when 1-E is absent/disabled.
+  function getSynergyTidePhaseSnapshot(tOverride) {
+    var t = (typeof tOverride === 'number') ? tOverride : state.time;
+    var timeIdx = t < 60 ? 0 : (t < 120 ? 1 : 2);
+    var timeScale = timeIdx === 0 ? 0.50 : (timeIdx === 1 ? 0.85 : 1.00);
+    var tp = state.tidePhase;
+    if (tp && typeof tp === 'object') {
+      if (tp.enabled === false) {
+        return { enabled: false, phaseId: 'slack_tide', index: timeIdx, minuteScale: timeScale, source: 'tidePhase_disabled' };
+      }
+      if (tp.phaseId === 'rising_tide' || tp.phaseId === 'slack_tide' || tp.phaseId === 'ebb_tide') {
+        return {
+          enabled: true,
+          phaseId: tp.phaseId,
+          index: (typeof tp.index === 'number') ? clamp(Math.floor(tp.index), 0, 2) : timeIdx,
+          minuteScale: (typeof tp.minuteScale === 'number') ? tp.minuteScale : timeScale,
+          source: 'tidePhase'
+        };
+      }
+    }
+    return { enabled: false, phaseId: 'slack_tide', index: timeIdx, minuteScale: timeScale, source: 'time_fallback' };
+  }
+
+  function isSynergyFrozen(tOverride) {
+    var t = (typeof tOverride === 'number') ? tOverride : state.time;
+    if (t >= SYNERGY_CONFIG.preClearFreezeAtSec) return true;
+    if (t >= SYNERGY_CONFIG.bossActFreezeAtSec) return true;
+    if (state.director && state.director.bossWarned) return true;
+    if (isBossAlive()) return true;
+    return false;
+  }
+
+  function hasLivingBossVanguard() {
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].isBossVanguard && enemyPool.items[i].hp > 0) return true;
+    }
+    return false;
+  }
+
+  function isSynergyLegalEnemy(e) {
+    if (!e || e.hp <= 0) return false;
+    if (e.type === 'boss' || e.type === 'elite' || e.isElite) return false;
+    if (e.type === 'runner') return false;
+    if (e.burrowed) return false;
+    if (e.isMirage || e.type === 'mirage') return false;
+    if (e.isBossAdd || e.isBossVanguard) return false;
+    return true;
+  }
+
+  function findSynergyEnemyById(id) {
+    if (!id || id <= 0) return null;
+    for (var i = 0; i < enemyPool.count; i++) {
+      if (enemyPool.items[i].id === id) return enemyPool.items[i];
+    }
+    return null;
+  }
+
+  function findFormationById(fid) {
+    if (!fid || fid <= 0) return null;
+    var list = state.synergy.formations;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === fid) return list[i];
+    }
+    return null;
+  }
+
+  function countActiveSynergies() {
+    var bulwark = 0;
+    var frenzy = 0;
+    var bondGroups = {};
+    var bondCount = 0;
+    var formGroups = {};
+    var formCount = 0;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.hp <= 0) continue;
+      if (e.synergyKind === 'bulwark_host') bulwark++;
+      if (e.synergyKind === 'frenzy_source') frenzy++;
+      if (e.bondGroupId > 0 && (e.bondState === 'bonded' || e.bondState === 'grace' || e.bondState === 'empowered')) {
+        if (!bondGroups[e.bondGroupId]) { bondGroups[e.bondGroupId] = true; bondCount++; }
+      }
+      if (e.formationId > 0 && !formGroups[e.formationId]) {
+        formGroups[e.formationId] = true;
+        formCount++;
+      }
+    }
+    for (var w = 0; w < spawnWarnPool.count; w++) {
+      var sm = spawnWarnPool.items[w].synergyMeta;
+      if (!sm) continue;
+      if (sm.kind === 'bulwark_host') bulwark++;
+      else if (sm.kind === 'frenzy_source') frenzy++;
+      else if (sm.kind === 'soul_bond' && sm.bondGroupId > 0 && !bondGroups[sm.bondGroupId]) {
+        bondGroups[sm.bondGroupId] = true;
+        bondCount++;
+      } else if (sm.kind === 'phalanx' && sm.formationId > 0 && !formGroups[sm.formationId]) {
+        formGroups[sm.formationId] = true;
+        formCount++;
+      }
+    }
+    return {
+      bulwark_aura: bulwark,
+      soul_bond_pair: bondCount,
+      death_frenzy: frenzy,
+      phalanx_volley: formCount,
+      total: bulwark + bondCount + frenzy + formCount
+    };
+  }
+
+  function getSynergyEffectiveRampRow(tOverride, tierOverride) {
+    var t = (typeof tOverride === 'number') ? tOverride : state.time;
+    var bandKey = getSynergyBandKey(t);
+    var tier = (typeof tierOverride === 'number') ? clamp(Math.floor(tierOverride), 1, 3) : getSynergyTierKey();
+    var bandDef = SYNERGY_CONFIG.ramp[bandKey];
+    var row = bandDef.byTier[tier];
+    var frozen = isSynergyFrozen(t);
+    var chance = frozen ? 0 : row.packChance;
+    if (!frozen && bandKey === 'm2b_95_117' && state.daily && state.daily.active && state.daily.hard) {
+      chance = Math.min(SYNERGY_CONFIG.dailyHardChanceCap, chance + SYNERGY_CONFIG.dailyHardChanceBonus);
+    }
+    var minInt = row.minInterval;
+    if (!frozen && hasLivingBossVanguard()) {
+      minInt *= SYNERGY_CONFIG.vanguardIntervalMul;
+    }
+    return {
+      bandKey: bandKey,
+      tier: tier,
+      phaseSlot: bandDef.phaseSlot,
+      minuteScale: bandDef.minuteScale,
+      frozen: frozen,
+      allowed: frozen ? [] : bandDef.allowed,
+      caps: row.caps,
+      maxTotal: frozen ? 0 : row.maxTotal,
+      packChance: chance,
+      minInterval: minInt
+    };
+  }
+
+  function isSynergyTypeAvailable(type, needCount) {
+    var def = ENEMY_DEFS[type];
+    if (!def) return false;
+    if (state.runIndex < def.minRun) return false;
+    if (rosterDebutAt(type) < 0) return false;
+    if (!state.director.debutDone[type]) return false;
+    var need = (typeof needCount === 'number' && needCount > 0) ? needCount : 1;
+    if (countActiveType(type) + need > getSpecialistCap(type)) return false;
+    return true;
+  }
+
+  function getSynergyTypeRemainingCap(type) {
+    if (!isSynergyTypeAvailable(type, 1)) return 0;
+    return Math.max(0, getSpecialistCap(type) - countActiveType(type));
+  }
+
+  function getSynergyBondPairCandidates(bandKey) {
+    var cands = [];
+    if (isSynergyTypeAvailable('dog', 2)) {
+      cands.push({ pair: ['dog', 'dog'], style: 'melee', w: 1.0 });
+    }
+    if (isSynergyTypeAvailable('charger', 1) && isSynergyTypeAvailable('dog', 1)) {
+      cands.push({ pair: ['charger', 'dog'], style: 'melee', w: 1.0 });
+    }
+    if (isSynergyTypeAvailable('shieldbearer', 1) && isSynergyTypeAvailable('spitter', 1)) {
+      cands.push({ pair: ['shieldbearer', 'spitter'], style: 'ranged', w: 1.1 });
+    }
+    if (isSynergyTypeAvailable('shieldbearer', 1) && isSynergyTypeAvailable('kiter', 1)) {
+      cands.push({ pair: ['shieldbearer', 'kiter'], style: 'ranged', w: 1.0 });
+    }
+    if (bandKey === 'm2b_95_117') {
+      if (isSynergyTypeAvailable('charger', 2)) {
+        cands.push({ pair: ['charger', 'charger'], style: 'melee', w: 0.9 });
+      }
+      if (isSynergyTypeAvailable('spitter', 1) && isSynergyTypeAvailable('kiter', 1)) {
+        cands.push({ pair: ['spitter', 'kiter'], style: 'ranged', w: 1.0 });
+      }
+      if (state.runIndex >= 2 && isSynergyTypeAvailable('charger', 1) && isSynergyTypeAvailable('blinker', 1)) {
+        cands.push({ pair: ['charger', 'blinker'], style: 'melee', w: 1.05 });
+      }
+    }
+    return cands;
+  }
+
+  function pickSynergyBondPairTypes(bandKey, phaseId) {
+    var cands = getSynergyBondPairCandidates(bandKey);
+    if (cands.length === 0) return null;
+    var totalW = 0;
+    for (var i = 0; i < cands.length; i++) {
+      if (phaseId === 'rising_tide' && cands[i].style === 'melee') cands[i].w *= 1.5;
+      if (phaseId === 'ebb_tide' && cands[i].style === 'ranged') cands[i].w *= 1.5;
+      totalW += cands[i].w;
+    }
+    var r = synergyRng() * totalW;
+    for (var j = 0; j < cands.length; j++) {
+      r -= cands[j].w;
+      if (r <= 0) return cands[j].pair;
+    }
+    return cands[0].pair;
+  }
+
+  function getSynergyFrenzySourcePool() {
+    var pool = [];
+    if (isSynergyTypeAvailable('charger', 1)) pool.push('charger');
+    if (isSynergyTypeAvailable('splitter', 1)) pool.push('splitter');
+    if (isSynergyTypeAvailable('bomber', 1)) pool.push('bomber');
+    return pool;
+  }
+
+  function pickSynergyFrenzySourceType() {
+    var pool = getSynergyFrenzySourcePool();
+    if (pool.length === 0) return '';
+    return pool[Math.floor(synergyRng() * pool.length)];
+  }
+
+  function canFormSynergyPhalanx() {
+    if (!isSynergyTypeAvailable('shieldbearer', 1) && !isSynergyTypeAvailable('charger', 1)) return false;
+    var wingRoom =
+      getSynergyTypeRemainingCap('spitter') +
+      getSynergyTypeRemainingCap('kiter') +
+      getSynergyTypeRemainingCap('orbiter') +
+      getSynergyTypeRemainingCap('dog');
+    return wingRoom >= 2;
+  }
+
+  function pickSynergyPhalanxTypes(phaseId) {
+    var hasShield = isSynergyTypeAvailable('shieldbearer', 1);
+    var hasCharger = isSynergyTypeAvailable('charger', 1);
+    if (!hasShield && !hasCharger) return null;
+    var hasSpitter = isSynergyTypeAvailable('spitter', 1);
+    var hasKiter = isSynergyTypeAvailable('kiter', 1);
+    var hasOrbiter = isSynergyTypeAvailable('orbiter', 1);
+    var hasDog = isSynergyTypeAvailable('dog', 1);
+    var preferSpear = (phaseId === 'rising_tide') || (phaseId === 'slack_tide' && synergyRng() < 0.5);
+    var coreType;
+    if (preferSpear) coreType = hasCharger ? 'charger' : 'shieldbearer';
+    else if (hasShield) coreType = 'shieldbearer';
+    else coreType = 'charger';
+
+    var wingPool1 = [];
+    if (coreType === 'shieldbearer' || phaseId === 'ebb_tide') {
+      if (hasSpitter) wingPool1.push('spitter');
+      if (hasKiter) wingPool1.push('kiter');
+    }
+    if (wingPool1.length === 0) {
+      if (preferSpear) {
+        if (hasOrbiter) wingPool1.push('orbiter');
+        if (hasDog) wingPool1.push('dog');
+      }
+      if (wingPool1.length === 0) {
+        if (hasSpitter) wingPool1.push('spitter');
+        if (hasKiter) wingPool1.push('kiter');
+        if (hasOrbiter) wingPool1.push('orbiter');
+        if (hasDog) wingPool1.push('dog');
+      }
+    }
+    if (wingPool1.length === 0) return null;
+    var w1 = wingPool1[Math.floor(synergyRng() * wingPool1.length)];
+
+    // Second wing respects specialist caps with count=2 if matching w1
+    var wingPool2 = [];
+    for (var wp = 0; wp < wingPool1.length; wp++) {
+      var wt = wingPool1[wp];
+      if (isSynergyTypeAvailable(wt, wt === w1 ? 2 : 1)) wingPool2.push(wt);
+    }
+    if (wingPool2.length === 0) {
+      var allWings = ['spitter', 'kiter', 'orbiter', 'dog'];
+      for (var aw = 0; aw < allWings.length; aw++) {
+        var at = allWings[aw];
+        if (isSynergyTypeAvailable(at, at === w1 ? 2 : 1)) wingPool2.push(at);
+      }
+    }
+    if (wingPool2.length === 0) return null;
+    var w2 = wingPool2[Math.floor(synergyRng() * wingPool2.length)];
+    var variant = (w1 === 'spitter' || w1 === 'kiter' || w2 === 'spitter' || w2 === 'kiter') ? 'shieldwall' : 'spearhead';
+    return { core: coreType, wingLeft: w1, wingRight: w2, variant: variant };
+  }
+
+  function planPackSynergy(packSize, availableSlots, anchor) {
+    if (!isAnySynergyEnabled()) return null;
+    var eff = getSynergyEffectiveRampRow(state.time);
+    var bandFx = state.synergyFx.byBand[eff.bandKey];
+    var slots = Math.min(packSize, availableSlots);
+    if (slots <= 0) return null;
+
+    var active = countActiveSynergies();
+    state.synergyFx.waveTags.activeWaveNow = active.total > 0;
+
+    if (eff.frozen || eff.maxTotal <= 0 || eff.packChance <= 0 || active.total >= eff.maxTotal) {
+      state.synergyFx.waveTags.nonSynergyPacks++;
+      if (bandFx) bandFx.nonSynergyWavePacks++;
+      return null;
+    }
+    if (state.time - state.synergy.lastTriggerAt < eff.minInterval) {
+      state.synergyFx.waveTags.nonSynergyPacks++;
+      if (bandFx) bandFx.nonSynergyWavePacks++;
+      return null;
+    }
+    if (synergyRng() >= eff.packChance) {
+      state.synergyFx.waveTags.nonSynergyPacks++;
+      if (bandFx) bandFx.nonSynergyWavePacks++;
+      return null;
+    }
+
+    var tideSnap = getSynergyTidePhaseSnapshot(state.time);
+    var pWeights = SYNERGY_CONFIG.phaseWeights[tideSnap.phaseId] || SYNERGY_CONFIG.phaseWeights.slack_tide;
+    var weights = {};
+    var totalW = 0;
+
+    for (var i = 0; i < eff.allowed.length; i++) {
+      var sid = eff.allowed[i];
+      if (!isSynergyEnabled(sid)) continue;
+      if (active[sid] >= eff.caps[sid]) continue;
+      if (sid === 'soul_bond_pair') {
+        if (slots < 2 || getSynergyBondPairCandidates(eff.bandKey).length === 0) continue;
+      }
+      if (sid === 'death_frenzy') {
+        if (getSynergyFrenzySourcePool().length === 0) continue;
+      }
+      if (sid === 'phalanx_volley') {
+        if (slots < 3) continue;
+        if (state.time - state.synergy.naturalEliteLandedAt < SYNERGY_CONFIG.naturalElitePhalanxDelaySec) continue;
+        if (!canFormSynergyPhalanx()) continue;
+      }
+      if (sid === 'bulwark_aura') {
+        var hasBulwarkHost = isSynergyTypeAvailable('shieldbearer', 1) || isSynergyTypeAvailable('anchor', 1);
+        if (!hasBulwarkHost) {
+          // §1.3 / §6 #2: redirect quota smoothly to soul_bond_pair when shieldbearer/anchor absent from roster
+          if (isSynergyEnabled('soul_bond_pair') && slots >= 2 && active.soul_bond_pair < eff.caps.soul_bond_pair &&
+              getSynergyBondPairCandidates(eff.bandKey).length > 0) {
+            weights.soul_bond_pair = (weights.soul_bond_pair || 0) + (pWeights.bulwark_aura || 1.0);
+            totalW += (pWeights.bulwark_aura || 1.0);
+          }
+          continue;
+        }
+      }
+      var w = pWeights[sid] || 1.0;
+      weights[sid] = (weights[sid] || 0) + w;
+      totalW += w;
+    }
+
+    if (totalW <= 0) {
+      state.synergyFx.waveTags.nonSynergyPacks++;
+      if (bandFx) bandFx.nonSynergyWavePacks++;
+      return null;
+    }
+
+    var pick = '';
+    var roll = synergyRng() * totalW;
+    var wKeys = Object.keys(weights);
+    for (var k = 0; k < wKeys.length; k++) {
+      roll -= weights[wKeys[k]];
+      if (roll <= 0) { pick = wKeys[k]; break; }
+    }
+    if (!pick) pick = wKeys[0];
+
+    var plan = { kind: pick, overrides: {} };
+    if (pick === 'bulwark_aura') {
+      var hostType = isSynergyTypeAvailable('shieldbearer', 1) ? 'shieldbearer' : 'anchor';
+      plan.overrides[0] = { unitType: hostType, synergyMeta: { kind: 'bulwark_host', bandKey: eff.bandKey, plannedFrozen: eff.frozen } };
+    } else if (pick === 'soul_bond_pair') {
+      var pair = pickSynergyBondPairTypes(eff.bandKey, tideSnap.phaseId);
+      if (!pair) {
+        state.synergyFx.waveTags.nonSynergyPacks++;
+        if (bandFx) bandFx.nonSynergyWavePacks++;
+        return null;
+      }
+      var gid = state.synergy.nextBondGroupId++;
+      var off = SYNERGY_CONFIG.bond.spawnOffsetPx * 0.5;
+      var perpX = (anchor.side === 0 || anchor.side === 2) ? off : 0;
+      var perpY = (anchor.side === 1 || anchor.side === 3) ? off : 0;
+      plan.overrides[0] = {
+        unitType: pair[0],
+        sx: clamp(anchor.x - perpX, -24, W + 24),
+        sy: clamp(anchor.y - perpY, -24, H + 24),
+        ex: clamp(anchor.edgeX - perpX, 8, W - 8),
+        ey: clamp(anchor.edgeY - perpY, 8, H - 8),
+        synergyMeta: { kind: 'soul_bond', bondGroupId: gid, slot: 0, bandKey: eff.bandKey, plannedFrozen: eff.frozen }
+      };
+      plan.overrides[1] = {
+        unitType: pair[1],
+        sx: clamp(anchor.x + perpX, -24, W + 24),
+        sy: clamp(anchor.y + perpY, -24, H + 24),
+        ex: clamp(anchor.edgeX + perpX, 8, W - 8),
+        ey: clamp(anchor.edgeY + perpY, 8, H - 8),
+        synergyMeta: { kind: 'soul_bond', bondGroupId: gid, slot: 1, bandKey: eff.bandKey, plannedFrozen: eff.frozen }
+      };
+    } else if (pick === 'death_frenzy') {
+      var fType = pickSynergyFrenzySourceType();
+      if (!fType) {
+        state.synergyFx.waveTags.nonSynergyPacks++;
+        if (bandFx) bandFx.nonSynergyWavePacks++;
+        return null;
+      }
+      plan.overrides[0] = { unitType: fType, synergyMeta: { kind: 'frenzy_source', bandKey: eff.bandKey, plannedFrozen: eff.frozen } };
+    } else if (pick === 'phalanx_volley') {
+      var phTypes = pickSynergyPhalanxTypes(tideSnap.phaseId);
+      if (!phTypes) {
+        state.synergyFx.waveTags.nonSynergyPacks++;
+        if (bandFx) bandFx.nonSynergyWavePacks++;
+        return null;
+      }
+      var fid = state.synergy.nextFormationId++;
+      var pSideX = (anchor.side === 0 || anchor.side === 2) ? SYNERGY_CONFIG.phalanx.wingOffsetSide : 0;
+      var pSideY = (anchor.side === 1 || anchor.side === 3) ? SYNERGY_CONFIG.phalanx.wingOffsetSide : 0;
+      plan.overrides[0] = {
+        unitType: phTypes.core,
+        sx: clamp(anchor.x, -24, W + 24),
+        sy: clamp(anchor.y, -24, H + 24),
+        ex: clamp(anchor.edgeX, 8, W - 8),
+        ey: clamp(anchor.edgeY, 8, H - 8),
+        synergyMeta: { kind: 'phalanx', formationId: fid, role: 'core', variant: phTypes.variant, bandKey: eff.bandKey, plannedFrozen: eff.frozen }
+      };
+      plan.overrides[1] = {
+        unitType: phTypes.wingLeft,
+        sx: clamp(anchor.x - pSideX, -24, W + 24),
+        sy: clamp(anchor.y - pSideY, -24, H + 24),
+        ex: clamp(anchor.edgeX - pSideX, 8, W - 8),
+        ey: clamp(anchor.edgeY - pSideY, 8, H - 8),
+        synergyMeta: { kind: 'phalanx', formationId: fid, role: 'wing_left', variant: phTypes.variant, bandKey: eff.bandKey, plannedFrozen: eff.frozen }
+      };
+      plan.overrides[2] = {
+        unitType: phTypes.wingRight,
+        sx: clamp(anchor.x + pSideX, -24, W + 24),
+        sy: clamp(anchor.y + pSideY, -24, H + 24),
+        ex: clamp(anchor.edgeX + pSideX, 8, W - 8),
+        ey: clamp(anchor.edgeY + pSideY, 8, H - 8),
+        synergyMeta: { kind: 'phalanx', formationId: fid, role: 'wing_right', variant: phTypes.variant, bandKey: eff.bandKey, plannedFrozen: eff.frozen }
+      };
+      for (var esc = 3; esc < slots; esc++) {
+        plan.overrides[esc] = { unitType: 'chaser', synergyMeta: null };
+      }
+    }
+
+    state.synergy.lastTriggerAt = state.time;
+    state.synergyFx.waveTags.synergyPacks++;
+    state.synergyFx.waveTags.activeWaveNow = true;
+    if (bandFx) bandFx.synergyWavePacks++;
+    return plan;
+  }
+
+  function attachSynergyOnSpawn(e, meta) {
+    if (!e || !meta || !isSynergyLegalEnemy(e)) return false;
+    var bandKey = meta.bandKey || getSynergyBandKey(state.time);
+    var bandFx = state.synergyFx.byBand[bandKey];
+    if (!meta.debugBypassGuard) {
+      if (bandKey === 'm1_0_60' || (!meta.bandKey && state.time < SYNERGY_CONFIG.minute1EndSec)) {
+        state.synergyFx.m1Violations++;
+      }
+      var plannedFrozen = (bandKey === 'm2c_117_120' || bandKey === 'm3_boss_120_180') ||
+        (meta.plannedFrozen === true) ||
+        (!meta.bandKey && isSynergyFrozen(state.time));
+      if (plannedFrozen) {
+        state.synergyFx.freezeViolations++;
+      }
+    }
+    e.synergySpawnTime = state.time;
+
+    if (meta.kind === 'bulwark_host') {
+      e.synergyKind = 'bulwark_host';
+      e.bulwarkCd = SYNERGY_CONFIG.bulwark.initialCd;
+      e.bulwarkWindup = 0;
+      e.bulwarkPulseFx = 0;
+      e.bulwarkUnbalanceDur = 0;
+      e.bulwarkActive = false;
+      e.bulwarkClusterIds = [];
+      state.synergyFx.bulwark.hostsSpawned++;
+      if (bandFx) bandFx.spawned++;
+      return true;
+    }
+    if (meta.kind === 'frenzy_source') {
+      if (e.isMini) return false;
+      e.synergyKind = 'frenzy_source';
+      e.frenzyClusterCount = 0;
+      e.frenzyClusterMax = 0;
+      state.synergyFx.frenzy.sourcesSpawned++;
+      if (bandFx) bandFx.spawned++;
+      return true;
+    }
+    if (meta.kind === 'soul_bond' && meta.bondGroupId > 0) {
+      e.bondGroupId = meta.bondGroupId;
+      var pend = state.synergy.pendingBonds[meta.bondGroupId];
+      if (!pend) {
+        state.synergy.pendingBonds[meta.bondGroupId] = { firstId: e.id, bandKey: bandKey };
+      } else {
+        delete state.synergy.pendingBonds[meta.bondGroupId];
+        var partner = findSynergyEnemyById(pend.firstId);
+        if (partner && isSynergyLegalEnemy(partner)) {
+          e.bondPartnerId = partner.id;
+          partner.bondPartnerId = e.id;
+          e.bondState = 'bonded';
+          partner.bondState = 'bonded';
+          state.synergyFx.bond.pairsSpawned++;
+          if (bandFx) bandFx.spawned++;
+        } else {
+          // Partner already died or failed — prevent orphan bonded state
+          e.bondGroupId = 0;
+          e.bondPartnerId = 0;
+          e.bondState = '';
+        }
+      }
+      return true;
+    }
+    if (meta.kind === 'phalanx' && meta.formationId > 0) {
+      var form = findFormationById(meta.formationId);
+      if (!form) {
+        form = {
+          id: meta.formationId,
+          variant: meta.variant || 'shieldwall',
+          coreId: 0,
+          wingLeftId: 0,
+          wingRightId: 0,
+          state: 'marching',
+          cd: SYNERGY_CONFIG.phalanx.initialCd,
+          timer: 0,
+          aimDirX: 0,
+          aimDirY: 1,
+          volleysFired: 0,
+          spawnedAt: state.time,
+          coreSpawnedAt: state.time,
+          wingsKilledBeforeCore: 0,
+          bandKey: bandKey,
+          counted: false
+        };
+        state.synergy.formations.push(form);
+      }
+      e.formationId = form.id;
+      e.formationRole = meta.role;
+      if (meta.role === 'core') {
+        form.coreId = e.id;
+        form.coreSpawnedAt = state.time;
+      } else if (meta.role === 'wing_left') {
+        form.wingLeftId = e.id;
+      } else if (meta.role === 'wing_right') {
+        form.wingRightId = e.id;
+      }
+      if (!form.counted && form.coreId > 0 && (form.wingLeftId > 0 || form.wingRightId > 0)) {
+        form.counted = true;
+        state.synergyFx.phalanx.spawned++;
+        if (bandFx) bandFx.spawned++;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function cleanupOrphanPendingSynergy(sw) {
+    if (!sw || !sw.synergyMeta) return;
+    var sm = sw.synergyMeta;
+    if (sm.kind === 'soul_bond' && sm.bondGroupId > 0) {
+      var pend = state.synergy.pendingBonds[sm.bondGroupId];
+      if (pend) {
+        var first = findSynergyEnemyById(pend.firstId);
+        if (first) {
+          first.bondGroupId = 0;
+          first.bondPartnerId = 0;
+          first.bondState = '';
+        }
+        delete state.synergy.pendingBonds[sm.bondGroupId];
+      }
+    } else if (sm.kind === 'phalanx' && sm.formationId > 0 && sm.role === 'core') {
+      breakFormationById(sm.formationId, 'orphan');
+    }
+  }
+
+  function clearBulwarkShield(e) {
+    if (!e || e.bulwarkSourceId <= 0) return;
+    e.shieldHp = 0;
+    e.bulwarkSourceId = 0;
+    e.bulwarkShieldTimer = 0;
+    e.bulwarkShieldMax = 0;
+  }
+
+  function shatterBulwarkByHost(hostId, hx, hy, reason) {
+    if (!hostId || hostId <= 0) return 0;
+    var shatteredCount = 0;
+    var shatteredAmt = 0;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var ally = enemyPool.items[i];
+      if (ally.bulwarkSourceId === hostId) {
+        if (ally.shieldHp > 0) {
+          shatteredCount++;
+          shatteredAmt += ally.shieldHp;
+          spawnParticles(ally.x, ally.y, 4, '#5CE1FF', 50, 140, 2.5, 4, { decorative: true });
+          spawnRingFx(ally.x, ally.y, ally.radius + 10, '#5CE1FF', 0.22, 3, 'ring');
+        }
+        clearBulwarkShield(ally);
+      }
+    }
+    if (shatteredCount > 0) {
+      state.synergyFx.bulwark.shatteredByHostKill += shatteredCount;
+      state.synergyFx.bulwark.shatteredShieldAmt += Math.round(shatteredAmt);
+      spawnRingFx(hx, hy, SYNERGY_CONFIG.bulwark.radius * 0.72, '#5CE1FF', 0.30, 4, 'ring');
+      AudioEngine.playSfx('wallHit', 2, { rate: 1.35, rand: fxRng() });
+    }
+    return shatteredCount;
+  }
+
+  function updateBulwarkAuras(dt) {
+    var cfg = SYNERGY_CONFIG.bulwark;
+    var r2 = cfg.radius * cfg.radius;
+    // 1) Decay ally bulwark shields & enforce aegis_bell mutex
+    for (var i = 0; i < enemyPool.count; i++) {
+      var a = enemyPool.items[i];
+      if (a.bulwarkSourceId > 0) {
+        if (a.aegisLinked || !isSynergyLegalEnemy(a)) {
+          clearBulwarkShield(a);
+          continue;
+        }
+        a.bulwarkShieldTimer -= dt;
+        if (a.bulwarkShieldTimer <= 0 || a.shieldHp <= 0) {
+          clearBulwarkShield(a);
+        }
+      }
+    }
+    // 2) Update living bulwark hosts
+    for (var hi = 0; hi < enemyPool.count; hi++) {
+      var h = enemyPool.items[hi];
+      if (h.synergyKind !== 'bulwark_host' || h.hp <= 0) continue;
+      if (h.bulwarkPulseFx > 0) h.bulwarkPulseFx = Math.max(0, h.bulwarkPulseFx - dt);
+      if (!h.bulwarkActive) {
+        if ((h.x > 16 && h.x < W - 16 && h.y > 76 && h.y < H - 16) || (state.time - h.synergySpawnTime >= cfg.entryDelaySec)) {
+          h.bulwarkActive = true;
+        } else {
+          continue;
+        }
+      }
+      // Unbalance break check (> 0.50s continuous unbalance shatters host's shields)
+      if (h.unbalanceTimer > 0) {
+        h.bulwarkUnbalanceDur += dt;
+        h.bulwarkWindup = 0;
+        if (h.bulwarkUnbalanceDur >= cfg.unbalanceBreakSec) {
+          shatterBulwarkByHost(h.id, h.x, h.y, 'unbalance');
+          h.bulwarkUnbalanceDur = 0;
+          h.bulwarkCd = cfg.pulseCd;
+        }
+        continue;
+      } else {
+        h.bulwarkUnbalanceDur = 0;
+      }
+      if (h.bulwarkWindup > 0) {
+        h.bulwarkWindup -= dt;
+        if (h.bulwarkWindup <= 0) {
+          h.bulwarkWindup = 0;
+          h.bulwarkCd = cfg.pulseCd;
+          h.bulwarkPulseFx = cfg.pulseFxSec;
+          // Scan up to maxAllies closest legal allies within radius
+          var cands = [];
+          for (var j = 0; j < enemyPool.count; j++) {
+            var cand = enemyPool.items[j];
+            if (cand === h || cand.id === h.id) continue;
+            if (!isSynergyLegalEnemy(cand)) continue;
+            if (cand.synergyKind === 'bulwark_host') continue;
+            if (cand.aegisLinked) continue; // Mutex with aegis_bell
+            if (cand.bondEmpoweredTimer > 0 && cand.shieldHp > 0 && cand.bulwarkSourceId <= 0) continue; // Do not overwrite soul_bond empowered shield
+            var dx = cand.x - h.x;
+            var dy = cand.y - h.y;
+            var d2 = dx * dx + dy * dy;
+            if (d2 <= r2) {
+              cands.push({ enemy: cand, d2: d2 });
+            }
+          }
+          cands.sort(function (u, v) {
+            if (u.d2 !== v.d2) return u.d2 - v.d2;
+            return u.enemy.id - v.enemy.id;
+          });
+          var lim = Math.min(cfg.maxAllies, cands.length);
+          var grantedAny = 0;
+          if (!h.bulwarkClusterIds) h.bulwarkClusterIds = [];
+          h.bulwarkClusterIds.length = 0;
+          for (var k = 0; k < lim; k++) {
+            var ally = cands[k].enemy;
+            var grant = Math.max(cfg.shieldMin, Math.round(ally.maxHp * cfg.shieldFrac));
+            var prevShield = ally.shieldHp || 0;
+            var netGrant = Math.max(0, grant - prevShield);
+            if (netGrant > 0) {
+              ally.shieldHp = prevShield + netGrant;
+            }
+            ally.bulwarkSourceId = h.id;
+            ally.bulwarkShieldTimer = cfg.shieldDuration;
+            ally.bulwarkShieldMax = Math.max(grant, ally.shieldHp);
+            h.bulwarkClusterIds.push(ally.id);
+            grantedAny += netGrant;
+            state.synergy.arcs.push({
+              x1: h.x, y1: h.y, x2: ally.x, y2: ally.y,
+              color: '#5CE1FF', outline: '#0D1B2A',
+              life: cfg.arcFxSec, maxLife: cfg.arcFxSec, jagged: false
+            });
+          }
+          state.synergyFx.bulwark.pulses++;
+          state.synergyFx.bulwark.shieldGranted += grantedAny;
+          if (lim > 0) {
+            var bFx = state.synergyFx.byBand[getSynergyBandKey(state.time)];
+            if (bFx) bFx.triggered++;
+          }
+          AudioEngine.playSfx('wallDeploy', 3, { rate: 0.85, vol: 0.7, rand: fxRng() });
+        }
+      } else {
+        h.bulwarkCd -= dt;
+        if (h.bulwarkCd <= 0) {
+          h.bulwarkWindup = cfg.windupSec;
+        }
+      }
+    }
+  }
+
+  function updateSoulBonds(dt) {
+    var cfg = SYNERGY_CONFIG.bond;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.hp <= 0) continue;
+      if (e.bondState === 'grace') {
+        e.bondGraceTimer -= dt;
+        if (e.bondGraceTimer <= 0) {
+          e.bondGraceTimer = 0;
+          e.bondState = 'empowered';
+          e.bondEmpoweredTimer = cfg.empowerSec;
+          var empShield = Math.max(12, Math.round(e.maxHp * cfg.empowerShieldFrac));
+          // Detach any prior bulwark shield ownership so bulwark expiry/shatter never wipes soul_bond shield
+          e.bulwarkSourceId = 0;
+          e.bulwarkShieldTimer = 0;
+          e.bulwarkShieldMax = 0;
+          e.shieldHp = Math.max(e.shieldHp || 0, empShield);
+          state.synergyFx.bond.empowersTriggered++;
+          state.synergyFx.bond.pairsResolved++;
+          var bFx = state.synergyFx.byBand[getSynergyBandKey(state.time)];
+          if (bFx) bFx.triggered++;
+          spawnRingFx(e.x, e.y, e.radius + 26, '#C77DFF', 0.34, 4.5, 'ring');
+          spawnRingFx(e.x, e.y, e.radius + 16, '#FFB84D', 0.26, 3, 'ring');
+          spawnParticles(e.x, e.y, 8, '#FFB84D', 45, 135, 2.5, 4.5, { decorative: true });
+          AudioEngine.playSfx('eliteBell', 2, { rate: 0.85, vol: 0.8 });
+        }
+      } else if (e.bondState === 'empowered') {
+        e.bondEmpoweredTimer -= dt;
+        if (e.bondEmpoweredTimer <= 0) {
+          e.bondEmpoweredTimer = 0;
+          e.bondState = '';
+          e.bondPartnerId = 0;
+          e.bondGroupId = 0;
+        }
+      }
+    }
+  }
+
+  function updateDeathFrenzyState(dt) {
+    var cfg = SYNERGY_CONFIG.frenzy;
+    var r2 = cfg.radius * cfg.radius;
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.hp <= 0) continue;
+      if (e.frenzyTimer > 0) {
+        e.frenzyTimer = Math.max(0, e.frenzyTimer - dt);
+      }
+      if (e.frenzyUnstoppableTimer > 0) {
+        e.frenzyUnstoppableTimer = Math.max(0, e.frenzyUnstoppableTimer - dt);
+      }
+      if (e.synergyKind === 'frenzy_source') {
+        var cnt = 0;
+        for (var j = 0; j < enemyPool.count; j++) {
+          if (i === j) continue;
+          var o = enemyPool.items[j];
+          if (!isSynergyLegalEnemy(o)) continue;
+          if (o.synergyKind === 'frenzy_source' || o.frenzyTimer > 0) continue;
+          var dx = o.x - e.x;
+          var dy = o.y - e.y;
+          if (dx * dx + dy * dy <= r2) cnt++;
+        }
+        e.frenzyClusterCount = cnt;
+        if (cnt > e.frenzyClusterMax) e.frenzyClusterMax = cnt;
+      }
+    }
+  }
+
+  function triggerDeathFrenzy(ex, ey, sourceId) {
+    var cfg = SYNERGY_CONFIG.frenzy;
+    var r2 = cfg.radius * cfg.radius;
+    var cands = [];
+    for (var i = 0; i < enemyPool.count; i++) {
+      var o = enemyPool.items[i];
+      if (o.id === sourceId) continue;
+      if (!isSynergyLegalEnemy(o)) continue;
+      if (o.synergyKind === 'frenzy_source') continue; // no chain frenzy explosion
+      if (o.frenzyTimer > 0) continue;                 // no refresh stacking
+      var dx = o.x - ex;
+      var dy = o.y - ey;
+      var d2 = dx * dx + dy * dy;
+      if (d2 <= r2) {
+        var prio = cfg.priorityTypes[o.type] ? 0 : 1;
+        cands.push({ enemy: o, prio: prio, d2: d2 });
+      }
+    }
+    if (cands.length === 0) {
+      state.synergyFx.frenzy.isolatedCancels++;
+      state.synergyFx.frenzy.killOrderInCluster.lastOrIsolated++;
+      spawnRingFx(ex, ey, 46, '#9AA0A6', 0.28, 3, 'ring');
+      AudioEngine.playSfx('furnaceLeak', 3, { rate: 1.15, vol: 0.65, rand: fxRng() });
+      return 0;
+    }
+    cands.sort(function (a, b) {
+      if (a.prio !== b.prio) return a.prio - b.prio;
+      if (a.d2 !== b.d2) return a.d2 - b.d2;
+      return a.enemy.id - b.enemy.id;
+    });
+    var lim = Math.min(cfg.maxAllies, cands.length);
+    for (var k = 0; k < lim; k++) {
+      var target = cands[k].enemy;
+      target.frenzyTimer = cfg.durationSec;
+      target.frenzyUnstoppableTimer = cfg.unstoppableSec;
+      state.synergy.arcs.push({
+        x1: ex, y1: ey, x2: target.x, y2: target.y,
+        color: '#FF5436', outline: '#240A06',
+        life: cfg.arcFxSec, maxLife: cfg.arcFxSec, jagged: true
+      });
+    }
+    state.synergyFx.frenzy.triggered++;
+    state.synergyFx.frenzy.alliesBuffed += lim;
+    if (lim >= 3) state.synergyFx.frenzy.killOrderInCluster.first++;
+    else state.synergyFx.frenzy.killOrderInCluster.mid++;
+    var bFx = state.synergyFx.byBand[getSynergyBandKey(state.time)];
+    if (bFx) bFx.triggered++;
+    spawnRingFx(ex, ey, cfg.radius, '#FF5436', 0.35, 4.5, 'ring');
+    spawnParticles(ex, ey, 8, '#FF5436', 55, 160, 2.5, 4.5, { decorative: true });
+    AudioEngine.playSfx('explosion', 2, { rate: 1.35, vol: 0.72 });
+    return lim;
+  }
+
+  function breakFormation(f, reason) {
+    if (!f || f.state === 'broken') return;
+    f.state = 'broken';
+    var cfg = SYNERGY_CONFIG.phalanx;
+    var core = findSynergyEnemyById(f.coreId);
+    var wl = findSynergyEnemyById(f.wingLeftId);
+    var wr = findSynergyEnemyById(f.wingRightId);
+    var cx = core ? core.x : (wl ? wl.x : (wr ? wr.x : W * 0.5));
+    var cy = core ? core.y : (wl ? wl.y : (wr ? wr.y : H * 0.5));
+
+    if (core && core.formationId === f.id) {
+      core.formationId = 0;
+      core.formationRole = '';
+    }
+    var wings = [wl, wr];
+    for (var wi = 0; wi < wings.length; wi++) {
+      var w = wings[wi];
+      if (!w || w.hp <= 0 || w.formationId !== f.id) continue;
+      w.formationId = 0;
+      w.formationRole = '';
+      w.phalanxLungeTimer = 0;
+      if (reason !== 'orphan') {
+        w.phalanxPanicTimer = cfg.panicSec;
+      }
+    }
+    if (reason !== 'orphan' && f.counted) {
+      if (f.volleysFired === 0) state.synergyFx.phalanx.brokenBeforeFirstVolley++;
+      if (reason === 'unbalance') state.synergyFx.phalanx.brokenByUnbalance++;
+      for (var d = 0; d < 6; d++) {
+        var ang = (d / 6) * Math.PI * 2 + 0.3;
+        state.synergy.debris.push({
+          x: cx + Math.cos(ang) * 14,
+          y: cy + Math.sin(ang) * 14,
+          vx: Math.cos(ang) * 95,
+          vy: Math.sin(ang) * 95,
+          ang: ang,
+          life: cfg.debrisFxSec,
+          maxLife: cfg.debrisFxSec
+        });
+      }
+      AudioEngine.playSfx('sundialTick', 2, { rate: 1.25, vol: 0.8 });
+    }
+  }
+
+  function breakFormationById(fid, reason) {
+    var f = findFormationById(fid);
+    if (f) breakFormation(f, reason);
+  }
+
+  function spawnPhalanxVolleyBullet(x, y, vx, vy, damage) {
+    var b = eBulletPool.alloc();
+    if (!b) return null;
+    b.x = x;
+    b.y = y;
+    b.vx = vx;
+    b.vy = vy;
+    b.damage = damage;
+    b.radius = 6;
+    b.life = 3.4;
+    b.kind = 'phalanx';
+    b.ownerId = 0;
+    b.bounceLeft = 0;
+    b.bounced = false;
+    b.synergySourceKind = 'phalanx_volley';
+    b.noMutatorBounce = true;
+    return b;
+  }
+
+  function updateFormations(dt) {
+    var cfg = SYNERGY_CONFIG.phalanx;
+    var p = state.player;
+    // Decay panic & lunge timers
+    for (var ei = 0; ei < enemyPool.count; ei++) {
+      var en = enemyPool.items[ei];
+      if (en.phalanxPanicTimer > 0) en.phalanxPanicTimer = Math.max(0, en.phalanxPanicTimer - dt);
+      if (en.phalanxLungeTimer > 0) en.phalanxLungeTimer = Math.max(0, en.phalanxLungeTimer - dt);
+    }
+
+    var list = state.synergy.formations;
+    for (var i = list.length - 1; i >= 0; i--) {
+      var f = list[i];
+      if (f.state === 'broken') {
+        list.splice(i, 1);
+        continue;
+      }
+      var core = findSynergyEnemyById(f.coreId);
+      var wl = findSynergyEnemyById(f.wingLeftId);
+      var wr = findSynergyEnemyById(f.wingRightId);
+      var livingWings = [];
+      if (wl && wl.hp > 0 && wl.formationId === f.id) livingWings.push(wl);
+      if (wr && wr.hp > 0 && wr.formationId === f.id) livingWings.push(wr);
+
+      // Still waiting for spawn warnings to materialize?
+      var pendingMembers = false;
+      for (var w = 0; w < spawnWarnPool.count; w++) {
+        var sm = spawnWarnPool.items[w].synergyMeta;
+        if (sm && sm.kind === 'phalanx' && sm.formationId === f.id) { pendingMembers = true; break; }
+      }
+      if (!core || core.hp <= 0) {
+        if (!pendingMembers) {
+          breakFormation(f, 'core_dead');
+          list.splice(i, 1);
+        }
+        continue;
+      }
+      if (core.unbalanceTimer > 0) {
+        breakFormation(f, 'unbalance');
+        list.splice(i, 1);
+        continue;
+      }
+      if (livingWings.length === 0) {
+        if (!pendingMembers) {
+          breakFormation(f, 'wings_dead');
+          list.splice(i, 1);
+        }
+        continue;
+      }
+
+      if (f.state === 'marching') {
+        f.cd -= dt;
+        var coreInArena = (core.x > 16 && core.x < W - 16 && core.y > 76 && core.y < H - 16);
+        if (f.cd <= 0 && coreInArena) {
+          var anyNearWing = false;
+          for (var lw = 0; lw < livingWings.length; lw++) {
+            if (Math.hypot(livingWings[lw].x - core.x, livingWings[lw].y - core.y) <= cfg.volleyRequireRange) {
+              anyNearWing = true;
+              break;
+            }
+          }
+          if (anyNearWing) {
+            f.state = 'telegraph';
+            f.timer = cfg.telegraphSec;
+            var adx = p.x - core.x;
+            var ady = p.y - core.y;
+            var ad = Math.hypot(adx, ady) || 1;
+            f.aimDirX = adx / ad;
+            f.aimDirY = ady / ad;
+            AudioEngine.playSfx('eliteDomino', 2, { rate: 1.35, vol: 0.72 });
+          } else {
+            f.cd = 0.35;
+          }
+        }
+      } else if (f.state === 'telegraph') {
+        f.timer -= dt;
+        if (f.timer <= 0) {
+          f.state = 'execute';
+          f.timer = cfg.executeSec;
+          f.volleysFired++;
+          state.synergyFx.phalanx.volleysFired++;
+          var bFx = state.synergyFx.byBand[getSynergyBandKey(state.time)];
+          if (bFx) bFx.triggered++;
+
+          // Lead angle incorporating player velocity direction
+          var leadX = p.x + (p.vx || 0) * 0.22;
+          var leadY = p.y + (p.vy || 0) * 0.22;
+          var tierIdx = Math.min(2, Math.max(0, getSynergyTierKey() - 1));
+          var volleyDmg = cfg.volleyDmgByTier[tierIdx];
+          var spreadRad = (cfg.volleySpreadDeg * Math.PI) / 180;
+          var pincerRad = (cfg.pincerAngleDeg * Math.PI) / 180;
+
+          for (var wi2 = 0; wi2 < livingWings.length; wi2++) {
+            var wing = livingWings[wi2];
+            if (Math.hypot(wing.x - core.x, wing.y - core.y) > cfg.detachDist) continue;
+            var sign = (wing.formationRole === 'wing_left') ? -1 : 1;
+            var baseAng = Math.atan2(leadY - wing.y, leadX - wing.x);
+            if (wing.type === 'spitter' || wing.type === 'kiter') {
+              var shotAng = baseAng + sign * spreadRad;
+              spawnPhalanxVolleyBullet(
+                wing.x, wing.y,
+                Math.cos(shotAng) * cfg.volleyBulletSpeed,
+                Math.sin(shotAng) * cfg.volleyBulletSpeed,
+                volleyDmg
+              );
+              AudioEngine.playSfx('enemyShoot', 3, { rate: 1.15, rand: fxRng() });
+            } else {
+              var lungeAng = baseAng + sign * pincerRad;
+              wing.phalanxLungeTimer = cfg.pincerLungeSec;
+              wing.phalanxLungeDirX = Math.cos(lungeAng);
+              wing.phalanxLungeDirY = Math.sin(lungeAng);
+            }
+          }
+        }
+      } else if (f.state === 'execute') {
+        f.timer -= dt;
+        if (f.timer <= 0) {
+          f.state = 'marching';
+          f.cd = cfg.volleyCd;
+        }
+      }
+    }
+  }
+
+  function updateSynergyFxVisuals(dt) {
+    var arcs = state.synergy.arcs;
+    for (var i = arcs.length - 1; i >= 0; i--) {
+      arcs[i].life -= dt;
+      if (arcs[i].life <= 0) arcs.splice(i, 1);
+    }
+    var deb = state.synergy.debris;
+    for (var j = deb.length - 1; j >= 0; j--) {
+      deb[j].life -= dt;
+      deb[j].x += deb[j].vx * dt;
+      deb[j].y += deb[j].vy * dt;
+      if (deb[j].life <= 0) deb.splice(j, 1);
+    }
+  }
+
+  function updateSynergySystems(dt) {
+    updateBulwarkAuras(dt);
+    updateSoulBonds(dt);
+    updateDeathFrenzyState(dt);
+    updateFormations(dt);
+    updateSynergyFxVisuals(dt);
+    var active = countActiveSynergies();
+    state.synergyFx.waveTags.activeWaveNow = active.total > 0;
+  }
+
+  function onSynergyEnemyKilled(e, opts) {
+    if (!e) return;
+    var selfDestruct = !!(opts && opts.selfDestruct);
+
+    // 1) bulwark_host death: shatter shields + TTL + kill order
+    if (e.synergyKind === 'bulwark_host') {
+      shatterBulwarkByHost(e.id, e.x, e.y, 'host_dead');
+      var ttlB = Math.max(0, state.time - (e.synergySpawnTime || state.time));
+      state.synergyFx.bulwark.hostTtlSum = Number((state.synergyFx.bulwark.hostTtlSum + ttlB).toFixed(3));
+      state.synergyFx.bulwark.hostKills++;
+      var aliveCluster = 0;
+      var totalCluster = e.bulwarkClusterIds ? e.bulwarkClusterIds.length : 0;
+      if (totalCluster > 0) {
+        for (var ci = 0; ci < totalCluster; ci++) {
+          if (findSynergyEnemyById(e.bulwarkClusterIds[ci])) aliveCluster++;
+        }
+      }
+      if (totalCluster === 0 || aliveCluster === 0) state.synergyFx.bulwark.killOrder.hostLast++;
+      else if (aliveCluster === totalCluster) state.synergyFx.bulwark.killOrder.hostFirst++;
+      else state.synergyFx.bulwark.killOrder.hostMid++;
+    }
+
+    // 2) soul_bond_pair death: grace window OR 0.80s sync kill
+    if (e.bondGroupId > 0) {
+      if (state.synergy.pendingBonds[e.bondGroupId] && state.synergy.pendingBonds[e.bondGroupId].firstId === e.id) {
+        delete state.synergy.pendingBonds[e.bondGroupId];
+      }
+      if (e.bondState === 'grace') {
+        // Partner died < 0.80s ago -> Sync Kill («双断!»)
+        state.synergyFx.bond.syncKills++;
+        state.synergyFx.bond.pairsResolved++;
+        if (e.bondPartnerDiedAt >= 0) {
+          state.synergyFx.bond.killGapSumSec = Number((state.synergyFx.bond.killGapSumSec + Math.max(0, state.time - e.bondPartnerDiedAt)).toFixed(3));
+        }
+        spawnRingFx(e.x, e.y, 44, '#E8ECF2', 0.30, 3.5, 'ring');
+        spawnParticles(e.x, e.y, 6, '#E8ECF2', 55, 145, 2, 4, { decorative: true });
+        spawnDmgNum(e.x, e.y - e.radius - 14, '双断！', false, -1, 'pickup');
+        AudioEngine.playSfx('siphonSnap', 2, { rate: 1.1 });
+      } else if (e.bondState === 'bonded' && e.bondPartnerId > 0) {
+        var partner = findSynergyEnemyById(e.bondPartnerId);
+        if (partner && partner.hp > 0 && partner.bondState === 'bonded') {
+          partner.bondState = 'grace';
+          partner.bondGraceTimer = SYNERGY_CONFIG.bond.graceSec;
+          partner.bondSrcX = e.x;
+          partner.bondSrcY = e.y;
+          partner.bondPartnerDiedAt = state.time;
+          AudioEngine.playSfx('siphonHum', 2, { rate: 1.2, vol: 0.75 });
+          // Hetero pair kill-order telemetry
+          if (e.type !== partner.type) {
+            var rMap = SYNERGY_CONFIG.bond.threatRank;
+            var myRank = rMap[e.type] || 1;
+            var pRank = rMap[partner.type] || 1;
+            if (myRank > pRank) state.synergyFx.bond.heteroKillOrder.highThreatFirst++;
+            else if (myRank < pRank) state.synergyFx.bond.heteroKillOrder.lowThreatFirst++;
+          }
+        }
+      }
+    }
+
+    // 3) death_frenzy source death (ONLY when killed by player, NOT on bomber self-destruct)
+    if (e.synergyKind === 'frenzy_source') {
+      var ttlF = Math.max(0, state.time - (e.synergySpawnTime || state.time));
+      state.synergyFx.frenzy.sourceTtlSum = Number((state.synergyFx.frenzy.sourceTtlSum + ttlF).toFixed(3));
+      state.synergyFx.frenzy.sourceKills++;
+      if (!selfDestruct) {
+        triggerDeathFrenzy(e.x, e.y, e.id);
+      }
+    }
+
+    // 4) phalanx_volley member death
+    if (e.formationId > 0) {
+      var form = findFormationById(e.formationId);
+      if (form && form.state !== 'broken') {
+        if (e.formationRole === 'core') {
+          var ttlP = Math.max(0, state.time - (form.coreSpawnedAt || e.synergySpawnTime || state.time));
+          state.synergyFx.phalanx.coreTtlSum = Number((state.synergyFx.phalanx.coreTtlSum + ttlP).toFixed(3));
+          state.synergyFx.phalanx.coreKills++;
+          if (form.wingsKilledBeforeCore === 0) state.synergyFx.phalanx.killOrder.coreFirst++;
+          else state.synergyFx.phalanx.killOrder.wingFirst++;
+          breakFormation(form, 'core_dead');
+        } else {
+          form.wingsKilledBeforeCore++;
+          var otherWingId = (e.formationRole === 'wing_left') ? form.wingRightId : form.wingLeftId;
+          var otherWing = findSynergyEnemyById(otherWingId);
+          if (!otherWing || otherWing.hp <= 0) {
+            breakFormation(form, 'wings_dead');
+          }
+        }
+      }
+    }
+  }
+
+  function onSynergyPlayerHit(hpLost, sourceKind) {
+    if (!hpLost || hpLost <= 0 || !sourceKind) return;
+    var bFx = state.synergyFx.byBand[getSynergyBandKey(state.time)];
+    if (bFx) bFx.playerHpLost = Number((bFx.playerHpLost + hpLost).toFixed(2));
+    if (sourceKind === 'soul_bond_pair') {
+      state.synergyFx.bond.empoweredDmgToPlayer = Number((state.synergyFx.bond.empoweredDmgToPlayer + hpLost).toFixed(2));
+    } else if (sourceKind === 'death_frenzy') {
+      state.synergyFx.frenzy.frenziedDmgToPlayer = Number((state.synergyFx.frenzy.frenziedDmgToPlayer + hpLost).toFixed(2));
+    } else if (sourceKind === 'phalanx_volley') {
+      state.synergyFx.phalanx.volleyHits++;
+      state.synergyFx.phalanx.volleyDmgToPlayer = Number((state.synergyFx.phalanx.volleyDmgToPlayer + hpLost).toFixed(2));
+    }
+    state.synergyFx.deathContext.lastSynergySourceKind = sourceKind;
+    state.synergyFx.deathContext.lastSynergyHitAt = state.time;
+  }
+
+  function onSynergyPlayerDeath() {
+    var active = countActiveSynergies();
+    var dc = state.synergyFx.deathContext;
+    dc.activeSynergyCountAtDeath = active.total;
+    dc.hitBySynergyWithin3s = (state.time - dc.lastSynergyHitAt) <= 3.0;
+    var bFx = state.synergyFx.byBand[getSynergyBandKey(state.time)];
+    if (bFx) bFx.deaths++;
+  }
+
   function updateEnemies(dt) {
     var p = state.player;
     var st = state.stats;
@@ -17750,10 +25667,26 @@
       }
     }
     var wallRangeMul = anyWallAlive ? getWeaponAffixMods('w_wall').rangeMul : 1.0;
+    var evolvedBombtower = anyBombTowerAlive && isWeaponEvolved('w_bombtower');
+    var evolvedVacuum = isWeaponEvolved('w_vacuum');
+    var behModOn = isBehaviorModulesActive();
+    var orbiterIds = null;
+    if (behModOn) {
+      orbiterIds = [];
+      for (var oi0 = 0; oi0 < enemyPool.count; oi0++) {
+        var oe0 = enemyPool.items[oi0];
+        var ob0 = oe0.isElite ? oe0.baseType : oe0.type;
+        if (ob0 === 'orbiter' && !oe0.isMirage && oe0.aiState !== 2 && oe0.aiState !== 3) {
+          orbiterIds.push(oe0.id);
+        }
+      }
+      if (orbiterIds.length > 1) orbiterIds.sort(function (a, b) { return a - b; });
+    }
 
     for (var i = enemyPool.count - 1; i >= 0; i--) {
       var e = enemyPool.items[i];
       if (e.isMirage && e.burrowed) continue;
+      if (e.type === 'boss' && e.bossInvulnTimer > 0) continue;
       if (e.giantHitCd > 0) e.giantHitCd = Math.max(0, e.giantHitCd - dt);
       if (e.orbitHitCd > 0) e.orbitHitCd = Math.max(0, e.orbitHitCd - dt);
       if (e.slashHitCd > 0) e.slashHitCd = Math.max(0, e.slashHitCd - dt);
@@ -17775,7 +25708,14 @@
           spawnRingFx(landX, landY, 24, '#FFD23C', 0.20, 3, 'ring');
           spawnParticles(landX, landY, 4, '#E8A33D', 35, 100, 2, 3.5, { decorative: true });
           if (landDmg > 0) {
-            var landDead = damageEnemy(i, landDmg, landCrit, landKbX, landKbY, { weaponId: 'w_spring' });
+            var springLaunch = e.springLaunch;
+            var landId = e.id;
+            e.springLaunch = null;
+            var landDead = damageEnemy(i, landDmg, landCrit, landKbX, landKbY,
+              { weaponId: 'w_spring', isEvoDerived: !!(springLaunch && springLaunch.relay) });
+            if (springLaunch) state.evo.springLandings.push({
+              x: landX, y: landY, id: landId, damage: landDmg, crit: landCrit, launch: springLaunch
+            });
             if (landDead) continue;
           }
         }
@@ -17788,7 +25728,7 @@
         if (e.burnTickAccum >= 0.50) {
           e.burnTickAccum -= 0.50;
           var burnDmg = Math.max(1, e.burnDps * 0.50);
-          var burnedDead = damageEnemy(i, burnDmg, false, 0, 0, { weaponId: e.burnWeaponId || null, isStatusTick: true });
+          var burnedDead = damageEnemy(i, burnDmg, false, 0, 0, { weaponId: e.burnWeaponId || null, isStatusTick: true, isEvoDerived: !!e.burnIsEvoDerived });
           if (burnedDead) continue;
         }
         if (e.burnTimer <= 0) {
@@ -17811,11 +25751,11 @@
         if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
         if (e.snail.paused !== isUnbalanced) state.hudDirty = true;
         e.snail.paused = isUnbalanced;
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
       }
       if (e.owl) {
         if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
       }
       if (e.lizard) {
         if (e.unbalanceTimer < 1e-9) e.unbalanceTimer = 0;
@@ -17863,7 +25803,16 @@
           targetY = targetDecoy.y;
         }
       }
-      if (!targetDecoy && anyWallAlive && e.type !== 'priest') {
+      if (evolvedBombtower && e.type !== 'boss' && e.type !== 'priest') {
+        var criticalTower = findNearestCriticalBombtower(e.x, e.y);
+        if (criticalTower) {
+          targetDecoy = null;
+          targetBuilding = criticalTower;
+          targetX = criticalTower.x;
+          targetY = criticalTower.y;
+        }
+      }
+      if (!targetDecoy && !targetBuilding && anyWallAlive && e.type !== 'priest') {
         var nearWall = findNearestLivingBuilding('wall', e.x, e.y, 260 * wallRangeMul);
         if (nearWall) {
           targetBuilding = nearWall;
@@ -17894,8 +25843,12 @@
       var nx = dx / dist;
       var ny = dy / dist;
 
-      var auraMul = e.buffedByPriest ? 1.30 : 1.0;
-      var spd = e.speed * e.speedMul * auraMul;
+      var auraMul = Math.max(e.buffedByPriest ? 1.30 : 1.0, e.frenzyTimer > 0 ? SYNERGY_CONFIG.frenzy.speedMul : 1.0);
+      var bondCdMul = e.bondEmpoweredTimer > 0 ? SYNERGY_CONFIG.bond.empowerCdMul : 1.0;
+      var eyeSlow = evolvedVacuum ? getEvoVacuumSlow(e) : 1;
+      var spd = e.speed * e.speedMul * auraMul * eyeSlow;
+      if (e.bondEmpoweredTimer > 0) spd *= SYNERGY_CONFIG.bond.empowerSpeedMul;
+      if (e.phalanxPanicTimer > 0) spd *= SYNERGY_CONFIG.phalanx.panicSpeedMul;
       var behavior = e.isElite ? e.baseType : e.type;
 
       // Decay knockback velocity smoothly
@@ -17903,13 +25856,18 @@
       e.vy *= Math.pow(0.06, dt);
 
       var moveX = 0, moveY = 0;
+      if (e.type === 'boss' && e.actTelegraphs.length && state.phase === 'playing') updateBossActAttacks(e, p);
+      if (state.phase !== 'playing') break;
 
-      if (isUnbalanced || e.isMirage) {
+      if (e.isBossVanguard) {
+        if (updateVanguard(e, dt, p)) continue;
+        if (!e.vanguard.cast) { moveX = nx * spd; moveY = ny * spd; }
+      } else if (isUnbalanced || e.isMirage) {
         // Unbalanced / stunned: halts voluntary movement and AI actions (ROUND4 §1.2)
         moveX = 0;
         moveY = 0;
       } else if (e.spider) {
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) {
           enterBossPhase2(e);
         } else {
           updateSpiderWeave(e, dt, p);
@@ -17931,7 +25889,7 @@
           moveY = ny * spd;
         }
       } else if (e.lizard) {
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') {
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') {
           enterBossPhase2(e);
         } else if (state.phase === 'playing') {
           updateShadeLizard(e, dt, p);
@@ -17940,8 +25898,20 @@
           moveX = nx * spd;
           moveY = ny * spd;
         }
+      } else if (e.antelope && !e.bossRush && e.actTelegraphs.some(function (t) { return t.move === 'ant_charge'; })) {
+        // Hold the charge origin while the locked line is visible.
+        e.vx = e.vy = 0;
+      } else if (e.antelope && e.bossRush) {
+        var rush = e.bossRush;
+        if (state.time <= rush.endsAt + 1e-8) {
+          moveX = rush.x * 380;
+          moveY = rush.y * 380;
+        } else {
+          if (!rush.hit) tideSealWindow('ant_matador', 3);
+          e.bossRush = null;
+        }
       } else if (e.antelope) {
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') {
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') {
           enterBossPhase2(e);
         } else if (state.phase === 'playing') {
           updateWindAntelope(e, dt, p);
@@ -17951,28 +25921,28 @@
           moveY = ny * spd;
         }
       } else if (e.sundial) {
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
         if (state.phase === 'playing') updateSundialMantis(e, dt, p);
         if (!e.sundial.cast) {
           moveX = nx * spd;
           moveY = ny * spd;
         }
       } else if (e.whale) {
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
         if (state.phase === 'playing') updateTideWhale(e, dt, p);
         if (!e.whale.cast) {
           moveX = nx * spd;
           moveY = ny * spd;
         }
       } else if (e.siphon) {
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
         if (state.phase === 'playing') updateSiphonJelly(e, dt, p);
         if (!e.siphon.cast) {
           moveX = nx * spd;
           moveY = ny * spd;
         }
       } else if (e.kirin) {
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70 && state.phase === 'playing') enterBossPhase2(e);
         if (state.phase === 'playing') updateMirrorKirin(e, dt, p);
         if (!e.kirin.cast) {
           moveX = nx * spd;
@@ -17982,10 +25952,14 @@
         var sigMove = updateSignatureElite(e, dt, p, nx, ny, dist, spd);
         moveX = sigMove.moveX;
         moveY = sigMove.moveY;
+      } else if (e.type === 'boss' && !debugBossActDisabled) {
+        var colMove = updateColossusAct(e, dt, nx, ny);
+        moveX = colMove.x;
+        moveY = colMove.y;
       } else if (e.type === 'boss') {
         // Colossus form mechanics.
         var bForm = e.bossForm || 'summon';
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
 
         if (e.aiState === 1) {
           // Telegraphing charge (0.7s; the charge form's chained second
@@ -18037,11 +26011,11 @@
             }
           } else if (bForm === 'barrage') {
             // ROUND 5.10: barrage form — ring barrage in BOTH phases on
-            // the existing per-tier parameter table (Run 1 borrows the
-            // Run 2 row: 8 @ 195, dmg 7, 6.4s; Run 3+: 12 @ 235, dmg 10,
-            // 5.0s); phase 2 adds a same-parameter echo ring 0.45s after
+            // the existing per-tier parameter table (Run 1 uses Run 2 count,
+            // speed and cadence). Damage by run is 6 / 11 / 7.
+            // Phase 2 adds a same-parameter echo ring 0.45s after
             // each main ring. No summon, no charge.
-            var ringRow = state.runIndex >= 3 ? [12, 235, 10, 5.0] : [8, 195, 7, 6.4];
+            var ringRow = state.runIndex >= 3 ? [12, 235, 7, 5.0] : [8, 195, state.runIndex === 1 ? 6 : 11, 6.4];
             // Echo countdown runs BEFORE the main-ring check so the tick
             // that arms the echo does not also drain it (Codex round-510
             // Low: the echo otherwise fires one simulation tick early).
@@ -18090,32 +26064,48 @@
               if (e.bossRingTimer <= 0) {
                 var isR2 = state.runIndex === 2;
                 e.bossRingTimer = isR2 ? 6.4 : 5.0;
-                fireBossRing(e.x, e.y, isR2 ? 8 : 12, isR2 ? 195 : 235, isR2 ? 7 : 10);
+                fireBossRing(e.x, e.y, isR2 ? 8 : 12, isR2 ? 195 : 235, isR2 ? 11 : 7);
               }
             }
           }
         }
       } else if (behavior === 'charger') {
-        // Charger: approach → 0.6s 3-piece telegraph → 460px/s dash for 0.42s → 3s CD (§3)
+        // Charger: mod_charged_dash (surface_dash) — baseline kept intact; reads rising_tide + ambush_surge
+        var chTide = getTideBehaviorMod('charged_dash', e);
         if (e.aiState === 1) {
           e.aiTimer -= dt;
           if (e.aiTimer <= 0) {
             e.aiState = 2;
-            e.aiTimer = 0.42;
+            e.aiTimer = 0.42 * (e.surgeStage === 1 ? 0.60 : 1.0);
           }
         } else if (e.aiState === 2) {
-          moveX = e.dashDirX * 460 * auraMul;
-          moveY = e.dashDirY * 460 * auraMul;
+          moveX = e.dashDirX * 460 * auraMul * chTide.speedMul;
+          moveY = e.dashDirY * 460 * auraMul * chTide.speedMul;
           e.aiTimer -= dt;
           if (e.aiTimer <= 0) {
-            e.aiState = 0;
-            e.aiCooldown = 3.6;
+            if (e.surgeStage === 0 && hasActiveBehaviorMutator('ambush_surge')) {
+              e.surgeStage = 1;
+              e.aiState = 1;
+              e.aiTimer = 0.50;
+              e.windupTotal = 0.50;
+              e.dashDirX = nx;
+              e.dashDirY = ny;
+              AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
+              state.monsterFx.mutatorTriggers.ambush_surge++;
+            } else {
+              var chSurgeCd = e.surgeStage === 1 ? 1.20 : 1.0;
+              e.aiState = 0;
+              e.surgeStage = 0;
+              e.aiCooldown = 3.6 * chTide.cdMul * chSurgeCd * bondCdMul;
+            }
           }
         } else {
           e.aiCooldown -= dt;
           if (dist < 250 && e.aiCooldown <= 0) {
             e.aiState = 1;
+            e.surgeStage = 0;
             e.aiTimer = 0.65;
+            e.windupTotal = 0.65;
             e.dashDirX = nx;
             e.dashDirY = ny;
             AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
@@ -18126,33 +26116,125 @@
           }
         }
       } else if (behavior === 'spitter') {
-        // Keeps ~260px distance, backs off if close, fires magenta orb every 2.7s
-        if (dist > 275) {
-          moveX = nx * spd;
-          moveY = ny * spd;
-        } else if (dist < 200) {
-          moveX = -nx * spd * 0.85;
-          moveY = -ny * spd * 0.85;
+        if (behModOn) {
+          // Wave 1-E: mod_projectile_volley (ranged_shot, windupSec 0.35 -> 0.45 + single magenta aim ray)
+          var spCfg = BEHAVIOR_MODULES.mod_projectile_volley.instances.spitter;
+          var spTide = getTideBehaviorMod('ranged_shot', e);
+          if (e.aiState === 1) {
+            moveX = -ny * spd * 0.30 * e.flankDir;
+            moveY = nx * spd * 0.30 * e.flankDir;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              e.aiState = 0;
+              e.aiCooldown = (spCfg.cooldownSec * spTide.cdMul) / auraMul;
+              var spSpd = spCfg.projSpeed * spTide.speedMul;
+              spawnEnemyBullet(e.x, e.y, Math.cos(e.aimAngle) * spSpd, Math.sin(e.aimAngle) * spSpd, Math.round(spCfg.projDmg * auraMul), {
+                projColor: spCfg.projColor, isFanDart: false, fromOrdinary: true, sourceArchetype: 'ranged_shot'
+              });
+              AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng() });
+            }
+          } else {
+            if (dist > spCfg.bandMax) {
+              moveX = nx * spd; moveY = ny * spd;
+            } else if (dist < spCfg.bandMin) {
+              moveX = -nx * spd * spCfg.backpedalMul; moveY = -ny * spd * spCfg.backpedalMul;
+            } else {
+              moveX = -ny * spd * spCfg.strafeMul * e.flankDir; moveY = nx * spd * spCfg.strafeMul * e.flankDir;
+            }
+            e.aiCooldown -= dt;
+            if (e.aiCooldown <= 0 && dist < spCfg.maxFireDist) {
+              e.aiState = 1;
+              e.aiTimer = spCfg.windupSec;
+              e.windupTotal = spCfg.windupSec;
+              e.aimAngle = Math.atan2(ny, nx);
+            }
+          }
         } else {
-          // Strafe gently
-          moveX = -ny * spd * 0.45 * e.flankDir;
-          moveY = nx * spd * 0.45 * e.flankDir;
-        }
-        e.aiCooldown -= dt;
-        if (e.aiCooldown <= 0.35 && e.aiState === 0 && dist < 440) {
-          e.aiState = 1; // Mouth telegraph
-        }
-        if (e.aiCooldown <= 0 && dist < 460) {
-          e.aiCooldown = 2.7 / auraMul;
-          e.aiState = 0;
-          spawnEnemyBullet(e.x, e.y, nx * 225, ny * 225, Math.round(7 * auraMul));
-          AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng() });
+          // A0 spitter direct shot
+          var spTide0 = getTideBehaviorMod('ranged_shot', e);
+          if (dist > 275) {
+            moveX = nx * spd;
+            moveY = ny * spd;
+          } else if (dist < 200) {
+            moveX = -nx * spd * 0.85;
+            moveY = -ny * spd * 0.85;
+          } else {
+            // Strafe gently
+            moveX = -ny * spd * 0.45 * e.flankDir;
+            moveY = nx * spd * 0.45 * e.flankDir;
+          }
+          e.aiCooldown -= dt;
+          if (e.aiCooldown <= 0.35 && e.aiState === 0 && dist < 440) {
+            e.aiState = 1; // Mouth telegraph
+          }
+          if (e.aiCooldown <= 0 && dist < 460) {
+            e.aiCooldown = (2.7 * spTide0.cdMul * bondCdMul) / auraMul;
+            e.aiState = 0;
+            var spb = spawnEnemyBullet(e.x, e.y, nx * 225 * spTide0.speedMul, ny * 225 * spTide0.speedMul, Math.round(9 * auraMul), {
+              fromOrdinary: true, sourceArchetype: 'ranged_shot'
+            });
+            if (spb && e.bondEmpoweredTimer > 0) spb.synergySourceKind = 'soul_bond_pair';
+            AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng() });
+          }
         }
       } else if (behavior === 'dog') {
-        // Fast zig-zag weave (§3)
-        var zig = Math.sin(state.time * 9.0 + e.flankPhase) * 0.55;
-        moveX = (nx - ny * zig) * spd;
-        moveY = (ny + nx * zig) * spd;
+        if (behModOn) {
+          // Wave 1-E: mod_linear_charge (light straight lunge, 0.45s solid yellow arrow lane)
+          var dogCfg = BEHAVIOR_MODULES.mod_linear_charge.instances.dog;
+          var dogTide = getTideBehaviorMod('straight_charge', e);
+          if (e.aiState === 1) {
+            if (e.surgeStage === 0 && dist > p.radius + e.radius + 10) {
+              moveX = e.dashDirX * spd * 0.15;
+              moveY = e.dashDirY * spd * 0.15;
+            }
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              e.aiState = 2;
+              e.aiTimer = dogCfg.chargeDur * (e.surgeStage === 1 ? 0.60 : 1.0);
+            }
+          } else if (e.aiState === 2) {
+            moveX = e.dashDirX * dogCfg.chargeSpeed * auraMul * dogTide.speedMul;
+            moveY = e.dashDirY * dogCfg.chargeSpeed * auraMul * dogTide.speedMul;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              if (e.surgeStage === 0 && hasActiveBehaviorMutator('ambush_surge')) {
+                e.surgeStage = 1;
+                e.aiState = 1;
+                e.aiTimer = 0.50;
+                e.windupTotal = 0.50;
+                e.dashDirX = nx;
+                e.dashDirY = ny;
+                AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng(), rate: 1.35 });
+                state.monsterFx.mutatorTriggers.ambush_surge++;
+              } else {
+                var dogSurgeCd = e.surgeStage === 1 ? 1.20 : 1.0;
+                e.aiState = 0;
+                e.surgeStage = 0;
+                e.aiCooldown = dogCfg.cooldownSec * dogTide.cdMul * dogSurgeCd;
+              }
+            }
+          } else {
+            e.aiCooldown -= dt;
+            if (dist < dogCfg.triggerDist && e.aiCooldown <= 0) {
+              e.aiState = 1;
+              e.surgeStage = 0;
+              e.aiTimer = dogCfg.windupSec;
+              e.windupTotal = dogCfg.windupSec;
+              e.dashDirX = nx;
+              e.dashDirY = ny;
+              AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng(), rate: 1.35 });
+            } else {
+              var dogFlank = Math.sin(state.time * 2.4 + e.flankPhase) * 0.14 * e.flankDir;
+              moveX = (nx - ny * dogFlank) * spd;
+              moveY = (ny + nx * dogFlank) * spd;
+            }
+          }
+        } else {
+          // Baseline A0 dog: fast zig-zag weave (§3)
+          var zig = Math.sin(state.time * 9.0 + e.flankPhase) * 0.55;
+          moveX = (nx - ny * zig) * spd;
+          moveY = (ny + nx * zig) * spd;
+        }
       } else if (behavior === 'priest') {
         // Flees when player is close, otherwise orbits at mid-distance (§3)
         if (dist < 175) {
@@ -18167,6 +26249,8 @@
         }
       } else if (behavior === 'bomber') {
         // Ignites within 70px → 0.8s flashing speed boost + beep → explodes (§3)
+        // rising_tide scales rushSpeedMul 1.35 -> 1.48; 0.80s fuse untouched
+        var bmTide = getTideBehaviorMod('self_destruct', e);
         if (!e.fuseActive && dist <= 70) {
           e.fuseActive = true;
           e.fuseTimer = 0.80;
@@ -18174,12 +26258,13 @@
         }
         if (e.fuseActive) {
           e.fuseTimer -= dt;
-          moveX = nx * spd * 1.35;
-          moveY = ny * spd * 1.35;
+          moveX = nx * spd * bmTide.rushMul;
+          moveY = ny * spd * bmTide.rushMul;
           if (e.fuseTimer <= 0) {
             var bx = e.x, by = e.y;
             var wasBomberLinked = e.aegisLinked;
             e.aegisLinked = false;
+            onSynergyEnemyKilled(e, { selfDestruct: true });
             enemyPool.freeAt(i);
             if (wasBomberLinked) syncAegisLinks();
             triggerBomberExplosion(bx, by, 85, 20);
@@ -18191,91 +26276,265 @@
           moveY = (ny + nx * flankB) * spd;
         }
       } else if (behavior === 'shieldbearer') {
-        // Shieldbearer (ROUND 5.5): slow frontal advance, always faces the player
-        // (facing feeds the frontal-block test in damageEnemy).
-        e.faceX = nx;
-        e.faceY = ny;
-        var flankS = Math.sin(state.time * 1.2 + e.flankPhase) * 0.10 * e.flankDir;
-        moveX = (nx - ny * flankS) * spd;
-        moveY = (ny + nx * flankS) * spd;
-      } else if (behavior === 'orbiter') {
-        // Orbiter (ROUND 5.5): cuts into a ~135px orbit around the player, the
-        // radius tightens 14px/s, then a radial sting dive, then it re-opens.
-        if (e.aiState === 2) {
-          // Sting dive
-          moveX = nx * spd * 2.4;
-          moveY = ny * spd * 2.4;
-          e.aiTimer -= dt;
-          if (e.aiTimer <= 0) { e.aiState = 0; e.orbitR = 135; }
-        } else if (dist > e.orbitR + 26) {
-          e.aiState = 0;
-          var flankO = Math.sin(state.time * 2.0 + e.flankPhase) * 0.18 * e.flankDir;
-          moveX = (nx - ny * flankO) * spd;
-          moveY = (ny + nx * flankO) * spd;
+        if (behModOn) {
+          // Wave 1-E: mod_linear_charge (heavy shield push lane, 0.65s windup, front shield arc kept)
+          var sbCfg = BEHAVIOR_MODULES.mod_linear_charge.instances.shieldbearer;
+          var sbTide = getTideBehaviorMod('straight_charge', e);
+          if (e.aiState === 1) {
+            e.faceX = e.dashDirX;
+            e.faceY = e.dashDirY;
+            if (e.surgeStage === 0 && dist > p.radius + e.radius + 10) {
+              moveX = e.dashDirX * spd * 0.15;
+              moveY = e.dashDirY * spd * 0.15;
+            }
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              e.aiState = 2;
+              e.aiTimer = sbCfg.chargeDur * (e.surgeStage === 1 ? 0.60 : 1.0);
+            }
+          } else if (e.aiState === 2) {
+            e.faceX = e.dashDirX;
+            e.faceY = e.dashDirY;
+            moveX = e.dashDirX * sbCfg.chargeSpeed * auraMul * sbTide.speedMul;
+            moveY = e.dashDirY * sbCfg.chargeSpeed * auraMul * sbTide.speedMul;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              if (e.surgeStage === 0 && hasActiveBehaviorMutator('ambush_surge')) {
+                e.surgeStage = 1;
+                e.aiState = 1;
+                e.aiTimer = 0.50;
+                e.windupTotal = 0.50;
+                e.dashDirX = nx;
+                e.dashDirY = ny;
+                e.faceX = nx;
+                e.faceY = ny;
+                AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng(), rate: 0.9 });
+                state.monsterFx.mutatorTriggers.ambush_surge++;
+              } else {
+                var sbSurgeCd = e.surgeStage === 1 ? 1.20 : 1.0;
+                e.aiState = 0;
+                e.surgeStage = 0;
+                e.aiCooldown = sbCfg.cooldownSec * sbTide.cdMul * sbSurgeCd;
+              }
+            }
+          } else {
+            e.faceX = nx;
+            e.faceY = ny;
+            e.aiCooldown -= dt;
+            if (dist < sbCfg.triggerDist && e.aiCooldown <= 0) {
+              e.aiState = 1;
+              e.surgeStage = 0;
+              e.aiTimer = sbCfg.windupSec;
+              e.windupTotal = sbCfg.windupSec;
+              e.dashDirX = nx;
+              e.dashDirY = ny;
+              e.faceX = nx;
+              e.faceY = ny;
+              AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng(), rate: 0.9 });
+            } else {
+              var flankS2 = Math.sin(state.time * 1.2 + e.flankPhase) * 0.10 * e.flankDir;
+              moveX = (nx - ny * flankS2) * spd;
+              moveY = (ny + nx * flankS2) * spd;
+            }
+          }
         } else {
-          e.aiState = 1;
-          e.orbitR = Math.max(58, e.orbitR - 14 * dt);
-          var radCorr = clamp((dist - e.orbitR) * 3.2, -spd * 0.72, spd * 0.72);
-          moveX = (ny * spd * 0.92 * e.flankDir) + nx * radCorr;
-          moveY = (-nx * spd * 0.92 * e.flankDir) + ny * radCorr;
-          if (e.orbitR <= 58.5 && dist < 78) {
-            e.aiState = 2;
-            e.aiTimer = 0.34;
-            AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+          // Baseline A0 shieldbearer
+          e.faceX = nx;
+          e.faceY = ny;
+          var flankS = Math.sin(state.time * 1.2 + e.flankPhase) * 0.10 * e.flankDir;
+          moveX = (nx - ny * flankS) * spd;
+          moveY = (ny + nx * flankS) * spd;
+        }
+      } else if (behavior === 'orbiter') {
+        if (behModOn) {
+          // Wave 1-E: mod_flank_encircle (spiral_sting) — slot spread + 0.45s hover lock-on windup + straight dive
+          var orbCfg = BEHAVIOR_MODULES.mod_flank_encircle.instances.orbiter;
+          var orbTide = getTideBehaviorMod('flank_encircle', e);
+          if (e.aiState === 3) {
+            // Hover lock-on windup (0.45s or 0.50s ambush_surge) — stationary, locked aim line
+            moveX = 0;
+            moveY = 0;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              e.aiState = 2;
+              e.aiTimer = orbCfg.diveDur * (e.surgeStage === 1 ? 0.60 : 1.0);
+            }
+          } else if (e.aiState === 2) {
+            // Committed straight radial sting dive (no homing turn mid-dive)
+            moveX = e.dashDirX * spd * orbCfg.diveSpeedMul * orbTide.speedMul;
+            moveY = e.dashDirY * spd * orbCfg.diveSpeedMul * orbTide.speedMul;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              if (e.surgeStage === 0 && hasActiveBehaviorMutator('ambush_surge')) {
+                e.surgeStage = 1;
+                e.aiState = 3;
+                e.aiTimer = 0.50;
+                e.windupTotal = 0.50;
+                e.dashDirX = nx;
+                e.dashDirY = ny;
+                AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng(), rate: 1.2 });
+                state.monsterFx.mutatorTriggers.ambush_surge++;
+              } else {
+                e.aiState = 0;
+                e.surgeStage = 0;
+                e.orbitR = orbCfg.orbitStartR;
+                e.aiCooldown = e.surgeStage === 1 ? 0.90 : 0;
+              }
+            }
+          } else if (dist > e.orbitR + 26) {
+            e.aiState = 0;
+            var flankO2 = Math.sin(state.time * 2.0 + e.flankPhase) * 0.18 * e.flankDir;
+            moveX = (nx - ny * flankO2) * spd;
+            moveY = (ny + nx * flankO2) * spd;
+          } else {
+            e.aiState = 1;
+            e.orbitR = Math.max(orbCfg.orbitMinR, e.orbitR - orbCfg.shrinkRate * orbTide.shrinkMul * dt);
+            var radCorr2 = clamp((dist - e.orbitR) * 3.2, -spd * 0.72, spd * 0.72);
+            var tanSign = e.flankDir;
+            if (orbCfg.slotSpread && orbiterIds && orbiterIds.length > 1) {
+              var slotRank = orbiterIds.indexOf(e.id);
+              if (slotRank >= 0) {
+                var curAng = Math.atan2(e.y - targetY, e.x - targetX);
+                var goalAng = state.time * 0.9 + (slotRank / orbiterIds.length) * Math.PI * 2;
+                var angDiff = Math.atan2(Math.sin(goalAng - curAng), Math.cos(goalAng - curAng));
+                tanSign = clamp(angDiff * 2.2, -1, 1);
+                if (Math.abs(tanSign) < 0.35) tanSign = e.flankDir * 0.55;
+              }
+            }
+            moveX = (ny * spd * 0.92 * tanSign) + nx * radCorr2;
+            moveY = (-nx * spd * 0.92 * tanSign) + ny * radCorr2;
+            if (e.orbitR <= orbCfg.orbitMinR + 0.5 && dist < orbCfg.orbitMinR + 12) {
+              e.aiState = 3;
+              e.surgeStage = 0;
+              e.aiTimer = orbCfg.diveWindupSec;
+              e.windupTotal = orbCfg.diveWindupSec;
+              e.dashDirX = nx;
+              e.dashDirY = ny;
+              AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+            }
+          }
+        } else {
+          // Baseline A0 orbiter
+          if (e.aiState === 2) {
+            moveX = nx * spd * 2.4;
+            moveY = ny * spd * 2.4;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) { e.aiState = 0; e.orbitR = 135; }
+          } else if (dist > e.orbitR + 26) {
+            e.aiState = 0;
+            var flankO = Math.sin(state.time * 2.0 + e.flankPhase) * 0.18 * e.flankDir;
+            moveX = (nx - ny * flankO) * spd;
+            moveY = (ny + nx * flankO) * spd;
+          } else {
+            e.aiState = 1;
+            e.orbitR = Math.max(58, e.orbitR - 14 * dt);
+            var radCorr = clamp((dist - e.orbitR) * 3.2, -spd * 0.72, spd * 0.72);
+            moveX = (ny * spd * 0.92 * e.flankDir) + nx * radCorr;
+            moveY = (-nx * spd * 0.92 * e.flankDir) + ny * radCorr;
+            if (e.orbitR <= 58.5 && dist < 78) {
+              e.aiState = 2;
+              e.aiTimer = 0.34;
+              AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+            }
           }
         }
       } else if (behavior === 'blinker') {
-        // Blinker (ROUND 5.5): chase -> 0.45s flicker telegraph -> teleport to
-        // 85px BEHIND the player -> 0.35s recovery -> chase (4.5s cooldown).
-        if (e.aiState === 1) {
-          moveX = 0;
-          moveY = 0;
-          e.aiTimer -= dt;
-          if (e.aiTimer <= 0) {
-            spawnParticles(e.x, e.y, 6, '#B9B0FF', 30, 90, 2, 3, { decorative: true });
-            e.x = clamp(p.x + nx * 85, 18, W - 18);
-            e.y = clamp(p.y + ny * 85, 84, H - 18);
-            // Codex fix: near a wall the clamp can drop the blinker on top of
-            // the player, dealing contact damage during its 0.35s recovery —
-            // enforce a minimum landing separation, pushed back inside after.
-            var blDx = e.x - p.x;
-            var blDy = e.y - p.y;
-            var blD = Math.hypot(blDx, blDy);
-            if (blD < 46) {
-              if (blD < 0.01) { blDx = -nx; blDy = -ny; blD = 1; }
-              e.x = clamp(p.x + (blDx / blD) * 46, 18, W - 18);
-              e.y = clamp(p.y + (blDy / blD) * 46, 84, H - 18);
-              // Re-review: with the player hugging a wall, that clamp can undo
-              // the separation again — mirror to the far side of the player.
-              if (Math.hypot(e.x - p.x, e.y - p.y) < 46) {
-                e.x = clamp(p.x - (blDx / blD) * 46, 18, W - 18);
-                e.y = clamp(p.y - (blDy / blD) * 46, 84, H - 18);
+        if (behModOn) {
+          // Wave 1-E: mod_flank_encircle (backstab_blink) — 0.55s windup with locked purple diamond landing marker
+          var blCfg = BEHAVIOR_MODULES.mod_flank_encircle.instances.blinker;
+          var blTide = getTideBehaviorMod('flank_encircle', e);
+          if (e.aiState === 1) {
+            moveX = 0;
+            moveY = 0;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              spawnParticles(e.x, e.y, 6, '#C084FC', 30, 90, 2, 3, { decorative: true });
+              var landX2 = e.blinkDestX, landY2 = e.blinkDestY;
+              // Re-verify minSepDist >= 46px in case player stepped onto the diamond during windup (LEG-02/03)
+              if (Math.hypot(landX2 - p.x, landY2 - p.y) < blCfg.minSepDist) {
+                var safePt = computeBlinkerDest(p.x, p.y, nx, ny, blCfg.behindDist, blCfg.minSepDist);
+                landX2 = safePt.x;
+                landY2 = safePt.y;
               }
+              e.x = landX2;
+              e.y = landY2;
+              spawnParticles(e.x, e.y, 6, '#C084FC', 30, 90, 2, 3, { decorative: true });
+              AudioEngine.playSfx('dash', 3, { rand: fxRng() });
+              e.aiState = 2;
+              e.aiTimer = blCfg.recoverySec;
             }
-            spawnParticles(e.x, e.y, 6, '#B9B0FF', 30, 90, 2, 3, { decorative: true });
-            AudioEngine.playSfx('dash', 3, { rand: fxRng() });
-            e.aiState = 2;
-            e.aiTimer = 0.35;
+          } else if (e.aiState === 2) {
+            moveX = 0;
+            moveY = 0;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) { e.aiState = 0; e.aiCooldown = blCfg.cooldownSec * blTide.cdMul; }
+          } else {
+            e.aiCooldown -= dt;
+            var flankK2 = Math.sin(state.time * 1.6 + e.flankPhase) * 0.20 * e.flankDir;
+            moveX = (nx - ny * flankK2) * spd;
+            moveY = (ny + nx * flankK2) * spd;
+            if (dist < blCfg.triggerMaxDist && dist > blCfg.triggerMinDist && e.aiCooldown <= 0) {
+              var destPt = computeBlinkerDest(p.x, p.y, nx, ny, blCfg.behindDist, blCfg.minSepDist);
+              e.blinkDestX = destPt.x;
+              e.blinkDestY = destPt.y;
+              e.aiState = 1;
+              e.aiTimer = blCfg.windupSec;
+              e.windupTotal = blCfg.windupSec;
+              AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
+            }
           }
         } else if (e.aiState === 2) {
           moveX = 0;
           moveY = 0;
           e.aiTimer -= dt;
-          if (e.aiTimer <= 0) { e.aiState = 0; e.aiCooldown = 4.5; }
+          if (e.aiTimer <= 0) { e.aiState = 0; e.aiCooldown = 4.5 * bondCdMul; }
         } else {
-          e.aiCooldown -= dt;
-          var flankK = Math.sin(state.time * 1.6 + e.flankPhase) * 0.20 * e.flankDir;
-          moveX = (nx - ny * flankK) * spd;
-          moveY = (ny + nx * flankK) * spd;
-          if (dist < 320 && dist > 42 && e.aiCooldown <= 0) {
-            e.aiState = 1;
-            e.aiTimer = 0.45;
-            AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
+          // Baseline A0 blinker
+          if (e.aiState === 1) {
+            moveX = 0;
+            moveY = 0;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              spawnParticles(e.x, e.y, 6, '#B9B0FF', 30, 90, 2, 3, { decorative: true });
+              e.x = clamp(p.x + nx * 85, 18, W - 18);
+              e.y = clamp(p.y + ny * 85, 84, H - 18);
+              var blDx = e.x - p.x;
+              var blDy = e.y - p.y;
+              var blD = Math.hypot(blDx, blDy);
+              if (blD < 46) {
+                if (blD < 0.01) { blDx = -nx; blDy = -ny; blD = 1; }
+                e.x = clamp(p.x + (blDx / blD) * 46, 18, W - 18);
+                e.y = clamp(p.y + (blDy / blD) * 46, 84, H - 18);
+                if (Math.hypot(e.x - p.x, e.y - p.y) < 46) {
+                  e.x = clamp(p.x - (blDx / blD) * 46, 18, W - 18);
+                  e.y = clamp(p.y - (blDy / blD) * 46, 84, H - 18);
+                }
+              }
+              spawnParticles(e.x, e.y, 6, '#B9B0FF', 30, 90, 2, 3, { decorative: true });
+              AudioEngine.playSfx('dash', 3, { rand: fxRng() });
+              e.aiState = 2;
+              e.aiTimer = 0.35;
+            }
+          } else if (e.aiState === 2) {
+            moveX = 0;
+            moveY = 0;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) { e.aiState = 0; e.aiCooldown = 4.5; }
+          } else {
+            e.aiCooldown -= dt;
+            var flankK = Math.sin(state.time * 1.6 + e.flankPhase) * 0.20 * e.flankDir;
+            moveX = (nx - ny * flankK) * spd;
+            moveY = (ny + nx * flankK) * spd;
+            if (dist < 320 && dist > 42 && e.aiCooldown <= 0) {
+              e.aiState = 1;
+              e.aiTimer = 0.45;
+              AudioEngine.playSfx('telegraphCharger', 3, { rand: fxRng() });
+            }
           }
         }
       } else if (behavior === 'broodmother') {
-        // Broodmother (ROUND 5.5): keeps ~300px like a priest, and every 5s
-        // births 2 chasers at her sides — kill her first or drown in the brood.
+        // mod_summoner: keeps ~300px, slack_tide scales cooldown 5.0 -> 4.25s; windup visual 0.75s under behModOn
+        var brTide = getTideBehaviorMod('summoner', e);
         if (dist < 240) {
           moveX = -nx * spd * 1.1;
           moveY = -ny * spd * 1.1;
@@ -18288,7 +26547,7 @@
         }
         e.broodTimer -= dt;
         if (e.broodTimer <= 0) {
-          e.broodTimer = 5.0;
+          e.broodTimer = 5.0 * brTide.cdMul;
           if (enemyPool.count + spawnWarnPool.count < MAX_ENEMIES - 4) {
             queueEnemySpawn('chaser', e.x - 22, e.y + 6, e.x - 22, e.y + 6, false, false);
             queueEnemySpawn('chaser', e.x + 22, e.y + 6, e.x + 22, e.y + 6, false, false);
@@ -18297,9 +26556,9 @@
           }
         }
       } else if (behavior === 'burrower') {
-        // Burrower (ROUND 5.5): surface chase -> dig-in -> underground approach
-        // (untargetable, dirt mound tracks the player) -> eruption telegraph ->
-        // burst-out AoE. Cycle driven by aiCooldown (surface) / aiTimer (phases).
+        // mod_charged_dash (subterranean_burst): dig windup 0.40s -> 0.45s with dust ring under behModOn
+        var bwTide = getTideBehaviorMod('charged_dash', e);
+        var bwDigSec = behModOn ? BEHAVIOR_MODULES.mod_charged_dash.instances.burrower.windupSec : 0.40;
         if (e.aiState === 1) {
           moveX = 0;
           moveY = 0;
@@ -18312,15 +26571,13 @@
             AudioEngine.playSfx('pickup', 3, { rand: fxRng() });
           }
         } else if (e.aiState === 2) {
-          moveX = nx * 150;
-          moveY = ny * 150;
+          moveX = nx * 150 * bwTide.speedMul;
+          moveY = ny * 150 * bwTide.speedMul;
           e.aiTimer -= dt;
           if (e.aiTimer <= 0) {
             e.aiState = 3;
-            // burrowed stays TRUE through the 0.45s eruption telegraph (Codex
-            // fix): the warning window must not deal contact damage or eat the
-            // player's invulnerability before the telegraphed burst lands.
             e.aiTimer = 0.45;
+            e.windupTotal = 0.45;
           }
         } else if (e.aiState === 3) {
           moveX = 0;
@@ -18330,10 +26587,10 @@
             spawnParticles(e.x, e.y, 10, '#C08A4E', 45, 130, 2, 4, { decorative: true });
             AudioEngine.playSfx('explosion', 2, { rand: fxRng() });
             addTrauma(0.10);
-            if (dist < 62) hurtPlayer(Math.round(e.dmg * auraMul));
+            if (dist < 62) hurtPlayer(Math.round(e.dmg * auraMul), 'charged_dash');
             e.burrowed = false;
             e.aiState = 0;
-            e.aiCooldown = 2.4;
+            e.aiCooldown = 2.4 * bwTide.cdMul;
           }
         } else {
           e.aiCooldown -= dt;
@@ -18342,48 +26599,126 @@
           moveY = (ny + nx * flankU) * spd;
           if (e.aiCooldown <= 0 && dist < 300) {
             e.aiState = 1;
-            e.aiTimer = 0.40;
+            e.aiTimer = bwDigSec;
+            e.windupTotal = bwDigSec;
           }
         }
       } else if (behavior === 'anchor') {
-        // Anchor (ROUND 5.5): glacial advance + gravity well — inside 200px the
-        // player is dragged toward the anchor (stronger up close). The drag is a
-        // positional drift the movement spring fights, never a control lockout;
-        // dashing overrides it.
-        moveX = nx * spd;
-        moveY = ny * spd;
-        if (dist < 200 && !state.dash.dashing) {
-          var pull = 16 + (1 - dist / 200) * 58;
-          var beforePullX = p.x, beforePullY = p.y;
-          p.x = clamp(p.x - nx * pull * dt, p.radius + 4, W - p.radius - 4);
-          p.y = clamp(p.y - ny * pull * dt, p.radius + 4, H - p.radius - 4);
-          if (eliteBarricades.length) resolveRampartMovement(p, beforePullX, beforePullY);
-        }
-      } else if (behavior === 'kiter') {
-        // Kiter (ROUND 5.12a): holds a 240-280px band and strafes while its
-        // shot cools down; backpedals when rushed (cornering it against a
-        // wall is the intended answer). Aimed bolt every 2.4s — the second
-        // ranged pressure next to the spitter, at a closer, denser band.
-        if (dist > 280) {
+        if (behModOn) {
+          // Wave 1-E: mod_ground_zone (gravity_pool, 0.70s windup -> 3.8s amber gravity pool, FIFO cap 3)
+          var anCfg = BEHAVIOR_MODULES.mod_ground_zone.instances.anchor;
+          var anTide = getTideBehaviorMod('ground_zone', e);
+          if (e.aiState === 1) {
+            moveX = 0;
+            moveY = 0;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              e.aiState = 0;
+              e.aiCooldown = anCfg.cooldownSec;
+            }
+          } else {
+            moveX = nx * spd;
+            moveY = ny * spd;
+            e.aiCooldown -= dt;
+            if (e.aiCooldown <= 0 && dist < anCfg.maxCastDist) {
+              e.aiState = 1;
+              e.aiTimer = anCfg.windupSec;
+              e.windupTotal = anCfg.windupSec;
+              spawnGroundZone({
+                zoneKind: anCfg.zoneKind,
+                x: e.x, y: e.y,
+                radius: anCfg.radius * anTide.radiusMul,
+                windupSec: anCfg.windupSec,
+                durationSec: anCfg.durationSec * anTide.durMul,
+                burstDmg: 0,
+                tickDmg: 0,
+                slowPct: anCfg.slowPct,
+                pullSpeed: anCfg.pullSpeed,
+                maxActivePerKind: anCfg.maxActivePerKind,
+                offsetDt: dt,
+                sourceArchetype: 'ground_zone'
+              });
+              AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng(), rate: 0.72 });
+            }
+          }
+        } else {
+          // Baseline A0 anchor (passive always-on 200px pull)
           moveX = nx * spd;
           moveY = ny * spd;
-        } else if (dist < 240) {
-          moveX = -nx * spd * 1.1;
-          moveY = -ny * spd * 1.1;
-        } else {
-          moveX = -ny * spd * 0.5 * e.flankDir;
-          moveY = nx * spd * 0.5 * e.flankDir;
+          if (dist < 200 && !state.dash.dashing) {
+            var pull = 16 + (1 - dist / 200) * 58;
+            var beforePullX = p.x, beforePullY = p.y;
+            p.x = clamp(p.x - nx * pull * dt, p.radius + 4, W - p.radius - 4);
+            p.y = clamp(p.y - ny * pull * dt, p.radius + 4, H - p.radius - 4);
+            if (eliteBarricades.length) resolveRampartMovement(p, beforePullX, beforePullY);
+          }
         }
-        e.aiCooldown -= dt;
-        if (e.aiCooldown <= 0.35 && e.aiState === 0 && dist < 490) {
-          // Start the full warning when the drawn sprite first becomes visible.
-          e.aiState = 1;
-          e.aiCooldown = 0.35;
-        } else if (e.aiCooldown <= 0 && e.aiState === 1 && dist < 490) {
-          e.aiCooldown = 2.4 / auraMul;
-          e.aiState = 0;
-          spawnEnemyBullet(e.x, e.y, nx * 240, ny * 240, Math.round(7 * auraMul));
-          AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng() });
+      } else if (behavior === 'kiter') {
+        if (behModOn) {
+          // Wave 1-E: mod_projectile_volley (fan_barrage: 3 cyan darts, 36deg + ebb_tide spread, 0.55s windup)
+          var ktCfg = BEHAVIOR_MODULES.mod_projectile_volley.instances.kiter;
+          var ktTide = getTideBehaviorMod('fan_barrage', e);
+          if (e.aiState === 1) {
+            moveX = -ny * spd * 0.30 * e.flankDir;
+            moveY = nx * spd * 0.30 * e.flankDir;
+            e.aiTimer -= dt;
+            if (e.aiTimer <= 0) {
+              e.aiState = 0;
+              e.aiCooldown = (ktCfg.cooldownSec * ktTide.cdMul) / auraMul;
+              var totalSpreadRad = ((ktCfg.spreadDeg + ktTide.spreadAddDeg) * Math.PI) / 180;
+              var ktSpd = ktCfg.projSpeed * ktTide.speedMul;
+              var ktDmg = Math.round(ktCfg.projDmg * auraMul);
+              for (var fi3 = 0; fi3 < ktCfg.count; fi3++) {
+                var frac3 = ktCfg.count > 1 ? (fi3 / (ktCfg.count - 1) - 0.5) : 0;
+                var shotAng = e.aimAngle + frac3 * totalSpreadRad;
+                var ktb = spawnEnemyBullet(e.x, e.y, Math.cos(shotAng) * ktSpd, Math.sin(shotAng) * ktSpd, ktDmg, {
+                  projColor: ktCfg.projColor, isFanDart: true, fromOrdinary: true, sourceArchetype: 'fan_barrage'
+                });
+                if (ktb && e.bondEmpoweredTimer > 0) ktb.synergySourceKind = 'soul_bond_pair';
+              }
+              AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng(), rate: 1.18 });
+            }
+          } else {
+            if (dist > ktCfg.bandMax) {
+              moveX = nx * spd; moveY = ny * spd;
+            } else if (dist < ktCfg.bandMin) {
+              moveX = -nx * spd * ktCfg.backpedalMul; moveY = -ny * spd * ktCfg.backpedalMul;
+            } else {
+              moveX = -ny * spd * ktCfg.strafeMul * e.flankDir; moveY = nx * spd * ktCfg.strafeMul * e.flankDir;
+            }
+            e.aiCooldown -= dt;
+            if (e.aiCooldown <= 0 && dist < ktCfg.maxFireDist) {
+              e.aiState = 1;
+              e.aiTimer = ktCfg.windupSec;
+              e.windupTotal = ktCfg.windupSec;
+              e.aimAngle = Math.atan2(ny, nx);
+            }
+          }
+        } else {
+          // Baseline A0 kiter
+          var ktTide0 = getTideBehaviorMod('fan_barrage', e);
+          if (dist > 280) {
+            moveX = nx * spd;
+            moveY = ny * spd;
+          } else if (dist < 240) {
+            moveX = -nx * spd * 1.1;
+            moveY = -ny * spd * 1.1;
+          } else {
+            moveX = -ny * spd * 0.5 * e.flankDir;
+            moveY = nx * spd * 0.5 * e.flankDir;
+          }
+          e.aiCooldown -= dt;
+          if (e.aiCooldown <= 0.35 && e.aiState === 0 && dist < 490) {
+            e.aiState = 1;
+            e.aiCooldown = 0.35;
+          } else if (e.aiCooldown <= 0 && e.aiState === 1 && dist < 490) {
+            e.aiCooldown = (2.4 * ktTide0.cdMul) / auraMul;
+            e.aiState = 0;
+            spawnEnemyBullet(e.x, e.y, nx * 240 * ktTide0.speedMul, ny * 240 * ktTide0.speedMul, Math.round(9 * auraMul), {
+              fromOrdinary: true, sourceArchetype: 'fan_barrage'
+            });
+            AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng() });
+          }
         }
       } else if (behavior === 'runner') {
         // Runner (ROUND 5.12a): the prize beast. It flees the PLAYER (never
@@ -18429,20 +26764,51 @@
         moveX = (fleeX / fl2) * spd;
         moveY = (fleeY / fl2) * spd;
       } else if (behavior === 'miner') {
-        // Miner (ROUND 5.12a): glacial advance; every 3.4s it paints a
-        // ground strike near the player's current position. The strike
-        // itself lives in the hazard system (telegraph -> detonation).
-        var flankM = Math.sin(state.time * 1.1 + e.flankPhase) * 0.15 * e.flankDir;
-        moveX = (nx - ny * flankM) * spd;
-        moveY = (ny + nx * flankM) * spd;
-        e.aiCooldown -= dt;
-        if (e.aiCooldown <= 0) {
-          e.aiCooldown = 3.4;
-          if (dist < 460 && hazardPool.count < 6) {
-            var jx = (simRng() - 0.5) * 56;
-            var jy = (simRng() - 0.5) * 56;
-            if (spawnGroundHazard(p.x + jx, p.y + jy, dt)) {
-              AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+        if (behModOn) {
+          // Wave 1-E: mod_ground_zone (hazard_pool: 0.95s windup -> 8 burst -> 3.5s scorched pool, FIFO cap 5)
+          var mnCfg = BEHAVIOR_MODULES.mod_ground_zone.instances.miner;
+          var mnTide = getTideBehaviorMod('ground_zone', e);
+          var flankM2 = Math.sin(state.time * 1.1 + e.flankPhase) * 0.15 * e.flankDir;
+          moveX = (nx - ny * flankM2) * spd;
+          moveY = (ny + nx * flankM2) * spd;
+          e.aiCooldown -= dt;
+          if (e.aiCooldown <= 0) {
+            e.aiCooldown = mnCfg.cooldownSec;
+            if (dist < mnCfg.maxCastDist) {
+              var jx2 = (simRng() - 0.5) * 56;
+              var jy2 = (simRng() - 0.5) * 56;
+              if (spawnGroundZone({
+                zoneKind: mnCfg.zoneKind,
+                x: p.x + jx2, y: p.y + jy2,
+                radius: mnCfg.radius * mnTide.radiusMul,
+                windupSec: mnCfg.windupSec,
+                durationSec: mnCfg.durationSec * mnTide.durMul,
+                burstDmg: mnCfg.burstDmg,
+                tickDmg: mnCfg.tickDmg,
+                slowPct: mnCfg.slowPct,
+                pullSpeed: 0,
+                maxActivePerKind: mnCfg.maxActivePerKind,
+                offsetDt: dt,
+                sourceArchetype: 'ground_zone'
+              })) {
+                AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+              }
+            }
+          }
+        } else {
+          // Baseline A0 miner
+          var flankM = Math.sin(state.time * 1.1 + e.flankPhase) * 0.15 * e.flankDir;
+          moveX = (nx - ny * flankM) * spd;
+          moveY = (ny + nx * flankM) * spd;
+          e.aiCooldown -= dt;
+          if (e.aiCooldown <= 0) {
+            e.aiCooldown = 3.4;
+            if (dist < 460 && hazardPool.count < 6) {
+              var jx = (simRng() - 0.5) * 56;
+              var jy = (simRng() - 0.5) * 56;
+              if (spawnGroundHazard(p.x + jx, p.y + jy, dt)) {
+                AudioEngine.playSfx('telegraphBomber', 3, { rand: fxRng() });
+              }
             }
           }
         }
@@ -18489,9 +26855,67 @@
       var prismCast = e.eliteId === 'prism_eye' && e.eliteState.cast;
       var prismPinned = prismCast && prismCast.phase !== 'afterglow';
       var pinned = dominoFlight || foxWindup || batWindup || mireWindup || prismPinned || e.isMirage;
+
+      // Wave 1-D Phalanx formation movement steering & execute burst
+      if (!pinned && !isUnbalanced && e.formationId > 0) {
+        var phForm = findFormationById(e.formationId);
+        if (phForm && phForm.state !== 'broken') {
+          var phCfg = SYNERGY_CONFIG.phalanx;
+          if (phForm.state === 'telegraph') {
+            moveX *= phCfg.telegraphSpeedMul;
+            moveY *= phCfg.telegraphSpeedMul;
+          } else if (phForm.state === 'execute') {
+            if (e.formationRole === 'core') {
+              var pushSpd = (e.type === 'charger') ? (460 * auraMul) : (spd * phCfg.corePushSpeedMul);
+              moveX = phForm.aimDirX * pushSpd;
+              moveY = phForm.aimDirY * pushSpd;
+              if (e.type === 'shieldbearer') {
+                e.faceX = phForm.aimDirX;
+                e.faceY = phForm.aimDirY;
+              }
+            } else if (e.phalanxLungeTimer > 0) {
+              moveX = e.phalanxLungeDirX * spd * phCfg.pincerLungeSpeedMul;
+              moveY = e.phalanxLungeDirY * spd * phCfg.pincerLungeSpeedMul;
+            }
+          } else if (e.formationRole !== 'core') {
+            var phCore = findSynergyEnemyById(phForm.coreId);
+            if (phCore && phCore.hp > 0) {
+              var dToCore = Math.hypot(e.x - phCore.x, e.y - phCore.y);
+              if (dToCore > phCfg.detachDist) {
+                e.formationId = 0;
+                e.formationRole = '';
+              } else {
+                var cdx = p.x - phCore.x;
+                var cdy = p.y - phCore.y;
+                var cd = Math.hypot(cdx, cdy) || 1;
+                var cnx = cdx / cd, cny = cdy / cd;
+                var wSign = (e.formationRole === 'wing_left') ? -1 : 1;
+                var slotX = clamp(phCore.x - cnx * phCfg.wingOffsetBack - cny * phCfg.wingOffsetSide * wSign, 16, W - 16);
+                var slotY = clamp(phCore.y - cny * phCfg.wingOffsetBack + cnx * phCfg.wingOffsetSide * wSign, 78, H - 16);
+                var sdxW = slotX - e.x;
+                var sdyW = slotY - e.y;
+                var sdW = Math.hypot(sdxW, sdyW);
+                if (sdW > 6) {
+                  var joinSpd = (dToCore > phCfg.rejoinDist ? 1.25 : 1.05) * Math.max(spd, phCore.speed * 1.15);
+                  moveX = (sdxW / sdW) * joinSpd;
+                  moveY = (sdyW / sdW) * joinSpd;
+                } else {
+                  moveX = cnx * phCore.speed * 0.85;
+                  moveY = cny * phCore.speed * 0.85;
+                }
+              }
+            }
+          }
+        }
+      }
+
       if (!pinned) {
+        var prevExPh = e.x, prevEyPh = e.y;
         e.x += (moveX + e.vx + sepX) * dt;
         e.y += (moveY + e.vy + sepY) * dt;
+        if (e.formationId > 0 && eliteBarricades.length) {
+          resolveRampartMovement(e, prevExPh, prevEyPh, { isEnemy: true });
+        }
       }
 
       // Solid pathing block by living w_wall barricade (ROUND4 §3)
@@ -18510,6 +26934,7 @@
             if (e.wallBlockCd <= 0) {
               e.wallBlockCd = 0.25;
               state.weaponFx.wallBlocks++;
+              if (state.forcedRunIndex === null) recordWeaponEvoProf('w_wall', 1);
             }
           }
         }
@@ -18539,6 +26964,9 @@
       var pdy = e.y - p.y;
       var pDist = Math.hypot(pdx, pdy);
       var hitDist = p.radius + e.radius;
+      var c1ContactId = e.id;
+      var c1ContactBlocked = c1 && !dominoFlight && c1PlayerContact(i, e, pdx, pdy, pDist, hitDist);
+      if (c1ContactBlocked && (i >= enemyPool.count || enemyPool.items[i].id !== c1ContactId)) continue;
 
       if (giantSteps > 0 && st.contactDmg > 0 && e.giantHitCd <= 0 && pDist <= hitDist + 10) {
         e.giantHitCd = 0.35;
@@ -18554,11 +26982,17 @@
           applyEnemyStatus(e, 'unbalance', 0.6);
         }
         // Re-check distance after strong knockback push
-        if (!batWindup && !mireWindup && !prismPinned) {
+        if (!batWindup && !mireWindup && !prismPinned && e.frenzyUnstoppableTimer <= 0) {
           e.x += gnx * 9 * e.kbRes;
           e.y += gny * 9 * e.kbRes;
           pDist = Math.hypot(e.x - p.x, e.y - p.y);
         }
+      }
+
+      if (giantSteps === 0 && state.awakenings.giant && e.giantHitCd <= 0 && pDist <= hitDist &&
+          !c1ContactBlocked && !dominoFlight && !e.isMirage && !e.burrowed && isC6CombatEnabled()) {
+        e.giantHitCd = 0.35;
+        applyEnemyStatus(e, 'unbalance', 0.6);
       }
 
       // Images still take ordinary status, weapon and Giant hits. Their
@@ -18573,11 +27007,13 @@
         var bReach = e.radius + (targetBuilding.kind === 'wall' ? 27 : 18);
         if (tDist <= bReach && e.treeBiteCd <= 0) {
           e.treeBiteCd = 0.75;
-          var biteDmg = Math.max(1, Math.round(e.dmg * auraMul));
+          var biteDmg = c1BuildingDamage(targetBuilding, Math.max(1, Math.round(e.dmg * auraMul)));
           var actualLost = Math.min(targetBuilding.hp, biteDmg);
           targetBuilding.hp = Math.max(0, targetBuilding.hp - biteDmg);
           targetBuilding.hitFlash = 0.12;
+          recordEvoBuildingDamage(targetBuilding, actualLost);
           if (targetBuilding.kind === 'tree') {
+            if (isWeaponEvolved('w_moneytree')) shakeEvoTreeFromBite(targetBuilding, e, actualLost);
             spawnParticles(targetBuilding.x, targetBuilding.y - 4, 3, '#8BD450', 30, 85, 2, 3.5, { decorative: true });
             updateMoneytreeHpField();
           } else if (targetBuilding.kind === 'wall') {
@@ -18585,6 +27021,7 @@
             updateWallHpField();
             spawnParticles(targetBuilding.x, targetBuilding.y - 2, 3, '#C9A87C', 30, 85, 2, 3.5, { decorative: true });
             AudioEngine.playSfx('wallHit', 3, { rand: fxRng() });
+            if (isWeaponEvolved('w_wall') && hitEvoWallThorns(targetBuilding, i)) continue;
           } else if (targetBuilding.kind === 'bombtower') {
             spawnParticles(targetBuilding.x, targetBuilding.y - 2, 3, '#FF5436', 30, 90, 2, 3.5, { decorative: true });
           }
@@ -18599,7 +27036,7 @@
           var bR2 = e.radius + 14;
           if (bdx2 * bdx2 + bdy2 * bdy2 <= bR2 * bR2) {
             e.treeBiteCd = 0.75;
-            bd.hp = Math.max(0, bd.hp - Math.max(1, Math.round(e.dmg * auraMul)));
+            bd.hp = Math.max(0, bd.hp - c1BuildingDamage(bd, Math.max(1, Math.round(e.dmg * auraMul))));
             bd.hitFlash = 0.12;
             spawnParticles(bd.x, bd.y - 2, 3, '#E8A33D', 30, 85, 2, 3.5, { decorative: true });
             break;
@@ -18610,13 +27047,54 @@
       // Enemy contact damage against player (0.4s invuln window, §3)
       // In flight the toad is still a target. Its landing uses the pad's
       // quake radius and damage instead of an additional body hit.
-      if (!isUnbalanced && !e.burrowed && !dominoFlight && pDist < hitDist - 1.5) {
-        var cDmg = (behavior === 'charger' && e.aiState === 2) ? (ENEMY_DEFS.charger.dashDmg || 16) : e.dmg;
-        hurtPlayer(Math.round(cDmg * auraMul));
+      if (!c1ContactBlocked && !(e.type === 'boss' && e.bossInvulnTimer > 0) && !isUnbalanced && !e.burrowed && !dominoFlight && pDist < hitDist - 1.5) {
+        var cDmg = e.dmg;
+        var cArch = 'contact_base';
+        if (behavior === 'charger' && e.aiState === 2) {
+          cDmg = ENEMY_DEFS.charger.dashDmg || 16;
+          cArch = 'charged_dash';
+        } else if (behModOn && behavior === 'dog' && e.aiState === 2) {
+          cDmg = BEHAVIOR_MODULES.mod_linear_charge.instances.dog.chargeDmg;
+          cArch = 'straight_charge';
+        } else if (behModOn && behavior === 'shieldbearer' && e.aiState === 2) {
+          cDmg = BEHAVIOR_MODULES.mod_linear_charge.instances.shieldbearer.chargeDmg;
+          cArch = 'straight_charge';
+        } else if (behavior === 'orbiter' && e.aiState === 2) {
+          cArch = 'flank_encircle';
+        } else if (behavior === 'blinker') {
+          cArch = 'flank_encircle';
+        }
+        var contactSynKind = '';
+        if (e.bondEmpoweredTimer > 0) contactSynKind = 'soul_bond_pair';
+        else if (e.frenzyTimer > 0) contactSynKind = 'death_frenzy';
+        else if (e.formationId > 0) {
+          if (e.phalanxLungeTimer > 0) {
+            contactSynKind = 'phalanx_volley';
+          } else if (e.formationRole === 'core') {
+            var cPhForm = findFormationById(e.formationId);
+            if (cPhForm && cPhForm.state === 'execute') contactSynKind = 'phalanx_volley';
+          }
+        }
+        var contactMeta = contactSynKind ? { synergySourceKind: contactSynKind } : null;
+        if (e.isBossVanguard) {
+          var contactLost = hurtPlayer(e.dmg, true, cArch, contactMeta) || 0;
+          if (contactLost) {
+            state.bossActFx.vanguard.hitsOnPlayer++;
+            state.bossActFx.vanguard.hpLostToVanguard += contactLost;
+          }
+        } else if (e.type === 'boss' && e.bossRush) {
+          if (!e.bossRush.hit) {
+            e.bossRush.hit = true;
+            bossMoveDamage([6, 11, 7][bossDifficultyIndex()], 'ant_charge', true);
+          }
+        } else if (!(tideSealWindowActive('sip_intangible') && e.type !== 'boss' && !e.isElite)) {
+          if (e.type === 'boss' && !debugBossActDisabled) bossMoveDamage(Math.round(cDmg * auraMul), 'contact', true);
+          else hurtPlayer(Math.round(cDmg * auraMul), true, cArch, contactMeta);
+        }
       }
       if (e.spider && !isUnbalanced && state.phase === 'playing') {
         // The player's giant contact can cross the threshold during this enemy update.
-        if (e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
+        if (debugBossActDisabled && e.bossPhase === 1 && e.hp <= e.maxHp * 0.70) enterBossPhase2(e);
         else strikeSpiderBands(e, p);
       }
       if (dominoFlight && e.eliteState.cast === dominoCast && dominoCast.frame === ELITE_BY_ID.domino_toad.beatFrames[dominoCast.beat]) {
@@ -18657,9 +27135,10 @@
     syncAegisLinks();
   }
 
-  function spawnEnemyBullet(x, y, vx, vy, damage) {
+  function spawnEnemyBullet(x, y, vx, vy, damage, opts) {
+    var bossOwner = (opts && opts.bossOwner) || null;
     var b = eBulletPool.alloc();
-    if (!b) return;
+    if (!b) return null;
     b.x = x;
     b.y = y;
     b.vx = vx;
@@ -18667,19 +27146,39 @@
     b.damage = damage;
     b.radius = 6;
     b.life = 3.8;
-    b.kind = 'orb';
-    b.ownerId = 0;
+    b.kind = bossOwner ? 'boss_ring' : 'orb';
+    b.ownerId = bossOwner ? bossOwner.id : 0;
     b.bounceLeft = 0;
     b.bounced = false;
+    b.projColor = (opts && opts.projColor) || '#FF4FD8';
+    b.isFanDart = !!(opts && opts.isFanDart);
+    b.noMutatorBounce = !!(opts && opts.noMutatorBounce);
+    b.sourceArchetype = (opts && opts.sourceArchetype) || 'ranged_shot';
+    b.mutBounceLeft = 0;
+    b.bx = 0; b.by = 0; b.rvx = 0; b.rvy = 0;
+    // Wave 1-E behavior mutator 3: ricochet_echo (ordinary projectiles bounce once off arena wall; Boss excluded)
+    if (opts && opts.fromOrdinary && !b.noMutatorBounce && hasActiveBehaviorMutator('ricochet_echo')) {
+      var rb = computeOrdinaryWallBounce(x, y, vx, vy);
+      if (rb) {
+        b.mutBounceLeft = 1;
+        b.bx = rb.bx;
+        b.by = rb.by;
+        b.rvx = rb.rvx;
+        b.rvy = rb.rvy;
+      }
+    }
+    b.synergySourceKind = '';
+    return b;
   }
 
-  function fireBossRing(x, y, count, speed, damage) {
+  function fireBossRing(x, y, count, speed, damage, owner, echo) {
     state.bossEvent.rings++; // ROUND 5.10 telemetry (both forms read it)
     AudioEngine.playSfx('enemyShoot', 3, { rand: fxRng() });
-    var offset = simRng() * 0.4;
+    var offset = owner ? (echo ? (owner.bossRingOffset || 0) + Math.PI / 12 : state.time % 0.4) : simRng() * 0.4;
+    if (owner && !echo) owner.bossRingOffset = offset;
     for (var i = 0; i < count; i++) {
       var ang = offset + (i * Math.PI * 2) / count;
-      spawnEnemyBullet(x, y, Math.cos(ang) * speed, Math.sin(ang) * speed, damage);
+      spawnEnemyBullet(x, y, Math.cos(ang) * speed, Math.sin(ang) * speed, damage, owner);
     }
   }
 
@@ -18728,6 +27227,7 @@
           var lRemDur = Math.max(0.16, b.lobDur * (1 - prog));
           var lKind = b.kind, lWid = b.weaponId, lColor = b.color;
           var lBaseDmg = b.baseDmg * 0.60, lMiniDmg = b.miniDmg * 0.60, lBurnDps = b.burnDps * 0.60;
+            var lEvoFlight = b.evoFlight;
           var lCrit = b.critChance, lKb = b.knockback * 0.75, lPierce = b.pierceLeft, lRad = b.radius * 0.85;
           pBulletPool.freeAt(i);
           state.awakeningFx.motherSplits++;
@@ -18746,7 +27246,7 @@
                 critChance: lCrit, burnDps: lBurnDps, miniDmg: lMiniDmg,
                 lobStartX: lCurX, lobStartY: lCurY, lobEndX: leX, lobEndY: leY,
                 lobDur: lRemDur, lobArcH: 28, life: lRemDur + 0.5,
-                isMotherChild: true
+                isMotherChild: true, evoFlight: lEvoFlight
               }
             );
           }
@@ -18775,8 +27275,25 @@
               }
             }
             // Spawn fire zone 2.5s (radius 46) that applies the same burn via Stage-A status layer
-            spawnFireZone(lx, ly, 46, 2.5, b.burnDps, 'w_bbq');
-            spawnRingFx(lx, ly, 46, '#FF6B3C', 0.28, 3, 'ring');
+            recordWeaponEvoProf('w_bbq', 1, 'add');
+            if (state.forcedRunIndex === null ? b.evoFlight : isWeaponEvolved('w_bbq')) {
+              var bbqDirX = lx - b.lobStartX;
+              var bbqDirY = ly - b.lobStartY;
+              var bbqDirLen = Math.hypot(bbqDirX, bbqDirY) || 1;
+              spawnFireZone(lx, ly, 36, 3.05, b.burnDps, 'w_bbq', {
+                isEvoStrip: true,
+                isEvoDerived: state.forcedRunIndex === null,
+                dirX: bbqDirX / bbqDirLen,
+                dirY: bbqDirY / bbqDirLen,
+                maxRollDist: 70,
+                rollDur: 0.55
+              });
+              if (state.evo) state.evo.fx.bbqRollTrails++;
+              spawnRingFx(lx, ly, 42, '#FFD23C', 0.30, 3.5, 'ring');
+            } else {
+              spawnFireZone(lx, ly, 46, 2.5, b.burnDps, 'w_bbq');
+              spawnRingFx(lx, ly, 46, '#FF6B3C', 0.28, 3, 'ring');
+            }
             spawnParticles(lx, ly, 5, '#FF9E2C', 40, 120, 2.5, 4.5, { decorative: true });
 
             if (b.pierceLeft > 0) {
@@ -18812,39 +27329,92 @@
             AudioEngine.playSfx('scatterShoot', 3, { rand: fxRng(), rate: 1.35 });
 
             // Burst into 5 mini bombs (+extraPierce if af_pierce rolled)
+            recordWeaponEvoProf('w_scatter', 1, 'add');
             var miniCount = 5 + Math.max(0, b.pierceLeft);
             var baseFan = simRng() * Math.PI * 2;
             var miniDmgVal = b.miniDmg;
             var miniCrit = b.critChance;
             var miniKb = b.knockback * 0.60;
+            var isEvoScatter = state.forcedRunIndex === null ? b.evoFlight : isWeaponEvolved('w_scatter');
             pBulletPool.freeAt(i);
 
-            for (var mi = 0; mi < miniCount; mi++) {
-              var mAng = baseFan + (mi * Math.PI * 2) / miniCount + (simRng() - 0.5) * 0.22;
-              var mDist = 34 + simRng() * 24;
-              var mEndX = clamp(lx + Math.cos(mAng) * mDist, 20, W - 20);
-              var mEndY = clamp(ly + Math.sin(mAng) * mDist, 80, H - 20);
-              var mDur = 0.26 + simRng() * 0.08;
-              spawnPlayerBullet(
-                lx, ly,
-                (mEndX - lx) / mDur, (mEndY - ly) / mDur,
-                miniDmgVal, 4.8, 0, miniKb,
-                false,
-                {
-                  weaponId: 'w_scatter',
-                  kind: 'scatter_mini',
-                  color: '#FFD23C',
-                  critChance: miniCrit,
-                  lobStartX: lx, lobStartY: ly,
-                  lobEndX: mEndX, lobEndY: mEndY,
-                  lobDur: mDur, lobArcH: 26,
-                  life: mDur + 0.5
-                }
-              );
+            if (isEvoScatter) {
+              // Evolved w_scatter (两重礼花): concentric 2-beat fireworks (2 inner @ r=28, 0.18s + 3+ outer @ r=62, 0.38s)
+              var waveSeq = state.evo ? (++state.evo.popcornVolleyId) : 1;
+              var innerWaveId = 'sc_' + waveSeq + '_in';
+              var outerWaveId = 'sc_' + waveSeq + '_out';
+              if (state.evo) {
+                state.evo.scatterHitSets[innerWaveId] = {};
+                state.evo.scatterHitSets[outerWaveId] = {};
+                var scKeys = Object.keys(state.evo.scatterHitSets);
+                if (scKeys.length > 24) delete state.evo.scatterHitSets[scKeys[0]];
+                state.evo.scatterEchoRings.push({ x: lx, y: ly, rIn: 28, rOut: 62, life: 0.42, maxLife: 0.42 });
+                state.evo.fx.scatterDualRings++;
+              }
+              var innerCnt = 2;
+              var outerCnt = Math.max(3, miniCount - innerCnt);
+              for (var ini = 0; ini < innerCnt; ini++) {
+                var inAng = baseFan + ini * Math.PI;
+                var inEndX = clamp(lx + Math.cos(inAng) * 28, 20, W - 20);
+                var inEndY = clamp(ly + Math.sin(inAng) * 28, 80, H - 20);
+                spawnPlayerBullet(
+                  lx, ly,
+                  (inEndX - lx) / 0.18, (inEndY - ly) / 0.18,
+                  miniDmgVal, 5.2, 0, miniKb, false,
+                  {
+                    weaponId: 'w_scatter', kind: 'scatter_mini', color: '#FFD23C',
+                    critChance: miniCrit, lobStartX: lx, lobStartY: ly,
+                    lobEndX: inEndX, lobEndY: inEndY, lobDur: 0.18, lobArcH: 22, life: 0.65,
+                    scatterWaveId: innerWaveId, isEvoDerived: true
+                  }
+                );
+              }
+              for (var outi = 0; outi < outerCnt; outi++) {
+                var outAng = baseFan + Math.PI / 3 + (outi * Math.PI * 2) / outerCnt;
+                var outEndX = clamp(lx + Math.cos(outAng) * 62, 20, W - 20);
+                var outEndY = clamp(ly + Math.sin(outAng) * 62, 80, H - 20);
+                spawnPlayerBullet(
+                  lx, ly,
+                  (outEndX - lx) / 0.38, (outEndY - ly) / 0.38,
+                  miniDmgVal, 5.2, 0, miniKb, false,
+                  {
+                    weaponId: 'w_scatter', kind: 'scatter_mini', color: '#FF9E2C',
+                    critChance: miniCrit, lobStartX: lx, lobStartY: ly,
+                    lobEndX: outEndX, lobEndY: outEndY, lobDur: 0.38, lobArcH: 36, life: 0.85,
+                    scatterWaveId: outerWaveId, isEvoDerived: true
+                  }
+                );
+              }
+            } else {
+              for (var mi = 0; mi < miniCount; mi++) {
+                var mAng = baseFan + (mi * Math.PI * 2) / miniCount + (simRng() - 0.5) * 0.22;
+                var mDist = 34 + simRng() * 24;
+                var mEndX = clamp(lx + Math.cos(mAng) * mDist, 20, W - 20);
+                var mEndY = clamp(ly + Math.sin(mAng) * mDist, 80, H - 20);
+                var mDur = 0.26 + simRng() * 0.08;
+                spawnPlayerBullet(
+                  lx, ly,
+                  (mEndX - lx) / mDur, (mEndY - ly) / mDur,
+                  miniDmgVal, 4.8, 0, miniKb,
+                  false,
+                  {
+                    weaponId: 'w_scatter',
+                    kind: 'scatter_mini',
+                    color: '#FFD23C',
+                    critChance: miniCrit,
+                    lobStartX: lx, lobStartY: ly,
+                    lobEndX: mEndX, lobEndY: mEndY,
+                    lobDur: mDur, lobArcH: 26,
+                    life: mDur + 0.5
+                  }
+                );
+              }
             }
           } else if (b.kind === 'mortar_shell') {
             // w_mortar 大喇叭: splash radius 64
             var mortR = 64;
+            if (b.evoFlight) state.evo.delayed.push({ kind: 'mortar', time: 0.45, x: lx, y: ly,
+              damage: b.damage * 0.45, crit: b.crit, knockback: b.knockback, weaponId: 'w_mortar', isEvoDerived: true });
             damageRampartsInRadius(lx, ly, mortR, b.damage);
             for (var msi = enemyPool.count - 1; msi >= 0; msi--) {
               var mse = enemyPool.items[msi];
@@ -18883,20 +27453,23 @@
           } else {
             // scatter_mini small-radius explosion
             var miniR = 30;
+            var waveSet = (b.scatterWaveId && state.evo && state.evo.scatterHitSets) ? state.evo.scatterHitSets[b.scatterWaveId] : null;
             damageRampartsInRadius(lx, ly, miniR, b.damage);
             for (var smi = enemyPool.count - 1; smi >= 0; smi--) {
               var sme = enemyPool.items[smi];
+              if (waveSet && waveSet[sme.id]) continue;
               var smdx = sme.x - lx;
               var smdy = sme.y - ly;
               var smDist = Math.hypot(smdx, smdy);
               if (smDist <= miniR + sme.radius) {
+                if (waveSet) waveSet[sme.id] = true;
                 var smnx = smDist > 0.1 ? smdx / smDist : 1;
                 var smny = smDist > 0.1 ? smdy / smDist : 0;
-                damageEnemy(smi, b.damage, b.crit, smnx * b.knockback, smny * b.knockback, { weaponId: 'w_scatter' });
+                damageEnemy(smi, b.damage, b.crit, smnx * b.knockback, smny * b.knockback, { weaponId: 'w_scatter', isEvoDerived: !!b.isEvoDerived });
               }
             }
-            spawnRingFx(lx, ly, miniR, '#FFD23C', 0.20, 2.5, 'ring');
-            spawnParticles(lx, ly, 3, '#FFD23C', 35, 110, 2, 3.5, { decorative: true });
+            spawnRingFx(lx, ly, miniR, b.color || '#FFD23C', 0.20, 2.5, 'ring');
+            spawnParticles(lx, ly, 3, b.color || '#FFD23C', 35, 110, 2, 3.5, { decorative: true });
             pBulletPool.freeAt(i);
           }
         }
@@ -18918,16 +27491,56 @@
         }
       }
 
+      if (b.c1Pause || b.returning) {
+        var returnStep = c1UpdateReturn(b, dt);
+        if (returnStep === 'free') pBulletPool.freeAt(i);
+        if (returnStep) continue;
+      }
+      // Evolved w_duet (交剪双翎): inward-curving twin arcs + X-scissor cross spark burst
+      if (b.duetCurveSide !== 0 && b.duetCurveRate > 0) {
+        var curDuetSpd = Math.hypot(b.vx, b.vy) || 460;
+        var curDuetAng = Math.atan2(b.vy, b.vx) - b.duetCurveSide * b.duetCurveRate * dt;
+        b.vx = Math.cos(curDuetAng) * curDuetSpd;
+        b.vy = Math.sin(curDuetAng) * curDuetSpd;
+        if (b.duetCanCross) {
+          b.duetCrossTimer -= dt;
+          if (b.duetCrossTimer <= 0) {
+            b.duetCanCross = false;
+            triggerDuetScissorBurst(b.x, b.y, b.baseDmg * 0.45, b.knockback * 0.45);
+          }
+        }
+      }
+
       var bulletX = b.x, bulletY = b.y;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
+      if (!b.returning && (b.c1Bounces || b.c1ReturnMul)) {
+        var wallX = b.x < 0 || b.x > W;
+        var wallY = b.y < 72 || b.y > H;
+        if (wallX || wallY) {
+          b.x = clamp(b.x, 0, W);
+          b.y = clamp(b.y, 72, H);
+          if (c1Bounce(b, wallX, wallY)) continue;
+          if (c1StartReturn(b)) continue;
+          pBulletPool.freeAt(i);
+          continue;
+        }
+        if (b.life <= 0 && c1StartReturn(b)) continue;
+      }
       if (b.life <= 0 || b.x < -30 || b.x > W + 30 || b.y < -30 || b.y > H + 30) {
-        pBulletPool.freeAt(i);
+        if (b.isEvoCaramel && b.x >= 0 && b.x <= W && b.y >= 60 && b.y <= H) {
+          var popX = b.x, popY = b.y, popDmg = b.baseDmg * 0.75, popKb = b.knockback * 0.40;
+          pBulletPool.freeAt(i);
+          detonatePopcornCaramelPop(popX, popY, popDmg, popKb);
+        } else {
+          pBulletPool.freeAt(i);
+        }
         continue;
       }
 
       if (eliteBarricades.length && playerBulletHitsRamparts(b, bulletX, bulletY)) {
+        if (c1StartReturn(b)) continue;
         pBulletPool.freeAt(i);
         continue;
       }
@@ -18959,7 +27572,11 @@
               hitExtra: b.hitExtra.length > 0 ? b.hitExtra.slice() : null
             };
           }
-          pBulletPool.freeAt(i);
+          if (b.c1ReturnMul) {
+            b.isMotherBullet = false;
+          } else {
+            pBulletPool.freeAt(i);
+          }
           state.awakeningFx.motherSplits++;
           spawnRingFx(mx0, my0, 20, '#3CC8FF', 0.18, 2.5, 'ring');
           var spOffs = [-0.16, 0, 0.16];
@@ -19017,40 +27634,107 @@
                 // +12% dmg per enemy pierced (per shot), unlimited pierce no falloff
                 hitDmg = b.damage * (1 + 0.12 * b.piercedCount);
                 b.piercedCount++;
+                if (b.piercedCount === 3) recordWeaponEvoProf('w_cloudline', 1, 'add');
+                if (b.isEvoCloud) {
+                  b.radius = Math.min(17, 5 + b.piercedCount * 3);
+                  if (state.evo) {
+                    state.evo.cloudlineTrails.push({
+                      x1: b.cloudPrevX, y1: b.cloudPrevY, x2: hitX, y2: hitY,
+                      width: b.radius * 2, tier: Math.min(4, b.piercedCount),
+                      life: 0.35, maxLife: 0.35
+                    });
+                    if (state.evo.cloudlineTrails.length > 24) state.evo.cloudlineTrails.shift();
+                    state.evo.fx.cloudlineWidenings++;
+                  }
+                  b.cloudPrevX = hitX;
+                  b.cloudPrevY = hitY;
+                }
               }
-              damageEnemy(eIdx, hitDmg, b.crit, (bVx / bSpd) * bKb, (bVy / bSpd) * bKb, { weaponId: b.weaponId || 'base_gun' });
+              var proficiencyHit = b.evoProficiency && !e.burrowed;
+              var bulletKill = damageEnemy(eIdx, hitDmg, b.crit, (bVx / bSpd) * bKb, (bVy / bSpd) * bKb,
+                { weaponId: b.weaponId || 'base_gun', isEvoDerived: !!b.isEvoDerived });
+              if (proficiencyHit) {
+                recordWeaponEvoProf('w_sidekick', 1);
+                if (bulletKill && ++state.evo.sidekickKills >= 2) recordWeaponEvoProf('w_sidekick', 5, 'max');
+              }
+              if (b.c1Heavy) {
+                b.c1Heavy = false;
+                c1HeavyImpact(hitX, hitY, hitEnemyId, hitDmg);
+              }
+              if (b.c5BloodPact && c5) {
+                c5BloodPactImpact(hitX, hitY, hitEnemyId, state.stats.damage);
+              }
+              if (b.returning) continue;
+              if (c1Bounce(b, false, false)) {
+                removed = true;
+                break;
+              }
 
-              // w_popcorn: on-hit 25% split into 2 mini pellets at 40% dmg (simRng only)
-              if (bKind === 'popcorn' && !bIsMiniPop && simRng() < 0.25) {
-                var travelAng = Math.atan2(bVy, bVx);
-                var miniSpd = 430;
-                var miniPopDmg = bBaseDmg * 0.40;
-                spawnParticles(hitX, hitY, 3, '#FFF2A8', 40, 120, 2, 3.5, { decorative: true });
-                for (var pi2 = 0; pi2 < 2; pi2++) {
-                  var pSide = pi2 === 0 ? -1 : 1;
-                  var mAng2 = travelAng + pSide * (0.45 + simRng() * 0.30);
-                  spawnPlayerBullet(
-                    hitX, hitY,
-                    Math.cos(mAng2) * miniSpd, Math.sin(mAng2) * miniSpd,
-                    miniPopDmg, 3.5, 0, bKb * 0.45,
-                    false,
-                    {
-                      weaponId: 'w_popcorn',
-                      kind: 'popcorn',
-                      isMiniPopcorn: true,
-                      color: '#FFE066',
-                      critChance: bCritChance,
-                      life: 0.48,
-                      ignoreEnemyId: hitEnemyId
-                    }
-                  );
+              // Evolved w_popcorn caramel mini-pellet crisp-shell pop on hit
+              if (b.isEvoCaramel) {
+                detonatePopcornCaramelPop(hitX, hitY, bBaseDmg * 0.75, bKb * 0.40);
+              }
+
+              // w_popcorn: evolved 1st hit per volley 100% triggers ±65° caramel side-split; otherwise normal 25% split
+              if (bKind === 'popcorn' && !bIsMiniPop) {
+                var doEvoSideSplit = !!(b.popcornVolleyId > 0 && state.evo && !state.evo.popcornVolleySplitMap[b.popcornVolleyId]);
+                if (doEvoSideSplit) {
+                  state.evo.popcornVolleySplitMap[b.popcornVolleyId] = true;
+                  var pvKeys = Object.keys(state.evo.popcornVolleySplitMap);
+                  if (pvKeys.length > 32) delete state.evo.popcornVolleySplitMap[pvKeys[0]];
+                  var travelAngE = Math.atan2(bVy, bVx);
+                  var miniSpdE = 430;
+                  var miniPopDmgE = bBaseDmg * 0.45;
+                  spawnParticles(hitX, hitY, 5, '#FFE066', 45, 130, 2.5, 4, { decorative: true });
+                  spawnRingFx(hitX, hitY, 18, '#FFE066', 0.16, 2.5, 'ring');
+                  for (var piE = 0; piE < 2; piE++) {
+                    var pSideE = piE === 0 ? -1 : 1;
+                    var mAngE = travelAngE + pSideE * 1.134; // fixed ±65° bilateral side-split
+                    spawnPlayerBullet(
+                      hitX, hitY,
+                      Math.cos(mAngE) * miniSpdE, Math.sin(mAngE) * miniSpdE,
+                      miniPopDmgE, 4.2, 0, bKb * 0.45, false,
+                      {
+                        weaponId: 'w_popcorn', kind: 'popcorn', isMiniPopcorn: true,
+                        isEvoCaramel: true, isEvoDerived: true,
+                        color: '#FFE066', critChance: bCritChance, life: 0.36,
+                        ignoreEnemyId: hitEnemyId
+                      }
+                    );
+                  }
+                  state.evo.fx.popcornSideSplits++;
+                } else if (simRng() < 0.25) {
+                  recordWeaponEvoProf('w_popcorn', 1, 'add');
+                  var travelAng = Math.atan2(bVy, bVx);
+                  var miniSpd = 430;
+                  var miniPopDmg = bBaseDmg * 0.40;
+                  spawnParticles(hitX, hitY, 3, '#FFF2A8', 40, 120, 2, 3.5, { decorative: true });
+                  for (var pi2 = 0; pi2 < 2; pi2++) {
+                    var pSide = pi2 === 0 ? -1 : 1;
+                    var mAng2 = travelAng + pSide * (0.45 + simRng() * 0.30);
+                    spawnPlayerBullet(
+                      hitX, hitY,
+                      Math.cos(mAng2) * miniSpd, Math.sin(mAng2) * miniSpd,
+                      miniPopDmg, 3.5, 0, bKb * 0.45,
+                      false,
+                      {
+                        weaponId: 'w_popcorn',
+                        kind: 'popcorn',
+                        isMiniPopcorn: true,
+                        color: '#FFE066',
+                        critChance: bCritChance,
+                        life: 0.48,
+                        ignoreEnemyId: hitEnemyId
+                      }
+                    );
+                  }
                 }
               }
 
               if (b.pierceLeft > 0) {
                 b.pierceLeft--;
               } else {
-                pBulletPool.freeAt(i);
+                if (!c1StartReturn(b)) pBulletPool.freeAt(i);
                 removed = true;
                 break;
               }
@@ -19132,13 +27816,16 @@
             for (var sgi = 0; sgi < segs.length; sgi++) {
               var sg = segs[sgi];
               if (sundialSegmentDistanceSq(bdRic.x - sg[0], bdRic.y - sg[1], bdRic.x - sg[2], bdRic.y - sg[3]) <= brRicSq) {
-                var lostRic = Math.min(bdRic.hp, b.damage);
-                bdRic.hp = Math.max(0, bdRic.hp - b.damage);
+                var ricDamage = c1BuildingDamage(bdRic, b.damage);
+                var lostRic = Math.min(bdRic.hp, ricDamage);
+                bdRic.hp = Math.max(0, bdRic.hp - ricDamage);
                 bdRic.hitFlash = 0.12;
+                recordEvoBuildingDamage(bdRic, lostRic);
                 if (bdRic.kind === 'wall') {
                   state.weaponFx.wallHpLost += lostRic;
                   updateWallHpField();
                   AudioEngine.playSfx('wallHit', 3, { rand: fxRng() });
+                  if (isWeaponEvolved('w_wall')) shatterEvoWallBullet(bdRic, sg[2], sg[3], sg[2] - sg[0], sg[3] - sg[1]);
                 }
                 spawnParticles(bdRic.x, bdRic.y, 4, '#A8FF3E', 35, 105, 2, 3.5, { decorative: true });
                 eBulletPool.freeAt(i);
@@ -19165,7 +27852,7 @@
           var ricDmg = b.damage;
           var wasInvuln = state.player.invuln > 0;
           eBulletPool.freeAt(i);
-          var lostHpRic = hurtPlayer(ricDmg);
+          var lostHpRic = hurtPlayer(ricDmg, true);
           if (!wasInvuln && state.phase !== 'ready') {
             state.eliteFx.ricochetHits++;
             state.eliteFx.ricochetHpLost += lostHpRic || 0;
@@ -19184,8 +27871,31 @@
         continue;
       }
 
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
+      if (b.mutBounceLeft > 0) {
+        var bSpdM = Math.hypot(b.vx, b.vy) || 200;
+        var bDistM = Math.hypot(b.bx - b.x, b.by - b.y);
+        if (bSpdM * dt >= bDistM - 1e-4) {
+          var remDtM = Math.max(0, dt - bDistM / bSpdM);
+          b.mutBounceLeft = 0;
+          b.bounced = true;
+          b.vx = b.rvx;
+          b.vy = b.rvy;
+          b.x = b.bx + b.vx * remDtM;
+          b.y = b.by + b.vy * remDtM;
+          b.life = Math.min(b.life, 1.4);
+          state.monsterFx.mutatorTriggers.ricochet_echo++;
+          state.eliteFx.bounceFlashes.push({ x: b.bx, y: b.by, life: 0.24, maxLife: 0.24 });
+          spawnRingFx(b.bx, b.by, 24, '#FFD23C', 0.24, 3, 'ring');
+          spawnParticles(b.bx, b.by, 5, '#FFD23C', 40, 115, 2, 3.5, { decorative: true });
+          AudioEngine.playSfx('eliteRicochet', 3, { rand: fxRng(), rate: 1.15 });
+        } else {
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+        }
+      } else {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+      }
       b.life -= dt;
       if (b.life <= 0 || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) {
         eBulletPool.freeAt(i);
@@ -19201,13 +27911,16 @@
           var bdx3 = bd2.x - b.x;
           var bdy3 = bd2.y - b.y;
           if (bdx3 * bdx3 + bdy3 * bdy3 <= br * br) {
-            var lost2 = Math.min(bd2.hp, b.damage);
-            bd2.hp = Math.max(0, bd2.hp - b.damage);
+            var buildDamage = c1BuildingDamage(bd2, b.damage);
+            var lost2 = Math.min(bd2.hp, buildDamage);
+            bd2.hp = Math.max(0, bd2.hp - buildDamage);
             bd2.hitFlash = 0.12;
+            recordEvoBuildingDamage(bd2, lost2);
             if (bd2.kind === 'wall') {
               state.weaponFx.wallHpLost += lost2;
               updateWallHpField();
               AudioEngine.playSfx('wallHit', 3, { rand: fxRng() });
+              if (isWeaponEvolved('w_wall')) shatterEvoWallBullet(bd2, b.x, b.y, b.vx, b.vy);
             }
             spawnParticles(b.x, b.y, 3, '#E8A33D', 35, 95, 2, 3.5, { decorative: true });
             eBulletPool.freeAt(i);
@@ -19222,8 +27935,11 @@
       var dy = p.y - b.y;
       var rr = p.radius + b.radius - 2;
       if (dx * dx + dy * dy <= rr * rr) {
+        var bArch = b.bounced ? 'mutator_fx' : (b.sourceArchetype || 'ranged_shot');
+        var bSynKind = b.synergySourceKind || '';
+        var bDmg = b.damage;
         eBulletPool.freeAt(i);
-        hurtPlayer(b.damage);
+        (b.kind === 'boss_ring' ? bossMoveDamage(b.damage, 'ring', true) : (b.kind === 'vanguard_ring' ? hurtFromVanguard() : hurtPlayer(b.damage, true, bArch, bSynKind ? { synergySourceKind: bSynKind } : null)));
       }
     }
   }
@@ -19251,6 +27967,14 @@
     for (var i = gemPool.count - 1; i >= 0; i--) {
       var g = gemPool.items[i];
       g.phase += dt * 5.2;
+      var gold = g.goldOrigin;
+      if (gold && gold.remaining > 0) {
+        gold.remaining = Math.max(0, gold.remaining - dt);
+        var travel = 1 - gold.remaining / 0.20;
+        g.x = gold.x + (gold.toX - gold.x) * travel;
+        g.y = gold.y + (gold.toY - gold.y) * travel;
+        if (gold.remaining > 0) continue;
+      }
 
       var dx = p.x - g.x;
       var dy = p.y - g.y;
@@ -19269,6 +27993,7 @@
         if (step >= dist || dist <= p.radius + 8) {
           var val = g.value;
           var kind = g.kind;
+          var wasEvoEligible = !!g.evoEligible;
           var gx = g.x, gy = g.y;
           gemPool.freeAt(i);
           // ROUND 5.6c: collecting a marked gem retires its teach mark.
@@ -19280,14 +28005,26 @@
 
           spawnParticles(p.x, p.y, kind === 'chest' ? 10 : 3, kind === 'chest' ? '#FFD23C' : '#3CF0B0', 40, 120, 2, 4, { decorative: true });
           if (kind === 'chest') {
-            spawnDmgNum(p.x, p.y - p.radius, '宝箱!', false, -1, 'pickup');
+            var evoNow = wasEvoEligible && state.evo && !state.evo.triggered;
+            spawnDmgNum(p.x, p.y - p.radius, evoNow ? '进化宝箱!' : '宝箱!', false, -1, 'pickup');
             AudioEngine.playSfx('chest', 1);
             addTrauma(0.26);
             state.pendingDrafts++;
-            if (state.phase === 'playing') openDraftScreen(true);
+            if (state.phase === 'playing') {
+              openDraftScreen(true, evoNow);
+            } else if (evoNow && state.evo) {
+              state.evo.pendingEvoChest = true;
+            }
+          } else if (kind === 'vanguardFruit') {
+            healPlayer(val);
+            spawnDmgNum(p.x, p.y - p.radius, '+' + val, false, -1, 'pickup');
+            AudioEngine.playSfx('pickup', 3, { rand: fxRng() });
           } else {
             if (kind === 'fruit') spawnDmgNum(p.x, p.y - p.radius, '+' + val, false, -1, 'pickup');
-            if (kind === 'xp') teachOnFirstGemPickup(val); // ROUND 5.6c T-02
+            if (kind === 'xp') {
+              teachOnFirstGemPickup(val); // ROUND 5.6c T-02
+              if (c1) c1GemPicked();
+            }
             state.runGemsCollected += val;
             AudioEngine.playSfx('pickup', 3, { rand: fxRng() });
             // Resonance res_magnetstorm (磁暴线圈): on gem pickup, shock enemies within 120px for 1.5s (cd >= 0.5s)
@@ -21538,17 +30275,29 @@
     // (No act wash rect: the act tint is pre-blended into the floor color
     // above — a runtime full-screen semi-transparent fill would break the
     // zero-full-screen-flash red line audited by smoke 19c.)
+    // Wave 1-E: low-contrast directional perimeter tide ripples (18px edge band, small ticks only — zero fullscreen fill)
+    if (state.tidePhase && state.tidePhase.enabled && getVfxLevel() !== 'off') {
+      renderArenaEdgeTideRipples(c);
+    }
+
+    // 1b) WAVE 1-H: Tide Scenery atmosphere (cached grading, ground reflection,
+    // bounded background fog, perimeter water-level & ebb reef/beach reveal band)
+    // — strictly UNDER all gameplay entities.
+    renderSceneryAtmosphere(c, getVfxLevel());
 
     // Apply trauma² camera shake
     c.translate(state.juice.shakeX, state.juice.shakeY);
 
     // 2) Priest auras & Bomber blast telegraphs (ground layer, L0/L1 essential signals, outline-first §2.6)
     var vfxLvRender = getVfxLevel();
+    var behModRender = isBehaviorModulesActive();
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
+      var eBeh = e.isElite ? e.baseType : e.type;
       if (e.type === 'priest') {
+        var prDrawR = 120 * getTideBehaviorMod('priest_aura', e).radiusMul;
         c.beginPath();
-        c.arc(e.x, e.y, 120, 0, Math.PI * 2);
+        c.arc(e.x, e.y, prDrawR, 0, Math.PI * 2);
         if (vfxLvRender === 'full') {
           c.fillStyle = 'rgba(255, 59, 92, 0.06)';
           c.fill();
@@ -21559,8 +30308,8 @@
         c.stroke();
         c.setLineDash([]);
       }
-      if (e.type === 'anchor') {
-        // Gravity well footprint (ROUND 5.5): slate ring, radius = pull range
+      if (e.type === 'anchor' && !behModRender) {
+        // Gravity well footprint (ROUND 5.5 baseline A0): slate ring, radius = pull range
         c.beginPath();
         c.arc(e.x, e.y, 200, 0, Math.PI * 2);
         if (vfxLvRender === 'full') {
@@ -21572,6 +30321,31 @@
         c.setLineDash([4, 9]);
         c.stroke();
         c.setLineDash([]);
+      }
+      // Wave 1-E: burrower dig-in 0.45s dust-ring telegraph
+      if (behModRender && eBeh === 'burrower' && e.aiState === 1) {
+        var digTot = Math.max(0.1, e.windupTotal || 0.45);
+        var digFrac = clamp(e.aiTimer / digTot, 0, 1);
+        var digR = 10 + 26 * digFrac;
+        c.save();
+        c.strokeStyle = '#C08A4E';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(e.x, e.y, digR, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = '#FFE4B8';
+        c.lineWidth = 1.5;
+        c.setLineDash([4, 4]);
+        c.beginPath();
+        c.arc(e.x, e.y, Math.max(6, digR - 6), 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        for (var di4 = 0; di4 < 4; di4++) {
+          var da4 = state.time * 9 + di4 * 1.57;
+          c.fillStyle = '#D9A76A';
+          c.fillRect(Math.round(e.x + Math.cos(da4) * digR) - 2, Math.round(e.y + Math.sin(da4) * digR) - 2, 4, 4);
+        }
+        c.restore();
       }
       if (e.type === 'burrower' && e.aiState === 3) {
         // Eruption telegraph (ROUND 5.5): 0.45s warning ring before burst-out
@@ -21600,18 +30374,142 @@
       }
       // Charger / Boss charge trajectory dashed telegraph (§3)
       if ((e.type === 'charger' || e.baseType === 'charger' || e.type === 'boss') && e.aiState === 1) {
+        var chLen = (e.type !== 'boss' && e.surgeStage === 1) ? 132 : 220;
         c.save();
         c.strokeStyle = e.type === 'boss' ? '#FF2EF5' : '#FF8C24';
         c.lineWidth = e.type === 'boss' ? 5 : 3;
         c.setLineDash([10, 6]);
         c.beginPath();
         c.moveTo(e.x, e.y);
-        c.lineTo(e.x + e.dashDirX * 220, e.y + e.dashDirY * 220);
+        c.lineTo(e.x + e.dashDirX * chLen, e.y + e.dashDirY * chLen);
         c.stroke();
         c.setLineDash([]);
         c.restore();
       }
+      // Wave 1-E: mod_linear_charge solid arrow lane (dog & shieldbearer)
+      if (behModRender && (eBeh === 'dog' || eBeh === 'shieldbearer') && e.aiState === 1) {
+        var lcCfg = BEHAVIOR_MODULES.mod_linear_charge.instances[eBeh];
+        var lcTide = getTideBehaviorMod('straight_charge', e);
+        var lcLen = lcCfg.chargeSpeed * lcCfg.chargeDur * lcTide.speedMul * (e.surgeStage === 1 ? 0.60 : 1.0);
+        var lcHalfW = lcCfg.laneWidth * 0.5;
+        var lcAng = Math.atan2(e.dashDirY, e.dashDirX);
+        var lcProg = 1 - clamp(e.aiTimer / Math.max(0.1, e.windupTotal || lcCfg.windupSec), 0, 1);
+        c.save();
+        c.translate(e.x, e.y);
+        c.rotate(lcAng);
+        if (vfxLvRender !== 'off') {
+          c.fillStyle = lcCfg.laneColor;
+          c.globalAlpha = 0.14 + 0.14 * lcProg;
+          c.fillRect(0, -lcHalfW, lcLen, lcCfg.laneWidth);
+        }
+        c.globalAlpha = 0.85;
+        c.strokeStyle = lcCfg.laneColor;
+        c.lineWidth = 2;
+        c.strokeRect(0, -lcHalfW, lcLen, lcCfg.laneWidth);
+        // Forward pixel chevrons ">>"
+        c.beginPath();
+        for (var chx = 18; chx < lcLen - 10; chx += 24) {
+          c.moveTo(chx - 5, -lcHalfW * 0.55);
+          c.lineTo(chx + 4, 0);
+          c.lineTo(chx - 5, lcHalfW * 0.55);
+        }
+        c.stroke();
+        c.restore();
+      }
+      // Wave 1-E: mod_projectile_volley dashed aim rays (spitter 1 magenta ray, kiter 3 cyan fan rays)
+      if (behModRender && (eBeh === 'spitter' || eBeh === 'kiter') && e.aiState === 1) {
+        var pvCfg = BEHAVIOR_MODULES.mod_projectile_volley.instances[eBeh];
+        var pvTide = getTideBehaviorMod(pvCfg.archetype, e);
+        var pvProg = 1 - clamp(e.aiTimer / Math.max(0.1, e.windupTotal || pvCfg.windupSec), 0, 1);
+        var pvSpread = ((pvCfg.spreadDeg + pvTide.spreadAddDeg) * Math.PI) / 180;
+        c.save();
+        c.globalAlpha = 0.35 + 0.50 * pvProg;
+        c.strokeStyle = pvCfg.projColor;
+        c.lineWidth = pvCfg.count >= 3 ? 2 : 1.8;
+        c.setLineDash([7, 5]);
+        for (var ri2 = 0; ri2 < pvCfg.count; ri2++) {
+          var rFrac = pvCfg.count > 1 ? (ri2 / (pvCfg.count - 1) - 0.5) : 0;
+          var rAng2 = e.aimAngle + rFrac * pvSpread;
+          c.beginPath();
+          c.moveTo(e.x, e.y);
+          c.lineTo(e.x + Math.cos(rAng2) * 110, e.y + Math.sin(rAng2) * 110);
+          c.stroke();
+        }
+        c.setLineDash([]);
+        c.restore();
+      }
+      // Wave 1-E: orbiter hover lock-on sting line (aiState === 3)
+      if (behModRender && eBeh === 'orbiter' && e.aiState === 3) {
+        var obProg = 1 - clamp(e.aiTimer / Math.max(0.1, e.windupTotal || 0.45), 0, 1);
+        var obLen = e.surgeStage === 1 ? 70 : 108;
+        c.save();
+        c.globalAlpha = 0.55 + 0.40 * obProg;
+        c.strokeStyle = '#FF5468';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(e.x, e.y);
+        c.lineTo(e.x + e.dashDirX * obLen, e.y + e.dashDirY * obLen);
+        c.stroke();
+        c.strokeStyle = '#FFE4E8';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(e.x, e.y);
+        c.lineTo(e.x + e.dashDirX * obLen, e.y + e.dashDirY * obLen);
+        c.stroke();
+        c.restore();
+      }
+      // Wave 1-E: blinker purple diamond landing preview + dashed tether (aiState === 1)
+      if (behModRender && eBeh === 'blinker' && e.aiState === 1) {
+        var bkProg = 1 - clamp(e.aiTimer / Math.max(0.1, e.windupTotal || 0.55), 0, 1);
+        var dSize = 14 + 4 * (1 - bkProg);
+        c.save();
+        c.globalAlpha = 0.55 + 0.40 * bkProg;
+        c.strokeStyle = '#C084FC';
+        c.lineWidth = 1.5;
+        c.setLineDash([5, 5]);
+        c.beginPath();
+        c.moveTo(e.x, e.y);
+        c.lineTo(e.blinkDestX, e.blinkDestY);
+        c.stroke();
+        c.setLineDash([]);
+        c.beginPath();
+        c.moveTo(e.blinkDestX, e.blinkDestY - dSize);
+        c.lineTo(e.blinkDestX + dSize, e.blinkDestY);
+        c.lineTo(e.blinkDestX, e.blinkDestY + dSize);
+        c.lineTo(e.blinkDestX - dSize, e.blinkDestY);
+        c.closePath();
+        if (vfxLvRender !== 'off') {
+          c.fillStyle = 'rgba(192, 132, 252, 0.22)';
+          c.fill();
+        }
+        c.lineWidth = 2.5;
+        c.stroke();
+        c.restore();
+      }
+      // Wave 1-E: broodmother 0.75s olive-green dual egg-sac landing rings
+      if (behModRender && eBeh === 'broodmother' && e.broodTimer <= 0.75 && e.broodTimer > 0) {
+        var bmFrac = clamp(e.broodTimer / 0.75, 0, 1);
+        var eggSpots = [e.x - 22, e.y + 6, e.x + 22, e.y + 6];
+        c.save();
+        for (var esi = 0; esi < 4; esi += 2) {
+          var exs = eggSpots[esi], eys = eggSpots[esi + 1];
+          c.strokeStyle = '#A9C46B';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(exs, eys, 14, 0, Math.PI * 2);
+          c.stroke();
+          c.strokeStyle = '#E8F7C4';
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.arc(exs, eys, Math.max(2, 14 * bmFrac), 0, Math.PI * 2);
+          c.stroke();
+        }
+        c.restore();
+      }
     }
+
+    // 2b) Wave 1-D Monster Synergy Ground Layer (outline-first, VFX-off safe)
+    renderSynergyGround(c, vfxLvRender);
 
     // 3) Spawn edge warnings (§4) / Boss landing drop-in warning
     for (var w = 0; w < spawnWarnPool.count; w++) {
@@ -21644,6 +30542,9 @@
     }
 
     // 4) Deployables (Turrets & Sapling Trees)
+    if (c1) renderC1Ground(c, vfxLvRender);
+    if (state.evo.triggered && vfxLvRender !== 'off') renderEvoGroundEffects(c, vfxLvRender);
+    if (c5) renderC5Ground(c, vfxLvRender);
     renderDeployables(c);
 
     // 4b) BBQ Fire Zones (w_bbq ground burning zones, radius 46, outline-first, zero full-screen flash)
@@ -21652,29 +30553,113 @@
       var za = Math.min(1, z.life / 0.45);
       c.save();
       c.globalAlpha = za;
-      c.beginPath();
-      c.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
-      if (vfxLvRender !== 'off') {
-        c.fillStyle = 'rgba(255, 107, 60, 0.14)';
-        c.fill();
-      }
-      c.strokeStyle = '#FF6B3C';
-      c.lineWidth = 2.5;
-      c.setLineDash([6, 4]);
-      c.stroke();
-      c.setLineDash([]);
-      // Crisp pixel ember specks inside zone
-      if (vfxLvRender !== 'off') {
-        for (var fi2 = 0; fi2 < 4; fi2++) {
-          var fang = state.time * 3.5 + fi2 * 1.57 + fz;
-          var fr = z.radius * (0.35 + 0.35 * ((fi2 % 2) + 0.3));
-          var ex2 = Math.round(z.x + Math.cos(fang) * fr);
-          var ey2 = Math.round(z.y + Math.sin(fang) * fr - Math.abs(Math.sin(state.time * 10 + fi2)) * 4);
-          c.fillStyle = fi2 % 2 === 0 ? '#FFD23C' : '#FF8C24';
-          c.fillRect(ex2 - 2, ey2 - 2, 4, 4);
+      if (z.isEvoStrip) {
+        // Evolved w_bbq (炙轨焦带): rolling fiery scorch track capsule + blazing rolling crest
+        var stripLen = Math.hypot(z.x - z.startX, z.y - z.startY);
+        var stripAng = stripLen > 0.5 ? Math.atan2(z.y - z.startY, z.x - z.startX) : Math.atan2(z.dirY, z.dirX);
+        c.lineCap = 'round';
+        if (vfxLvRender !== 'off') {
+          c.strokeStyle = 'rgba(255, 107, 60, 0.22)';
+          c.lineWidth = z.radius * 2;
+          c.beginPath();
+          c.moveTo(z.startX, z.startY);
+          c.lineTo(z.x, z.y);
+          c.stroke();
+          c.strokeStyle = 'rgba(255, 210, 60, 0.35)';
+          c.lineWidth = z.radius * 0.85;
+          c.beginPath();
+          c.moveTo(z.startX, z.startY);
+          c.lineTo(z.x, z.y);
+          c.stroke();
+        }
+        c.strokeStyle = '#FF6B3C';
+        c.lineWidth = 2.5;
+        c.setLineDash([7, 4]);
+        c.beginPath();
+        c.arc(z.startX, z.startY, z.radius, stripAng + Math.PI * 0.5, stripAng + Math.PI * 1.5);
+        c.arc(z.x, z.y, z.radius, stripAng - Math.PI * 0.5, stripAng + Math.PI * 0.5);
+        c.closePath();
+        c.stroke();
+        c.setLineDash([]);
+        // Rolling molten crest at leading head while advancing
+        if (z.rollTime < z.rollDur) {
+          c.strokeStyle = '#FFD23C';
+          c.lineWidth = 3;
+          c.beginPath();
+          c.arc(z.x, z.y, z.radius * 0.65, stripAng - 1.1, stripAng + 1.1);
+          c.stroke();
+        }
+      } else {
+        c.beginPath();
+        c.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+        if (vfxLvRender !== 'off') {
+          c.fillStyle = 'rgba(255, 107, 60, 0.14)';
+          c.fill();
+        }
+        c.strokeStyle = '#FF6B3C';
+        c.lineWidth = 2.5;
+        c.setLineDash([6, 4]);
+        c.stroke();
+        c.setLineDash([]);
+        // Crisp pixel ember specks inside zone
+        if (vfxLvRender !== 'off') {
+          for (var fi2 = 0; fi2 < 4; fi2++) {
+            var fang = state.time * 3.5 + fi2 * 1.57 + fz;
+            var fr = z.radius * (0.35 + 0.35 * ((fi2 % 2) + 0.3));
+            var ex2 = Math.round(z.x + Math.cos(fang) * fr);
+            var ey2 = Math.round(z.y + Math.sin(fang) * fr - Math.abs(Math.sin(state.time * 10 + fi2)) * 4);
+            c.fillStyle = fi2 % 2 === 0 ? '#FFD23C' : '#FF8C24';
+            c.fillRect(ex2 - 2, ey2 - 2, 4, 4);
+          }
         }
       }
       c.restore();
+    }
+
+    // 4c) Evolved gun ground markers: Cloudline wide-blade cloud-scars & Scatter dual concentric preview rings
+    if (state.evo && vfxLvRender !== 'off') {
+      var cTrails = state.evo.cloudlineTrails;
+      for (var cti = 0; cti < cTrails.length; cti++) {
+        var ct = cTrails[cti];
+        var cta = clamp(ct.life / ct.maxLife, 0, 1);
+        c.save();
+        c.lineCap = 'round';
+        c.globalAlpha = cta * 0.55;
+        c.strokeStyle = '#6BE0FF';
+        c.lineWidth = Math.max(6, ct.width);
+        c.beginPath();
+        c.moveTo(ct.x1, ct.y1);
+        c.lineTo(ct.x2, ct.y2);
+        c.stroke();
+        c.globalAlpha = cta * 0.85;
+        c.strokeStyle = '#E8FFFF';
+        c.lineWidth = Math.max(2, ct.width * 0.28);
+        c.beginPath();
+        c.moveTo(ct.x1, ct.y1);
+        c.lineTo(ct.x2, ct.y2);
+        c.stroke();
+        c.restore();
+      }
+      var sRings = state.evo.scatterEchoRings;
+      for (var sri = 0; sri < sRings.length; sri++) {
+        var sr = sRings[sri];
+        var sra = clamp(sr.life / sr.maxLife, 0, 1);
+        c.save();
+        c.globalAlpha = sra * 0.78;
+        c.strokeStyle = '#FFD23C';
+        c.lineWidth = 2.2;
+        c.setLineDash([5, 4]);
+        c.beginPath();
+        c.arc(sr.x, sr.y, sr.rIn, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = '#FF8A5C';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(sr.x, sr.y, sr.rOut, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+      }
     }
 
     // 5) Gems (Mint-green breathing diamonds, golden chests, tree fruits)
@@ -21708,6 +30693,13 @@
           c.fillStyle = isRetSlash ? '#FFF5B8' : '#D4FFF0';
           c.fillRect(sx - Math.round(sz * 0.35), sy - Math.round(sz * 0.35), Math.max(2, Math.round(sz * 0.7)), Math.max(2, Math.round(sz * 0.7)));
         }
+      } else if (rf.kind === 'c1_cross') {
+        c.beginPath();
+        c.moveTo(rf.x - rf.r, rf.y);
+        c.lineTo(rf.x + rf.r, rf.y);
+        c.moveTo(rf.x, rf.y - rf.r);
+        c.lineTo(rf.x, rf.y + rf.r);
+        c.stroke();
       } else {
         c.beginPath();
         c.arc(rf.x, rf.y, rf.r, 0, Math.PI * 2);
@@ -21733,9 +30725,11 @@
 
     // 8) Enemies
     renderEnemies(c);
+    renderBossActTelegraphs(c);
 
-    // 8a) Ground strike warnings stay above the enemy layer.
+    // 8a) Ground strike warnings & Wave 1-E ground zones stay ABOVE the enemy layer (LEG-03)
     renderGroundHazards(c);
+    renderGroundZones(c, vfxLvRender);
     renderSpiderBands(c, vfxLvRender);
     renderFurnacePulses(c);
     renderShadeLizardGround(c, vfxLvRender);
@@ -21756,7 +30750,24 @@
         if (minSp) {
           c.drawImage(minSp.canvas, -Math.round(minSp.w * 0.5), -Math.round(minSp.h * 0.5));
         }
+        if (mn.evoShield) {
+          c.strokeStyle = '#FFA13F';
+          c.lineWidth = 3;
+          c.beginPath();
+          c.arc(4, 0, 12, -1.10, 1.10);
+          c.stroke();
+        }
         c.restore();
+        if (mn.evoCharge && vfxLvRender !== 'off') {
+          c.save();
+          c.strokeStyle = 'rgba(255,155,47,0.55)';
+          c.lineWidth = 3;
+          c.beginPath();
+          c.moveTo(mn.x - mn.vx * 0.13, mn.y - mn.vy * 0.13);
+          c.lineTo(mn.x, mn.y);
+          c.stroke();
+          c.restore();
+        }
         if (mn.hitFlash > 0) {
           c.strokeStyle = '#FFFFFF';
           c.lineWidth = 1.5;
@@ -21791,6 +30802,8 @@
 
     // 9) Player + Build-on-body (Giant rings, Dominant family aura, Orbit blades)
     renderPlayer(c);
+    if (c1) renderC1Actors(c, vfxLvRender);
+    if (c5) renderC5Actors(c, vfxLvRender);
     renderMirrorKirinOverlay(c, vfxLvRender);
     renderOwlWarning(c);
     renderLizardFeedback(c);
@@ -21802,6 +30815,25 @@
       var skBob = Math.round(Math.sin(state.time * 7.5) * 2.5);
       var skX = Math.round(state.player.sidekickX);
       var skY = Math.round(state.player.sidekickY + skBob);
+      if (vfxLvRender !== 'off' && state.evo.sidekickTarget != null) {
+        var interceptIndex = findEnemyIndexById(state.evo.sidekickTarget);
+        if (interceptIndex >= 0) {
+          var lock = enemyPool.items[interceptIndex];
+          c.save();
+          c.strokeStyle = '#D8ABFF';
+          c.lineWidth = 1.5;
+          c.setLineDash([8, 4, 2, 4]);
+          c.beginPath();
+          c.moveTo(skX, skY);
+          c.lineTo(lock.x, lock.y);
+          c.stroke();
+          c.setLineDash([]);
+          c.beginPath();
+          c.arc(lock.x, lock.y, lock.radius + 5, 0, Math.PI * 2);
+          c.stroke();
+          c.restore();
+        }
+      }
       c.save();
       c.fillStyle = 'rgba(0, 0, 0, 0.35)';
       c.fillRect(skX - 7, Math.round(state.player.sidekickY + 10), 14, 3);
@@ -21863,7 +30895,7 @@
     }
 
     // 10) Player Bullets & Beams/Arcs — Distinct shapes/colors per weapon (NEVER magenta!)
-    // 10a) w_rollcall subtle targeting sightline to marked target
+    // 10a) w_rollcall subtle targeting sightline to marked target (+ evolved pre-subpoena backup queue line)
     if (state.weapons.w_rollcall && state.weapons.w_rollcall.stacks > 0 && state.player.rollcallTargetId >= 0 && vfxLvRender !== 'off') {
       var rcIdx = findEnemyIndexById(state.player.rollcallTargetId);
       if (rcIdx >= 0) {
@@ -21877,31 +30909,70 @@
         c.moveTo(state.player.x, state.player.y);
         c.lineTo(rcTarget.x, rcTarget.y);
         c.stroke();
+        // Evolved w_rollcall (预签传票): dashed red-gold link from primary target -> 2nd strongest backup target + dashed corner reticle
+        if (isWeaponEvolved('w_rollcall') && state.player.rollcallSubTargetId >= 0) {
+          var subIdx = findEnemyIndexById(state.player.rollcallSubTargetId);
+          if (subIdx >= 0) {
+            var subTgt = enemyPool.items[subIdx];
+            c.globalAlpha = 0.65;
+            c.strokeStyle = '#FF7E8E';
+            c.lineWidth = 2;
+            c.setLineDash([4, 4]);
+            c.beginPath();
+            c.moveTo(rcTarget.x, rcTarget.y);
+            c.lineTo(subTgt.x, subTgt.y);
+            c.stroke();
+            var srR = subTgt.radius + 7;
+            c.strokeStyle = '#FFD23C';
+            c.lineWidth = 1.8;
+            c.strokeRect(Math.round(subTgt.x - srR), Math.round(subTgt.y - srR), Math.round(srR * 2), Math.round(srR * 2));
+          }
+        }
         c.setLineDash([]);
         c.restore();
       }
     }
+    if (state.evo && state.evo.rollcallRelayFlashes.length > 0 && vfxLvRender !== 'off') {
+      for (var rfi = 0; rfi < state.evo.rollcallRelayFlashes.length; rfi++) {
+        var rfl = state.evo.rollcallRelayFlashes[rfi];
+        var rfa = clamp(rfl.life / rfl.maxLife, 0, 1);
+        c.save();
+        c.globalAlpha = rfa;
+        c.strokeStyle = '#FFD23C';
+        c.lineWidth = 4 * rfa;
+        c.beginPath();
+        c.moveTo(rfl.x1, rfl.y1);
+        c.lineTo(rfl.x2, rfl.y2);
+        c.stroke();
+        c.strokeStyle = '#FF5A78';
+        c.lineWidth = 2;
+        c.stroke();
+        c.restore();
+      }
+    }
 
-    // 10b) w_oneline continuous focus beam (width & color intensify with focus 0->1.50)
+    // 10b) w_oneline continuous focus beam (width & color intensify with focus 0->1.50; evolved overfocus pinch + sliding bead)
     if (state.weapons.w_oneline && state.weapons.w_oneline.stacks > 0 && state.player.onelineActive) {
       var op = state.player;
       var focRatio = clamp(op.onelineFocus / 1.50, 0, 1);
       var bAngO = op.onelineAimAngle || 0;
       var bStartX = op.x + Math.cos(bAngO) * (op.radius + 10);
       var bStartY = op.y + Math.sin(bAngO) * (op.radius + 10);
-      var outerCol = focRatio >= 0.70 ? '#FFD23C' : (focRatio >= 0.35 ? '#7CFFEE' : '#47F0FF');
+      var isEvoOneline = isWeaponEvolved('w_oneline');
+      var beadCharge = (isEvoOneline && state.evo) ? clamp(state.evo.onelineBeadTimer, 0, 1) : 0;
+      var outerCol = (isEvoOneline && beadCharge > 0.78) ? '#FFF4B8' : (focRatio >= 0.70 ? '#FFD23C' : (focRatio >= 0.35 ? '#7CFFEE' : '#47F0FF'));
       c.save();
       c.lineCap = 'round';
       c.strokeStyle = outerCol;
-      c.globalAlpha = 0.65;
-      c.lineWidth = 3.5 + focRatio * 4.5;
+      c.globalAlpha = 0.65 + beadCharge * 0.25;
+      c.lineWidth = (3.5 + focRatio * 4.5) * (isEvoOneline && beadCharge > 0.78 ? 1.35 : 1.0);
       c.beginPath();
       c.moveTo(bStartX, bStartY);
       c.lineTo(op.onelineEndX, op.onelineEndY);
       c.stroke();
       c.globalAlpha = 0.95;
       c.strokeStyle = '#FFFFFF';
-      c.lineWidth = 1.5 + focRatio * 2.0;
+      c.lineWidth = 1.5 + focRatio * 2.0 + (isEvoOneline ? beadCharge * 1.5 : 0);
       c.beginPath();
       c.moveTo(bStartX, bStartY);
       c.lineTo(op.onelineEndX, op.onelineEndY);
@@ -21914,16 +30985,45 @@
       c.fillRect(Math.round(op.onelineEndX - 2), Math.round(op.onelineEndY - 2), 4, 4);
       c.restore();
     }
+    if (state.evo && state.evo.onelineBeadsInFlight.length > 0) {
+      for (var obi = 0; obi < state.evo.onelineBeadsInFlight.length; obi++) {
+        var bd = state.evo.onelineBeadsInFlight[obi];
+        var bp = clamp(bd.t / Math.max(0.01, bd.dur), 0, 1);
+        var bdx = bd.startX + (bd.endX - bd.startX) * bp;
+        var bdy = bd.startY + (bd.endY - bd.startY) * bp;
+        c.save();
+        c.fillStyle = '#FFD23C';
+        c.beginPath();
+        c.arc(bdx, bdy, 9, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#FFFFFF';
+        c.beginPath();
+        c.arc(bdx, bdy, 5, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    }
 
-    // 10c) w_jumpvolt chain lightning arcs
+    // 10c) w_jumpvolt chain lightning arcs (+ evolved closed-loop polygon electric web highlight)
     for (var la = 0; la < lightningArcPool.count; la++) {
       var arc = lightningArcPool.items[la];
       var aa = Math.max(0, arc.life / arc.maxLife);
       if (arc.points.length < 2) continue;
       c.save();
       c.globalAlpha = aa;
-      c.strokeStyle = arc.isSuper ? '#FFD23C' : '#5AD2FF';
-      c.lineWidth = arc.isSuper ? 4.5 : 3.0;
+      if (arc.isClosedLoop && arc.points.length >= 4 && vfxLvRender !== 'off') {
+        // Subtle cyan electric web polygon highlight inside the closed loop
+        c.fillStyle = 'rgba(90, 210, 255, 0.14)';
+        c.beginPath();
+        c.moveTo(arc.points[1].x, arc.points[1].y);
+        for (var cpi = 2; cpi < arc.points.length; cpi++) {
+          c.lineTo(arc.points[cpi].x, arc.points[cpi].y);
+        }
+        c.closePath();
+        c.fill();
+      }
+      c.strokeStyle = arc.isClosedLoop ? '#3CC8FF' : (arc.color || (arc.isSuper ? '#FFD23C' : '#5AD2FF'));
+      c.lineWidth = arc.isClosedLoop ? 5.5 : (arc.isSuper ? 4.5 : 3.0);
       c.beginPath();
       c.moveTo(arc.points[0].x, arc.points[0].y);
       for (var ap = 1; ap < arc.points.length; ap++) {
@@ -21935,8 +31035,8 @@
         c.lineTo(p1.x, p1.y);
       }
       c.stroke();
-      c.strokeStyle = '#E8FFFF';
-      c.lineWidth = arc.isSuper ? 2.0 : 1.3;
+      c.strokeStyle = arc.isClosedLoop ? '#FFF8CC' : '#E8FFFF';
+      c.lineWidth = arc.isClosedLoop ? 2.4 : (arc.isSuper ? 2.0 : 1.3);
       c.stroke();
       c.restore();
     }
@@ -21944,6 +31044,8 @@
     // 10d) Player projectile pool — distinct shapes per weapon kind
     for (var pb = 0; pb < pBulletPool.count; pb++) {
       var b = pBulletPool.items[pb];
+      if (b.c1Heavy || b.c1Echo || b.c1Ricochet || b.c1Pause || b.returning) renderC1Bullet(c, b, vfxLvRender);
+      if (b.isTideCrest || b.c5BloodPact) renderC5Bullet(c, b, vfxLvRender);
       // firerate 暴走 glowing tracer behind projectiles while in Frenzy
       if (b.isFrenzy && vfxLvRender !== 'off' && (b.vx || b.vy)) {
         var fSpd = Math.hypot(b.vx, b.vy) || 1;
@@ -21976,11 +31078,40 @@
         c.stroke();
         c.restore();
       }
+      // Evolved w_bee molten sweep trail
+      if (b.isEvoSweep && vfxLvRender !== 'off' && (b.vx || b.vy)) {
+        var swSpd = Math.hypot(b.vx, b.vy) || 1;
+        var swTx = b.x - (b.vx / swSpd) * 26;
+        var swTy = b.y - (b.vy / swSpd) * 26;
+        c.save();
+        c.lineCap = 'round';
+        c.strokeStyle = b.color || '#FF7030';
+        c.globalAlpha = 0.80;
+        c.lineWidth = 5.5;
+        c.beginPath();
+        c.moveTo(swTx, swTy);
+        c.lineTo(b.x, b.y);
+        c.stroke();
+        c.strokeStyle = '#FFF6C8';
+        c.lineWidth = 2.0;
+        c.stroke();
+        c.restore();
+      }
       if (b.kind === 'duet') {
         var dAng = Math.atan2(b.vy, b.vx);
         c.save();
         c.translate(Math.round(b.x), Math.round(b.y));
         c.rotate(dAng);
+        if (b.duetCurveSide !== 0 && vfxLvRender !== 'off') {
+          c.strokeStyle = b.color;
+          c.globalAlpha = 0.65;
+          c.lineWidth = 3;
+          c.beginPath();
+          c.moveTo(-18, b.duetCurveSide * 4);
+          c.quadraticCurveTo(-8, 0, 2, 0);
+          c.stroke();
+          c.globalAlpha = 1;
+        }
         c.fillStyle = '#0E0906';
         c.fillRect(-7, -3, 14, 6);
         c.fillStyle = b.color;
@@ -21989,8 +31120,17 @@
         c.fillRect(-2, -1, 7, 2);
         c.restore();
       } else if (b.kind === 'popcorn') {
-        var pSz = b.isMiniPopcorn ? 7 : 10;
+        var pSz = b.isMiniPopcorn ? (b.isEvoCaramel ? 9 : 7) : 10;
         var pHalf = Math.round(pSz * 0.5);
+        if (b.isEvoCaramel && vfxLvRender !== 'off') {
+          c.save();
+          c.strokeStyle = '#FFD23C';
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.arc(Math.round(b.x), Math.round(b.y), pHalf + 3, 0, Math.PI * 2);
+          c.stroke();
+          c.restore();
+        }
         c.fillStyle = '#140C08';
         c.fillRect(Math.round(b.x) - pHalf - 1, Math.round(b.y) - pHalf - 1, pSz + 2, pSz + 2);
         c.fillStyle = b.color;
@@ -21999,15 +31139,16 @@
         c.fillRect(Math.round(b.x) - pHalf + 1, Math.round(b.y) - pHalf + 1, Math.max(2, pHalf), Math.max(2, pHalf));
       } else if (b.kind === 'cloudline') {
         var cAng = Math.atan2(b.vy, b.vx);
+        var cHalfH = b.isEvoCloud ? Math.max(3, Math.round(b.radius)) : 3;
         c.save();
         c.translate(Math.round(b.x), Math.round(b.y));
         c.rotate(cAng);
         c.fillStyle = '#0A1C28';
-        c.fillRect(-16, -3, 28, 6);
-        c.fillStyle = '#6BE0FF';
-        c.fillRect(-15, -2, 26, 4);
+        c.fillRect(-16, -cHalfH, 28, cHalfH * 2);
+        c.fillStyle = b.isEvoCloud ? '#8CF2FF' : '#6BE0FF';
+        c.fillRect(-15, -cHalfH + 1, 26, Math.max(4, cHalfH * 2 - 2));
         c.fillStyle = '#FFFFFF';
-        c.fillRect(-8, -1, 18, 2);
+        c.fillRect(-10, -Math.max(1, Math.round(cHalfH * 0.4)), 20, Math.max(2, Math.round(cHalfH * 0.8)));
         c.restore();
       } else if (b.kind === 'rollcall') {
         var rAng = Math.atan2(b.vy, b.vx);
@@ -22016,7 +31157,7 @@
         c.rotate(rAng);
         c.fillStyle = '#14080A';
         c.fillRect(-7, -3, 15, 6);
-        c.fillStyle = '#FF5A78';
+        c.fillStyle = b.rollcallRedirected ? '#FFD23C' : '#FF5A78';
         c.fillRect(-6, -2, 11, 4);
         c.fillStyle = '#FFFFFF';
         c.fillRect(3, -1, 4, 2);
@@ -22155,9 +31296,82 @@
         c.fillStyle = '#EEFFBA';
         c.fill();
         c.restore();
+      } else if (ebl.kind === 'phalanx') {
+        var phAng = Math.atan2(ebl.vy, ebl.vx);
+        c.save();
+        c.translate(Math.round(ebl.x), Math.round(ebl.y));
+        c.rotate(phAng);
+        c.beginPath();
+        c.moveTo(11, 0);
+        c.lineTo(-4, 6.5);
+        c.lineTo(-1, 0);
+        c.lineTo(-4, -6.5);
+        c.closePath();
+        c.strokeStyle = '#1E1608';
+        c.lineWidth = 3.2;
+        c.stroke();
+        c.fillStyle = '#FFA826';
+        c.fill();
+        c.beginPath();
+        c.moveTo(7, 0);
+        c.lineTo(-1.5, 2.8);
+        c.lineTo(-1.5, -2.8);
+        c.closePath();
+        c.fillStyle = '#FFF6CC';
+        c.fill();
+        c.restore();
+      } else if (ebl.isFanDart) {
+        // Wave 1-E: kiter cyan diamond fan dart (+ gold rim after ricochet_echo bounce)
+        var fAng = Math.atan2(ebl.vy, ebl.vx);
+        c.save();
+        c.translate(Math.round(ebl.x), Math.round(ebl.y));
+        c.rotate(fAng);
+        c.beginPath();
+        c.moveTo(10, 0);
+        c.lineTo(0, 5.5);
+        c.lineTo(-9, 0);
+        c.lineTo(0, -5.5);
+        c.closePath();
+        c.fillStyle = ebl.projColor || '#3FD9C0';
+        c.strokeStyle = ebl.bounced ? '#FFD23C' : '#0E2D2A';
+        c.lineWidth = ebl.bounced ? 2.5 : 2;
+        c.stroke();
+        c.fill();
+        c.fillStyle = '#E6FFF9';
+        c.fillRect(-2, -2, 5, 4);
+        c.restore();
       } else {
         var eSz = Math.round(ebl.radius * 3.2); // 19px vs player base 12px (1.58x diameter, 2.5x area)
         c.drawImage(ebSp.canvas, Math.round(ebl.x - eSz * 0.5), Math.round(ebl.y - eSz * 0.5), eSz, eSz);
+        if (ebl.bounced) {
+          c.strokeStyle = '#FFD23C';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(Math.round(ebl.x), Math.round(ebl.y), ebl.radius + 3, 0, Math.PI * 2);
+          c.stroke();
+        }
+      }
+      // Wave 1-E ricochet_echo: 0.35s gold dashed wall-bounce preview line before impact
+      if (ebl.mutBounceLeft > 0) {
+        var spM = Math.hypot(ebl.vx, ebl.vy) || 200;
+        var tWall = Math.hypot(ebl.bx - ebl.x, ebl.by - ebl.y) / spM;
+        if (tWall <= 0.35) {
+          var rLen = Math.hypot(ebl.rvx, ebl.rvy) || 1;
+          var rnx = ebl.rvx / rLen, rny = ebl.rvy / rLen;
+          c.save();
+          c.globalAlpha = clamp(1 - tWall / 0.35, 0.35, 0.95);
+          c.strokeStyle = '#FFD23C';
+          c.lineWidth = 2;
+          c.setLineDash([5, 4]);
+          c.beginPath();
+          c.moveTo(ebl.bx, ebl.by);
+          c.lineTo(ebl.bx + rnx * 64, ebl.by + rny * 64);
+          c.stroke();
+          c.setLineDash([]);
+          c.fillStyle = '#FFD23C';
+          c.fillRect(Math.round(ebl.bx) - 3, Math.round(ebl.by) - 3, 6, 6);
+          c.restore();
+        }
       }
     }
 
@@ -22352,6 +31566,533 @@
     c.closePath();
   }
 
+  function renderSapperHalo(c, d, vfxLv) {
+    // Resonance res_sapper: glowing cyan-amber speed halo on hasted buildings
+    if (d.hasteTimer > 0 && vfxLv !== 'off') {
+      c.save();
+      c.strokeStyle = '#2EE6C8';
+      c.lineWidth = 2;
+      c.globalAlpha = 0.72 + Math.sin(state.time * 14) * 0.2;
+      c.setLineDash([5, 4]);
+      c.beginPath();
+      c.arc(0, 0, (d.radius || 16) + 7, state.time * 4, state.time * 4 + Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+  }
+
+  function renderC1Ground(c, vfx) {
+    c.save();
+    for (var i = 0; i < c1Wakes.count; i++) {
+      var wake = c1Wakes.items[i];
+      c.save();
+      c.translate(wake.x, wake.y);
+      c.rotate(wake.angle);
+      c.globalAlpha = Math.min(0.8, wake.life * 2);
+      c.strokeStyle = '#49F1D1';
+      if (vfx !== 'off') {
+        c.fillStyle = 'rgba(26, 195, 163, 0.25)';
+        c.fillRect(-13, -wake.width / 2, 26, wake.width);
+      }
+      var shift = vfx === 'full' ? (state.time * 64 + i * 4) % 10 : 0;
+      for (var k = -1; k <= 1; k++) {
+        c.beginPath();
+        c.moveTo(-12 + shift, k * wake.width * 0.28);
+        c.lineTo(1 + shift, k * wake.width * 0.28 + 5);
+        c.stroke();
+      }
+      c.restore();
+    }
+    for (var j = 0; j < c1Vortices.count; j++) {
+      var vortex = c1Vortices.items[j];
+      var radius = c1.levels.vortex_snare.radius;
+      c.strokeStyle = '#8460B6';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(vortex.x, vortex.y, radius, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = '#251337';
+      c.beginPath();
+      c.arc(vortex.x, vortex.y, 19, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#D6A5FF';
+      var spin = state.time * 6.8;
+      for (var arm = 0; arm < 2; arm++) {
+        c.beginPath();
+        for (var seg = 0; seg <= 12; seg++) {
+          var a = spin + arm * Math.PI + seg * 0.24;
+          var r = 7 + seg * radius * 0.065;
+          var x = vortex.x + Math.cos(a) * r, y = vortex.y + Math.sin(a) * r;
+          if (seg === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.stroke();
+      }
+    }
+    for (var m = 0; m < c1Pylons.count; m++) {
+      var pylon = c1Pylons.items[m];
+      drawHexagonPath(c, pylon.x, pylon.y, 115);
+      if (vfx !== 'off') {
+        c.fillStyle = 'rgba(232, 163, 61, 0.12)';
+        c.fill();
+      }
+      c.strokeStyle = '#D7983D';
+      c.lineWidth = 2;
+      c.stroke();
+      var px = Math.round(pylon.x), py = Math.round(pylon.y);
+      c.fillStyle = '#382715';
+      c.fillRect(px - 11, py - 5, 22, 12);
+      c.fillStyle = '#FFBF5E';
+      c.fillRect(px - 5, py - 21, 10, 23);
+      c.fillStyle = '#FFF2B1';
+      c.fillRect(px - 2, py - 25, 4, 12);
+      if (pylon.hasteTimer > 0 && vfx !== 'off' && isC6CombatEnabled()) {
+        c.save();
+        c.translate(px, py);
+        renderSapperHalo(c, pylon, vfx);
+        c.restore();
+      }
+    }
+    for (var n = 0; n < c1Charges.count; n++) {
+      var charge = c1Charges.items[n];
+      var t = Math.min(1, (1.1 - charge.life) / 0.19);
+      var cx = charge.fromX + (charge.x - charge.fromX) * t;
+      var cy = charge.fromY + (charge.y - charge.fromY) * t - Math.sin(t * Math.PI) * 18;
+      c.strokeStyle = '#EE9F51';
+      c.setLineDash([6, 5]);
+      c.beginPath();
+      c.arc(charge.x, charge.y, 100, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.lineWidth = 3;
+      c.strokeStyle = '#FFCF79';
+      c.beginPath();
+      c.arc(charge.x, charge.y, 100, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - charge.life / 1.1));
+      c.stroke();
+      c.fillStyle = '#351B11';
+      c.fillRect(cx - 11, cy - 8, 22, 16);
+      c.fillStyle = '#E99C42';
+      c.fillRect(cx - 8, cy - 5, 16, 10);
+      c.fillStyle = Math.floor(charge.life * 14) % 2 ? '#FFF0A7' : '#FE4B40';
+      c.fillRect(cx - 2, cy - 4, 4, 5);
+    }
+    c.restore();
+  }
+
+  function renderC1Actors(c, vfx) {
+    var p = state.player;
+    c.save();
+    if (c1.levels.frost_pulse) {
+      c.strokeStyle = '#D5B7FF';
+      c.lineWidth = 2;
+      for (var i = 0; i < enemyPool.count; i++) {
+        var e = enemyPool.items[i];
+        var status = c1.foes.get(e);
+        if (e.burrowed || !status || status.id !== e.id || status.frostUntil <= state.time) continue;
+        c.beginPath();
+        c.ellipse(e.x, e.y + e.radius * 0.55, e.radius + 3, e.radius * 0.58 + 3, 0, 0, Math.PI * 2);
+        c.stroke();
+      }
+    }
+    if (c1.chargeActive) {
+      var angle = Math.atan2(c1.chargeY, c1.chargeX);
+      var span = state.dash.dashing ? Math.PI / 2 : Math.PI / 3;
+      c.strokeStyle = '#BCFF7D';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(p.x, p.y, p.radius + 13, angle - span, angle + span);
+      c.stroke();
+      c.fillStyle = '#E0FF9C';
+      c.fillRect(p.x + Math.cos(angle) * (p.radius + 15) - 3, p.y + Math.sin(angle) * (p.radius + 15) - 3, 6, 6);
+    }
+    var thorns = c1.levels.thorn_carapace;
+    if (thorns) {
+      c.fillStyle = '#A9F36A';
+      c.beginPath();
+      for (var k = 0; k < thorns.count; k++) {
+        var a = Math.PI * 2 * k / thorns.count;
+        c.moveTo(p.x + Math.cos(a - 0.11) * p.radius, p.y + Math.sin(a - 0.11) * p.radius);
+        c.lineTo(p.x + Math.cos(a) * (p.radius + 10), p.y + Math.sin(a) * (p.radius + 10));
+        c.lineTo(p.x + Math.cos(a + 0.11) * p.radius, p.y + Math.sin(a + 0.11) * p.radius);
+        c.closePath();
+      }
+      c.fill();
+    }
+    if (c1.levels.gem_nova && c1.gems) {
+      c.beginPath();
+      c.arc(p.x, p.y, p.radius + 9, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * c1.gems / c1.levels.gem_nova.every));
+      c.lineWidth = 3;
+      c.strokeStyle = '#FF7AB0';
+      c.stroke();
+    }
+    if (c1Pylons.count && c1PylonRate(p.x, p.y) > 1) {
+      c.strokeStyle = '#FFD389';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.ellipse(p.x, p.y + 6, p.radius + 8, p.radius * 0.62 + 6, 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+    if (c1.shield && c1.shieldIdle) {
+      drawHexagonPath(c, p.x, p.y, p.radius + 16);
+      if (vfx !== 'off') {
+        c.fillStyle = 'rgba(255, 203, 104, 0.15)';
+        c.fill();
+      }
+      c.lineWidth = 3;
+      c.strokeStyle = '#FFD27A';
+      c.stroke();
+    }
+    for (var j = 0; j < c1Drones.count; j++) {
+      var drone = c1Drones.items[j];
+      if (drone.target) {
+        c.strokeStyle = '#BEF994';
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(drone.x, drone.y);
+        c.lineTo(drone.target.x, drone.target.y - 6);
+        c.stroke();
+      }
+      c.fillStyle = '#281B13';
+      c.fillRect(drone.x - 9, drone.y - 6, 18, 13);
+      c.fillStyle = '#FFBF65';
+      c.fillRect(drone.x - 6, drone.y - 4, 12, 9);
+      c.fillStyle = '#FFF5CA';
+      c.fillRect(drone.x - 8, drone.y - 8, 16, 3);
+      c.fillRect(drone.x - 1, drone.y, 3, 2);
+    }
+    c.restore();
+  }
+
+  function renderC1Bullet(c, b, vfx) {
+    c.save();
+    if (b.returning || b.c1Pause) {
+      c.strokeStyle = '#C9FBFF';
+      c.lineWidth = 3;
+      c.beginPath();
+      var a = state.time * 15;
+      c.arc(b.x, b.y, b.radius + 5, a, a + Math.PI * 1.55);
+      c.stroke();
+    } else if (vfx !== 'off') {
+      var speed = Math.hypot(b.vx, b.vy) || 1;
+      var length = b.c1Heavy ? 29 : b.c1Echo ? 21 : 16;
+      c.strokeStyle = b.color;
+      c.lineWidth = b.c1Heavy ? 6 : 2.5;
+      c.beginPath();
+      c.moveTo(b.x, b.y);
+      c.lineTo(b.x - b.vx / speed * length, b.y - b.vy / speed * length);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function renderEvoGroundEffects(c, vfx) {
+    c.save();
+    var fields = state.evo.fields;
+    for (var i = 0; i < fields.length; i++) {
+      var field = fields[i];
+      c.globalAlpha = Math.min(1, field.time / field.duration + 0.25);
+      if (field.kind === 'vacuum') {
+        c.fillStyle = 'rgba(32,197,218,0.17)';
+        c.strokeStyle = '#88FCFF';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(field.x, field.y, 54, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        for (var curl = 0; curl < (vfx === 'full' ? 4 : 2); curl++) {
+          var a = state.time * 7 + curl * Math.PI * 0.5;
+          c.beginPath();
+          c.arc(field.x, field.y, 24 + curl * 8, a, a + 1.2);
+          c.stroke();
+        }
+      } else {
+        var progress = 1 - field.time / field.duration;
+        c.strokeStyle = field.kind === 'fuse' ? '#FF5A36' : '#FFE2A8';
+        c.lineWidth = field.kind === 'fuse' ? 5 : 2.5;
+        c.beginPath();
+        c.moveTo(field.x, field.y);
+        c.lineTo(field.x + (field.tx - field.x) * progress, field.y + (field.ty - field.y) * progress);
+        c.stroke();
+        if (field.kind === 'fuse') {
+          c.strokeStyle = '#FFF6BB';
+          c.lineWidth = 2;
+          c.stroke();
+        }
+      }
+    }
+    c.globalAlpha = 1;
+    var delayed = state.evo.delayed;
+    for (var j = 0; j < delayed.length; j++) {
+      var fx = delayed[j];
+      if (fx.kind !== 'bombcore') continue;
+      var pulse = 1 + Math.sin(state.time * 38) * 0.22;
+      c.fillStyle = '#FF5449';
+      c.strokeStyle = '#FFD188';
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.arc(fx.x, fx.y, 9 * pulse, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.beginPath();
+      c.arc(fx.x, fx.y, 115, -Math.PI / 2, -Math.PI / 2 + (1 - fx.time / 0.75) * Math.PI * 2);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function renderC5Ground(c, vfx) {
+    var p = state.player;
+    // 1) ebb_undertow swirling deep-blue tide pools
+    for (var pi = 0; pi < c5TidePools.count; pi++) {
+      var pool = c5TidePools.items[pi];
+      var frac = clamp(pool.life / Math.max(0.01, pool.maxLife), 0, 1);
+      var collapseBoost = pool.life < 0.45 ? (1 - pool.life / 0.45) : 0;
+      c.save();
+      c.translate(pool.x, pool.y);
+      if (vfx !== 'off') {
+        c.fillStyle = 'rgba(59, 130, 255, ' + (0.18 + collapseBoost * 0.14).toFixed(2) + ')';
+        c.beginPath();
+        c.arc(0, 0, pool.radius * (1 - collapseBoost * 0.16), 0, Math.PI * 2);
+        c.fill();
+      }
+      c.strokeStyle = collapseBoost > 0.2 ? '#E6F4FF' : '#3B82FF';
+      c.lineWidth = 2.6 + collapseBoost * 1.4;
+      c.globalAlpha = 0.82;
+      c.beginPath();
+      c.arc(0, 0, pool.radius * (1 - collapseBoost * 0.15), 0, Math.PI * 2);
+      c.stroke();
+      // Swirling pixel white-foam vortex arcs
+      c.strokeStyle = '#E6F4FF';
+      c.lineWidth = 2;
+      c.globalAlpha = 0.72;
+      for (var arm = 0; arm < 3; arm++) {
+        var a0 = pool.phase + arm * (Math.PI * 2 / 3);
+        c.beginPath();
+        c.arc(0, 0, pool.radius * (0.36 + 0.34 * frac), a0, a0 + 1.15);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // 2) surge_crest advancing crescent waves
+    for (var si = 0; si < c5Surges.count; si++) {
+      var w = c5Surges.items[si];
+      var ang = Math.atan2(w.dirY, w.dirX);
+      var halfSpan = 0.72;
+      var arcR = Math.max(36, w.width * 0.62);
+      var fade = clamp(1 - (w.dist / w.maxDist) * 0.35, 0.45, 1);
+      c.save();
+      c.translate(w.x - w.dirX * (arcR * 0.72), w.y - w.dirY * (arcR * 0.72));
+      c.globalAlpha = fade * (w.isReturn ? 0.78 : 0.94);
+      c.lineCap = 'round';
+      c.strokeStyle = '#3B82FF';
+      c.lineWidth = w.isReturn ? 9 : 13;
+      c.beginPath();
+      c.arc(0, 0, arcR, ang - halfSpan, ang + halfSpan);
+      c.stroke();
+      c.strokeStyle = '#E6F4FF';
+      c.lineWidth = w.isReturn ? 3.5 : 5;
+      c.beginPath();
+      c.arc(0, 0, arcR + 2.5, ang - halfSpan * 0.92, ang + halfSpan * 0.92);
+      c.stroke();
+      c.restore();
+    }
+
+    // 3) surge_crest rotating sea-blue feet progress arc
+    if (c5.levels.surge_crest) {
+      var cycleDur = c5GetSurgeCycleDur();
+      var prog = c5.crestTimer > 0 ? 1 : clamp(c5.surgeCycleTimer / cycleDur, 0, 1);
+      var crestOn = c5.crestTimer > 0;
+      c.save();
+      c.translate(Math.round(p.x), Math.round(p.y));
+      c.strokeStyle = crestOn ? '#E6F4FF' : '#3B82FF';
+      c.lineWidth = crestOn ? 3.2 : 2.2;
+      c.globalAlpha = crestOn ? (0.82 + Math.sin(state.time * 18) * 0.14) : 0.62;
+      var startA = -Math.PI * 0.5 + state.time * (crestOn ? 4.2 : 1.1);
+      c.beginPath();
+      c.arc(0, 0, p.radius + 17, startA, startA + Math.PI * 2 * Math.max(0.08, prog));
+      c.stroke();
+      c.restore();
+    }
+
+    // 4) graze_spark dashed crimson danger ring
+    if (c5.levels.graze_spark) {
+      var gr = p.radius + 40;
+      var flashing = c5.grazeFlash > 0;
+      c.save();
+      c.translate(Math.round(p.x), Math.round(p.y));
+      c.strokeStyle = flashing ? '#FFD4E0' : '#E83B68';
+      c.lineWidth = flashing ? 3.2 : 1.8;
+      c.globalAlpha = flashing ? 0.95 : 0.58;
+      c.setLineDash([7, 5]);
+      c.beginPath();
+      c.arc(0, 0, gr, state.time * 0.9, state.time * 0.9 + Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+  }
+
+  function renderC5Actors(c, vfx) {
+    var p = state.player;
+    // 1) pain_tether frost-silver links & sliding damage pulse
+    for (var ti = 0; ti < c5Tethers.count; ti++) {
+      var t = c5Tethers.items[ti];
+      var ax, ay, bx, by;
+      if (t.demo) {
+        ax = t.ax; ay = t.ay; bx = t.bx; by = t.by;
+      } else {
+        var ai = c5FindEnemyIdxById(t.aId);
+        var bi = c5FindEnemyIdxById(t.bId);
+        if (ai < 0 || bi < 0) continue;
+        ax = enemyPool.items[ai].x; ay = enemyPool.items[ai].y;
+        bx = enemyPool.items[bi].x; by = enemyPool.items[bi].y;
+      }
+      var hot = t.flash > 0 || t.pulse > 0.05;
+      c.save();
+      c.lineCap = 'round';
+      c.strokeStyle = hot ? '#FFFFFF' : '#7AA8FF';
+      c.lineWidth = hot ? 5.2 : 3.4;
+      c.globalAlpha = hot ? 0.92 : 0.66;
+      c.beginPath();
+      c.moveTo(ax, ay);
+      c.lineTo(bx, by);
+      c.stroke();
+      c.strokeStyle = '#DCE6F5';
+      c.lineWidth = hot ? 2.4 : 1.6;
+      c.globalAlpha = 0.96;
+      c.beginPath();
+      c.moveTo(ax, ay);
+      c.lineTo(bx, by);
+      c.stroke();
+      // Endpoint silver rings
+      c.fillStyle = '#DCE6F5';
+      c.beginPath(); c.arc(ax, ay, 3.2, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(bx, by, 3.2, 0, Math.PI * 2); c.fill();
+      // Sliding damage pulse orb
+      if (t.pulse > 0.02) {
+        var frac = 1 - t.pulse;
+        var px = t.pulseFromA ? (ax + (bx - ax) * frac) : (bx + (ax - bx) * frac);
+        var py = t.pulseFromA ? (ay + (by - ay) * frac) : (by + (ay - by) * frac);
+        c.fillStyle = '#FFFFFF';
+        c.beginPath(); c.arc(px, py, 5, 0, Math.PI * 2); c.fill();
+      }
+      c.restore();
+    }
+
+    // 2) snare_line elastic player->enemy tethers
+    for (var si = 0; si < c5Snares.count; si++) {
+      var sn = c5Snares.items[si];
+      var tx, ty;
+      if (sn.demo) {
+        var dFrac = 1 - clamp(sn.life / Math.max(0.01, sn.maxLife), 0, 1);
+        tx = p.x + sn.dx * (0.65 + 0.55 * dFrac);
+        ty = p.y + sn.dy * (0.65 + 0.55 * dFrac);
+      } else {
+        var ei = c5FindEnemyIdxById(sn.enemyId);
+        if (ei < 0) continue;
+        tx = enemyPool.items[ei].x; ty = enemyPool.items[ei].y;
+      }
+      var dist = Math.hypot(tx - p.x, ty - p.y);
+      var tension = clamp((dist - 90) / 125, 0, 1);
+      var mx = (p.x + tx) * 0.5, my = (p.y + ty) * 0.5;
+      var sag = (1 - tension) * 16;
+      var nx = -(ty - p.y) / (dist || 1), ny = (tx - p.x) / (dist || 1);
+      c.save();
+      c.strokeStyle = tension > 0.72 ? '#FFFFFF' : '#7AA8FF';
+      c.lineWidth = 2.6 + tension * 2.2;
+      c.globalAlpha = 0.72 + tension * 0.28;
+      c.beginPath();
+      c.moveTo(p.x, p.y);
+      c.quadraticCurveTo(mx + nx * sag, my + ny * sag, tx, ty);
+      c.stroke();
+      c.strokeStyle = '#DCE6F5';
+      c.lineWidth = 1.4;
+      c.stroke();
+      c.restore();
+    }
+
+    // 3) snare_line midpoint silver cross-blade bursts
+    for (var ci = 0; ci < c5CrossBlasts.count; ci++) {
+      var cb = c5CrossBlasts.items[ci];
+      var ca = clamp(cb.life / Math.max(0.01, cb.maxLife), 0, 1);
+      var cr = cb.radius * (1.05 - ca * 0.25);
+      c.save();
+      c.translate(cb.x, cb.y);
+      c.globalAlpha = ca;
+      c.strokeStyle = '#DCE6F5';
+      c.lineWidth = 4.5;
+      c.beginPath();
+      c.moveTo(-cr, -cr * 0.35); c.lineTo(cr, cr * 0.35);
+      c.moveTo(-cr * 0.35, cr); c.lineTo(cr * 0.35, -cr);
+      c.stroke();
+      c.strokeStyle = '#FFFFFF';
+      c.lineWidth = 2;
+      c.stroke();
+      c.restore();
+    }
+
+    // 4) C5 independent floating texts (frost-silver tether damage, -3 blood pact, 免契)
+    if (c5FloatTexts.count > 0) {
+      c.save();
+      c.font = "800 13px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      for (var fi = 0; fi < c5FloatTexts.count; fi++) {
+        var ft = c5FloatTexts.items[fi];
+        c.globalAlpha = clamp(ft.life / Math.max(0.01, ft.maxLife), 0, 1);
+        c.lineWidth = 3;
+        c.strokeStyle = '#0E1118';
+        c.strokeText(ft.text, Math.round(ft.x), Math.round(ft.y));
+        c.fillStyle = ft.color;
+        c.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
+      }
+      c.restore();
+    }
+  }
+
+  function renderC5Bullet(c, b, vfx) {
+    c.save();
+    var spd = Math.hypot(b.vx, b.vy) || 1;
+    if (b.isTideCrest && vfx !== 'off') {
+      var tLen = 18;
+      c.lineCap = 'round';
+      c.strokeStyle = '#3B82FF';
+      c.globalAlpha = 0.72;
+      c.lineWidth = Math.max(3, b.radius * 0.95);
+      c.beginPath();
+      c.moveTo(b.x, b.y);
+      c.lineTo(b.x - (b.vx / spd) * tLen, b.y - (b.vy / spd) * tLen);
+      c.stroke();
+      c.strokeStyle = '#E6F4FF';
+      c.lineWidth = 1.6;
+      c.stroke();
+    }
+    if (b.c5BloodPact) {
+      if (vfx !== 'off') {
+        c.lineCap = 'round';
+        c.strokeStyle = '#E83B68';
+        c.globalAlpha = 0.80;
+        c.lineWidth = Math.max(6, b.radius * 1.15);
+        c.beginPath();
+        c.moveTo(b.x, b.y);
+        c.lineTo(b.x - (b.vx / spd) * 26, b.y - (b.vy / spd) * 26);
+        c.stroke();
+      }
+      c.globalAlpha = 0.95;
+      c.fillStyle = '#E83B68';
+      c.beginPath();
+      c.arc(b.x, b.y, b.radius + 2.5, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#FFD4E0';
+      c.beginPath();
+      c.arc(b.x, b.y, Math.max(3, b.radius * 0.52), 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+  }
+
   function renderDeployables(c) {
     var vfxLv = getVfxLevel();
     // 1) Floor spring pads (w_spring 蹦蹦床, cap 3)
@@ -22368,6 +32109,19 @@
         if (spSpr) {
           c.drawImage(spSpr.canvas, -Math.round(spSpr.w * 0.5), -Math.round(spSpr.h * 0.5));
         }
+        if (isWeaponEvolved('w_spring')) {
+          c.rotate(pad.evoAngle);
+          c.globalAlpha = 1;
+          c.strokeStyle = '#FFE265';
+          c.lineWidth = 2;
+          for (var arrow = -1; arrow <= 1; arrow += 2) {
+            c.beginPath();
+            c.moveTo(arrow * 5 - 3, -5);
+            c.lineTo(arrow * 5 + 3, 0);
+            c.lineTo(arrow * 5 - 3, 5);
+            c.stroke();
+          }
+        }
         c.restore();
       }
     }
@@ -22375,6 +32129,22 @@
     // 2) Trail mines (w_mines 踩踩乐, cap 12)
     if (minePool.count > 0) {
       var mineSp = PixelSprites.get('dep_mine');
+      if (isWeaponEvolved('w_mines')) {
+        c.save();
+        c.strokeStyle = '#FF9E38';
+        c.lineWidth = 2.5;
+        c.setLineDash([5, 4]);
+        for (var wire = 0; wire < minePool.count; wire++) {
+          var sourceMine = minePool.items[wire];
+          visitEvoMineNeighbors(sourceMine, function (next) {
+            c.beginPath();
+            c.moveTo(sourceMine.x, sourceMine.y);
+            c.lineTo(next.x, next.y);
+            c.stroke();
+          }, true);
+        }
+        c.restore();
+      }
       for (var mi = 0; mi < minePool.count; mi++) {
         var mn = minePool.items[mi];
         c.save();
@@ -22400,22 +32170,37 @@
       c.save();
       c.translate(Math.round(d.x), Math.round(d.y));
       c.scale(d.popScale, d.popScale);
-      // Resonance res_sapper: glowing cyan-amber speed halo on hasted buildings
-      if (d.hasteTimer > 0 && vfxLv !== 'off') {
-        c.save();
-        c.strokeStyle = '#2EE6C8';
-        c.lineWidth = 2;
-        c.globalAlpha = 0.72 + Math.sin(state.time * 14) * 0.2;
-        c.setLineDash([5, 4]);
-        c.beginPath();
-        c.arc(0, 0, (d.radius || 16) + 7, state.time * 4, state.time * 4 + Math.PI * 2);
-        c.stroke();
-        c.setLineDash([]);
-        c.restore();
-      }
+      renderSapperHalo(c, d, vfxLv);
       if (d.kind === 'turret') {
         // Pre-baked pixel spider-leg nailturret
         c.drawImage(turretSp.canvas, -Math.round(turretSp.w * 0.5), -Math.round(turretSp.h * 0.5));
+        if (isWeaponEvolved('w_nailturret') && d.rootLayers >= 2) {
+          c.save();
+          c.rotate(d.evoAim);
+          c.fillStyle = '#6D3F20';
+          c.fillRect(3, -9, 17, 7);
+          c.fillRect(3, 2, 17, 7);
+          c.fillStyle = '#FFD071';
+          c.fillRect(5, -8, 15, 3);
+          c.fillRect(5, 3, 15, 3);
+          c.restore();
+          c.strokeStyle = '#FFB44D';
+          c.lineWidth = 3;
+          for (var claw = 0; claw < 4; claw++) {
+            var rootAngle = Math.PI * claw / 2 + Math.PI / 4;
+            c.beginPath();
+            c.moveTo(Math.cos(rootAngle) * 10, Math.sin(rootAngle) * 10);
+            c.lineTo(Math.cos(rootAngle) * 22, Math.sin(rootAngle) * 22);
+            c.lineTo(Math.cos(rootAngle + 0.20) * 26, Math.sin(rootAngle + 0.20) * 26);
+            c.stroke();
+          }
+          if (d.evoExtended) {
+            c.strokeStyle = '#FFE670';
+            c.beginPath();
+            c.arc(0, 0, 25, 0, Math.PI * 2);
+            c.stroke();
+          }
+        }
         // Remaining lifetime arc
         var lf = Math.max(0, d.life / d.maxLife);
         c.strokeStyle = 'rgba(232,163,61,0.75)';
@@ -22436,7 +32221,8 @@
       } else if (d.kind === 'tree') {
         // Pre-baked pixel moneytree stages 0..3 + HP bar (ROUND4 §1.6)
         var tSp = PixelSprites.get('dep_tree_' + Math.min(3, Math.max(0, d.stage)));
-        c.drawImage(tSp.canvas, -Math.round(tSp.w * 0.5), -Math.round(tSp.h * 0.55));
+        var crownShake = d.evoShake > 0 ? Math.round(Math.sin(d.evoShake * 58) * d.evoShake * 17) : 0;
+        c.drawImage(tSp.canvas, -Math.round(tSp.w * 0.5) + crownShake, -Math.round(tSp.h * 0.55));
         if (d.hitFlash > 0) {
           c.strokeStyle = '#FF5A3C';
           c.lineWidth = 2;
@@ -22482,6 +32268,28 @@
 
         var bSp = PixelSprites.get('dep_' + d.kind) || turretSp;
         c.drawImage(bSp.canvas, -Math.round(bSp.w * 0.5), -Math.round(bSp.h * 0.52));
+
+        if (d.kind === 'bombtower' && isWeaponEvolved('w_bombtower') &&
+            (d.evoFuseGlow > state.time || d.hp < d.maxHp * 0.35)) {
+          c.strokeStyle = '#FF4236';
+          c.lineWidth = 3;
+          var glow = 2 * Math.sin(state.time * 36);
+          for (var fuseRing = 1; fuseRing <= 2; fuseRing++) {
+            c.beginPath();
+            c.arc(0, -12, fuseRing * 7 + glow, 0, Math.PI * 2);
+            c.stroke();
+          }
+        } else if (d.kind === 'wall' && isWeaponEvolved('w_wall')) {
+          c.fillStyle = '#FFE0A8';
+          for (var spike = 0; spike < 8; spike++) {
+            var spikeAngle = spike * Math.PI / 4;
+            c.beginPath();
+            c.moveTo(Math.cos(spikeAngle - 0.13) * 19, Math.sin(spikeAngle - 0.13) * 19);
+            c.lineTo(Math.cos(spikeAngle) * 28, Math.sin(spikeAngle) * 28);
+            c.lineTo(Math.cos(spikeAngle + 0.13) * 19, Math.sin(spikeAngle + 0.13) * 19);
+            c.fill();
+          }
+        }
 
         if (d.hitFlash > 0) {
           c.strokeStyle = '#FF5A3C';
@@ -22545,10 +32353,56 @@
           c.restore();
         }
       }
-      var sp = g.kind === 'chest' ? spChest : (g.kind === 'fruit' ? spFruit : spXp);
+      var sp = g.kind === 'chest' ? spChest : ((g.kind === 'fruit' || g.kind === 'vanguardFruit') ? spFruit : spXp);
       var dw = Math.round(sp.w * pulse);
       var dh = Math.round(sp.h * pulse);
-      c.drawImage(sp.canvas, Math.round(g.x - dw * 0.5), Math.round(g.y - dh * 0.5), dw, dh);
+      // Distinct pulsing golden-cyan beacon on 1:30 evolution-eligible elite chest
+      if (g.kind === 'chest' && g.evoEligible && state.evo && !state.evo.triggered && getVfxLevel() !== 'off') {
+        var evPulse = Math.sin(g.phase * 1.4);
+        c.save();
+        c.strokeStyle = '#FFD23C';
+        c.globalAlpha = 0.72 + 0.22 * evPulse;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(g.x, g.y, 17 + evPulse * 3, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = '#3CC8FF';
+        c.globalAlpha = 0.65;
+        c.lineWidth = 1.6;
+        c.setLineDash([4, 3]);
+        c.beginPath();
+        c.arc(g.x, g.y, 22 - evPulse * 2, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        // Crown diamond beacon above chest
+        var byEv = Math.round(g.y - 19 + Math.sin(state.time * 6) * 2.5);
+        c.fillStyle = '#FFD23C';
+        c.beginPath();
+        c.moveTo(g.x, byEv - 5);
+        c.lineTo(g.x + 5, byEv);
+        c.lineTo(g.x, byEv + 5);
+        c.lineTo(g.x - 5, byEv);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+      if (g.goldOrigin) {
+        c.save();
+        c.fillStyle = '#FFE047';
+        c.strokeStyle = '#FFF3A6';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(g.x, g.y - 7 * pulse);
+        c.lineTo(g.x + 6 * pulse, g.y);
+        c.lineTo(g.x, g.y + 7 * pulse);
+        c.lineTo(g.x - 6 * pulse, g.y);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.restore();
+      } else {
+        c.drawImage(sp.canvas, Math.round(g.x - dw * 0.5), Math.round(g.y - dh * 0.5), dw, dh);
+      }
     }
   }
 
@@ -22587,6 +32441,110 @@
       c.moveTo(hx, hy + hz.r - 7); c.lineTo(hx, hy + hz.r + 5);
       c.stroke();
       c.globalAlpha = 1;
+    }
+  }
+
+  // Wave 1-E: low-contrast directional perimeter tide ripples (18px inner edge, small pixel ticks, zero fullscreen rect)
+  function renderArenaEdgeTideRipples(c) {
+    var tp = state.tidePhase;
+    if (!tp || !tp.enabled) return;
+    var pid = tp.phaseId;
+    var col = pid === 'rising_tide' ? 'rgba(255, 122, 60, 0.24)'
+      : (pid === 'ebb_tide' ? 'rgba(59, 130, 255, 0.24)' : 'rgba(46, 230, 200, 0.20)');
+    var phase = (state.time * (pid === 'slack_tide' ? 10 : 18)) % 14;
+    var inset = pid === 'rising_tide' ? (2 + phase) : (pid === 'ebb_tide' ? (16 - phase) : 9);
+    c.fillStyle = col;
+    for (var rx = 24; rx < W - 24; rx += 38) {
+      var ox = pid === 'slack_tide' ? Math.round(Math.sin(state.time * 2.2 + rx * 0.05) * 4) : 0;
+      c.fillRect(Math.round(rx + ox), Math.round(68 + inset), 12, 2);
+      c.fillRect(Math.round(rx - ox), Math.round(H - inset - 2), 12, 2);
+    }
+    for (var ry = 92; ry < H - 24; ry += 42) {
+      var oy = pid === 'slack_tide' ? Math.round(Math.sin(state.time * 2.2 + ry * 0.05) * 4) : 0;
+      c.fillRect(Math.round(inset), Math.round(ry + oy), 2, 12);
+      c.fillRect(Math.round(W - inset - 2), Math.round(ry - oy), 2, 12);
+    }
+  }
+
+  // Wave 1-E: mod_ground_zone & volcanic_fuse renderer (ABOVE enemy layer, LEG-03/04/05)
+  function renderGroundZones(c, vfxLv) {
+    if (groundZonePool.count <= 0) return;
+    for (var i = 0; i < groundZonePool.count; i++) {
+      var z = groundZonePool.items[i];
+      var zx = Math.round(z.x), zy = Math.round(z.y), zr = z.r;
+      var colMain = z.zoneKind === 'gravity_pool' ? '#FFB84D'
+        : (z.zoneKind === 'tide_corrode' ? '#9A6BFF'
+          : (z.zoneKind === 'volcanic_fuse' ? '#FF3040' : '#FF5A30'));
+      var colInner = z.zoneKind === 'gravity_pool' ? '#FFF0C2'
+        : (z.zoneKind === 'tide_corrode' ? '#3CD6D0' : '#FFE9E6');
+      c.save();
+      if (z.phase === 'windup') {
+        var frac = z.windupSec > 0 ? clamp(z.windupLeft / z.windupSec, 0, 1) : 0;
+        var blink = z.windupLeft <= 0.30 ? (Math.sin(state.time * 32) > 0 ? 1 : 0.50) : 1;
+        if (vfxLv !== 'off') {
+          c.globalAlpha = (z.zoneKind === 'tide_corrode' ? 0.08 : 0.12) * blink;
+          c.fillStyle = colMain;
+          c.beginPath();
+          c.arc(zx, zy, zr, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.globalAlpha = 0.90 * blink;
+        c.strokeStyle = colMain;
+        c.lineWidth = z.zoneKind === 'tide_corrode' ? 2 : 3;
+        if (z.zoneKind === 'tide_corrode') c.setLineDash([6, 4]);
+        c.beginPath();
+        c.arc(zx, zy, zr, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        // Shrinking white/pale countdown ring
+        c.strokeStyle = colInner;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(zx, zy, Math.max(2, zr * frac), 0, Math.PI * 2);
+        c.stroke();
+        // 4-way crosshair ticks (for active cast hazards & fuse)
+        if (z.zoneKind !== 'tide_corrode') {
+          c.beginPath();
+          c.moveTo(zx - zr - 5, zy); c.lineTo(zx - zr + 7, zy);
+          c.moveTo(zx + zr - 7, zy); c.lineTo(zx + zr + 5, zy);
+          c.moveTo(zx, zy - zr - 5); c.lineTo(zx, zy - zr + 7);
+          c.moveTo(zx, zy + zr - 7); c.lineTo(zx, zy + zr + 5);
+          c.stroke();
+        }
+      } else {
+        // Persistent active tide pool (low-sat fill alpha 0.14 + flowing dashed outer ring + 4 bubbles/streamlines)
+        var fade = z.lifeLeft < 0.50 ? clamp(z.lifeLeft / 0.50, 0, 1) : 1;
+        if (vfxLv !== 'off') {
+          c.globalAlpha = 0.14 * fade;
+          c.fillStyle = colMain;
+          c.beginPath();
+          c.arc(zx, zy, zr, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.globalAlpha = 0.80 * fade;
+        c.strokeStyle = colMain;
+        c.lineWidth = 2.2;
+        c.setLineDash([8, 5]);
+        c.lineDashOffset = -(state.time * 24);
+        c.beginPath();
+        c.arc(zx, zy, zr, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.lineDashOffset = 0;
+        if (vfxLv !== 'off') {
+          c.fillStyle = colInner;
+          for (var bi5 = 0; bi5 < 4; bi5++) {
+            var bang = state.time * (z.zoneKind === 'gravity_pool' ? -2.2 : 1.6) + bi5 * 1.57 + z.seq;
+            var brFrac = z.zoneKind === 'gravity_pool'
+              ? (1 - ((state.time * 0.9 + bi5 * 0.25) % 1)) * 0.82
+              : (0.28 + 0.48 * ((bi5 % 2) * 0.6 + 0.3));
+            var bx5 = Math.round(zx + Math.cos(bang) * zr * brFrac);
+            var by5 = Math.round(zy + Math.sin(bang) * zr * brFrac - (z.zoneKind === 'gravity_pool' ? 0 : Math.abs(Math.sin(state.time * 5 + bi5)) * 4));
+            c.fillRect(bx5 - 2, by5 - 2, 4, 4);
+          }
+        }
+      }
+      c.restore();
     }
   }
 
@@ -22750,7 +32708,7 @@
     var cast = siphon && (siphon.cast || (result && result.blasted && result.cast));
     if (!cast || state.phase !== 'playing') return;
 
-    var cfg = BOSS_BY_ID.siphon_jelly;
+    var cfg = e && e.bossPhase === 3 ? Object.assign({}, BOSS_BY_ID.siphon_jelly, { orbSpeed: 125 }) : BOSS_BY_ID.siphon_jelly;
     var x = cast.originX, y = cast.originY;
     c.save();
     c.lineJoin = 'round';
@@ -23322,12 +33280,12 @@
     if (vfxLevel !== 'off') {
       for (var fi = 0; fi < cast.sources.length; fi++) {
         if (traceShadePoly(c, cast.sources[fi].rawPoly)) {
-          c.fillStyle = cast.dual ? 'rgba(28, 22, 20, 0.16)' : 'rgba(28, 22, 20, 0.24)';
+          c.fillStyle = debugBossActDisabled ? 'rgba(28, 22, 20, 0.24)' : 'rgba(26, 78, 94, 0.24)';
           c.fill();
         }
       }
       if (traceShadePoly(c, cast.safePoly)) {
-        c.fillStyle = 'rgba(255, 240, 183, 0.13)';
+        c.fillStyle = debugBossActDisabled ? 'rgba(255, 240, 183, 0.13)' : 'rgba(26, 78, 94, 0.37)';
         c.fill();
       }
     }
@@ -23353,7 +33311,7 @@
       c.strokeStyle = '#302522';
       c.lineWidth = 5;
       c.stroke();
-      c.strokeStyle = cfg.stroke;
+      c.strokeStyle = debugBossActDisabled ? cfg.stroke : '#E6FFF9';
       c.lineWidth = 2.5;
       c.stroke();
 
@@ -24338,6 +34296,7 @@
     // because those enemies are still lethal) and the boss itself carries
     // a pulsing double ring in the existing elite-ring vocabulary.
     var bossAliveFx = isBossAlive();
+    var showScytheMarks = isWeaponEvolved('w_reaper') && getVfxLevel() !== 'off';
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
       if (e.isMirage && e.burrowed) continue;
@@ -24353,9 +34312,9 @@
       if (e.type === 'boss') {
         var bossDef = BOSS_BY_ID[e.bossId];
         if (e.spider && e.spider.bands) {
-          spKey = e.bossPhase === 2 ? bossDef.weaveSpriteKeyP2 : bossDef.weaveSpriteKey;
+          spKey = e.bossPhase >= 2 ? bossDef.weaveSpriteKeyP2 : bossDef.weaveSpriteKey;
         } else {
-          spKey = e.bossPhase === 2 ? bossDef.spriteKeyP2 : bossDef.spriteKey;
+          spKey = e.bossPhase >= 2 ? bossDef.spriteKeyP2 : bossDef.spriteKey;
           if (furnaceIsClosed(e)) spKey += '_closed';
           if (e.owl && e.owl.move === 'listen') spKey += '_listen';
           if (e.lizard && e.lizard.move === 'gaze') spKey += '_gaze';
@@ -24367,6 +34326,8 @@
           if (e.siphon && e.siphon.cast) spKey += '_siphon';
           if (e.kirin && e.kirin.cast) spKey += '_reflect';
         }
+      } else if (e.isBossVanguard) {
+        spKey = BOSS_BY_ID[e.vanguardBossId].spriteKey;
       } else if (e.isElite && e.eliteId && ELITE_BY_ID[e.eliteId]) {
         var elDefR = ELITE_BY_ID[e.eliteId];
         var aimCast = e.eliteState && e.eliteState.cast;
@@ -24409,8 +34370,8 @@
         sx *= sw;
         sy *= sw;
       }
-      // Charger pawing crouch telegraph
-      if (beh === 'charger' && e.aiState === 1) {
+      // Charger / Dog pawing crouch telegraph
+      if ((beh === 'charger' || (isBehaviorModulesActive() && beh === 'dog')) && e.aiState === 1) {
         sx *= 1.18;
         sy *= 0.84;
       }
@@ -24424,10 +34385,25 @@
         sx *= blkFl;
         sy *= blkFl;
       }
-      // Broodmother birth swell (ROUND 5.5)
-      if (beh === 'broodmother' && e.broodTimer < 0.45) {
-        sx *= 1.07;
-        sy *= 1.07;
+      // Broodmother birth swell (Wave 1-E: 0.75s / 1.15x pulse under behModOn)
+      if (beh === 'broodmother') {
+        if (isBehaviorModulesActive() && e.broodTimer < 0.75) {
+          var bmPulse = 1.12 + Math.sin(state.time * 18) * 0.05;
+          sx *= bmPulse;
+          sy *= bmPulse;
+        } else if (e.broodTimer < 0.45) {
+          sx *= 1.07;
+          sy *= 1.07;
+        }
+      }
+      // Wave 1-D synergy body scale cues (empowered soul bond x1.28, frenzied x1.15)
+      if (e.bondEmpoweredTimer > 0) {
+        sx *= SYNERGY_CONFIG.bond.empowerScale;
+        sy *= SYNERGY_CONFIG.bond.empowerScale;
+      }
+      if (e.frenzyTimer > 0) {
+        sx *= SYNERGY_CONFIG.frenzy.scale;
+        sy *= SYNERGY_CONFIG.frenzy.scale;
       }
       // Spring pad airborne launch lift + ground shadow (ROUND4 §3 w_spring)
       if (e.airTimer > 0) {
@@ -24469,6 +34445,43 @@
         c.drawImage(img, drawX - Math.round(dw * 0.5), drawY - Math.round(dh * 0.5), dw, dh);
       }
       if (e.isMirage || deemph) c.globalAlpha = 1;
+      if (showScytheMarks && isReaperExecuteTarget(e)) {
+        c.save();
+        c.translate(drawX, drawY - dh / 2 - 13);
+        c.strokeStyle = '#ACFC65';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(-4, 5);
+        c.lineTo(3, -5);
+        c.quadraticCurveTo(-2, -8, -8, -3);
+        c.stroke();
+        c.restore();
+      }
+      // Wave 1-E: shieldbearer steel-blue frontal shield arc aligned to faceX/faceY (LEG-03)
+      if (isBehaviorModulesActive() && (e.type === 'shieldbearer' || (e.isElite && e.baseType === 'shieldbearer'))) {
+        var faceAng = Math.atan2(e.faceY, e.faceX);
+        var halfArc = Math.acos(0.45); // ~63.26 deg exact match to dot < -0.45 frontal block
+        var shR = r + 5;
+        c.save();
+        c.strokeStyle = '#243A52';
+        c.lineWidth = 6;
+        c.beginPath();
+        c.arc(drawX, drawY, shR, faceAng - halfArc, faceAng + halfArc);
+        c.stroke();
+        c.strokeStyle = e.aiState === 1 ? '#CFE6FF' : '#8FB4D9';
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(drawX, drawY, shR, faceAng - halfArc, faceAng + halfArc);
+        c.stroke();
+        c.restore();
+      }
+      // Wave 1-E: orbiter hover lock-on crimson eye glint
+      if (isBehaviorModulesActive() && beh === 'orbiter' && e.aiState === 3) {
+        c.fillStyle = '#FF3856';
+        c.fillRect(drawX - 3, drawY - 3, 6, 6);
+        c.fillStyle = '#FFF0F3';
+        c.fillRect(drawX - 1, drawY - 1, 2, 2);
+      }
       if (e.isMirage || (e.eliteId === 'mirage_fox' && e.eliteState.cast && !e.eliteState.cast.points)) {
         c.save();
         c.beginPath();
@@ -24485,7 +34498,7 @@
       }
 
       var furnace = e.snail;
-      var leakOpen = furnace && e.bossPhase === 2 && furnace.move === 'open' && furnace.remaining > bossDef.openByPhase[1];
+      var leakOpen = furnace && e.bossPhase >= 2 && furnace.move === 'open' && furnace.remaining > bossDef.openByPhase[1];
       if (furnace && e.unbalanceTimer <= 0 && !furnace.paused &&
           (furnace.move === 'latch' || furnace.move === 'ash' || leakOpen)) {
         var latchSpread = leakOpen ? 1.35 : (furnace.move === 'latch'
@@ -24503,7 +34516,7 @@
       // ROUND 5.11: boss emphasis — pulsing double ring (outer soft halo +
       // inner crisp ring), phase-tinted like the boss HP bar (15842).
       if (e.type === 'boss') {
-        var bossRingCol = e.bossPhase === 2 ? bossDef.phase2Color : bossDef.color;
+        var bossRingCol = e.bossPhase >= 2 ? bossDef.phase2Color : bossDef.color;
         var bossInnerCol = (e.kirin && e.bossPhase === 2) ? bossDef.stroke : bossRingCol;
         var bossPulse = 0.55 + Math.sin(state.time * 4) * 0.18;
         c.strokeStyle = bossRingCol + Math.round(bossPulse * 0.45 * 255).toString(16).padStart(2, '0');
@@ -24543,7 +34556,7 @@
         c.lineWidth = 3;
         var warnY = drawY - r - 12;
         if (siphonWarn) c.fillStyle = bossDef.stroke;
-        else if (kirinWarn) c.fillStyle = e.bossPhase === 2 ? bossDef.phase2Color : bossDef.stroke;
+        else if (kirinWarn) c.fillStyle = e.bossPhase >= 2 ? bossDef.phase2Color : bossDef.stroke;
         else if (signatureWarn) {
           c.fillStyle = e.eliteId === 'mirage_fox' ? '#DCC2FF' : ELITE_BY_ID[e.eliteId].stroke;
           c.strokeStyle = e.eliteId === 'rampart_mammoth' ? RAMPART_OUTLINE :
@@ -24634,6 +34647,585 @@
           c.fillRect(ux - 1, uy - 1, 3, 3);
         }
       }
+      renderSynergyEnemyOverlay(c, e, drawX, drawY, r, dh);
+    }
+  }
+
+  function renderSynergyGround(c, vfxLv) {
+    var cfgB = SYNERGY_CONFIG.bulwark;
+    var cfgF = SYNERGY_CONFIG.frenzy;
+    var cfgP = SYNERGY_CONFIG.phalanx;
+    var cfgBond = SYNERGY_CONFIG.bond;
+    var drawnBonds = {};
+
+    // 1) Bulwark Host 6-segment steel-blue rings + Death Frenzy dynamic 110px jagged rings + Soul Bond tethers
+    for (var i = 0; i < enemyPool.count; i++) {
+      var e = enemyPool.items[i];
+      if (e.hp <= 0 || e.burrowed) continue;
+
+      // 1a) Bulwark Aura Host: 95px 6-segment broken steel-blue ring (outline-first)
+      if (e.synergyKind === 'bulwark_host') {
+        var isWind = e.bulwarkWindup > 0;
+        var windProg = isWind ? (1 - e.bulwarkWindup / cfgB.windupSec) : 0;
+        var ringR = isWind ? (cfgB.radius - windProg * 10) : cfgB.radius;
+        c.save();
+        if (vfxLv === 'full') {
+          c.beginPath();
+          c.arc(e.x, e.y, ringR, 0, Math.PI * 2);
+          c.fillStyle = isWind ? 'rgba(92, 225, 255, 0.11)' : 'rgba(92, 225, 255, 0.055)';
+          c.fill();
+        }
+        var rotOff = state.time * (isWind ? 1.6 : 0.45);
+        for (var seg = 0; seg < 6; seg++) {
+          var a0 = rotOff + seg * (Math.PI / 3) + 0.14;
+          var a1 = rotOff + (seg + 1) * (Math.PI / 3) - 0.14;
+          c.beginPath();
+          c.arc(e.x, e.y, ringR, a0, a1);
+          c.strokeStyle = '#0D1B2A';
+          c.lineWidth = isWind ? 5.5 : 4.5;
+          c.stroke();
+          c.strokeStyle = isWind ? '#C8F7FF' : '#5CE1FF';
+          c.lineWidth = isWind ? 2.8 : 2.1;
+          c.stroke();
+        }
+        if (e.bulwarkPulseFx > 0) {
+          var pf = 1 - (e.bulwarkPulseFx / cfgB.pulseFxSec);
+          var pr = e.radius + pf * (cfgB.radius - e.radius);
+          c.globalAlpha = 1 - pf * 0.7;
+          c.beginPath();
+          c.arc(e.x, e.y, pr, 0, Math.PI * 2);
+          c.strokeStyle = '#0D1B2A';
+          c.lineWidth = 5;
+          c.stroke();
+          c.strokeStyle = '#9CF0FF';
+          c.lineWidth = 2.6;
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      // 1b) Death Frenzy Source: dynamic 110px crimson-orange jagged ring (ONLY visible when >=1 ally in 110px!)
+      if (e.synergyKind === 'frenzy_source' && e.frenzyClusterCount > 0) {
+        c.save();
+        var teeth = 36;
+        var baseR = cfgF.radius;
+        c.beginPath();
+        for (var ti = 0; ti <= teeth; ti++) {
+          var ta = (ti / teeth) * Math.PI * 2 + state.time * 0.55;
+          var tr = (ti % 2 === 0) ? (baseR + 4) : (baseR - 4);
+          var tx = e.x + Math.cos(ta) * tr;
+          var ty = e.y + Math.sin(ta) * tr;
+          if (ti === 0) c.moveTo(tx, ty);
+          else c.lineTo(tx, ty);
+        }
+        c.closePath();
+        if (vfxLv === 'full') {
+          c.fillStyle = 'rgba(255, 84, 54, 0.07)';
+          c.fill();
+        }
+        c.strokeStyle = '#240A06';
+        c.lineWidth = 4.2;
+        c.stroke();
+        c.strokeStyle = '#FF5436';
+        c.lineWidth = 2.0;
+        c.stroke();
+        c.restore();
+      }
+
+      // 1c) Soul Bond Pair: gold-purple umbilical tether & 0.80s conduction energy orb
+      if (e.bondGroupId > 0 && e.bondState === 'bonded' && !drawnBonds[e.bondGroupId]) {
+        drawnBonds[e.bondGroupId] = true;
+        var partner = findSynergyEnemyById(e.bondPartnerId);
+        if (partner && partner.hp > 0) {
+          c.save();
+          // Twin foot rings
+          var pairList = [e, partner];
+          for (var pi = 0; pi < 2; pi++) {
+            var pe = pairList[pi];
+            c.beginPath();
+            c.arc(pe.x, pe.y, pe.radius + 5, 0, Math.PI * 2);
+            c.strokeStyle = '#1D1229';
+            c.lineWidth = 4.5;
+            c.stroke();
+            c.strokeStyle = '#FFB84D';
+            c.lineWidth = 2.0;
+            c.stroke();
+            c.beginPath();
+            c.arc(pe.x, pe.y, pe.radius + 8.5, 0, Math.PI * 2);
+            c.strokeStyle = '#C77DFF';
+            c.lineWidth = 1.6;
+            c.stroke();
+          }
+          var bdx = partner.x - e.x;
+          var bdy = partner.y - e.y;
+          var bd = Math.hypot(bdx, bdy) || 1;
+          var bnx = bdx / bd, bny = bdy / bd;
+          if (bd <= cfgBond.tetherFadeDist) {
+            c.beginPath();
+            c.moveTo(e.x, e.y);
+            c.lineTo(partner.x, partner.y);
+            c.strokeStyle = '#1D1229';
+            c.lineWidth = 5.5;
+            c.stroke();
+            c.strokeStyle = '#FFB84D';
+            c.lineWidth = 2.6;
+            c.setLineDash([8, 6]);
+            c.lineDashOffset = -state.time * 38;
+            c.stroke();
+            c.strokeStyle = '#C77DFF';
+            c.lineWidth = 2.2;
+            c.setLineDash([6, 8]);
+            c.lineDashOffset = -state.time * 38 + 7;
+            c.stroke();
+            c.setLineDash([]);
+          } else {
+            // Far apart: directional 36px arrow stubs at both ends + faint link
+            var stub = cfgBond.tetherStubPx;
+            c.globalAlpha = 0.25;
+            c.beginPath();
+            c.moveTo(e.x, e.y);
+            c.lineTo(partner.x, partner.y);
+            c.strokeStyle = '#C77DFF';
+            c.lineWidth = 1.5;
+            c.setLineDash([4, 8]);
+            c.stroke();
+            c.setLineDash([]);
+            c.globalAlpha = 1.0;
+            var ends = [
+              [e.x, e.y, e.x + bnx * stub, e.y + bny * stub],
+              [partner.x, partner.y, partner.x - bnx * stub, partner.y - bny * stub]
+            ];
+            for (var ei2 = 0; ei2 < 2; ei2++) {
+              c.beginPath();
+              c.moveTo(ends[ei2][0], ends[ei2][1]);
+              c.lineTo(ends[ei2][2], ends[ei2][3]);
+              c.strokeStyle = '#1D1229';
+              c.lineWidth = 5;
+              c.stroke();
+              c.strokeStyle = '#FFB84D';
+              c.lineWidth = 2.4;
+              c.stroke();
+            }
+          }
+          c.restore();
+        }
+      } else if (e.bondState === 'grace') {
+        var gProg = clamp(1 - e.bondGraceTimer / cfgBond.graceSec, 0, 1);
+        var ox = e.bondSrcX + (e.x - e.bondSrcX) * gProg;
+        var oy = e.bondSrcY + (e.y - e.bondSrcY) * gProg;
+        c.save();
+        // Ghost death anchor ring
+        c.beginPath();
+        c.arc(e.bondSrcX, e.bondSrcY, 10, 0, Math.PI * 2);
+        c.strokeStyle = '#1D1229';
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = '#C77DFF';
+        c.lineWidth = 2;
+        c.stroke();
+        // High-brightness energy conduction beam
+        c.beginPath();
+        c.moveTo(e.bondSrcX, e.bondSrcY);
+        c.lineTo(e.x, e.y);
+        c.strokeStyle = '#1D1229';
+        c.lineWidth = 6;
+        c.stroke();
+        c.strokeStyle = '#FFD23C';
+        c.lineWidth = 3;
+        c.stroke();
+        // Flying golden energy orb (progress = remaining window!)
+        c.beginPath();
+        c.arc(ox, oy, 7, 0, Math.PI * 2);
+        c.fillStyle = '#FFB84D';
+        c.strokeStyle = '#1D1229';
+        c.lineWidth = 3;
+        c.stroke();
+        c.fill();
+        c.beginPath();
+        c.arc(ox, oy, 3, 0, Math.PI * 2);
+        c.fillStyle = '#FFFCE0';
+        c.fill();
+        c.restore();
+      }
+    }
+
+    // 2) Phalanx Volley V-shaped amber-gold ground bracket, triangle core pedestal & 0.75s convergence telegraphs
+    var forms = state.synergy.formations;
+    for (var fi = 0; fi < forms.length; fi++) {
+      var f = forms[fi];
+      if (f.state === 'broken') continue;
+      var core = findSynergyEnemyById(f.coreId);
+      if (!core || core.hp <= 0) continue;
+      var wl = findSynergyEnemyById(f.wingLeftId);
+      var wr = findSynergyEnemyById(f.wingRightId);
+      var isTel = (f.state === 'telegraph');
+      var isExe = (f.state === 'execute');
+      var lineCol = isTel ? ((Math.sin(state.time * 36) > 0) ? '#FFF0A8' : '#FFA826') : (isExe ? '#FFD23C' : '#FFA826');
+
+      c.save();
+      // V-bracket lines from core to each living wing
+      var wings = [wl, wr];
+      for (var wi = 0; wi < 2; wi++) {
+        var w = wings[wi];
+        if (!w || w.hp <= 0 || w.formationId !== f.id) continue;
+        c.beginPath();
+        c.moveTo(core.x, core.y);
+        c.lineTo(w.x, w.y);
+        c.strokeStyle = '#1E1608';
+        c.lineWidth = isTel ? 6.5 : 5.2;
+        c.stroke();
+        c.strokeStyle = lineCol;
+        c.lineWidth = isTel ? 3.2 : 2.5;
+        c.stroke();
+        // Wing foot ring
+        c.beginPath();
+        c.arc(w.x, w.y, w.radius + 4, 0, Math.PI * 2);
+        c.strokeStyle = '#1E1608';
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = lineCol;
+        c.lineWidth = 2;
+        c.stroke();
+      }
+
+      // Solid amber-gold triangle pedestal under core (unmistakable break-target!)
+      var aimAng = isTel || isExe ? Math.atan2(f.aimDirY, f.aimDirX) : Math.atan2(state.player.y - core.y, state.player.x - core.x);
+      var triR = core.radius + 11;
+      c.save();
+      c.translate(core.x, core.y);
+      c.rotate(aimAng);
+      c.beginPath();
+      c.moveTo(triR + 4, 0);
+      c.lineTo(-triR * 0.72, triR * 0.85);
+      c.lineTo(-triR * 0.72, -triR * 0.85);
+      c.closePath();
+      c.strokeStyle = '#1E1608';
+      c.lineWidth = 4;
+      c.stroke();
+      c.fillStyle = isTel ? '#FFF0A8' : '#FFA826';
+      c.fill();
+      c.beginPath();
+      c.moveTo(triR * 0.65, 0);
+      c.lineTo(-triR * 0.4, triR * 0.45);
+      c.lineTo(-triR * 0.4, -triR * 0.45);
+      c.closePath();
+      c.fillStyle = '#FFF6CC';
+      c.fill();
+      c.restore();
+
+      // 0.75s Telegraph: 3 short (140px) dashed convergence lines (distinct from prism_eye full-screen beam!)
+      if (isTel) {
+        var tLen = cfgP.telegraphLineLen;
+        var telProg = clamp(1 - f.timer / cfgP.telegraphSec, 0, 1);
+        // Center rush axis
+        c.beginPath();
+        c.moveTo(core.x, core.y);
+        c.lineTo(core.x + f.aimDirX * tLen, core.y + f.aimDirY * tLen);
+        c.strokeStyle = '#1E1608';
+        c.lineWidth = 4.8;
+        c.setLineDash([9, 5]);
+        c.stroke();
+        c.strokeStyle = '#FFF0A8';
+        c.lineWidth = 2.4;
+        c.stroke();
+        c.setLineDash([]);
+
+        // Wing convergence dashed lines (+/- 18 deg ranged volley, +/- 22 deg melee pincer)
+        var spreadRad = (cfgP.volleySpreadDeg * Math.PI) / 180;
+        var pincerRad = (cfgP.pincerAngleDeg * Math.PI) / 180;
+        var pLeadX = state.player.x + (state.player.vx || 0) * 0.22;
+        var pLeadY = state.player.y + (state.player.vy || 0) * 0.22;
+        for (var wi3 = 0; wi3 < 2; wi3++) {
+          var wg = wings[wi3];
+          if (!wg || wg.hp <= 0 || wg.formationId !== f.id) continue;
+          var sgn = (wg.formationRole === 'wing_left') ? -1 : 1;
+          var isRangedWing = (wg.type === 'spitter' || wg.type === 'kiter');
+          var wAng = Math.atan2(pLeadY - wg.y, pLeadX - wg.x) + sgn * (isRangedWing ? spreadRad : pincerRad);
+          c.beginPath();
+          c.moveTo(wg.x, wg.y);
+          c.lineTo(wg.x + Math.cos(wAng) * tLen, wg.y + Math.sin(wAng) * tLen);
+          c.strokeStyle = '#1E1608';
+          c.lineWidth = 4.4;
+          c.setLineDash([7, 5]);
+          c.stroke();
+          c.strokeStyle = '#FFA826';
+          c.lineWidth = 2.2;
+          c.stroke();
+          c.setLineDash([]);
+        }
+        // Charge progress ring on core
+        c.beginPath();
+        c.arc(core.x, core.y, core.radius + 17, -Math.PI * 0.5, -Math.PI * 0.5 + telProg * Math.PI * 2);
+        c.strokeStyle = '#1E1608';
+        c.lineWidth = 5;
+        c.stroke();
+        c.strokeStyle = '#FFF0A8';
+        c.lineWidth = 2.6;
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // 3) Transient conduction arcs (bulwark pulse & death frenzy trigger)
+    var arcs = state.synergy.arcs;
+    for (var ai = 0; ai < arcs.length; ai++) {
+      var arc = arcs[ai];
+      var aa = clamp(arc.life / Math.max(0.01, arc.maxLife), 0, 1);
+      c.save();
+      c.globalAlpha = aa;
+      c.beginPath();
+      if (arc.jagged) {
+        var steps = 5;
+        c.moveTo(arc.x1, arc.y1);
+        var adx = arc.x2 - arc.x1, ady = arc.y2 - arc.y1;
+        var alen = Math.hypot(adx, ady) || 1;
+        var apx = -ady / alen, apy = adx / alen;
+        for (var s = 1; s < steps; s++) {
+          var tFrac = s / steps;
+          var jag = ((s % 2 === 0) ? 1 : -1) * 7;
+          c.lineTo(arc.x1 + adx * tFrac + apx * jag, arc.y1 + ady * tFrac + apy * jag);
+        }
+        c.lineTo(arc.x2, arc.y2);
+      } else {
+        var mx = (arc.x1 + arc.x2) * 0.5;
+        var my = (arc.y1 + arc.y2) * 0.5 - 12;
+        c.moveTo(arc.x1, arc.y1);
+        c.quadraticCurveTo(mx, my, arc.x2, arc.y2);
+      }
+      c.strokeStyle = arc.outline;
+      c.lineWidth = arc.jagged ? 5.2 : 4.2;
+      c.stroke();
+      c.strokeStyle = arc.color;
+      c.lineWidth = arc.jagged ? 2.6 : 2.0;
+      c.stroke();
+      c.restore();
+    }
+
+    // 4) Phalanx break gold shard debris
+    var deb = state.synergy.debris;
+    for (var di = 0; di < deb.length; di++) {
+      var db = deb[di];
+      var da = clamp(db.life / Math.max(0.01, db.maxLife), 0, 1);
+      c.save();
+      c.globalAlpha = da;
+      c.translate(db.x, db.y);
+      c.rotate(db.ang);
+      c.beginPath();
+      c.moveTo(-7, 0);
+      c.lineTo(7, 0);
+      c.strokeStyle = '#1E1608';
+      c.lineWidth = 4.5;
+      c.stroke();
+      c.strokeStyle = '#FFA826';
+      c.lineWidth = 2.2;
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  function renderSynergyEnemyOverlay(c, e, drawX, drawY, r, dh) {
+    var topY = drawY - Math.round(dh * 0.5) - 10;
+
+    // 1) Bulwark Aura: Host overhead pixel blue shield emblem & Ally double-stroked steel-blue shield dome
+    if (e.synergyKind === 'bulwark_host') {
+      c.save();
+      c.translate(drawX, topY - 4);
+      c.beginPath();
+      c.moveTo(0, -6);
+      c.lineTo(6, -3);
+      c.lineTo(5, 3);
+      c.lineTo(0, 7);
+      c.lineTo(-5, 3);
+      c.lineTo(-6, -3);
+      c.closePath();
+      c.strokeStyle = '#0D1B2A';
+      c.lineWidth = 3;
+      c.stroke();
+      c.fillStyle = '#5CE1FF';
+      c.fill();
+      c.fillStyle = '#E8FCFF';
+      c.fillRect(-2, -3, 4, 4);
+      c.restore();
+    }
+    if (e.bulwarkSourceId > 0 && e.shieldHp > 0) {
+      var shFrac = clamp(e.shieldHp / Math.max(1, e.bulwarkShieldMax || e.shieldHp), 0.15, 1);
+      var shR = r + 5;
+      c.save();
+      c.beginPath();
+      c.arc(drawX, drawY, shR, -Math.PI * 0.85, Math.PI * 0.85);
+      c.strokeStyle = '#0D1B2A';
+      c.lineWidth = 5.2;
+      c.stroke();
+      c.strokeStyle = '#5CE1FF';
+      c.lineWidth = 1.6 + shFrac * 1.8;
+      c.stroke();
+      // Top specular glint
+      c.beginPath();
+      c.arc(drawX, drawY, shR, -Math.PI * 0.72, -Math.PI * 0.28);
+      c.strokeStyle = '#D8FAFF';
+      c.lineWidth = 1.4;
+      c.stroke();
+      c.restore();
+    }
+
+    // 2) Soul Bond Empowered: twin gold-purple crown + aura ring + remaining duration arc
+    if (e.bondEmpoweredTimer > 0) {
+      var empFrac = clamp(e.bondEmpoweredTimer / SYNERGY_CONFIG.bond.empowerSec, 0, 1);
+      var empR = r + 8;
+      c.save();
+      c.beginPath();
+      c.arc(drawX, drawY, empR, 0, Math.PI * 2);
+      c.strokeStyle = '#1D1229';
+      c.lineWidth = 5;
+      c.stroke();
+      c.strokeStyle = 'rgba(199, 125, 255, 0.45)';
+      c.lineWidth = 2.4;
+      c.stroke();
+      // Remaining duration countdown arc
+      c.beginPath();
+      c.arc(drawX, drawY, empR, -Math.PI * 0.5, -Math.PI * 0.5 + empFrac * Math.PI * 2);
+      c.strokeStyle = '#FFB84D';
+      c.lineWidth = 2.8;
+      c.stroke();
+      // Overhead twin crown
+      c.translate(drawX, topY - 4);
+      c.beginPath();
+      c.moveTo(-7, 4);
+      c.lineTo(-7, -3);
+      c.lineTo(-3, 0);
+      c.lineTo(0, -5);
+      c.lineTo(3, 0);
+      c.lineTo(7, -3);
+      c.lineTo(7, 4);
+      c.closePath();
+      c.strokeStyle = '#1D1229';
+      c.lineWidth = 3;
+      c.stroke();
+      c.fillStyle = '#FFB84D';
+      c.fill();
+      c.fillStyle = '#C77DFF';
+      c.fillRect(-2, -1, 4, 3);
+      c.restore();
+    }
+
+    // 3) Death Frenzy: Source jagged rage crest & Frenzied ally super-armor frame + decaying timer arc
+    if (e.synergyKind === 'frenzy_source') {
+      c.save();
+      c.translate(drawX, topY - 4);
+      c.beginPath();
+      for (var sp = 0; sp < 8; sp++) {
+        var sa = (sp / 8) * Math.PI * 2 - Math.PI * 0.5;
+        var sr = (sp % 2 === 0) ? 7.5 : 3.5;
+        var sx2 = Math.cos(sa) * sr, sy2 = Math.sin(sa) * sr;
+        if (sp === 0) c.moveTo(sx2, sy2);
+        else c.lineTo(sx2, sy2);
+      }
+      c.closePath();
+      c.strokeStyle = '#240A06';
+      c.lineWidth = 3;
+      c.stroke();
+      c.fillStyle = '#FF5436';
+      c.fill();
+      c.fillStyle = '#FFD23C';
+      c.fillRect(-2, -2, 4, 4);
+      c.restore();
+    }
+    if (e.frenzyTimer > 0) {
+      var frFrac = clamp(e.frenzyTimer / SYNERGY_CONFIG.frenzy.durationSec, 0, 1);
+      var frR = r + 7;
+      c.save();
+      // Jagged solid orange-red unstoppable super-armor frame during first 1.5s
+      if (e.frenzyUnstoppableTimer > 0) {
+        var pts = 12;
+        c.beginPath();
+        for (var fp = 0; fp <= pts; fp++) {
+          var fa = (fp / pts) * Math.PI * 2 + state.time * 4;
+          var rad = (fp % 2 === 0) ? (frR + 4) : (frR - 1);
+          var fx2 = drawX + Math.cos(fa) * rad;
+          var fy2 = drawY + Math.sin(fa) * rad;
+          if (fp === 0) c.moveTo(fx2, fy2);
+          else c.lineTo(fx2, fy2);
+        }
+        c.closePath();
+        c.strokeStyle = '#240A06';
+        c.lineWidth = 4.8;
+        c.stroke();
+        c.strokeStyle = '#FF5436';
+        c.lineWidth = 2.4;
+        c.stroke();
+      }
+      // Decaying frenzy duration arc (always legible so remaining frenzy decay is readable)
+      c.beginPath();
+      c.arc(drawX, drawY, frR + 5, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(36, 10, 6, 0.72)';
+      c.lineWidth = 4.2;
+      c.stroke();
+      c.beginPath();
+      c.arc(drawX, drawY, frR + 5, -Math.PI * 0.5, -Math.PI * 0.5 + frFrac * Math.PI * 2);
+      c.strokeStyle = e.frenzyUnstoppableTimer > 0 ? '#FFD23C' : '#FF784E';
+      c.lineWidth = 2.4;
+      c.stroke();
+      c.restore();
+    }
+
+    // 4) Phalanx Volley: Core chevron / telegraph '!', Wing charge glow, Panicked '?'
+    if (e.formationId > 0) {
+      var pf = findFormationById(e.formationId);
+      if (pf && pf.state !== 'broken') {
+        if (e.formationRole === 'core') {
+          if (pf.state === 'telegraph') {
+            c.save();
+            c.font = "800 22px 'Baloo 2',sans-serif";
+            c.textAlign = 'center';
+            c.strokeStyle = '#1E1608';
+            c.lineWidth = 4;
+            c.fillStyle = '#FFF0A8';
+            c.strokeText('!', drawX, topY - 4);
+            c.fillText('!', drawX, topY - 4);
+            c.restore();
+          } else {
+            c.save();
+            c.translate(drawX, topY - 4);
+            c.beginPath();
+            c.moveTo(-6, 3);
+            c.lineTo(0, -5);
+            c.lineTo(6, 3);
+            c.lineTo(3, 5);
+            c.lineTo(0, 0);
+            c.lineTo(-3, 5);
+            c.closePath();
+            c.strokeStyle = '#1E1608';
+            c.lineWidth = 3;
+            c.stroke();
+            c.fillStyle = '#FFA826';
+            c.fill();
+            c.restore();
+          }
+        } else if (pf.state === 'telegraph') {
+          // Wing weapon charge glow point
+          var glowR = 4.5 + Math.sin(state.time * 34) * 1.5;
+          c.save();
+          c.beginPath();
+          c.arc(drawX, drawY - 2, glowR, 0, Math.PI * 2);
+          c.strokeStyle = '#1E1608';
+          c.lineWidth = 3;
+          c.stroke();
+          c.fillStyle = '#FFF0A8';
+          c.fill();
+          c.restore();
+        }
+      }
+    }
+    if (e.phalanxPanicTimer > 0) {
+      c.save();
+      c.font = "800 18px 'Baloo 2',sans-serif";
+      c.textAlign = 'center';
+      c.strokeStyle = '#1E1608';
+      c.lineWidth = 3.5;
+      c.fillStyle = '#FFD23C';
+      c.strokeText('?', drawX, topY - 3);
+      c.fillText('?', drawX, topY - 3);
+      c.restore();
     }
   }
 
@@ -24760,6 +35352,175 @@
       c.restore();
     }
 
+    // Wave 1-F (C5) New Family Character-Body Awakening Forms (Hard Rule #5: tideWaveRing / gambitCrystals / tetherPrisms)
+    // 1) tide 大潮化身 — undulating double-layer sea-blue + white-foam wave ring + 3 orbiting foam beads + crest crown
+    if (state.awakenings.tide) {
+      var tideSnapR = isC6CombatEnabled() ? getC5TidePhaseSnapshot() : getTidePhaseSnapshot();
+      var tideBoost = !!((c5 && (c5.crestTimer > 0 || c5.tideRingFlash > 0)) || (tideSnapR.enabled && tideSnapR.phaseId === 'rising'));
+      var baseWaveR = p.radius + (tideBoost ? 16 : 12.5);
+      var waveSteps = 32;
+      c.save();
+      c.strokeStyle = '#3B82FF';
+      c.lineWidth = tideBoost ? 3.8 : 2.8;
+      c.globalAlpha = tideBoost ? 0.95 : 0.85;
+      c.beginPath();
+      for (var wi = 0; wi <= waveSteps; wi++) {
+        var wa = (wi / waveSteps) * Math.PI * 2;
+        var wr = baseWaveR + Math.sin(wa * 6 + state.time * 5.8) * (tideBoost ? 3.2 : 2.2);
+        var wx = Math.cos(wa) * wr, wy = Math.sin(wa) * wr;
+        if (wi === 0) c.moveTo(wx, wy); else c.lineTo(wx, wy);
+      }
+      c.closePath();
+      c.stroke();
+      c.strokeStyle = '#E6F4FF';
+      c.lineWidth = tideBoost ? 1.8 : 1.3;
+      c.globalAlpha = 0.92;
+      c.beginPath();
+      for (var wi2 = 0; wi2 <= waveSteps; wi2++) {
+        var wa2 = (wi2 / waveSteps) * Math.PI * 2;
+        var wr2 = baseWaveR + 2.8 + Math.sin(wa2 * 6 + state.time * 5.8 + 0.8) * (tideBoost ? 2.8 : 1.8);
+        var wx2 = Math.cos(wa2) * wr2, wy2 = Math.sin(wa2) * wr2;
+        if (wi2 === 0) c.moveTo(wx2, wy2); else c.lineTo(wx2, wy2);
+      }
+      c.closePath();
+      c.stroke();
+      // 3 orbiting white-foam pixel wave beads
+      for (var wbi = 0; wbi < 3; wbi++) {
+        var ba = state.time * 2.1 + wbi * (Math.PI * 2 / 3);
+        var br = baseWaveR + 1.5;
+        var bx = Math.round(Math.cos(ba) * br), by = Math.round(Math.sin(ba) * br);
+        c.fillStyle = '#0B1A33';
+        c.fillRect(bx - 3.5, by - 3.5, 7, 7);
+        c.fillStyle = '#3B82FF';
+        c.fillRect(bx - 2.5, by - 2.5, 5, 5);
+        c.fillStyle = '#E6F4FF';
+        c.fillRect(bx - 1.5, by - 1.5, 3, 3);
+      }
+      // Bright wave-crest crown arc when in crest or rising tide
+      if (tideBoost) {
+        c.strokeStyle = '#E6F4FF';
+        c.lineWidth = 3.2;
+        c.globalAlpha = 0.95;
+        c.beginPath();
+        c.arc(0, -4, baseWaveR + 4, -Math.PI * 0.82, -Math.PI * 0.18);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // 2) gambit 临渊血冕 — rotating crimson thorn halo + 3 floating diamond blood-crystal slots above shoulders
+    if (state.awakenings.gambit) {
+      var gCharges = c5 ? (c5.gambitCharges || 0) : 0;
+      var gFlash = c5 && c5.gambitBurstFlash > 0;
+      var thornR = p.radius + 11.5;
+      var thorns = 12;
+      c.save();
+      c.strokeStyle = gFlash ? '#FFD4E0' : '#E83B68';
+      c.lineWidth = gFlash ? 2.8 : 2.0;
+      c.globalAlpha = gFlash ? 0.96 : 0.85;
+      c.beginPath();
+      for (var thi = 0; thi <= thorns * 2; thi++) {
+        var ta = state.time * 1.4 + (thi / (thorns * 2)) * Math.PI * 2;
+        var tr = (thi % 2 === 0) ? (thornR + 3.8) : (thornR - 1.2);
+        var tx = Math.cos(ta) * tr, ty = Math.sin(ta) * tr;
+        if (thi === 0) c.moveTo(tx, ty); else c.lineTo(tx, ty);
+      }
+      c.closePath();
+      c.stroke();
+      // 3 hovering diamond blood-crystal slots above shoulders
+      var slotOffsets = [
+        { x: -17, y: -p.radius - 13 },
+        { x: 0,   y: -p.radius - 19 },
+        { x: 17,  y: -p.radius - 13 }
+      ];
+      for (var gci = 0; gci < 3; gci++) {
+        var lit = gci < gCharges || gFlash;
+        var sx = slotOffsets[gci].x;
+        var sy = slotOffsets[gci].y + Math.sin(state.time * 4.5 + gci * 1.2) * 1.8;
+        c.save();
+        c.translate(sx, sy);
+        c.beginPath();
+        c.moveTo(0, -6.5); c.lineTo(4.8, 0); c.lineTo(0, 6.5); c.lineTo(-4.8, 0);
+        c.closePath();
+        c.fillStyle = lit ? '#E83B68' : '#2B0A14';
+        c.fill();
+        c.strokeStyle = lit ? '#FFD4E0' : '#E83B68';
+        c.lineWidth = lit ? 2.0 : 1.5;
+        c.stroke();
+        if (lit) {
+          c.fillStyle = '#FFD4E0';
+          c.fillRect(-1.5, -2.5, 3, 5);
+        }
+        c.restore();
+      }
+      c.restore();
+    }
+
+    // 3) tether 银网共振 — 3 orbiting frost-silver prism anchors + rotating silver triangle crown + active-web guide filament
+    if (state.awakenings.tether) {
+      var prismR = p.radius + 15;
+      var pPts = [];
+      for (var tpi = 0; tpi < 3; tpi++) {
+        var pa = state.time * 1.35 + tpi * (Math.PI * 2 / 3);
+        pPts.push({ x: Math.cos(pa) * prismR, y: Math.sin(pa) * prismR });
+      }
+      c.save();
+      // Subtle guide filament to active tether centroid
+      if (c5 && (c5Tethers.count > 0 || c5Snares.count > 0)) {
+        var sumX = 0, sumY = 0, cntW = 0;
+        for (var twi = 0; twi < c5Tethers.count; twi++) {
+          var tw = c5Tethers.items[twi];
+          if (tw.demo) { sumX += (tw.ax + tw.bx) * 0.5; sumY += (tw.ay + tw.by) * 0.5; cntW++; }
+          else {
+            var tai = c5FindEnemyIdxById(tw.aId), tbi = c5FindEnemyIdxById(tw.bId);
+            if (tai >= 0 && tbi >= 0) {
+              sumX += (enemyPool.items[tai].x + enemyPool.items[tbi].x) * 0.5;
+              sumY += (enemyPool.items[tai].y + enemyPool.items[tbi].y) * 0.5;
+              cntW++;
+            }
+          }
+        }
+        if (cntW > 0) {
+          var relCx = (sumX / cntW) - p.x, relCy = (sumY / cntW) - (p.y + p.animJumpY);
+          c.strokeStyle = '#DCE6F5';
+          c.lineWidth = 1.2;
+          c.globalAlpha = 0.36;
+          c.beginPath();
+          c.moveTo(pPts[0].x, pPts[0].y);
+          c.lineTo(relCx, relCy);
+          c.stroke();
+        }
+      }
+      // Rotating triangular silver crown filaments
+      c.strokeStyle = '#7AA8FF';
+      c.lineWidth = 1.6;
+      c.globalAlpha = 0.72;
+      c.beginPath();
+      c.moveTo(pPts[0].x, pPts[0].y);
+      c.lineTo(pPts[1].x, pPts[1].y);
+      c.lineTo(pPts[2].x, pPts[2].y);
+      c.closePath();
+      c.stroke();
+      // 3 frost-silver prism anchors
+      for (var tpi2 = 0; tpi2 < 3; tpi2++) {
+        c.save();
+        c.translate(pPts[tpi2].x, pPts[tpi2].y);
+        c.globalAlpha = 0.96;
+        c.beginPath();
+        c.moveTo(0, -5.5); c.lineTo(4.2, 0); c.lineTo(0, 5.5); c.lineTo(-4.2, 0);
+        c.closePath();
+        c.fillStyle = '#DCE6F5';
+        c.fill();
+        c.strokeStyle = '#151C28';
+        c.lineWidth = 1.5;
+        c.stroke();
+        c.fillStyle = '#7AA8FF';
+        c.fillRect(-1.5, -1.5, 3, 3);
+        c.restore();
+      }
+      c.restore();
+    }
+
     // firerate 暴走 active golden halo pulse
     if (state.awakenings.firerate && state.awakeningFx.frenzyActive) {
       c.save();
@@ -24827,13 +35588,34 @@
     if (state.stats.orbit > 0) {
       var bladeSp = PixelSprites.get('wpn_orbit_blade');
       var orbR = p.orbitRadius || 40;
+      var ellipse = isWeaponEvolved('w_satellite') ? state.evo.satellite : null;
+      if (ellipse && getVfxLevel() !== 'off') {
+        c.save();
+        c.strokeStyle = '#B98CFF';
+        c.lineWidth = 3.5;
+        c.globalAlpha = 0.72;
+        c.beginPath();
+        c.ellipse(0, 0, ellipse.forward, ellipse.side, ellipse.angle, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = '#FFE464';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.ellipse(0, 0, ellipse.forward, ellipse.side, ellipse.angle, p.orbitAngle - 0.65, p.orbitAngle + 0.14);
+        c.stroke();
+        c.restore();
+      }
       for (var oi = 0; oi < state.stats.orbit; oi++) {
         var oa = p.orbitAngle + (oi * Math.PI * 2) / state.stats.orbit;
         var ox = Math.cos(oa) * orbR;
         var oy = Math.sin(oa) * orbR;
+        if (ellipse) {
+          var orbOffset = satelliteEvoOffset(ellipse, oa);
+          ox = orbOffset.x;
+          oy = orbOffset.y;
+        }
         c.save();
         c.translate(Math.round(ox), Math.round(oy));
-        c.rotate(oa + Math.PI * 0.5);
+        c.rotate(oa + Math.PI * 0.5 + (ellipse ? ellipse.angle : 0));
         c.drawImage(bladeSp.canvas, -Math.round(bladeSp.w * 0.5), -Math.round(bladeSp.h * 0.5));
         c.restore();
       }
@@ -24858,22 +35640,37 @@
     c.drawImage(heroImg, -Math.round(hw * 0.5), -Math.round(hh * 0.56), hw, hh);
     c.restore();
 
-    // Mounted w_bee 蜂刺轮炮 sprite + spinning barrel glow driven by heat (0->1)
+    // Mounted w_bee 蜂刺轮炮 sprite + spinning barrel glow driven by heat (0->1) (+ evolved molten twin-muzzle aura)
     if (state.weapons.w_bee && state.weapons.w_bee.stacks > 0) {
       var beeSp = PixelSprites.get('wpn_bee');
       var bAng = p.beeAimAngle || 0;
+      var beeEvolved = isWeaponEvolved('w_bee');
       var mOffX = Math.cos(bAng + Math.PI * 0.45) * (p.radius * 0.85 + 5);
       var mOffY = Math.sin(bAng + Math.PI * 0.45) * (p.radius * 0.85 + 5);
       c.save();
       c.translate(Math.round(mOffX), Math.round(mOffY));
       c.rotate(bAng);
+      if (beeEvolved) {
+        c.strokeStyle = '#FFD23C';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(2, 0, 14 + Math.sin(state.time * 10) * 1.5, 0, Math.PI * 2);
+        c.stroke();
+      }
       if (beeSp) {
         c.drawImage(beeSp.canvas, -Math.round(beeSp.w * 0.35), -Math.round(beeSp.h * 0.5));
       }
       // Visible muzzle spin oscillation + heat glow bar on barrel
       var spinY = Math.round(Math.sin(p.beeBarrelAngle) * 2.5);
-      c.fillStyle = p.beeHeat > 0.65 ? '#FF5A3C' : (p.beeHeat > 0.25 ? '#FF9E2C' : '#FFE066');
-      c.fillRect(10, spinY - 2, 4 + Math.round(p.beeHeat * 4), 4);
+      if (beeEvolved && p.beeHeat >= 0.75) {
+        c.fillStyle = '#FF5A3C';
+        c.fillRect(10, -7, 8, 4);
+        c.fillStyle = '#FFD23C';
+        c.fillRect(10, 3, 8, 4);
+      } else {
+        c.fillStyle = p.beeHeat > 0.65 ? '#FF5A3C' : (p.beeHeat > 0.25 ? '#FF9E2C' : '#FFE066');
+        c.fillRect(10, spinY - 2, 4 + Math.round(p.beeHeat * 4), 4);
+      }
       if (p.beeHeat > 0.05) {
         c.fillStyle = '#090604';
         c.fillRect(-8, -11, 16, 4);
@@ -24904,6 +35701,13 @@
       c.save();
       c.translate(Math.round(sgOffX), Math.round(sgOffY));
       c.rotate(sg.ang || 0);
+      if (isWeaponEvolved(sg.id)) {
+        c.strokeStyle = '#FFD23C';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(2, 0, 13 + Math.sin(state.time * 10) * 1.5, 0, Math.PI * 2);
+        c.stroke();
+      }
       if (sgSp) {
         c.drawImage(sgSp.canvas, -Math.round(sgSp.w * 0.35), -Math.round(sgSp.h * 0.5));
       }
@@ -25568,7 +36372,7 @@
     var owl = boss.owl;
     if (!owl || owl.move === 'idle' || state.phase !== 'playing') return;
     var cfg = BOSS_BY_ID.step_owl;
-    if (boss.bossPhase === 2) {
+    if (boss.bossPhase >= 2) {
       c.fillStyle = owl.beat === 1 ? cfg.phase2Color : '#655480';
       c.fillRect(x, y, 9, 8);
       c.fillStyle = cfg.phase2Color;
@@ -25619,7 +36423,7 @@
     }
     owlHudRow.style.display = 'flex';
     for (var j = 0; j < owlHudPips.length; j++) {
-      owlHudPips[j].style.display = boss.bossPhase === 2 ? '' : 'none';
+      owlHudPips[j].style.display = boss.bossPhase >= 2 ? '' : 'none';
       owlHudPips[j].style.background = j + 1 < owl.beat ? '#382B4B' : '#F2DFEA';
     }
     for (var k = 0; k < owlHudCountdown.length; k++) {
@@ -25658,7 +36462,7 @@
 
     var bossInfo = describeBoss(boss.bossId, boss.bossForm);
     var bossDef = BOSS_BY_ID[boss.bossId];
-    c.fillStyle = boss.bossPhase === 2 ? bossDef.phase2Color : bossDef.color;
+    c.fillStyle = boss.bossPhase >= 2 ? bossDef.phase2Color : bossDef.color;
     roundRect(c, bx + 2, by + 2, Math.max(0, (bw - 4) * ratio), bh - 4, 6);
     c.fill();
 
@@ -25666,12 +36470,26 @@
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = '#FFF6E8';
-    var bossBarName = bossInfo.label + ' · ' + (boss.bossPhase === 2 ? '二阶段' : '一阶段');
+    var bossBarName = bossInfo.label + ' · ' + ['一阶段', '二阶段', '三阶段'][boss.bossPhase - 1];
     if (boss.snail) bossBarName += furnaceBarLabel(boss);
     var bossBarText = bossBarName + ' ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp;
     state.bossEvent.barVisible = true;
     state.bossEvent.barLabel = bossBarText;
     c.fillText(bossBarText, W * 0.5, by + bh * 0.5);
+    if (!debugBossActDisabled) {
+      c.fillStyle = '#FFF6D0';
+      for (var mark of BOSS_PHASE_FLOORS.slice(0, 2)) c.fillRect(bx + 2 + (bw - 4) * mark, by, 2, bh);
+      if (boss.bossInvulnTimer > 0) {
+        c.strokeStyle = '#FFF6D0';
+        c.globalAlpha = 0.72 + Math.sin(state.time * 14) * 0.22;
+        roundRect(c, bx - 3, by - 3, bw + 6, bh + 6, 10);
+        c.stroke();
+        c.globalAlpha = 1;
+        c.fillText('转阶段无敌 · 选潮印', W / 2, by + bh + 14);
+        c.restore();
+        return;
+      }
+    }
     renderOwlBar(c, boss, bx + 8, by + bh + 7);
     renderLizardBar(c, boss, bx + 8, by + bh + 7);
     renderAntelopeBar(c, boss, bx + 8, by + bh + 7);
@@ -25791,9 +36609,11 @@
       if (wDef.legacyBuffId) wDiv.dataset.buffId = wDef.legacyBuffId;
       else wDiv.dataset.buffId = wid;
       wDiv.style.setProperty('--fam-color', wFam.color);
+      var evoMeta = isEvolved ? WEAPON_EVO_BY_ID[wid] : null;
+      var wDisplayName = evoMeta ? ('✦ ' + evoMeta.evoName) : wDef.name;
       wDiv.innerHTML =
         '<span class="buff-glyph">' + wDef.glyph + '</span>' +
-        '<span class="buff-name">' + wDef.name + '</span>' +
+        '<span class="buff-name">' + wDisplayName + '</span>' +
         (afName ? '<span class="weapon-affix-tag">' + afName + '</span>' : '') +
         '<span class="buff-stack">×' + wObj.stacks + '</span>';
       elHudBuffs.appendChild(wDiv);
@@ -25825,12 +36645,13 @@
   }
 
   function updateHudDom() {
+    syncTideSealBar();
     var p = state.player;
     var rem = Math.max(0, MATCH_DURATION - state.time);
     elHudLevel.textContent = 'Lv. ' + state.level;
     elHudSize.textContent = '巨人 ' + getSizeSteps() + '阶';
     elHudTimer.textContent = formatClock(rem);
-    elHudTimer.classList.toggle('boss-time', state.time >= 155);
+    elHudTimer.classList.toggle('boss-time', state.time >= (debugBossActDisabled ? 155 : 115));
     elHudKills.textContent = '清除 ' + state.kills;
 
     var hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
@@ -25859,6 +36680,7 @@
 
     updateDashUi();
     updateQualBannerUi();
+    updateTideHudUi();
     if (state.fx.weaponBounceId && performance.now() >= state.fx.weaponBounceUntilMs) {
       state.fx.weaponBounceId = null;
       var bouncingEls = elHudBuffs ? elHudBuffs.querySelectorAll('.is-weapon-bounce') : [];
@@ -25868,6 +36690,32 @@
       }
     }
     state.hudDirty = false;
+  }
+
+  function updateTideHudUi() {
+    if (!elHudTideBar) return;
+    var tp = state.tidePhase;
+    if (!tp || !tp.enabled || state.phase === 'ready') {
+      elHudTideBar.classList.add('hidden');
+      elHudTideBar.dataset.enabled = 'false';
+      return;
+    }
+    elHudTideBar.classList.remove('hidden');
+    elHudTideBar.dataset.enabled = 'true';
+    elHudTideBar.dataset.phaseId = tp.phaseId;
+    elHudTideBar.dataset.phaseIndex = String(tp.index);
+    var segsHtml = '';
+    for (var ti = 0; ti < 3; ti++) {
+      var pid = tp.order[ti] || 'slack_tide';
+      var def = TIDE_PHASE_BY_ID[pid] || TIDE_PHASE_DEFS[1];
+      var isCur = ti === tp.index;
+      var isPast = ti < tp.index;
+      var remStr = isCur ? (' ' + formatClock(tp.remainingSec)) : '';
+      segsHtml += '<div class="tide-seg' + (isCur ? ' is-active' : (isPast ? ' is-past' : '')) +
+        '" data-tide-seg="' + ti + '" data-phase="' + pid + '" style="--seg-color:' + def.color + '">' +
+        '<span class="tide-seg-label">' + (isCur ? (def.name + remStr) : def.shortName) + '</span></div>';
+    }
+    elHudTideBar.innerHTML = segsHtml;
   }
 
   function updateRunBadge() {
@@ -25922,12 +36770,11 @@
   function getCodexDiscoveredCount() {
     var s = getCodexSummary();
     return s.monstersSeen + s.weaponsGot + s.buffsGot + s.rareBuffsGot +
-      s.affixesSeen + s.awakeningsDone + s.resonancesSeen;
+      s.affixesSeen + s.awakeningsDone + s.resonancesSeen + s.evolutionsSeen;
   }
   function getCodexGrandTotal() {
-    var s = getCodexSummary();
-    return s.monstersTotal + s.weaponsTotal + s.buffsTotal + s.rareBuffsTotal +
-      s.affixesTotal + s.awakeningsTotal + s.resonancesTotal;
+    return MONSTER_IDS.length + WEAPONS.length + REGULAR_BUFFS_COUNT +
+      RARE_BUFFS.length + AFFIXES.length + FAMILY_ORDER.length + RESONANCES.length + WEAPON_EVOLUTIONS.length;
   }
   // Awards any newly reached milestones; returns the newly earned defs.
   function checkCodexMilestones() {
@@ -26220,6 +37067,7 @@
         ' · 词缀 ' + summary.affixesSeen + '/' + summary.affixesTotal +
         ' · 觉醒 ' + summary.awakeningsDone + '/' + summary.awakeningsTotal +
         ' · 共鸣 ' + summary.resonancesSeen + '/' + summary.resonancesTotal +
+        ' · 进化 ' + summary.evolutionsSeen + '/' + summary.evolutionsTotal +
         ' · 稀有 ' + summary.rareBuffsGot + '/' + summary.rareBuffsTotal +
         ' · 草案池第 ' + getUnlockedSegment() + '/3 段';
     }
@@ -26280,14 +37128,16 @@
     } else if (codexActiveTab === 'weapons') {
       html +=
         '<div class="codex-section-bar">' +
-          '<span class="codex-section-title">武器全表 · ' + summary.weaponsGot + '/' + summary.weaponsTotal + '</span>' +
-          '<span>含 4 件经典武器化</span>' +
+          '<span class="codex-section-title">武器全表 · ' + summary.weaponsGot + '/' + summary.weaponsTotal + ' · 进化 ' + summary.evolutionsSeen + '/' + summary.evolutionsTotal + '</span>' +
+          '<span>含 4 件经典武器化 · 1:30 精英箱进化</span>' +
         '</div>';
       html += '<div class="codex-grid">';
       for (var wi = 0; wi < WEAPONS.length; wi++) {
         var wDef = WEAPONS[wi];
         var wFam = WEAPON_FAMILIES[wDef.family] || WEAPON_FAMILIES.gun;
         var wEntry = summary.weapons[wDef.id] || { got: false, picks: 0 };
+        var evoDefC = WEAPON_EVO_BY_ID[wDef.id];
+        var evoSeenC = !!(summary.evolutions && summary.evolutions[wDef.id]);
         var spKey = WEAPON_SPRITE_KEY[wDef.id] || '';
         var iconInner = spKey
           ? ('<canvas class="codex-sprite-canvas" width="36" height="36" data-codex-sprite="' + spKey + '"></canvas>')
@@ -26300,8 +37150,21 @@
         var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) :
           (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮');
         var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) : '已获次数：0';
+        var evoRowHtml = '';
+        if (evoDefC) {
+          var evoTitle = evoSeenC ? ('✦ 进化 · ' + evoDefC.evoName) : '✦ 进化 · ???';
+          var evoDesc = evoSeenC ? evoDefC.shortEffect : evoDefC.unlockHint;
+          evoRowHtml =
+            '<div class="codex-awakening-row' + (evoSeenC ? '' : ' is-unachieved') + '" data-codex-evo="' + wDef.id + '" data-discovered="' + (evoSeenC ? 'true' : 'false') + '" style="margin-top:4px;padding:4px 6px;">' +
+              '<div class="codex-awakening-head">' +
+                '<span class="codex-awakening-title" style="font-size:10.5px;">' + evoTitle + '</span>' +
+                '<span class="codex-awakening-status" style="font-size:9.5px;">' + (evoSeenC ? '已进化' : '未进化') + '</span>' +
+              '</div>' +
+              '<div class="codex-awakening-rule" style="font-size:9.5px;">' + evoDesc + '</div>' +
+            '</div>';
+        }
         html +=
-          '<div class="codex-card' + (wEntry.got ? '' : ' is-silhouette') + '" data-codex-weapon="' + wDef.id + '" data-got="' + (wEntry.got ? 'true' : 'false') + '" data-seg="' + wSeg + '" style="--fam-color:' + wFam.color + ';">' +
+          '<div class="codex-card' + (wEntry.got ? '' : ' is-silhouette') + '" data-codex-weapon="' + wDef.id + '" data-got="' + (wEntry.got ? 'true' : 'false') + '" data-evo-seen="' + (evoSeenC ? 'true' : 'false') + '" data-seg="' + wSeg + '" style="--fam-color:' + wFam.color + ';">' +
             '<div class="codex-icon-box">' + iconInner + '</div>' +
             '<div class="codex-card-info">' +
               '<div class="codex-card-head">' +
@@ -26310,6 +37173,7 @@
               '</div>' +
               '<div class="codex-card-desc">' + wDesc + '</div>' +
               '<div class="codex-card-stat">' + wStat + '</div>' +
+              evoRowHtml +
             '</div>' +
           '</div>';
       }
@@ -26516,7 +37380,7 @@
   function openCodexAtEntry(kind, id) {
     if (state.phase === 'playing' || state.phase === 'draft') return false;
     if (!kind || !id) return false;
-    var tabId = kind === 'weapon' ? 'weapons' : (kind === 'awakening' ? 'buffs' : 'monsters');
+    var tabId = (kind === 'weapon' || kind === 'evolution') ? 'weapons' : (kind === 'awakening' ? 'buffs' : 'monsters');
     openCodexPanel(tabId);
     if (!elCodexBody) return false;
     var prevFocused = elCodexBody.querySelectorAll('.is-codex-focused');
@@ -26524,7 +37388,7 @@
       prevFocused[fi].classList.remove('is-codex-focused');
       delete prevFocused[fi].dataset.codexFocused;
     }
-    var selector = kind === 'weapon'
+    var selector = (kind === 'weapon' || kind === 'evolution')
       ? ('[data-codex-weapon="' + id + '"]')
       : (kind === 'awakening' ? ('[data-codex-awakening="' + id + '"]') : ('[data-codex-monster="' + id + '"]'));
     var targetEl = elCodexBody.querySelector(selector);
@@ -26592,6 +37456,22 @@
             '</span>' +
             '<span class="discovery-arrow" aria-hidden="true">›</span>' +
           '</button>';
+      } else if (item.kind === 'evolution') {
+        var wDefE = WEAPON_BY_ID[item.id];
+        var evoDefE = WEAPON_EVO_BY_ID[item.id];
+        if (!wDefE || !evoDefE) continue;
+        itemsHtml +=
+          '<button type="button" class="discovery-item" data-discovery-kind="evolution" data-discovery-id="' + wDefE.id + '" style="--disc-color:#FFD23C;">' +
+            '<span class="discovery-icon">✦</span>' +
+            '<span class="discovery-info">' +
+              '<span class="discovery-head">' +
+                '<span class="discovery-tag">武器进化</span>' +
+                '<span class="discovery-name">' + wDefE.name + ' → ' + evoDefE.evoName + '</span>' +
+              '</span>' +
+              '<span class="discovery-desc">' + evoDefE.shortEffect + '</span>' +
+            '</span>' +
+            '<span class="discovery-arrow" aria-hidden="true">›</span>' +
+          '</button>';
       }
     }
     if (!itemsHtml) {
@@ -26603,9 +37483,9 @@
     // the T-12 one-time explanation (first 3 settlements with discoveries).
     var cdSummary = getCodexSummary();
     var cdSeenTotal = cdSummary.monstersSeen + cdSummary.weaponsGot + cdSummary.buffsGot +
-      cdSummary.rareBuffsGot + cdSummary.affixesSeen + cdSummary.awakeningsDone + cdSummary.resonancesSeen;
+      cdSummary.rareBuffsGot + cdSummary.affixesSeen + cdSummary.awakeningsDone + cdSummary.resonancesSeen + cdSummary.evolutionsSeen;
     var cdGrandTotal = cdSummary.monstersTotal + cdSummary.weaponsTotal + cdSummary.buffsTotal +
-      cdSummary.rareBuffsTotal + cdSummary.affixesTotal + cdSummary.awakeningsTotal + cdSummary.resonancesTotal;
+      cdSummary.rareBuffsTotal + cdSummary.affixesTotal + cdSummary.awakeningsTotal + cdSummary.resonancesTotal + cdSummary.evolutionsTotal;
     var cdChapterText;
     if (!cdSummary.chapters[1] || !cdSummary.chapters[2]) {
       var cdChNum = !cdSummary.chapters[1] ? 1 : 2;
@@ -26895,7 +37775,10 @@
     state.director.pendingBossPoint = null;
     state.director.pendingNaturalElite = null;
     resetEliteFx();
+    resetSynergyRunState(state.seed);
     pBulletPool.clear();
+    clearC1Buffs();
+    clearC5Buffs();
     fireZonePool.clear();
     lightningArcPool.clear();
     eBulletPool.clear();
@@ -26909,6 +37792,9 @@
     minionPool.clear();
     ringFxPool.clear();
     hazardPool.clear();
+    groundZonePool.clear();
+    nextGroundZoneSeq = 1;
+    state.playerSlowPct = 0;
     trailPool.clear();
     decoyPool.clear();
     tweenGroup.removeAll();
@@ -26929,7 +37815,8 @@
     state.runObtainedWeapons = [];
     state.runDiscoveries = [];
     state.legacyApplied = null;
-    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {}, resonances: {} };
+    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {}, resonances: {}, evolutions: {} };
+    state.evo = createEmptyEvoState();
     state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
     state.dodge.active = false;
     state.dodge.usedThisRun = 0;
@@ -27064,6 +37951,10 @@
       pendingDaily = false; // cleared only on consumption (Codex 5.7 Medium)
     }
     state.bossKilled = false;
+    state.clearGrade = '';
+    state.bossActFx = newBossActFx();
+    state.bossAct = { activeSeals: [], pending: null, windows: {}, note: '', noteUntil: 0, vanguardDone: false };
+    syncTideSealBar();
 
     // Advance meta run count unless forced via debug.setRunIndex (difficulty tier semantics unchanged)
     if (state.forcedRunIndex !== null) {
@@ -27155,30 +38046,30 @@
       state.pacingFx = false;
     }
 
+    // Wave 1-E: resolve 4-arm behavior config (natural/daily = ON, forced/Golden = A0 baseline unless setBehaviorConfig)
+    var bCfg = resolveBehaviorFlags(state.forcedRunIndex !== null);
+    state.behaviorConfig = {
+      behaviorModules: bCfg.behaviorModules,
+      tidePhase: bCfg.tidePhase,
+      forcedMutatorId: bCfg.forcedMutatorId,
+      arm: bCfg.arm
+    };
+
     // ROUND 5.8: per-run mutator. Natural normal runs consume the stored
     // settlement preview when present (preview == actual), else draw fresh
     // excluding the previous run's mutator. Daily runs never draw (their
     // date rule is theirs alone); forced harness runs draw only under the
-    // debug multi-seed-check flag (default off, Golden untouched).
+    // debug multi-seed-check flag or Arm A3 forcedMutatorId (default off, Golden untouched).
     state.runMutator.ruleId = '';
     state.nextMutatorPreviewId = '';
     var briefPrevMutId = '';
     if (!state.daily.active) {
-      if (state.forcedRunIndex === null && !isMutatorSuppressed()) {
+      if (state.forcedRunIndex !== null && bCfg.forcedMutatorId) {
+        state.runMutator.ruleId = bCfg.forcedMutatorId;
+      } else if (state.forcedRunIndex === null && !isMutatorSuppressed()) {
         if (!profile.mutator) profile.mutator = { lastId: '', nextId: '' };
         briefPrevMutId = profile.mutator.lastId || '';
         var mutId = '';
-        // Consume the preview only when it is a real rule AND differs from
-        // the previous run's mutator (Codex 5.8 Medium): a stored preview
-        // equal to lastId falls through to a fresh excluding draw.
-        // ROUND 5.8b: a stored 'glass' preview is likewise never consumed
-        // by a runIndex=1 run (judged by THIS run's index — the run the
-        // preview targets). No natural path writes such a preview (the
-        // settlement pre-draw targets runIndex>=2), but the guard closes
-        // the invariant at the single assignment point: a natural
-        // runIndex=1 run can never carry 'glass', however nextId was set.
-        // ROUND 5.10b: the guard covers the widened exclusion list
-        // ('glass' + 'greed') through the same helper.
         if (profile.mutator.nextId && DAILY_RULE_BY_ID[profile.mutator.nextId] && profile.mutator.nextId !== briefPrevMutId &&
             !(state.runIndex === 1 && isFirstRunExcludedMutator(profile.mutator.nextId))) mutId = profile.mutator.nextId;
         if (!mutId) mutId = drawMutatorRule(briefPrevMutId, state.runIndex);
@@ -27241,8 +38132,84 @@
     // Re-seed deterministic RNG (ROUND 5.7: daily runs reseed from the date)
     var runSeed = state.daily.active ? state.daily.seed : state.seed;
     simRng = createMulberry32(runSeed);
+    state.bossAct.sealRng = createMulberry32((runSeed >>> 0) ^ 0xB0555EA1);
     fxRng = createMulberry32(runSeed ^ 0x9E3779B9);
+    // WAVE 1-H: per-run scenery draw on dedicated presentation stream (0 simRng, 0 fxRng)
+    drawRunScenery(runSeed, !state.daily.active && state.forcedRunIndex === null && !state.seedPinned);
+    state.runBrief.sceneryId = state.scenery.id;
+    state.runBrief.prevSceneryId = state.scenery.prevId;
+    resetSynergyRunState(runSeed);
     nextEnemyUid = 1;
+
+    // Wave 1-E: latch Tide Phase state machine (independent RNG stream, 0 simRng/fxRng calls)
+    state.tidePhaseEvents = [];
+    state.nextTidePreviewOrder = null;
+    var briefPrevTideOrder = null;
+    if (!bCfg.tidePhase) {
+      state.tidePhase = {
+        enabled: false, seed: 0, order: ['slack_tide', 'slack_tide', 'slack_tide'],
+        index: 0, phaseId: 'slack_tide', phaseName: '平潮',
+        elapsedInPhase: 0, remainingSec: 60, durationSec: 60,
+        minuteScale: 0.5, nextPhaseId: 'slack_tide', transitionCount: 0, prevOrder: null
+      };
+    } else {
+      var tideSeed = 0;
+      var tideOrder = null;
+      if (state.daily.active) {
+        tideSeed = hashDateSeed('g03-daily-tide-' + state.daily.dateStr);
+        tideOrder = drawTidePhaseOrder(tideSeed, null, 0);
+      } else if (state.forcedRunIndex !== null) {
+        tideSeed = runSeed >>> 0;
+        if (bCfg.tideOrder) {
+          tideOrder = bCfg.tideOrder.slice();
+        } else if (state.runIndex === 1) {
+          tideOrder = TIDE_PHASE_PERMS[2 + (tideSeed % 2)].slice();
+        } else {
+          tideOrder = TIDE_PHASE_PERMS[tideSeed % 6].slice();
+        }
+      } else {
+        if (!profile.tide) profile.tide = { lastOrder: null, nextOrder: null };
+        briefPrevTideOrder = isValidTideOrder(profile.tide.lastOrder) ? profile.tide.lastOrder.slice() : null;
+        tideSeed = runSeed >>> 0;
+        if (isValidTideOrder(profile.tide.nextOrder) && !sameTideOrder(profile.tide.nextOrder, briefPrevTideOrder) &&
+            !(state.runIndex === 1 && profile.tide.nextOrder[0] !== 'slack_tide')) {
+          tideOrder = profile.tide.nextOrder.slice();
+        }
+        if (!tideOrder) {
+          tideOrder = drawTidePhaseOrder(tideSeed, briefPrevTideOrder, state.runIndex);
+        }
+        profile.tide.lastOrder = tideOrder.slice();
+        profile.tide.nextOrder = null;
+        saveProfile(profile);
+      }
+      var firstTideId = tideOrder[0];
+      state.tidePhase = {
+        enabled: true,
+        seed: tideSeed >>> 0,
+        order: tideOrder.slice(),
+        index: 0,
+        phaseId: firstTideId,
+        phaseName: TIDE_PHASE_BY_ID[firstTideId].name,
+        elapsedInPhase: 0,
+        remainingSec: 60,
+        durationSec: 60,
+        minuteScale: 0.5,
+        nextPhaseId: tideOrder[1],
+        transitionCount: 0,
+        prevOrder: briefPrevTideOrder
+      };
+      emitTidePhaseEnter({
+        prevPhaseId: null,
+        nextPhaseId: firstTideId,
+        index: 0,
+        minuteBand: 1,
+        minuteScale: 0.5,
+        time: 0
+      });
+    }
+    state.runBrief.tideOrder = state.tidePhase.enabled ? state.tidePhase.order.slice() : null;
+    state.runBrief.prevTideOrder = state.tidePhase.enabled ? briefPrevTideOrder : null;
+    if (state.tidePhase.enabled && state.forcedRunIndex === null) state.runBrief.pending = true;
 
     // ROUND 5.12a: latch this run's monster roster (see the ROSTER block).
     // Daily runs derive it from the date (same roster for everyone today);
@@ -27251,11 +38218,7 @@
     // draw runs on its own stream and never touches simRng/fxRng.
     state.roster = null;
     state.rosterSeed = 0;
-    state.monsterFx.runnerSpawned = 0;
-    state.monsterFx.runnerKilled = 0;
-    state.monsterFx.runnerEscaped = 0;
-    state.monsterFx.minerStrikes = 0;
-    state.monsterFx.minerHits = 0;
+    resetMonsterFxAccounting();
     if (state.daily.active) {
       state.rosterSeed = hashDateSeed('g03-daily-roster-' + state.daily.dateStr);
       state.roster = buildRoster(state.rosterSeed, state.runIndex);
@@ -27307,6 +38270,8 @@
     enemyPool.clear();
     spawnWarnPool.clear();
     pBulletPool.clear();
+    clearC1Buffs();
+    clearC5Buffs();
     fireZonePool.clear();
     lightningArcPool.clear();
     eBulletPool.clear();
@@ -27320,6 +38285,9 @@
     minionPool.clear();
     ringFxPool.clear();
     hazardPool.clear();
+    groundZonePool.clear();
+    nextGroundZoneSeq = 1;
+    state.playerSlowPct = 0;
     trailPool.clear();
     decoyPool.clear();
     tweenGroup.removeAll();
@@ -27340,7 +38308,8 @@
     state.runObtainedWeapons = [];
     state.runDiscoveries = [];
     state.legacyApplied = null;
-    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {}, resonances: {} };
+    state.runCodex = { seen: {}, kills: {}, buffsGot: {}, buffPicks: {}, weaponsGot: {}, weaponPicks: {}, affixesSeen: {}, awakenings: {}, resonances: {}, evolutions: {} };
+    state.evo = createEmptyEvoState();
     state.codexBanner = { queue: [], text: '', timer: 0, dur: 0.95 };
     state.dodge.active = false;
     state.dodge.usedThisRun = 0;
@@ -27739,6 +38708,7 @@
       dateStr: state.daily.active ? state.daily.dateStr : localDateStr(new Date()),
       character: state.character,
       won: outcome === 'won',
+      clearGrade: state.clearGrade,
       bossKilled: !!state.bossKilled,
       bossId: state.bossId,
       bossFormId: state.bossForm.formId,
@@ -27809,6 +38779,8 @@
     if (state.runSettled) return;
     state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
+    finishBossAct(outcome);
+    if (outcome === 'dead') onSynergyPlayerDeath();
     cancelFurnacePulses();
     cancelOwlGroup(findStepOwl());
     cancelLizardGaze(findShadeLizard(), 'end');
@@ -27849,7 +38821,7 @@
     if (dailyModsG && dailyModsG.payoutMul) {
       state.endGemsBase = Math.floor(state.endGemsBase * dailyModsG.payoutMul);
     }
-    state.endGemsFinal = state.endGemsBase;
+    state.endGemsFinal = state.endGemsBase + (state.bossActFx.outcome.gemsEarned || 0);
     state.doubleAdUsed = false;
     profile.completedRuns = (profile.completedRuns || 0) + 1;
     profile.totalGems += state.endGemsBase;
@@ -28001,6 +38973,15 @@
       state.nextBossPreview = drawBoss(state.bossId, profile.bossForm.lastId);
       writeNextBossPreview(profile, state.nextBossPreview);
     }
+    // Wave 1-E: pre-draw NEXT natural run's tide phase order at settlement (preview == actual)
+    state.nextTidePreviewOrder = null;
+    if (!state.daily.active && state.forcedRunIndex === null && state.tidePhase && state.tidePhase.enabled) {
+      if (!profile.tide) profile.tide = { lastOrder: null, nextOrder: null };
+      var nextTideSeed = (((state.seed ^ Math.imul(state.runIndex + 1, 2654435761)) >>> 0) || 1);
+      var nextTideOrd = drawTidePhaseOrder(nextTideSeed, state.tidePhase.order, state.runIndex + 1);
+      profile.tide.nextOrder = nextTideOrd.slice();
+      state.nextTidePreviewOrder = nextTideOrd.slice();
+    }
     // ROUND 5.7 Codex B: award milestone titles from the flushed codex
     var newMilestones = checkCodexMilestones();
     saveProfile(profile);
@@ -28019,7 +39000,19 @@
     elEndSubtitle.textContent = outcome === 'won'
       ? (state.bossKilled ? '提前击溃' + BOSS_BY_ID[state.bossId].name + '！' : '成功撑满 180 秒高密度潮汐！')
       : '调整构筑节奏，再来一局撕开包围网';
+    if (!debugBossActDisabled) {
+      if (outcome === 'won') elEndTitle.textContent = '防线守稳 · ' + (state.clearGrade === 'decisive' ? '完胜' : '险胜');
+      elEndSubtitle.textContent = describeBossActSettlement();
+    }
 
+    var bountyRow = document.getElementById('end-boss-bounty');
+    if (bountyRow) {
+      var ledger = profile.bossAct;
+      var steps = Object.keys(ledger.forms).length;
+      for (var bossId of BOSS_IDS) steps += Object.keys(ledger.bountyCleared[bossId] || {}).length;
+      bountyRow.textContent = '潮核结晶 ' + ledger.tideShards + ' · 赏金进度 ' + steps + ' / 42';
+      bountyRow.classList.toggle('hidden', debugBossActDisabled || outcome !== 'won');
+    }
     elResTime.textContent = formatClock(state.time) + ' (' + Math.floor(state.time) + 's)';
     elResKills.textContent = String(state.kills);
     elResLevel.textContent = 'Lv. ' + state.level;
@@ -28062,6 +39055,18 @@
         ' <span class="mutator-settle-next-desc">' + nextBoss.counterTip + '</span></div>';
     }
     html += '</div>';
+    // Wave 1-E: settlement tide phase summary + next-run tide preview
+    if (state.tidePhase && state.tidePhase.enabled) {
+      var curTideStr = formatTideOrderNames(state.tidePhase.order, false);
+      var nextTideOrdS = state.nextTidePreviewOrder;
+      var nextTideFirst = nextTideOrdS && TIDE_PHASE_BY_ID[nextTideOrdS[0]];
+      html += '<div class="mutator-settle" data-tide-settle="true">' +
+        '<div class="mutator-settle-cur">本局潮汐：' + curTideStr + '</div>' +
+        (nextTideOrdS ? '<div class="mutator-settle-next" data-next-tide="' + nextTideOrdS.join(',') + '">下一局潮汐预告：' +
+          formatTideOrderNames(nextTideOrdS, false) +
+          (nextTideFirst ? ' <span class="mutator-settle-next-desc">· ' + nextTideFirst.tip + '</span>' : '') + '</div>' : '') +
+        '</div>';
+    }
     elEndMutatorSlot.innerHTML = html;
     elEndMutatorSlot.classList.remove('hidden');
   }
@@ -28082,6 +39087,7 @@
     if (performance.now() < state.input.swallowUntilMs) return;
     // Action cluster (dash + auto-dodge) is a strict dead zone for tap-to-move (ROUND51 §3.1)
     if (isPointInActionCluster(e.clientX, e.clientY)) return;
+    if (isPointInTideSealBar(e.clientX, e.clientY)) return;
     // First pointer only: ignore additional simultaneous touches
     if (state.input.pointerId !== null && e.pointerId !== state.input.pointerId) return;
 
@@ -28146,6 +39152,11 @@
   window.addEventListener('pointercancel', handlePointerEnd);
 
   window.addEventListener('keydown', function (e) {
+    if (!e.repeat && state.phase === 'playing' && state.bossAct && state.bossAct.pending && /^[123]$/.test(e.key)) {
+      e.preventDefault();
+      pickTideSeal(Number(e.key) - 1, false);
+      return;
+    }
     if (state.phase === 'draft' || performance.now() < state.input.swallowUntilMs) return;
     state.input.keys[e.code] = true;
   });
@@ -28492,7 +39503,7 @@
         if (res && res.completed && !state.doubleAdUsed) {
           state.doubleAdUsed = true;
           recordAdCompleted('ad_double');
-          state.endGemsFinal = state.endGemsBase * 2;
+          state.endGemsFinal += state.endGemsBase;
           profile.totalGems += state.endGemsBase;
           saveProfile(profile);
           if (elResGems) elResGems.textContent = String(state.endGemsFinal);
@@ -28677,7 +39688,13 @@
 
   window.__g03 = {
     describeBoss: describeBoss,
+    pickTideSeal: function (idx) { return pickTideSeal(idx, false); },
     readNextBossPreview: function () { return readNextBossPreview(profile); },
+    // Wave 1-E cross-system Tide Phase interface (BEHAVIOR-DESIGN.md §3.4 & BOSS-ACT-DESIGN.md §7.2)
+    getTidePhaseSnapshot: getTidePhaseSnapshot,
+    getTideBehaviorMod: getTideBehaviorMod,
+    onTidePhaseEnter: onTidePhaseEnter,
+    onTidePhaseTransition: onTidePhaseTransition,
     selectCharacter: function (id) {
       return selectCharacterInternal(id);
     },
@@ -28699,7 +39716,8 @@
         if (state.weapons[wk] && state.weapons[wk].stacks > 0) {
           weaponsCopy[wk] = {
             stacks: state.weapons[wk].stacks,
-            affix: state.weapons[wk].affix || null
+            affix: state.weapons[wk].affix || null,
+            evolved: !!state.weapons[wk].evolved
           };
         }
       }
@@ -28748,7 +39766,8 @@
           x: Number(state.player.x.toFixed(2)),
           y: Number(state.player.y.toFixed(2)),
           vx: Number(state.player.vx.toFixed(2)),
-          vy: Number(state.player.vy.toFixed(2))
+          vy: Number(state.player.vy.toFixed(2)),
+          radius: Number(state.player.radius.toFixed(2))
         },
         inputMode: state.input.mode,
         target: state.input.targetActive ? {
@@ -28770,11 +39789,52 @@
         runnerKilled: state.monsterFx.runnerKilled,
         runnerEscaped: state.monsterFx.runnerEscaped,
         minerStrikes: state.monsterFx.minerStrikes,
-        minerHits: state.monsterFx.minerHits
+        minerHits: state.monsterFx.minerHits,
+        hitsByArchetype: Object.assign({}, state.monsterFx.hitsByArchetype),
+        dmgByArchetype: Object.assign({}, state.monsterFx.dmgByArchetype),
+        killingBlowByArchetype: Object.assign({}, state.monsterFx.killingBlowByArchetype),
+        mutatorTriggers: Object.assign({}, state.monsterFx.mutatorTriggers),
+        volcanicAllyKills: state.monsterFx.volcanicAllyKills
       },
+      behaviorConfig: Object.assign({}, state.behaviorConfig),
+      tidePhase: getTidePhaseSnapshot(),
+      nextTidePreviewOrder: state.nextTidePreviewOrder ? state.nextTidePreviewOrder.slice() : null,
+      synergyFx: JSON.parse(JSON.stringify(state.synergyFx)),
+      synergy: (function () {
+        var actS = countActiveSynergies();
+        return {
+          enabled: isAnySynergyEnabled(),
+          suppressed: isSynergyGlobalSuppressed(),
+          filter: debugSynergyFilter || '',
+          switches: {
+            bulwark_aura: !!SYNERGY_SWITCHES.bulwark_aura,
+            soul_bond_pair: !!SYNERGY_SWITCHES.soul_bond_pair,
+            death_frenzy: !!SYNERGY_SWITCHES.death_frenzy,
+            phalanx_volley: !!SYNERGY_SWITCHES.phalanx_volley
+          },
+          active: actS,
+          frozen: isSynergyFrozen(state.time),
+          bandKey: getSynergyBandKey(state.time),
+          tidePhase: getSynergyTidePhaseSnapshot(state.time)
+        };
+      })(),
       hazardCount: hazardPool.count,
+      groundZoneCount: groundZonePool.count,
         buffs: buffsCopy,
         rareBuffs: rareBuffsCopy,
+        evo: state.evo ? {
+          triggered: !!state.evo.triggered,
+          weaponId: state.evo.weaponId,
+          evoName: state.evo.evoName,
+          triggeredAt: state.evo.triggeredAt,
+          draftIsEvoChest: !!state.evo.draftIsEvoChest,
+          showcaseTimer: Number((state.evo.showcaseTimer || 0).toFixed(3)),
+          prof: Object.assign({}, state.evo.prof),
+          fx: Object.assign({}, state.evo.fx),
+          halfmoonFold: state.evo.halfmoonFold || null,
+          satellite: Object.assign({}, state.evo.satellite),
+          sidekickTarget: state.evo.sidekickTarget == null ? null : state.evo.sidekickTarget
+        } : null,
         weapons: weaponsCopy,
         awakenings: awakeningsCopy,
         resonances: resonancesCopy,
@@ -28821,6 +39881,15 @@
           tempoMarks: state.resonanceFx.tempoMarks,
           tempoInterval: Number((state.resonanceFx.tempoInterval || 3.2).toFixed(3))
         },
+        clearGrade: state.clearGrade,
+        bossActFx: JSON.parse(JSON.stringify(state.bossActFx)),
+        bossAct: Object.assign({}, state.bossActFx.outcome, {
+          activeSeals: state.bossAct ? state.bossAct.activeSeals.slice() : [],
+          pending: state.bossAct && state.bossAct.pending ? {
+            ids: state.bossAct.pending.cards.map(function (card) { return card.id; }),
+            remaining: Math.max(0, state.bossAct.pending.expiresAt - state.time)
+          } : null
+        }),
         bannerText: state.director.bannerText || '',
         bannerSub: state.director.bannerSub || '', // ROUND 5.6c: teach sub-line assertions
         bannerTimer: Number((state.director.bannerTimer || 0).toFixed(2)),
@@ -28831,6 +39900,7 @@
           grid: rgbString(state.acts.grid),
           washAlpha: Number(state.acts.wash[3].toFixed(3))
         },
+        scenery: getScenerySnapshot(),
         boss: (function () {
           var be = null;
           for (var bi9 = 0; bi9 < enemyPool.count; bi9++) {
@@ -28845,6 +39915,9 @@
             hp: be ? Math.round(be.hp) : 0,
             maxHp: be ? Math.round(be.maxHp) : 0,
             phase: be ? be.bossPhase : 0,
+            bossTransitioning: !!be && be.bossInvulnTimer > 0,
+            bossInvulnTimer: be ? Number(be.bossInvulnTimer.toFixed(4)) : 0,
+            phaseMarks: be && !debugBossActDisabled ? BOSS_PHASE_FLOORS.slice(0, 2) : [],
             form: be ? be.bossForm : state.bossForm.formId,
             entranceAt: state.bossEvent.entranceAt,
             entranceSlam: state.bossEvent.entranceSlam,
@@ -29219,6 +40292,8 @@
         },
         adOpen: adRuntime.open,
         fx: {
+          ...(c1 ? c1.counters : null),
+          ...(c5 ? c5.counters : null),
           particles: state.fx.particles,
           dmgNums: state.fx.dmgNums,
           dmgNumMerges: state.fx.dmgNumMerges,
@@ -29283,6 +40358,28 @@
           };
         })(),
         lastPick: state.lastPick ? { id: state.lastPick.id, family: state.lastPick.family } : null,
+        tideFx: {
+          crestActive: !!(c5 && c5.crestTimer > 0),
+          crestTimer: c5 ? Number(c5.crestTimer.toFixed(3)) : 0,
+          cycleTimer: c5 ? Number(c5.surgeCycleTimer.toFixed(3)) : 0,
+          cycleDuration: c5GetSurgeCycleDur(),
+          phaseSnapshot: getTidePhaseSnapshot()
+        },
+        tidePools: c5TidePools.items.slice(0, c5TidePools.count).map(function (pl) {
+          return { x: Number(pl.x.toFixed(1)), y: Number(pl.y.toFixed(1)), radius: pl.radius, life: Number(pl.life.toFixed(3)), maxLife: pl.maxLife };
+        }),
+        grazeRingRadius: (c5 && c5.levels.graze_spark) ? (state.player.radius + 40) : 0,
+        tethers: c5Tethers.items.slice(0, c5Tethers.count).map(function (t) {
+          return { aId: t.aId, bId: t.bId, life: Number(t.life.toFixed(3)), demo: !!t.demo };
+        }),
+        snareLines: c5Snares.items.slice(0, c5Snares.count).map(function (s) {
+          return { enemyId: s.enemyId, demo: !!s.demo };
+        }),
+        awakeningVisuals: {
+          tideWaveRing: !!state.awakenings.tide,
+          gambitCrystals: { active: !!state.awakenings.gambit, charges: c5 ? (c5.gambitCharges || 0) : 0, max: 3 },
+          tetherPrisms: { active: !!state.awakenings.tether, count: state.awakenings.tether ? 3 : 0, linked: !!(state.awakenings.tether && c5 && (c5Tethers.count > 0 || c5Snares.count > 0)) }
+        },
         draftGuard: (function () {
           var now = performance.now();
           return {
@@ -29358,6 +40455,113 @@
       return setVfxLevel(level);
     },
     debug: {
+      c1Snapshot: function () {
+        function poolView(pool, fields) {
+          return pool.items.slice(0, pool.count).map(function (item) {
+            var out = {};
+            fields.forEach(function (key) { out[key] = item[key]; });
+            return out;
+          });
+        }
+        return {
+          pylons: poolView(c1Pylons, ['x', 'y', 'life', 'hp', 'fireCd', 'hasteTimer']),
+          repairDrones: poolView(c1Drones, ['x', 'y']),
+          scrapCharges: poolView(c1Charges, ['x', 'y', 'life']),
+          wakeNodes: poolView(c1Wakes, ['x', 'y', 'life', 'width']),
+          vortices: poolView(c1Vortices, ['x', 'y', 'life']),
+          queuedEchoes: c1Echoes.count,
+          queuedArcs: c1 ? c1.pendingArcs.length : 0,
+          giantChargeActive: !!(c1 && c1.chargeActive),
+          stompHealEvents: state.resonanceFx.stompHealLog.length,
+          droneShieldReady: !!(c1 && c1.shield && c1.shieldIdle),
+          fireRate: state.stats.fireRate * c1PylonRate(state.player.x, state.player.y),
+          projectiles: poolView(pBulletPool, ['x', 'y', 'vx', 'vy', 'damage', 'radius', 'c1Heavy', 'c1Echo',
+            'c1Bounces', 'returning', 'c1Pause', 'weaponId', 'pierceLeft', 'hitCount', 'isMotherChild',
+            'isMotherBullet', 'isPhantom', 'c1ReturnMul', 'life']),
+          slow: enemyPool.items.slice(0, enemyPool.count).map(function (enemy) { return c1EnemySlow(enemy); }),
+          physicsRings: poolView(ringFxPool, ['x', 'y', 'maxR', 'color'])
+        };
+      },
+      c1DraftWeights: function (drafts, distinct, meleeOwned, giantCount) {
+        var counts = c1DraftFamilyCardCounts();
+        var weights = {};
+        BUFFS.forEach(function (buff) {
+          weights[buff.id] = c1DraftWeight(buff, counts, distinct, meleeOwned, giantCount, 1, drafts);
+        });
+        return weights;
+      },
+      c5Snapshot: function () {
+        return {
+          active: !!c5,
+          levels: c5 ? JSON.parse(JSON.stringify(c5.levels)) : {},
+          counters: c5 ? Object.assign({}, c5.counters) : {},
+          crestTimer: c5 ? Number(c5.crestTimer.toFixed(3)) : 0,
+          surgeCycleTimer: c5 ? Number(c5.surgeCycleTimer.toFixed(3)) : 0,
+          surgeCycleDur: c5GetSurgeCycleDur(),
+          tidePhase: getTidePhaseSnapshot(),
+          surges: c5Surges.items.slice(0, c5Surges.count).map(function (w) {
+            return { x: Number(w.x.toFixed(1)), y: Number(w.y.toFixed(1)), width: w.width, dist: Number(w.dist.toFixed(1)), isReturn: !!w.isReturn };
+          }),
+          tidePools: c5TidePools.items.slice(0, c5TidePools.count).map(function (pl) {
+            return { x: Number(pl.x.toFixed(1)), y: Number(pl.y.toFixed(1)), radius: pl.radius, life: Number(pl.life.toFixed(3)), maxLife: pl.maxLife };
+          }),
+          tethers: c5Tethers.items.slice(0, c5Tethers.count).map(function (t) {
+            return { aId: t.aId, bId: t.bId, life: Number(t.life.toFixed(3)), demo: !!t.demo };
+          }),
+          snares: c5Snares.items.slice(0, c5Snares.count).map(function (s) {
+            return { enemyId: s.enemyId, demo: !!s.demo };
+          }),
+          floatTexts: c5FloatTexts.items.slice(0, c5FloatTexts.count).map(function (f) {
+            return { text: f.text, color: f.color };
+          }),
+          gambitCharges: c5 ? (c5.gambitCharges || 0) : 0,
+          grazeRingRadius: (c5 && c5.levels.graze_spark) ? (state.player.radius + 40) : 0,
+          slow: enemyPool.items.slice(0, enemyPool.count).map(function (e) { return c5EnemySlow(e); }),
+          projectiles: pBulletPool.items.slice(0, pBulletPool.count).map(function (b) {
+            return { x: b.x, y: b.y, damage: b.damage, radius: b.radius, pierceLeft: b.pierceLeft, isTideCrest: !!b.isTideCrest, c5BloodPact: !!b.c5BloodPact };
+          }),
+          awakeningVisuals: {
+            tideWaveRing: !!state.awakenings.tide,
+            gambitCrystals: { active: !!state.awakenings.gambit, charges: c5 ? (c5.gambitCharges || 0) : 0, max: 3 },
+            tetherPrisms: { active: !!state.awakenings.tether, count: state.awakenings.tether ? 3 : 0 }
+          }
+        };
+      },
+      setTidePhase: function (cfg) {
+        if (!cfg) {
+          c5TidePhaseOverride = null;
+        } else {
+          c5TidePhaseOverride = {
+            enabled: cfg.enabled !== false,
+            phaseId: cfg.phaseId || null,
+            remainingSec: typeof cfg.remainingSec === 'number' ? cfg.remainingSec : 30
+          };
+        }
+        return getTidePhaseSnapshot();
+      },
+      triggerTidePhaseTransition: function (prevPhase, nextPhase) {
+        if (nextPhase) {
+          c5TidePhaseOverride = { enabled: true, phaseId: nextPhase, remainingSec: 60 };
+        }
+        c5OnTidePhaseTransition(prevPhase || null, nextPhase || null);
+        return getTidePhaseSnapshot();
+      },
+      spawnEnemyBullet: function (x, y, vx, vy, radius, damage) {
+        var b = eBulletPool.alloc();
+        if (!b) return false;
+        b.x = Number(x) || state.player.x;
+        b.y = Number(y) || state.player.y;
+        b.vx = Number(vx) || 0;
+        b.vy = Number(vy) || 0;
+        b.radius = Number(radius) || 6;
+        b.damage = Number(damage) || 8;
+        b.life = 4.0;
+        b.kind = 'orb';
+        b.ownerId = 0;
+        b.bounceLeft = 0;
+        b.bounced = false;
+        return true;
+      },
       clearRunState: function () {
         return clearRunStateOnly();
       },
@@ -29365,9 +40569,9 @@
         // ROUND 5.5 test hook: immediate spawn (bypasses the spawn-warning queue)
         return !!spawnEnemyImmediate(type, x, y, { forceCap: true });
       },
-      spawnGem: function (x, y, value, kind) {
+      spawnGem: function (x, y, value, kind, evoEligible) {
         // ROUND 5.6c test hook: drop a gem through the real spawnGem path
-        spawnGem(x, y, value || 1, kind || 'xp');
+        spawnGem(x, y, value || 1, kind || 'xp', !!evoEligible);
         return gemPool.count;
       },
       hitEnemy: function (idx, amount, dirX, dirY) {
@@ -29406,10 +40610,27 @@
           if (e.isMirage && e.burrowed) continue;
           var snap = {
             idx: i, id: e.id, type: e.type, baseType: e.baseType, x: Math.round(e.x), y: Math.round(e.y),
+            vx: Number((e.vx || 0).toFixed(2)), vy: Number((e.vy || 0).toFixed(2)),
+            airTimer: Number((e.airTimer || 0).toFixed(3)),
             hp: e.hp, maxHp: e.maxHp, aiState: e.aiState, burrowed: !!e.burrowed,
             isElite: !!e.isElite, eventElite: !!e.eventElite, eliteId: e.eliteId || '', radius: e.radius,
             aegisLinked: !!e.aegisLinked, unbalance: Number((e.unbalanceTimer || 0).toFixed(4)),
-            shieldBlocks: e.shieldBlocks || 0, faceX: Number((e.faceX || 0).toFixed(2)), faceY: Number((e.faceY || 0).toFixed(2))
+            shieldHp: Number((e.shieldHp || 0).toFixed(2)),
+            shieldBlocks: e.shieldBlocks || 0, faceX: Number((e.faceX || 0).toFixed(2)), faceY: Number((e.faceY || 0).toFixed(2)),
+            synergyKind: e.synergyKind || '',
+            bulwarkSourceId: e.bulwarkSourceId || 0,
+            bulwarkShieldTimer: Number((e.bulwarkShieldTimer || 0).toFixed(3)),
+            bondGroupId: e.bondGroupId || 0,
+            bondPartnerId: e.bondPartnerId || 0,
+            bondState: e.bondState || '',
+            bondGraceTimer: Number((e.bondGraceTimer || 0).toFixed(3)),
+            bondEmpoweredTimer: Number((e.bondEmpoweredTimer || 0).toFixed(3)),
+            frenzyTimer: Number((e.frenzyTimer || 0).toFixed(3)),
+            frenzyUnstoppableTimer: Number((e.frenzyUnstoppableTimer || 0).toFixed(3)),
+            frenzyClusterCount: e.frenzyClusterCount || 0,
+            formationId: e.formationId || 0,
+            formationRole: e.formationRole || '',
+            phalanxPanicTimer: Number((e.phalanxPanicTimer || 0).toFixed(3))
           };
           if (e.isElite && e.eliteId === 'ricochet_scorpion') {
             snap.scorpion = snapshotScorpion(e);
@@ -29509,6 +40730,11 @@
               cast: e.eliteState.cast ? Object.assign({}, e.eliteState.cast) : null
             };
           }
+          if (e.isBossVanguard) {
+            snap.isBossVanguard = true;
+            snap.vanguardBossId = e.vanguardBossId;
+          }
+          if (e.isBossAdd) snap.isBossAdd = true;
           if (e.type === 'boss') {
             snap.bossId = e.bossId;
             snap.bossForm = e.bossForm;
@@ -29556,6 +40782,7 @@
         return adRuntime.durationSec;
       },
       resetProfile: function () {
+        c5TidePhaseOverride = null;
         adDebugTimeOffsetMs = 0;
         state.forcedRunIndex = null;
         state.runIndex = 1;
@@ -29761,6 +40988,12 @@
         return state.timeScale;
       },
       setRunIndex: function (n) {
+        if (n === null) {
+          state.forcedRunIndex = null;
+          updateRunBadge();
+          updateAdGuardUi();
+          return null;
+        }
         var r = Math.max(1, Math.floor(Number(n) || 1));
         state.forcedRunIndex = r;
         state.runIndex = r;
@@ -29768,16 +41001,36 @@
         updateAdGuardUi();
         return r;
       },
-      setBossHp: function (n) {
+      setBossActDisabled: function (disabled) {
+        debugBossActDisabled = !!disabled;
+        state.bossActFx.enabled = !debugBossActDisabled;
+        return debugBossActDisabled;
+      },
+      setBossLevel: function (level) {
+        forcedBossLevel = level == null ? null : Math.max(1, Math.floor(Number(level) || 1));
+        return forcedBossLevel;
+      },
+      inspectTelegraphs: inspectBossActTelegraphs,
+      tideSealPools: function () { return JSON.parse(JSON.stringify(TIDE_SEALS)); },
+      setBossHp: function (n, opts) {
+        var e = findBossForAct();
+        if (!e) return false;
         var val = Math.max(1, Number(n) || 1);
-        var found = false;
-        for (var i = 0; i < enemyPool.count; i++) {
-          if (enemyPool.items[i].type === 'boss') {
-            enemyPool.items[i].hp = val;
-            found = true;
+        if (opts && Number.isInteger(opts.forcePhase) && opts.forcePhase >= 1 && opts.forcePhase <= 3) {
+          if (opts.preserveCast) {
+            e.bossPhase = opts.forcePhase;
+            e.bossInvulnTimer = 0;
+            e.bossTargetPhase = 0;
+            e.bossPhaseStartedAt = state.time;
+            state.bossActFx.phases.reachedPhase = e.bossPhase;
+          } else {
+            clearBossActAttacks(e, 'debug');
+            beginBossPhase(e, opts.forcePhase);
           }
+          e.debugPinnedPhase = !!opts.pin;
         }
-        return found;
+        if (e.bossInvulnTimer <= 0) e.hp = debugBossActDisabled ? val : Math.max(val, bossPhaseFloor(e));
+        return true;
       },
       forceOption: function (id) {
         var resolved = resolveOptionId(id);
@@ -29832,7 +41085,10 @@
           speed: 'light_frame',
           vital: 'armor_plate',
           control: 'shockwave',
-          build: 'turret_deploy'
+          build: 'turret_deploy',
+          tide: 'surge_crest',
+          gambit: 'graze_spark',
+          tether: 'pain_tether'
         };
         var fKeys = Object.keys(stacksMap);
         for (var fi3 = 0; fi3 < fKeys.length; fi3++) {
@@ -29871,9 +41127,65 @@
         updateHudDom();
         return { familyStacks: computeFamilyStacks(), resonances: window.__g03.state().resonances };
       },
-      spawnGemAt: function (x, y, value, kind) {
-        spawnGem(Number(x) || state.player.x, Number(y) || state.player.y, Number(value) || 1, kind || 'xp');
+      spawnGemAt: function (x, y, value, kind, evoEligible) {
+        spawnGem(Number(x) || state.player.x, Number(y) || state.player.y, Number(value) || 1, kind || 'xp', !!evoEligible);
         return gemPool.count;
+      },
+      evoAffixProbe: function (index, weaponId, baseDamage, derived, c6ChainCrit) {
+        var source = typeof derived === 'object' && derived ?
+          Object.assign({}, derived, { weaponId: weaponId }) : { weaponId: weaponId, isEvoDerived: !!derived };
+        var mods = getWeaponAffixMods(weaponId);
+        return damageEnemy(index, baseDamage * mods.staticDmgMul, !!c6ChainCrit, 0, 0, source);
+      },
+      spawnEvoFixturePlasma: function (x, y, vx, vy) {
+        spawnEnemyBullet(x, y, vx, vy, 7);
+      },
+      arrangeEvoFixture: function (kind, index, props) {
+        var pool = kind === 'spring' ? springPool : (kind === 'mine' ? minePool : deployPool);
+        var objects = pool.items.slice(0, pool.count);
+        if (pool === deployPool) objects = objects.filter(function (d) { return d.kind === kind && d.hp > 0; });
+        var object = objects[index];
+        if (!object) return false;
+        if (Number.isFinite(props.x)) object.x = props.x;
+        if (Number.isFinite(props.y)) object.y = props.y;
+        if (Number.isFinite(props.hp) && object.hp > 0) object.hp = clamp(props.hp, 1, object.maxHp);
+        if (Number.isFinite(props.cooldown) && kind === 'spring') object.cooldown = props.cooldown;
+        return true;
+      },
+      evoStructures: function () {
+        return {
+          delayed: state.evo.delayed.map(function (fx) { return Object.assign({}, fx); }),
+          fields: state.evo.fields.map(function (fx) { return Object.assign({}, fx); }),
+          minions: minionPool.items.slice(0, minionPool.count).map(function (m) {
+            return { x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp, shielded: m.evoShield, vx: m.vx, vy: m.vy };
+          }),
+          buildings: deployPool.items.slice(0, deployPool.count).map(function (d) {
+            return { kind: d.kind, x: d.x, y: d.y, rootLayers: d.rootLayers, life: d.life, maxLife: d.maxLife };
+          }),
+          sidekick: { x: state.player.sidekickX, y: state.player.sidekickY },
+          bullets: pBulletPool.items.slice(0, pBulletPool.count).map(function (b) {
+            return { weaponId: b.weaponId, x: b.x, y: b.y, damage: b.damage, derived: b.isEvoDerived };
+          })
+        };
+      },
+      evolutionsTable: function () {
+        return WEAPON_EVOLUTIONS.map(function (ev) {
+          return {
+            id: ev.id, evoName: ev.evoName, implemented: !!ev.implemented,
+            profTarget: ev.profTarget, shortEffect: ev.shortEffect, unlockHint: ev.unlockHint
+          };
+        });
+      },
+      gemSnapshot: function () {
+        var out = [];
+        for (var giS = 0; giS < gemPool.count; giS++) {
+          var gS = gemPool.items[giS];
+          out.push({
+            x: Math.round(gS.x), y: Math.round(gS.y),
+            kind: gS.kind, value: gS.value, evoEligible: !!gS.evoEligible
+          });
+        }
+        return out;
       },
       resonancesTable: function () {
         return RESONANCES.map(function (r) {
@@ -29946,7 +41258,7 @@
       hurt: function (n) {
         var dmg = Math.max(0, Number(n) || 0);
         state.player.invuln = 0; // Allow immediate debug hurt testing
-        hurtPlayer(dmg);
+        hurtPlayer(dmg, true);
         return state.player.hp;
       },
       setSeed: function (n) {
@@ -29955,6 +41267,7 @@
         if (state.phase === 'ready') {
           simRng = createMulberry32(state.seed);
           fxRng = createMulberry32(state.seed ^ 0x9E3779B9);
+          synergyRng = createMulberry32((state.seed >>> 0) ^ 0x57AE9911);
         }
         return state.seed;
       },
@@ -29965,6 +41278,137 @@
       setSeedPinned: function (b) {
         state.seedPinned = !!b;
         return state.seedPinned;
+      },
+      // Wave 1-D Monster Synergy debug / calibration / smoke contract
+      setSynergySwitches: function (patch) {
+        if (patch && typeof patch === 'object') {
+          for (var si = 0; si < SYNERGY_IDS.length; si++) {
+            var sid = SYNERGY_IDS[si];
+            if (typeof patch[sid] === 'boolean') SYNERGY_SWITCHES[sid] = patch[sid];
+          }
+        }
+        state.synergyFx.enabled = isAnySynergyEnabled();
+        for (var sj = 0; sj < SYNERGY_IDS.length; sj++) {
+          var sjd = SYNERGY_IDS[sj];
+          state.synergyFx.switches[sjd] = isSynergyEnabled(sjd);
+        }
+        return Object.assign({}, SYNERGY_SWITCHES);
+      },
+      setSynergySuppressed: function (b) {
+        debugSynergySuppressed = !!b;
+        state.synergyFx.enabled = isAnySynergyEnabled();
+        for (var sj = 0; sj < SYNERGY_IDS.length; sj++) {
+          var sjd = SYNERGY_IDS[sj];
+          state.synergyFx.switches[sjd] = isSynergyEnabled(sjd);
+        }
+        return debugSynergySuppressed;
+      },
+      setSynergyFilter: function (id) {
+        debugSynergyFilter = (typeof id === 'string' && SYNERGY_IDS.indexOf(id) >= 0) ? id : '';
+        state.synergyFx.enabled = isAnySynergyEnabled();
+        for (var sj2 = 0; sj2 < SYNERGY_IDS.length; sj2++) {
+          var sjd2 = SYNERGY_IDS[sj2];
+          state.synergyFx.switches[sjd2] = isSynergyEnabled(sjd2);
+        }
+        return debugSynergyFilter;
+      },
+      setTidePhaseMock: function (tp) {
+        if (tp === null || tp === undefined) delete state.tidePhase;
+        else state.tidePhase = tp;
+        return getSynergyTidePhaseSnapshot(state.time);
+      },
+      synergySnapshot: function () {
+        return {
+          switches: Object.assign({}, SYNERGY_SWITCHES),
+          suppressed: isSynergyGlobalSuppressed(),
+          filter: debugSynergyFilter || '',
+          active: countActiveSynergies(),
+          frozen: isSynergyFrozen(state.time),
+          bandKey: getSynergyBandKey(state.time),
+          rampRow: getSynergyEffectiveRampRow(state.time),
+          tidePhase: getSynergyTidePhaseSnapshot(state.time),
+          formations: state.synergy.formations.map(function (f) { return Object.assign({}, f); }),
+          arcsCount: state.synergy.arcs.length,
+          debrisCount: state.synergy.debris.length,
+          config: SYNERGY_CONFIG,
+          fx: JSON.parse(JSON.stringify(state.synergyFx))
+        };
+      },
+      spawnSynergyTest: function (kind, opts) {
+        opts = opts || {};
+        var cx = (typeof opts.x === 'number') ? opts.x : 270;
+        var cy = (typeof opts.y === 'number') ? opts.y : 420;
+        var bandKey = getSynergyBandKey(state.time);
+        if (kind === 'bulwark_aura') {
+          var hostType = opts.hostType || 'shieldbearer';
+          var host = spawnEnemyImmediate(hostType, cx, cy, {
+            forceCap: true,
+            synergyMeta: { kind: 'bulwark_host', bandKey: bandKey, debugBypassGuard: true }
+          });
+          if (!host) return null;
+          host.bulwarkActive = true;
+          if (typeof opts.initialCd === 'number') host.bulwarkCd = opts.initialCd;
+          var allyIds = [];
+          var allyCount = (typeof opts.allies === 'number') ? opts.allies : 3;
+          for (var ai = 0; ai < allyCount; ai++) {
+            var ang = (ai / Math.max(1, allyCount)) * Math.PI * 2;
+            var al = spawnEnemyImmediate(opts.allyType || 'chaser', cx + Math.cos(ang) * 55, cy + Math.sin(ang) * 55, { forceCap: true });
+            if (al) allyIds.push(al.id);
+          }
+          return { hostId: host.id, allyIds: allyIds };
+        }
+        if (kind === 'soul_bond_pair') {
+          var gid = state.synergy.nextBondGroupId++;
+          var t1 = opts.type1 || 'shieldbearer';
+          var t2 = opts.type2 || 'spitter';
+          var sep = (typeof opts.sep === 'number') ? opts.sep : 76;
+          var e1 = spawnEnemyImmediate(t1, cx - sep * 0.5, cy, {
+            forceCap: true,
+            synergyMeta: { kind: 'soul_bond', bondGroupId: gid, slot: 0, bandKey: bandKey, debugBypassGuard: true }
+          });
+          var e2 = spawnEnemyImmediate(t2, cx + sep * 0.5, cy, {
+            forceCap: true,
+            synergyMeta: { kind: 'soul_bond', bondGroupId: gid, slot: 1, bandKey: bandKey, debugBypassGuard: true }
+          });
+          return (e1 && e2) ? { groupId: gid, id1: e1.id, id2: e2.id } : null;
+        }
+        if (kind === 'death_frenzy') {
+          var sType = opts.sourceType || 'charger';
+          var src = spawnEnemyImmediate(sType, cx, cy, {
+            forceCap: true,
+            synergyMeta: { kind: 'frenzy_source', bandKey: bandKey, debugBypassGuard: true }
+          });
+          if (!src) return null;
+          var fAllyIds = [];
+          var fCount = (typeof opts.allies === 'number') ? opts.allies : 3;
+          for (var fi2 = 0; fi2 < fCount; fi2++) {
+            var fang = (fi2 / Math.max(1, fCount)) * Math.PI * 2 + 0.4;
+            var fal = spawnEnemyImmediate(opts.allyType || 'chaser', cx + Math.cos(fang) * 58, cy + Math.sin(fang) * 58, { forceCap: true });
+            if (fal) fAllyIds.push(fal.id);
+          }
+          return { sourceId: src.id, allyIds: fAllyIds };
+        }
+        if (kind === 'phalanx_volley') {
+          var fid = state.synergy.nextFormationId++;
+          var cType = opts.coreType || 'shieldbearer';
+          var wType = opts.wingType || 'spitter';
+          var coreE = spawnEnemyImmediate(cType, cx, cy, {
+            forceCap: true,
+            synergyMeta: { kind: 'phalanx', formationId: fid, role: 'core', variant: (wType === 'spitter' || wType === 'kiter') ? 'shieldwall' : 'spearhead', bandKey: bandKey, debugBypassGuard: true }
+          });
+          var wlE = spawnEnemyImmediate(wType, cx - 44, cy - 32, {
+            forceCap: true,
+            synergyMeta: { kind: 'phalanx', formationId: fid, role: 'wing_left', variant: (wType === 'spitter' || wType === 'kiter') ? 'shieldwall' : 'spearhead', bandKey: bandKey, debugBypassGuard: true }
+          });
+          var wrE = spawnEnemyImmediate(wType, cx + 44, cy - 32, {
+            forceCap: true,
+            synergyMeta: { kind: 'phalanx', formationId: fid, role: 'wing_right', variant: (wType === 'spitter' || wType === 'kiter') ? 'shieldwall' : 'spearhead', bandKey: bandKey, debugBypassGuard: true }
+          });
+          var fObj = findFormationById(fid);
+          if (fObj && typeof opts.cd === 'number') fObj.cd = opts.cd;
+          return (coreE && wlE && wrE) ? { formationId: fid, coreId: coreE.id, wingLeftId: wlE.id, wingRightId: wrE.id } : null;
+        }
+        return null;
       },
       fireActBanner: function (n) {
         fireActBanner(Math.floor(Number(n) || 0));
@@ -30151,8 +41595,211 @@
           runnerKilled: state.monsterFx.runnerKilled,
           runnerEscaped: state.monsterFx.runnerEscaped,
           minerStrikes: state.monsterFx.minerStrikes,
-          minerHits: state.monsterFx.minerHits
+          minerHits: state.monsterFx.minerHits,
+          hitsByArchetype: Object.assign({}, state.monsterFx.hitsByArchetype),
+          dmgByArchetype: Object.assign({}, state.monsterFx.dmgByArchetype),
+          killingBlowByArchetype: Object.assign({}, state.monsterFx.killingBlowByArchetype),
+          mutatorTriggers: Object.assign({}, state.monsterFx.mutatorTriggers),
+          volcanicAllyKills: state.monsterFx.volcanicAllyKills
         };
+      },
+      // Wave 1-E: 4-arm calibration switch, tide phase hooks, ground zones & LEG-03 telegraph snapshot
+      setBehaviorConfig: function (cfg) {
+        if (cfg === null || cfg === undefined) {
+          debugBehaviorConfig = null;
+          return null;
+        }
+        if (typeof cfg === 'string') {
+          var armUp = cfg.toUpperCase();
+          if (armUp === 'A0') debugBehaviorConfig = { behaviorModules: false, tidePhase: false, forcedMutatorId: '' };
+          else if (armUp === 'A1') debugBehaviorConfig = { behaviorModules: true, tidePhase: false, forcedMutatorId: '' };
+          else if (armUp === 'A2') debugBehaviorConfig = { behaviorModules: true, tidePhase: true, forcedMutatorId: '' };
+          else if (armUp === 'A3') debugBehaviorConfig = { behaviorModules: true, tidePhase: true, forcedMutatorId: 'death_tide_pool' };
+          return Object.assign({}, debugBehaviorConfig);
+        }
+        if (typeof cfg === 'object') {
+          debugBehaviorConfig = {
+            behaviorModules: !!cfg.behaviorModules,
+            tidePhase: !!cfg.tidePhase,
+            forcedMutatorId: (typeof cfg.forcedMutatorId === 'string' && DAILY_RULE_BY_ID[cfg.forcedMutatorId]) ? cfg.forcedMutatorId : '',
+            tideOrder: isValidTideOrder(cfg.tideOrder) ? cfg.tideOrder.slice() : null
+          };
+          return Object.assign({}, debugBehaviorConfig);
+        }
+        return debugBehaviorConfig;
+      },
+      getBehaviorConfig: function () {
+        return Object.assign({}, state.behaviorConfig);
+      },
+      getBehaviorModules: function () {
+        return JSON.parse(JSON.stringify(BEHAVIOR_MODULES));
+      },
+      getDailyRules: function () {
+        return DAILY_RULES.map(function (r) {
+          return { id: r.id, kind: r.kind || 'stat', behaviorId: r.behaviorId || '', name: r.name, desc: r.desc };
+        });
+      },
+      getTidePhaseSnapshot: getTidePhaseSnapshot,
+      getTideBehaviorMod: function (archetypeId) { return getTideBehaviorMod(archetypeId); },
+      tidePhaseEvents: function () {
+        return (state.tidePhaseEvents || []).map(function (ev) { return Object.assign({}, ev); });
+      },
+      setNextTideOrder: function (ord) {
+        if (!profile.tide) profile.tide = { lastOrder: null, nextOrder: null };
+        profile.tide.nextOrder = isValidTideOrder(ord) ? ord.slice() : null;
+        saveProfile(profile);
+        return profile.tide.nextOrder ? profile.tide.nextOrder.slice() : null;
+      },
+      groundZones: function () {
+        var out = [];
+        for (var zi = 0; zi < groundZonePool.count; zi++) {
+          var z = groundZonePool.items[zi];
+          out.push({
+            id: z.id, seq: z.seq, zoneKind: z.zoneKind, phase: z.phase,
+            x: Number(z.x.toFixed(2)), y: Number(z.y.toFixed(2)), r: Number(z.r.toFixed(2)),
+            windupSec: z.windupSec, windupLeft: Number(z.windupLeft.toFixed(3)),
+            durationSec: z.durationSec, lifeLeft: Number(z.lifeLeft.toFixed(3)),
+            burstDmg: z.burstDmg, tickDmg: z.tickDmg, slowPct: z.slowPct, pullSpeed: z.pullSpeed
+          });
+        }
+        return out;
+      },
+      inspectBehaviorTelegraphs: function () {
+        var list = [];
+        var pNow = state.player;
+        var behOn = isBehaviorModulesActive();
+        for (var i = 0; i < enemyPool.count; i++) {
+          var e = enemyPool.items[i];
+          var eBeh = e.isElite ? e.baseType : e.type;
+          if (behOn && (eBeh === 'dog' || eBeh === 'shieldbearer') && e.aiState === 1) {
+            var lcCfg = BEHAVIOR_MODULES.mod_linear_charge.instances[eBeh];
+            var lcTide = getTideBehaviorMod('straight_charge', e);
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: eBeh,
+              archetype: 'straight_charge', module: 'mod_linear_charge',
+              kind: 'arrow_lane', layer: 'ground', aboveEnemies: false,
+              remainingSec: Number(e.aiTimer.toFixed(3)), windupSec: e.windupTotal || lcCfg.windupSec,
+              geometry: {
+                x: Number(e.x.toFixed(2)), y: Number(e.y.toFixed(2)),
+                dirX: Number(e.dashDirX.toFixed(4)), dirY: Number(e.dashDirY.toFixed(4)),
+                length: Number((lcCfg.chargeSpeed * lcCfg.chargeDur * lcTide.speedMul * (e.surgeStage === 1 ? 0.60 : 1.0)).toFixed(2)),
+                width: lcCfg.laneWidth, color: lcCfg.laneColor
+              }
+            });
+          }
+          if (behOn && (e.type === 'shieldbearer' || (e.isElite && e.baseType === 'shieldbearer'))) {
+            var faceAng = Math.atan2(e.faceY, e.faceX);
+            var renderedAng = Math.atan2(e.faceY, e.faceX);
+            var errDeg = Math.abs(renderedAng - faceAng) * (180 / Math.PI);
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: 'shieldbearer',
+              archetype: 'straight_charge', module: 'mod_linear_charge',
+              kind: 'shield_arc', layer: 'enemy_overlay', aboveEnemies: true,
+              remainingSec: 0, windupSec: 0,
+              geometry: {
+                x: Number(e.x.toFixed(2)), y: Number(e.y.toFixed(2)),
+                faceX: Number(e.faceX.toFixed(4)), faceY: Number(e.faceY.toFixed(4)),
+                arcAngleRad: Number(renderedAng.toFixed(4)),
+                halfSpanRad: Number(Math.acos(0.45).toFixed(4)),
+                radius: e.radius + 5, angleErrDeg: Number(errDeg.toFixed(4))
+              }
+            });
+          }
+          if (behOn && (eBeh === 'spitter' || eBeh === 'kiter') && e.aiState === 1) {
+            var pvCfg = BEHAVIOR_MODULES.mod_projectile_volley.instances[eBeh];
+            var pvTide = getTideBehaviorMod(pvCfg.archetype, e);
+            var spreadDeg = pvCfg.spreadDeg + pvTide.spreadAddDeg;
+            var spreadRad = (spreadDeg * Math.PI) / 180;
+            var rays = [];
+            for (var ri = 0; ri < pvCfg.count; ri++) {
+              var frac = pvCfg.count > 1 ? (ri / (pvCfg.count - 1) - 0.5) : 0;
+              var ang = e.aimAngle + frac * spreadRad;
+              rays.push({ angleRad: Number(ang.toFixed(4)), dx: Number(Math.cos(ang).toFixed(4)), dy: Number(Math.sin(ang).toFixed(4)), length: 110 });
+            }
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: eBeh,
+              archetype: pvCfg.archetype, module: 'mod_projectile_volley',
+              kind: 'volley_rays', layer: 'ground', aboveEnemies: false,
+              remainingSec: Number(e.aiTimer.toFixed(3)), windupSec: e.windupTotal || pvCfg.windupSec,
+              geometry: { x: Number(e.x.toFixed(2)), y: Number(e.y.toFixed(2)), count: pvCfg.count, spreadDeg: Number(spreadDeg.toFixed(2)), rays: rays }
+            });
+          }
+          if (behOn && eBeh === 'blinker' && e.aiState === 1) {
+            var distToP = Math.hypot(e.blinkDestX - pNow.x, e.blinkDestY - pNow.y);
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: 'blinker',
+              archetype: 'flank_encircle', module: 'mod_flank_encircle',
+              kind: 'blink_dest', layer: 'ground', aboveEnemies: false,
+              remainingSec: Number(e.aiTimer.toFixed(3)), windupSec: e.windupTotal || 0.55,
+              geometry: {
+                fromX: Number(e.x.toFixed(2)), fromY: Number(e.y.toFixed(2)),
+                destX: Number(e.blinkDestX.toFixed(2)), destY: Number(e.blinkDestY.toFixed(2)),
+                distToPlayer: Number(distToP.toFixed(2))
+              }
+            });
+          }
+          if (behOn && eBeh === 'orbiter' && e.aiState === 3) {
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: 'orbiter',
+              archetype: 'flank_encircle', module: 'mod_flank_encircle',
+              kind: 'sting_line', layer: 'ground', aboveEnemies: false,
+              remainingSec: Number(e.aiTimer.toFixed(3)), windupSec: e.windupTotal || 0.45,
+              geometry: {
+                x: Number(e.x.toFixed(2)), y: Number(e.y.toFixed(2)),
+                dirX: Number(e.dashDirX.toFixed(4)), dirY: Number(e.dashDirY.toFixed(4)),
+                length: e.surgeStage === 1 ? 70 : 108
+              }
+            });
+          }
+          if (behOn && eBeh === 'broodmother' && e.broodTimer <= 0.75 && e.broodTimer > 0) {
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: 'broodmother',
+              archetype: 'summoner', module: 'mod_summoner',
+              kind: 'summon_rings', layer: 'ground', aboveEnemies: false,
+              remainingSec: Number(e.broodTimer.toFixed(3)), windupSec: 0.75,
+              geometry: { spots: [{ x: Number((e.x - 22).toFixed(2)), y: Number((e.y + 6).toFixed(2)) }, { x: Number((e.x + 22).toFixed(2)), y: Number((e.y + 6).toFixed(2)) }], radius: 14 }
+            });
+          }
+          if (eBeh === 'burrower' && (e.aiState === 1 || e.aiState === 3)) {
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: 'burrower',
+              archetype: 'charged_dash', module: 'mod_charged_dash',
+              kind: e.aiState === 1 ? 'dig_ring' : 'eruption_ring', layer: 'ground', aboveEnemies: false,
+              remainingSec: Number(e.aiTimer.toFixed(3)), windupSec: e.windupTotal || 0.45,
+              geometry: { x: Number(e.x.toFixed(2)), y: Number(e.y.toFixed(2)), radius: e.aiState === 1 ? 36 : 62 }
+            });
+          }
+          if (eBeh === 'charger' && e.aiState === 1) {
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: 'charger',
+              archetype: 'charged_dash', module: 'mod_charged_dash',
+              kind: 'charge_line', layer: 'ground', aboveEnemies: false,
+              remainingSec: Number(e.aiTimer.toFixed(3)), windupSec: e.windupTotal || 0.65,
+              geometry: { x: Number(e.x.toFixed(2)), y: Number(e.y.toFixed(2)), dirX: Number(e.dashDirX.toFixed(4)), dirY: Number(e.dashDirY.toFixed(4)), length: e.surgeStage === 1 ? 132 : 220 }
+            });
+          }
+          if (eBeh === 'bomber' && e.fuseActive) {
+            list.push({
+              ownerType: 'enemy', enemyId: e.id, enemyType: 'bomber',
+              archetype: 'self_destruct', module: 'mod_self_destruct',
+              kind: 'blast_ring', layer: 'ground', aboveEnemies: false,
+              remainingSec: Number(e.fuseTimer.toFixed(3)), windupSec: 0.80,
+              geometry: { x: Number(e.x.toFixed(2)), y: Number(e.y.toFixed(2)), radius: 85 }
+            });
+          }
+        }
+        for (var zi2 = 0; zi2 < groundZonePool.count; zi2++) {
+          var gz = groundZonePool.items[zi2];
+          list.push({
+            ownerType: 'ground_zone', zoneId: gz.id, enemyType: gz.zoneKind,
+            archetype: gz.sourceArchetype, module: gz.zoneKind === 'volcanic_fuse' ? 'mod_self_destruct' : 'mod_ground_zone',
+            kind: gz.zoneKind, layer: 'above_enemies', aboveEnemies: true,
+            remainingSec: Number((gz.phase === 'windup' ? gz.windupLeft : gz.lifeLeft).toFixed(3)),
+            windupSec: gz.windupSec,
+            geometry: { x: Number(gz.x.toFixed(2)), y: Number(gz.y.toFixed(2)), radius: Number(gz.r.toFixed(2)), phase: gz.phase }
+          });
+        }
+        return list;
       },
       // ROUND 5.7 daily challenge hooks (smoke/diagnostics)
       dailyInfo: function (dateStr) {
@@ -30261,7 +41908,9 @@
             id: e.id, type: e.type, isElite: !!e.isElite,
             x: Number(e.x.toFixed(1)), y: Number(e.y.toFixed(1)),
             hp: Number(e.hp.toFixed(1)), maxHp: e.maxHp,
+            isBossVanguard: e.isBossVanguard, vanguardBossId: e.vanguardBossId, isBossAdd: e.isBossAdd,
             unbalanceTimer: Number(e.unbalanceTimer.toFixed(3)),
+            giantHitCd: Number(e.giantHitCd.toFixed(3)),
             shockTimer: Number(e.shockTimer.toFixed(3)),
             airTimer: Number(e.airTimer.toFixed(3))
           });
@@ -30304,6 +41953,87 @@
           spawnWarnings: warns,
           minionsCount: minionPool.count
         };
+      },
+      // WAVE 1-H: pure-presentation scenery & tide-phase adapter inspection/test hooks
+      setSceneryId: function (id) {
+        if (!id) {
+          debugForcedSceneryId = '';
+          return getScenerySnapshot();
+        }
+        if (!SCENERY_BY_ID[id]) return null;
+        debugForcedSceneryId = id;
+        var def = SCENERY_BY_ID[id];
+        state.scenery.id = def.id;
+        state.scenery.name = def.name;
+        state.scenery.bgAssetPath = def.bgAssetPath;
+        state.runBrief.sceneryId = def.id;
+        sceneryGradeCacheKey = '';
+        ensureSceneryBgImage(def);
+        syncSceneryPresentation(true);
+        render();
+        return getScenerySnapshot();
+      },
+      setSceneryPhaseOverride: function (snap) {
+        var prevPid = state.scenery.phaseId;
+        debugSceneryPhaseOverride = snap ? Object.assign({}, snap) : null;
+        var wantSnap = !(snap && snap.snap === false);
+        if (snap && snap.phaseId && sceneryNormalizePhaseId(snap.phaseId) !== prevPid) {
+          syncSceneryPresentation(false);
+          if (wantSnap) {
+            state.scenery.waterLevel = state.scenery.targetWaterLevel;
+            state.scenery.reefReveal = state.scenery.targetReefReveal;
+          }
+        } else {
+          syncSceneryPresentation(wantSnap);
+        }
+        render();
+        return getScenerySnapshot();
+      },
+      driveTidePhaseTransition: function (evt) {
+        evt = evt || {};
+        var nextPid = sceneryNormalizePhaseId(evt.nextPhaseId || evt.phaseId || state.scenery.phaseId);
+        var dur = Math.max(1, Number(evt.durationSec) || 60);
+        var prog = typeof evt.progress === 'number'
+          ? clamp(evt.progress, 0, 1)
+          : (typeof evt.elapsedInPhase === 'number' ? clamp(evt.elapsedInPhase / dur, 0, 1) : 0.5);
+        debugSceneryPhaseOverride = {
+          phaseId: nextPid,
+          phaseName: evt.phaseName || TIDE_PHASE_NAMES[nextPid],
+          index: typeof evt.index === 'number' ? evt.index : state.scenery.phaseIndex,
+          elapsedInPhase: prog * dur,
+          durationSec: dur
+        };
+        sceneryOnTidePhaseTransition({
+          prevPhaseId: evt.prevPhaseId || state.scenery.phaseId,
+          nextPhaseId: nextPid,
+          phaseName: evt.phaseName || TIDE_PHASE_NAMES[nextPid],
+          index: debugSceneryPhaseOverride.index,
+          progress: prog
+        });
+        if (evt.snap !== false) {
+          state.scenery.waterLevel = state.scenery.targetWaterLevel;
+          state.scenery.reefReveal = state.scenery.targetReefReveal;
+        }
+        render();
+        return getScenerySnapshot();
+      },
+      sceneryDefs: function () {
+        return SCENERY_DEFS.map(function (d) {
+          return {
+            id: d.id,
+            name: d.name,
+            briefTag: d.briefTag,
+            bgAssetPath: d.bgAssetPath,
+            overlayAlpha: d.overlayAlpha,
+            fogDensity: d.fogDensity,
+            reflectionIntensity: d.reflectionIntensity,
+            reflectionPeriod: d.reflectionPeriod
+          };
+        });
+      },
+      scenerySnapshot: function () {
+        syncSceneryPresentation(false);
+        return getScenerySnapshot();
       }
     },
     perf: function () {

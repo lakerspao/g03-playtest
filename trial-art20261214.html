@@ -10837,7 +10837,7 @@
   var CUT22_TRIFORK_DEFAULT_PARAMS = {
     storageKey: 'g03_trifork_map_v1',
     defaultMapSeed: 20261214,
-    branchLayers: 5, // Layer 0 Camp -> Layers 1..5 Branching (2-3 nodes) -> Layer 6 Eye of Tide
+    branchLayers: 9, // Layer 0 Camp -> Layers 1..5 Branching (2-3 nodes) -> Layer 6 Eye of Tide
     pityMaxLayersWithoutRestOrEvent: 2,
     pityEliteByLayer: 2,
     minDistinctTypesPerLayer: 2,
@@ -19552,6 +19552,33 @@
     return triforkMapCache;
   }
 
+  window.__g03HpBridge = {
+    snap: function () { return { phase: state.phase, time: state.time, hp: state.player.hp,
+      maxHp: state.player.maxHp, shield: state.player.shield || 0, character: state.character,
+      gems: profile.totalGems || 0, runIndex: state.runIndex }; },
+    setHpFrac: function (f) { state.player.hp = Math.max(1, Math.round(state.player.maxHp * f)); state.hudDirty = true; return state.player.hp; },
+    healFrac: function (f) { state.player.hp = Math.min(state.player.maxHp, state.player.hp + state.player.maxHp * f); state.hudDirty = true; return state.player.hp; },
+    addShield: function (n) { state.player.shield = Math.min(40, (state.player.shield || 0) + n); state.hudDirty = true; },
+    addBuff: function (id) { state.buffs[id] = (state.buffs[id] || 0) + 1; recalcStats(0); state.hudDirty = true; return state.buffs[id]; },
+    upgradeWeapon: function () {
+      var keys = Object.keys(state.weapons).filter(function (k) { return state.weapons[k] && state.weapons[k].stacks > 0; });
+      if (!keys.length) keys = Object.keys(state.weapons).slice(0, 1);
+      if (!keys.length) return null;
+      var wid = keys[Math.floor(Math.random() * keys.length)];
+      state.weapons[wid].stacks = (state.weapons[wid].stacks || 0) + 1;
+      recalcStats(0); state.hudDirty = true;
+      return { id: wid, name: (WEAPON_BY_ID[wid] && WEAPON_BY_ID[wid].name) || wid, stacks: state.weapons[wid].stacks };
+    },
+    spendGems: function (n) { if ((profile.totalGems || 0) < n) return false; profile.totalGems -= n; saveProfile(profile); return true; },
+    addGems: function (n) { profile.totalGems = (profile.totalGems || 0) + n; saveProfile(profile); return profile.totalGems; },
+    grantWeapon: function (wid, stacks) { if (!state.weapons[wid]) return null;
+      state.weapons[wid].stacks = (state.weapons[wid].stacks || 0) + (stacks || 1);
+      recalcStats(0); state.hudDirty = true;
+      return { id: wid, name: (WEAPON_BY_ID[wid] && WEAPON_BY_ID[wid].name) || wid, stacks: state.weapons[wid].stacks }; },
+    listWeapons: function () { return Object.keys(WEAPON_BY_ID).map(function (k) {
+      return { id: k, name: WEAPON_BY_ID[k].name || k, family: WEAPON_BY_ID[k].family || '' }; }); },
+    cleanseCurse: function () { if (state.curse) { state.curse.level = 0; state.curse.ruleId = ''; state.curse.activeBehaviorRules = []; } }
+  };
   window.__g03MapBridge = { get: function () { return getTriforkMap(); }, set: function (m) { triforkMapCache = m; saveTriforkMap(); if (typeof syncTriforkUi === 'function') syncTriforkUi(); }, reset: function (seed) { return resetTriforkMap(seed); }, params: function (p) { return setCut22TriforkParams(p); } };
   function resetTriforkMap(newSeed) {
     if (!featureFlags.cut22Trifork) return null;
@@ -38706,15 +38733,9 @@
   var CHAPTERS = [
     { n:1, name:'堤岸守夜', boss:'驮山翁', seed:20261214, frag:'船票背面，三个歪歪扭扭的名字。',
       knobs:{ combat:{densityMul:1.12}, elite:{earlyEliteAtSec:18,repeatEliteIntervalSec:42}, event:{anomalyRepeatSec:44} } },
-    { n:2, name:'沉城街道', boss:'万灯婆', seed:20261215, frag:'第十三盏灯，是给没有名字的乘客留的。',
-      knobs:{ combat:{densityMul:1.22}, elite:{earlyEliteAtSec:16,repeatEliteIntervalSec:40}, event:{anomalyRepeatSec:42} } },
-    { n:3, name:'潮眼礁地', boss:'铁钳大掌柜', seed:20261216, frag:'一百年前的账，潮水替他记着。',
-      knobs:{ combat:{densityMul:1.32}, elite:{earlyEliteAtSec:15,repeatEliteIntervalSec:38}, event:{anomalyRepeatSec:40} } },
-    { n:4, name:'沉船墓场', boss:'抱月鲸', seed:20261217, frag:'还有一位乘客，没有上船。',
-      knobs:{ combat:{densityMul:1.42}, elite:{earlyEliteAtSec:14,repeatEliteIntervalSec:36}, event:{anomalyRepeatSec:36} } },
-    { n:5, name:'钟楼雾港', boss:'沉钟巨像', seed:20261218, frag:'晚了一百年的钟，还在数三分钟。',
-      knobs:{ combat:{densityMul:1.52}, elite:{earlyEliteAtSec:13,repeatEliteIntervalSec:34}, event:{anomalyRepeatSec:38} } },
-    { n:6, name:'潮母深渊', boss:'归潮王', seed:20261219, frag:'名单之外，还有第十三位。',
+    { n:2, name:'沉城雾港', boss:'万灯婆', seed:20261216, frag:'第十三盏灯，是给没有名字的乘客留的。',
+      knobs:{ combat:{densityMul:1.35}, elite:{earlyEliteAtSec:15,repeatEliteIntervalSec:38}, event:{anomalyRepeatSec:40} } },
+    { n:3, name:'潮母深渊', boss:'归潮王', seed:20261219, frag:'名单之外，还有第十三位。',
       knobs:{ combat:{densityMul:1.65}, elite:{earlyEliteAtSec:12,repeatEliteIntervalSec:32}, event:{anomalyRepeatSec:34} } }
   ];
   var KEY = 'g03_chapters_v1';
@@ -38750,7 +38771,7 @@
     var ch = CHAPTERS[st.current - 1];
     var sub = document.getElementById('chapter-sub');
     if (sub) sub.textContent = '第' + '一二三四五六'[ch.n - 1] + '章 · ' + ch.name + ' · 章末 ' + ch.boss +
-      ' · 主线 ' + ((st.cleared.length) * 6) + '/36 关';
+      ' · 主线 ' + ((st.cleared.length) * 10) + '/30 关';
     var title = document.querySelector('.art-map-title');
     if (title) title.textContent = ch.name + ' · 选路';
     var ov = document.getElementById('art-map-overlay');
@@ -38780,11 +38801,11 @@
     st.cleared.push(st.current);
     var ch = CHAPTERS[st.current - 1];
     if (st.fragments.indexOf(ch.frag) < 0) st.fragments.push(ch.frag);
-    if (st.current < 6) {
+    if (st.current < 3) {
       st.unlocked = Math.max(st.unlocked, st.current + 1);
       toast('通关「' + ch.name + '」！解锁第' + '一二三四五六'[st.current] + '章 · ' + CHAPTERS[st.current].name);
     } else {
-      toast('六章全通！潮汐轮回开启，六图自由选。');
+      toast('三章全通！潮汐轮回开启，三图自由选。');
     }
     saveState(); renderBar();
   }
@@ -38813,8 +38834,7 @@
     setInterval(function () { checkUnlock(); applyRules(); }, 800); applyRules();
   }
 
-  var RULES = ['全图选路：精英可绕，休整保底','涨潮追赶：底层被淹，绕路有成本','迷雾礁地：只看相邻两层',
-    '宝藏诅咒：隐藏节点邻近揭示','动态雾港：事件与休整节点漂移','双Boss门：先清精英守门者，祭坛在休整'];
+  var RULES = ['全图选路 + 涨潮追赶：底层被淹，精英可绕','迷雾雾港：只看相邻两层，事件与休整节点漂移','宝藏诅咒 + 隐藏节点 + 双Boss门：先清精英守门者'];
   function curLayer(m) { var mm = /L(\d+)/.exec((m && m.currentNodeId) || 'L0'); return mm ? +mm[1] : 0; }
   function applyRules() {
     var b = bridge(); if (!b) return;
@@ -38824,16 +38844,16 @@
     if (rule) rule.textContent = '规则 · ' + RULES[ch - 1];
     document.querySelectorAll('.trifork-node-btn').forEach(function (btn) {
       var layer = +(btn.dataset.layer || 0), type = btn.dataset.nodeType || '';
-      btn.classList.toggle('ch-fog', ch === 3 && layer > cl + 2);
-      btn.classList.toggle('ch-hidden-node', ch === 4 && type === 'event' && layer > cl + 1);
-      btn.classList.toggle('ch-submerged', ch === 2 && layer < cl);
-      btn.classList.toggle('ch-drift', ch === 5 && (type === 'event' || type === 'rest'));
+      btn.classList.toggle('ch-fog', ch === 2 && layer > cl + 2);
+      btn.classList.toggle('ch-hidden-node', ch === 3 && type === 'event' && layer > cl + 1);
+      btn.classList.toggle('ch-submerged', ch === 1 && layer < cl);
+      btn.classList.toggle('ch-drift', ch === 2 && (type === 'event' || type === 'rest'));
     });
     var tide = document.getElementById('chapter-tide');
-    if (tide) tide.style.height = (ch === 2 ? Math.min(72, cl * 12) : 0) + '%';
+    if (tide) tide.style.height = (ch === 1 ? Math.min(72, cl * 8) : 0) + '%';
   }
   document.addEventListener('click', function (ev) {
-    if (st.current !== 6) return;
+    if (st.current !== 3) return;
     var btn = ev.target.closest && ev.target.closest('.trifork-node-btn');
     if (!btn || btn.dataset.nodeType !== 'eye') return;
     var b = bridge(); var m = b && b.get(); if (!m) return;
@@ -38845,6 +38865,445 @@
   window.__g03Chapters = { CHAPTERS: CHAPTERS,
     state: function () { return JSON.parse(JSON.stringify(st)); },
     switchTo: switchTo, checkUnlock: checkUnlock, applyRules: applyRules };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+<style id="hp-inherit-20261214">
+#hp-chip { position:absolute; top:118px; left:50%; transform:translateX(-50%); z-index:6; pointer-events:none;
+  background:rgba(10,22,38,.82); border:1.5px solid rgba(255,110,130,.7); color:#ffd9de; border-radius:999px;
+  padding:3px 12px; font-size:12px; font-weight:700; white-space:nowrap; text-shadow:0 1px 3px #000; }
+#hp-chip .hpbar { display:inline-block; width:74px; height:8px; border-radius:4px; background:rgba(255,255,255,.16);
+  vertical-align:middle; margin:0 6px; overflow:hidden; }
+#hp-chip .hpfill { display:block; height:100%; background:linear-gradient(90deg,#ff5e7a,#ffb03c); transition:width .5s cubic-bezier(.22,1,.36,1); }
+#sts-modal { position:absolute; inset:0; z-index:9; display:none; align-items:center; justify-content:center;
+  background:rgba(4,10,20,.62); }
+#sts-modal.show { display:flex; }
+#sts-card { width:min(86%,340px); background:linear-gradient(180deg,#16283f,#0d1a2c); border:2px solid #c9973f;
+  border-radius:16px; padding:18px 16px 14px; color:#f2e4c0; box-shadow:0 18px 50px rgba(0,0,0,.6);
+  animation:stsIn .32s cubic-bezier(.22,1.4,.36,1); }
+@keyframes stsIn { from { transform:translateY(16px) scale(.96); opacity:0; } to { transform:none; opacity:1; } }
+#sts-title { font-size:19px; font-weight:800; text-align:center; margin-bottom:6px; }
+#sts-desc { font-size:13px; line-height:1.55; color:#d8c9a3; text-align:center; margin-bottom:12px; white-space:pre-line; }
+.sts-choice { display:block; width:100%; margin:8px 0; padding:12px 10px; border-radius:12px; cursor:pointer;
+  border:1.5px solid rgba(201,151,63,.75); background:rgba(255,214,106,.10); color:#ffe9b0;
+  font-size:15px; font-weight:700; transition:transform .15s, background .15s; }
+.sts-choice:active { transform:scale(.97); background:rgba(255,214,106,.22); }
+.sts-choice:disabled { opacity:.38; }
+.sts-choice small { display:block; font-size:12px; font-weight:400; color:#cbbd97; margin-top:2px; }
+#sts-cancel { display:block; margin:6px auto 0; background:none; border:none; color:#9fb4cc; font-size:13px; cursor:pointer; padding:6px; }
+.sts-badge { position:absolute; top:-7px; right:-7px; z-index:3; width:22px; height:22px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffe9b0,#c9973f); color:#3a2a08; font-size:12px; font-weight:900;
+  display:flex; align-items:center; justify-content:center; border:1.5px solid #7a5a18; pointer-events:none; }
+#potion-btn { position:fixed; right:14px; bottom:96px; z-index:40; display:none; border-radius:999px;
+  border:1.5px solid #3cf0b0; background:rgba(8,30,26,.85); color:#b8ffe4; font-size:14px; font-weight:800;
+  padding:10px 14px; cursor:pointer; }
+#potion-btn.show { display:block; }
+/* 三章10层排布：节点缩小、触控>=44、标签防重叠 */
+#art-map-slot .trifork-map-layers { padding-top:170px !important; padding-bottom:6px !important; }
+#art-map-slot .trifork-node-btn { min-height:44px !important; max-height:44px; height:44px; max-width:96px; font-size:10px !important; overflow:visible; }
+#art-map-slot .trifork-node-btn::before { width:26px !important; height:26px !important; background-size:100% 100%, 18px 18px !important; }
+#art-map-slot .trifork-node-sub { display:none !important; }
+#art-map-slot .trifork-layer-row { flex:0 0 44px !important; height:44px !important; }
+#art-map-slot .trifork-node-top { font-size:10px !important; white-space:nowrap; line-height:1.15; }
+#chapter-bar { top:46px !important; }
+#chapter-sub { display:none !important; }
+#chapter-rule { font-size:10px !important; max-width:94%; overflow:hidden; text-overflow:ellipsis; }
+#art-map-overlay[data-chapter="2"] { background:radial-gradient(120% 70% at 50% 0%, rgba(190,170,255,.22), rgba(0,0,0,0) 55%), linear-gradient(180deg,#2c2440 0%,#1f1930 45%,#100c1c 100%); }
+#art-map-overlay[data-chapter="3"] { background:radial-gradient(120% 70% at 50% 0%, rgba(80,230,255,.20), rgba(0,0,0,0) 55%), linear-gradient(180deg,#0a1a30 0%,#061222 45%,#02070f 100%); }
+#hp-chip { top:148px; font-size:11px; padding:2px 10px; }
+/* 10层有机偏移减半，防触控重叠 */
+#art-map-slot .trifork-node-btn { flex:0 0 78px !important; max-width:78px !important; min-width:64px !important; }
+#art-map-slot .trifork-layer-row .trifork-node-btn:nth-child(odd) { transform:translate(-6px,1px) rotate(-1.5deg) !important; }
+#art-map-slot .trifork-layer-row .trifork-node-btn:nth-child(even) { transform:translate(6px,-1px) rotate(1.5deg) !important; }
+#art-map-slot .trifork-node-btn[data-node-type="elite"]::before,
+#art-map-slot .trifork-node-btn[data-node-type="camp"]::before,
+#art-map-slot .trifork-node-btn[data-node-type="eye"]::before { width:34px !important; height:34px !important; background-size:100% 100%,24px 24px !important; }
+</style>
+<script id="hp-inherit-20261214">
+(function () {
+  // ===== 潮汐遗物（原创命名/数值；机制结构学尖塔：精英必掉、被动改规则）=====
+  var RELICS = [
+    { id:'salt_shell', name:'盐壳护符', desc:'每关开局护盾 +18', kind:'shield' },
+    { id:'tide_heart', name:'潮心晶簇', desc:'生命上限 +25', buff:'armor_plate' },
+    { id:'anchor_core', name:'沉锚核心', desc:'伤害 +25%', buff:'power_core' },
+    { id:'fog_whistle', name:'雾笛节拍', desc:'射速 +25%', buff:'rapid_mod' },
+    { id:'bao_bell', name:'衔宝兽铃', desc:'晶片拾取半径 ×1.5', buff:'magnet_field' },
+    { id:'night_lens', name:'夜藻透镜', desc:'暴击率 +20%', buff:'crit_lens' },
+    { id:'tide_moss', name:'回潮苔衣', desc:'生命上限 +15', buff:'regen_armor' },
+    { id:'drift_boot', name:'浮木轻靴', desc:'移速 +12%', buff:'light_frame' }
+  ];
+  var BOSS_WEAK = ['驮山翁怕集火','万灯婆怕走位','归潮王怕遗物齐全'];
+  var KEY = 'g03_hp_v1';
+  function loadAll() { try { return JSON.parse(window.localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function saveAll(a) { try { window.localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {} }
+  function chapter() { return (window.__g03Chapters && window.__g03Chapters.state().current) || 1; }
+  function slot() {
+    var a = loadAll(), ch = chapter();
+    if (!a[ch]) a[ch] = { frac: 1, relics: [], potions: 0, upgradePending: 0, pendingWeapons: [], cleanse: false, clears: 0, deaths: 0, started: false };
+    if (!a[ch].pendingWeapons) a[ch].pendingWeapons = [];
+    if (!a._relics) a._relics = a[ch].relics || [];
+    a[ch].relics = a._relics;
+    return { all: a, ch: ch, s: a[ch] };
+  }
+  function persist(ctx) { ctx.all._relics = ctx.s.relics; ctx.all[ctx.ch] = ctx.s; saveAll(ctx.all); }
+  function bridge() { return window.__g03HpBridge || null; }
+  function mapBridge() { return window.__g03MapBridge || null; }
+  function toast(msg) {
+    var t = document.getElementById('chapter-toast');
+    if (t) { t.textContent = msg; t.classList.add('show');
+      clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 3200); }
+  }
+  // ===== 潮压等级（土豆兄弟危险等级/尖塔进阶式，原创命名）=====
+  var PKEY = 'g03_tide_pressure_v1';
+  function pressure() {
+    try { var p = JSON.parse(window.localStorage.getItem(PKEY) || 'null');
+      if (p && p.unlocked >= 0) return p; } catch (e) {}
+    return { unlocked: 0, current: 0, curses: [], lastCleared: 0 };
+  }
+  function savePressure(p) { try { window.localStorage.setItem(PKEY, JSON.stringify(p)); } catch (e) {} }
+  function priceMul() { var p = pressure();
+    return (1 + 0.10 * p.current) * (p.curses.indexOf('greedy_shop') >= 0 ? 1.30 : 1); }
+  function restHealFrac() { var p = pressure();
+    var base = Math.max(0.14, 0.30 - 0.03 * p.current);
+    return p.curses.indexOf('slow_heal') >= 0 ? base / 2 : base; }
+  function incomeMul() { var p = pressure();
+    return (1 + 0.15 * p.current) * (1 + 0.15 * p.curses.length); }
+  function applyPressureKnobs() {
+    var mb = mapBridge(); if (!mb) return;
+    var p = pressure(), ch = chapter();
+    var baseDensity = [1.12, 1.35, 1.65][ch - 1], baseElite = [42, 38, 32][ch - 1];
+    mb.params({ combat: { densityMul: +(baseDensity * (1 + 0.07 * p.current)).toFixed(3) },
+      elite: { repeatEliteIntervalSec: Math.max(18, baseElite - 2 * p.current -
+        (p.curses.indexOf('elite_frenzy') >= 0 ? 6 : 0)) } });
+  }
+  function grantRelic(ctx, source) {
+    var owned = ctx.s.relics;
+    var pool = RELICS.filter(function (r) { return owned.indexOf(r.id) < 0; });
+    if (!pool.length) {
+      ctx.s.frac = Math.min(1, ctx.s.frac + 0.20);
+      var b = bridge(); if (b) b.addGems(60);
+      toast(source + '：遗物已集齐，转化为回血20% + 60晶片');
+      return null;
+    }
+    var r = pool[Math.floor(Math.random() * pool.length)];
+    owned.push(r.id); persist(ctx);
+    toast(source + '获得潮汐遗物「' + r.name + '」· ' + r.desc);
+    return r;
+  }
+
+  // ===== 地图保底规则（尖塔式）：首层无精英 / 中层宝藏 / Boss前休整 / 商店一间 =====
+  function applyGuarantees() {
+    var mb = mapBridge(); if (!mb) return;
+    var m = mb.get(); if (!m || m.stsV1 || !m.layers) return;
+    var L = m.layers;
+    function conv(layerIdx, fromTypes, toType, featureName) {
+      var row = L[layerIdx] || [];
+      for (var i = 0; i < row.length; i++) {
+        if (fromTypes.indexOf(row[i].type) >= 0 && !row[i].cleared) {
+          row[i].type = toType; row[i].featureName = featureName; return row[i];
+        }
+      }
+      return null;
+    }
+    (L[1] || []).forEach(function (nd) { if (nd.type === 'elite') { nd.type = 'combat'; nd.featureName = '堤岸首战'; } });
+    conv(5, ['event', 'combat', 'rest'], 'treasure', '沉船宝藏');
+    conv(9, ['combat', 'event'], 'rest', '潮眼前哨休整');
+    if (!conv(3, ['event'], 'shop', '守夜人小铺')) conv(2, ['event', 'combat'], 'shop', '守夜人小铺');
+    if (!conv(7, ['event'], 'shop', '守夜人小铺')) conv(8, ['event', 'combat'], 'shop', '守夜人小铺');
+    m.stsV1 = true;
+    mb.set(m);
+  }
+
+  // ===== 节点推进（非战斗节点：休整/事件/宝藏/商店）=====
+  function advanceNode(node) {
+    var mb = mapBridge(); var m = mb.get(); if (!m) return;
+    var prev = m.currentNodeId;
+    node.cleared = true;
+    if (m.clearedNodeIds.indexOf(node.id) < 0) m.clearedNodeIds.push(node.id);
+    m.trailEdges = m.trailEdges || [];
+    if (prev !== node.id) m.trailEdges.push({ from: prev, to: node.id, layer: node.layer, type: node.type, routeId: node.routeId, tideId: node.tideId });
+    m.currentNodeId = node.id;
+    m.totalClears = (m.totalClears || 0) + 1;
+    if (node.type === 'eye') m.eyeReached = true;
+    if (node.nextIds && node.nextIds.length) m.selectedNodeId = node.nextIds[0];
+    mb.set(m);
+    var ctx = slot(); ctx.s.clears++; ctx.s.started = true; persist(ctx);
+    var income = { rest: 0, treasure: 20, shop: 0, event: 15 }[node.type] || 0;
+    if (income && bridge()) bridge().addGems(Math.round(income * incomeMul()));
+  }
+  function selectedNode() {
+    var mb = mapBridge(); if (!mb) return null;
+    var m = mb.get(); if (!m || !m.selectedNodeId) return null;
+    var found = null;
+    (m.layers || []).flat().forEach(function (nd) { if (nd.id === m.selectedNodeId) found = nd; });
+    return found;
+  }
+
+  // ===== 模态选择 =====
+  function showModal(title, desc, choices) {
+    var modal = document.getElementById('sts-modal');
+    document.getElementById('sts-title').textContent = title;
+    document.getElementById('sts-desc').textContent = desc;
+    var box = document.getElementById('sts-choices'); box.innerHTML = '';
+    choices.forEach(function (c) {
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'sts-choice'; btn.disabled = !!c.disabled;
+      btn.innerHTML = c.label + (c.sub ? '<small>' + c.sub + '</small>' : '');
+      btn.addEventListener('click', function () { hideModal(); c.fn(); });
+      box.appendChild(btn);
+    });
+    modal.classList.add('show');
+  }
+  function hideModal() { var m = document.getElementById('sts-modal'); if (m) m.classList.remove('show'); }
+
+  function hpText(ctx) { return '当前血量 ' + Math.round(ctx.s.frac * 100) + '%（跨关继承，不回满）'; }
+
+  function openNodeModal(node) {
+    var ctx = slot(), b = bridge();
+    if (node.type === 'rest') {
+      showModal('休整 · 守夜篝火', hpText(ctx) + '\n只能选一个：回血，还是变强？', [
+        { label: '🔥 烤火回血 +' + Math.round(restHealFrac() * 100) + '%', sub: '血量继承下，活着才有下一关（潮压越高回得越少）', fn: function () {
+            ctx.s.frac = Math.min(1, ctx.s.frac + restHealFrac()); persist(ctx); advanceNode(node);
+            toast('回血至 ' + Math.round(ctx.s.frac * 100) + '%'); renderChip(); } },
+        { label: '🔨 锻打强化', sub: '下一关随机一件武器 +1 层', fn: function () {
+            ctx.s.upgradePending++; persist(ctx); advanceNode(node);
+            toast('已锻打，下一关武器强化生效'); renderChip(); } }
+      ]);
+    } else if (node.type === 'treasure') {
+      var cursed = chapter() === 3;
+      showModal('宝藏 · 沉船货舱', hpText(ctx) + (cursed ? '\n沉船墓场的宝藏带着潮咒：拿宝 -10% 血。' : '\n中层保底宝藏，守夜人的补给。'), [
+        { label: '🎁 打开货舱', sub: cursed ? '得一件潮汐遗物，血量 -10%' : '得一件潮汐遗物', fn: function () {
+            if (cursed) ctx.s.frac = Math.max(0.05, ctx.s.frac - 0.10);
+            grantRelic(ctx, '宝藏'); persist(ctx); advanceNode(node); renderChip(); } },
+        { label: '🩹 只取药品', sub: '回血 +25%，不拿遗物', fn: function () {
+            ctx.s.frac = Math.min(1, ctx.s.frac + 0.25); persist(ctx); advanceNode(node);
+            toast('回血至 ' + Math.round(ctx.s.frac * 100) + '%'); renderChip(); } }
+      ]);
+    } else if (node.type === 'event') {
+      showModal('事件 · 潮汐异象', hpText(ctx) + '\n雾里漂来一只无主的浮箱，箱盖在自己敲。', [
+        { label: '🛟 稳妥打捞', sub: '回血 +15%', fn: function () {
+            ctx.s.frac = Math.min(1, ctx.s.frac + 0.15); persist(ctx); advanceNode(node); renderChip(); } },
+        { label: '🎲 赌一把开箱', sub: '50% 得遗物 / 50% 被潮虫咬 -20% 血', fn: function () {
+            if (Math.random() < 0.5) grantRelic(ctx, '异象');
+            else { ctx.s.frac = Math.max(0.05, ctx.s.frac - 0.20); toast('潮虫！血量降至 ' + Math.round(ctx.s.frac * 100) + '%'); }
+            persist(ctx); advanceNode(node); renderChip(); } },
+        { label: '💎 卖给守夜人', sub: '+80 晶片，搬运擦伤 -10% 血', fn: function () {
+            if (b) b.addGems(80);
+            ctx.s.frac = Math.max(0.05, ctx.s.frac - 0.10); persist(ctx); advanceNode(node);
+            toast('+80 晶片'); renderChip(); } }
+      ]);
+    } else if (node.type === 'shop') {
+      var gems = b ? b.snap().gems : 0;
+      var seedNum = 0; for (var si = 0; si < node.id.length; si++) seedNum = (seedNum * 31 + node.id.charCodeAt(si)) >>> 0;
+      seedNum = (seedNum + chapter() * 7919) >>> 0;
+      function srand() { seedNum = (seedNum * 1664525 + 1013904223) >>> 0; return seedNum / 4294967296; }
+      var catalog = b ? b.listWeapons() : [];
+      var shelf = [];
+      for (var wi = 0; wi < 2 && catalog.length; wi++) {
+        var w = catalog[Math.floor(srand() * catalog.length)];
+        if (shelf.some(function (x) { return x.id === w.id; })) continue;
+        shelf.push({ id: w.id, name: w.name, price: Math.round((70 + Math.floor(srand() * 5) * 10) * priceMul()) });
+      }
+      function buy(price, fn) { return function () {
+        if (b && b.spendGems(price)) { fn(); toast('成交，余 ' + b.snap().gems + ' 晶片'); }
+        else toast('晶片不够');
+        persist(ctx); renderChip();
+      }; }
+      var shopChoices = shelf.map(function (w) {
+        return { label: '⚔ 武器「' + w.name + '」· ' + w.price + '晶片', sub: '下一关到手 2 层（商人货架随机）',
+          disabled: gems < w.price,
+          fn: buy(w.price, function () { ctx.s.pendingWeapons.push(w.id); }) };
+      });
+      shopChoices.push(
+        { label: '🧿 潮汐遗物 · ' + Math.round(110 * priceMul()) + '晶片', disabled: gems < Math.round(110 * priceMul()), fn: buy(Math.round(110 * priceMul()), function () { grantRelic(ctx, '小铺'); }) },
+        { label: '🔨 锻打强化 · ' + Math.round(60 * priceMul()) + '晶片', sub: '下一关随机武器 +1 层', disabled: gems < Math.round(60 * priceMul()),
+          fn: buy(Math.round(60 * priceMul()), function () { ctx.s.upgradePending++; }) },
+        { label: '🩹 回血 +30% · ' + Math.round(40 * priceMul()) + '晶片', disabled: gems < Math.round(40 * priceMul()),
+          fn: buy(Math.round(40 * priceMul()), function () { ctx.s.frac = Math.min(1, ctx.s.frac + 0.30); }) },
+        { label: '🧪 回潮药剂 · ' + Math.round(30 * priceMul()) + '晶片', sub: '战斗内点按回血 25%（现 ' + ctx.s.potions + ' 瓶）', disabled: gems < Math.round(30 * priceMul()),
+          fn: buy(Math.round(30 * priceMul()), function () { ctx.s.potions++; }) },
+        { label: '🕯 净潮香 · ' + Math.round(45 * priceMul()) + '晶片', sub: '下一关诅咒失效（删弱卡对应物）', disabled: gems < Math.round(45 * priceMul()),
+          fn: buy(Math.round(45 * priceMul()), function () { ctx.s.cleanse = true; }) },
+        { label: '🎁 潮汐宝匣 · ' + Math.round(150 * priceMul()) + '晶片', sub: '遗物 + 回血20%（防攒钱无处花）',
+          disabled: gems < Math.round(150 * priceMul()),
+          fn: buy(Math.round(150 * priceMul()), function () {
+            grantRelic(ctx, '宝匣'); ctx.s.frac = Math.min(1, ctx.s.frac + 0.20); }) },
+        { label: '🚪 离开小铺', fn: function () { advanceNode(node); renderChip(); } }
+      );
+      showModal('商人 · 守夜人小铺', hpText(ctx) + '\n晶片 ' + gems + ' · 货架随机，买完点「离开小铺」', shopChoices);
+    }
+  }
+
+  // ===== 血量继承：战斗开始注入 / 结束回收 =====
+  var lastPhase = '', appliedRun = -1, battleNodeType = '', battleChapter = 1;
+  function onBattleStart() {
+    var b = bridge(); if (!b) return;
+    var ctx = slot(); battleChapter = ctx.ch;
+    var node = selectedNode();
+    battleNodeType = node ? node.type : 'combat';
+    // 遗物被动先行（改上限类先算，血量按比例继承）
+    ctx.s.relics.forEach(function (id) {
+      var r = RELICS.filter(function (x) { return x.id === id; })[0];
+      if (!r) return;
+      if (r.buff) b.addBuff(r.buff);
+      if (r.kind === 'shield') b.addShield(18);
+    });
+    if (ctx.s.upgradePending > 0) {
+      var up = b.upgradeWeapon();
+      ctx.s.upgradePending = 0;
+      if (up) setTimeout(function () { toast('锻打生效：「' + up.name + '」升至 ' + up.stacks + ' 层'); }, 600);
+    }
+    (ctx.s.pendingWeapons || []).forEach(function (wid) {
+      var gw = b.grantWeapon(wid, 2);
+      if (gw) setTimeout(function () { toast('商人武器到手：「' + gw.name + '」' + gw.stacks + ' 层'); }, 900);
+    });
+    ctx.s.pendingWeapons = [];
+    if (ctx.s.cleanse) { b.cleanseCurse(); ctx.s.cleanse = false; }
+    if (ctx.s.started || ctx.s.frac < 1) b.setHpFrac(Math.max(0.05, ctx.s.frac));
+    persist(ctx);
+  }
+  function onBattleEnd(phase) {
+    var b = bridge(); if (!b) return;
+    var snap = b.snap();
+    var a = loadAll(); var s = a[battleChapter] ||
+      { frac: 1, relics: [], potions: 0, upgradePending: 0, cleanse: false, clears: 0, deaths: 0, started: false };
+    if (phase === 'won') {
+      s.frac = Math.max(0.01, Math.min(1, snap.hp / Math.max(1, snap.maxHp)));
+      s.started = true; s.clears++;
+      b.addGems(Math.round((battleNodeType === 'elite' ? 45 : (battleNodeType === 'eye' ? 120 : 18)) * incomeMul()));
+      a[battleChapter] = s; saveAll(a);
+      if (battleNodeType === 'elite') {
+        var ctx = { all: a, ch: battleChapter, s: s };
+        grantRelic(ctx, '精英掉落');
+      }
+    } else if (phase === 'dead') {
+      // 死亡 = 本章重开：解锁进度保留，血量回满，遗物/药剂清空，地图重置
+      s.frac = 1; s.relics = []; a._relics = []; s.potions = 0; s.pendingWeapons = []; s.upgradePending = 0; s.cleanse = false;
+      s.started = false; s.deaths++;
+      a[battleChapter] = s; saveAll(a);
+      var mb = mapBridge();
+      var seeds = [20261214, 20261216, 20261219];
+      if (mb && chapter() === battleChapter) mb.reset(seeds[battleChapter - 1]);
+      setTimeout(function () { toast('本章重开：血量回满，遗物清空，解锁进度保留'); }, 800);
+    }
+    renderChip();
+  }
+
+  // ===== 地图血量条 + 节点徽标 + Boss预告 =====
+  function renderChip() {
+    var chip = document.getElementById('hp-chip'); if (!chip) return;
+    var ctx = slot();
+    var pct = Math.round(ctx.s.frac * 100);
+    chip.innerHTML = '❤ ' + pct + '%<span class="hpbar"><span class="hpfill" style="width:' + pct + '%"></span></span>' +
+      '🧿遗物 ' + ctx.s.relics.length + ' · 🧪药剂 ' + ctx.s.potions +
+      (ctx.s.upgradePending ? ' · 🔨待锻打' : '');
+    var rule = document.getElementById('chapter-rule');
+    if (rule && rule.textContent.indexOf('Boss预告') < 0) {
+      rule.textContent += ' ｜ Boss预告：' + BOSS_WEAK[chapter() - 1];
+    }
+    document.querySelectorAll('.trifork-node-btn').forEach(function (btn) {
+      var t = btn.dataset.nodeType;
+      if ((t === 'treasure' || t === 'shop') && !btn.querySelector('.sts-badge')) {
+        var badge = document.createElement('span');
+        badge.className = 'sts-badge'; badge.textContent = t === 'treasure' ? '宝' : '商';
+        btn.appendChild(badge);
+      }
+    });
+  }
+
+  function toggleCurse(id) {
+    var p = pressure(); var i = p.curses.indexOf(id);
+    if (i >= 0) p.curses.splice(i, 1); else p.curses.push(id);
+    savePressure(p); applyPressureKnobs(); renderChip();
+    toast(i >= 0 ? '诅咒已解除' : '诅咒已背负：晶石产出提升');
+  }
+  function init() {
+    var ov = document.getElementById('art-map-overlay');
+    if (!ov) { setTimeout(init, 300); return; }
+    if (!document.getElementById('hp-chip')) {
+      var chip = document.createElement('div'); chip.id = 'hp-chip'; ov.appendChild(chip);
+      var modal = document.createElement('div'); modal.id = 'sts-modal';
+      modal.innerHTML = '<div id="sts-card"><div id="sts-title"></div><div id="sts-desc"></div>' +
+        '<div id="sts-choices"></div><button id="sts-cancel" type="button">先不选，回去看地图</button></div>';
+      ov.appendChild(modal);
+      document.getElementById('sts-cancel').addEventListener('click', hideModal);
+      var pchip = document.createElement('button');
+      pchip.id = 'pressure-chip'; pchip.type = 'button';
+      pchip.style.cssText = 'position:absolute;top:148px;right:8px;z-index:6;border-radius:999px;' +
+        'border:1.5px solid rgba(200,140,255,.8);background:rgba(24,14,40,.85);color:#e6d4ff;' +
+        'font-size:11px;font-weight:800;padding:3px 10px;cursor:pointer;';
+      pchip.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var p = pressure();
+        showModal('潮压等级 ' + p.current + ' / 已解锁 ' + p.unlocked,
+          '玩得越久越难：通关任意一章解锁下一档潮压（最高5档）。\n每档：怪密度+7%、精英更频、休整回血-3%、商人涨价10%；奖励：晶石产出+15%/档。\n当前晶石倍率 ×' + incomeMul().toFixed(2), [
+          { label: '🌊 切换潮压档位', sub: '在 0..' + p.unlocked + ' 间循环（下一档：通关任意章解锁）', fn: function () {
+              p.current = p.unlocked ? (p.current + 1) % (p.unlocked + 1) : 0;
+              savePressure(p); applyPressureKnobs(); renderChip();
+              toast('潮压 ' + p.current + ' 档'); } },
+          { label: (p.curses.indexOf('slow_heal') >= 0 ? '☑' : '☐') + ' 诅咒·伤口难愈', sub: '休整回血减半，晶石产出 +15%', fn: function () { toggleCurse('slow_heal'); } },
+          { label: (p.curses.indexOf('greedy_shop') >= 0 ? '☑' : '☐') + ' 诅咒·黑心商人', sub: '商人涨价30%，晶石产出 +15%', fn: function () { toggleCurse('greedy_shop'); } },
+          { label: (p.curses.indexOf('elite_frenzy') >= 0 ? '☑' : '☐') + ' 诅咒·精英狂潮', sub: '精英间隔-6秒，晶石产出 +15%', fn: function () { toggleCurse('elite_frenzy'); } }
+        ]);
+      });
+      ov.appendChild(pchip);
+      var potion = document.createElement('button');
+      potion.id = 'potion-btn'; potion.type = 'button';
+      potion.addEventListener('click', function () {
+        var ctx = slot(), b = bridge();
+        if (ctx.s.potions > 0 && b) {
+          ctx.s.potions--; persist(ctx); b.healFrac(0.25);
+          potion.textContent = '🧪 回潮药剂 ×' + ctx.s.potions;
+          if (!ctx.s.potions) potion.classList.remove('show');
+        }
+      });
+      document.body.appendChild(potion);
+    }
+    // 非战斗节点拦截进入键
+    document.addEventListener('click', function (ev) {
+      var enter = ev.target.closest && ev.target.closest('#art-map-enter');
+      if (!enter) return;
+      var node = selectedNode();
+      if (node && ['rest', 'event', 'treasure', 'shop'].indexOf(node.type) >= 0 && !node.cleared) {
+        ev.stopPropagation(); ev.preventDefault();
+        openNodeModal(node);
+      }
+    }, true);
+    setInterval(function () {
+      applyGuarantees();
+      renderChip();
+      var pc = document.getElementById('pressure-chip');
+      if (pc) { var pp = pressure();
+        pc.textContent = '🌊潮压 ' + pp.current + '/' + pp.unlocked + (pp.curses.length ? ' ☠' + pp.curses.length : ''); }
+      var clearedCount = (window.__g03Chapters && window.__g03Chapters.state().cleared.length) || 0;
+      var p2 = pressure();
+      if (clearedCount > p2.lastCleared) {
+        p2.lastCleared = clearedCount;
+        if (p2.unlocked < 5) { p2.unlocked++; toast('通关解锁潮压 ' + p2.unlocked + ' 档：更难，晶石更多'); }
+        savePressure(p2);
+      }
+      var b = bridge(); if (!b) return;
+      var snap = b.snap();
+      var potion = document.getElementById('potion-btn');
+      if (potion) {
+        var ctx = slot();
+        var show = snap.phase === 'playing' && ctx.s.potions > 0;
+        potion.classList.toggle('show', show);
+        if (show) potion.textContent = '🧪 回潮药剂 ×' + ctx.s.potions;
+      }
+      if (snap.phase === 'playing' && lastPhase !== 'playing' && snap.time < 5 && appliedRun !== snap.runIndex * 100000 + Math.floor(snap.time)) {
+        appliedRun = snap.runIndex * 100000 + Math.floor(snap.time);
+        onBattleStart();
+      }
+      if ((snap.phase === 'won' || snap.phase === 'dead') && lastPhase === 'playing') onBattleEnd(snap.phase);
+      if (snap.phase !== 'draft') lastPhase = snap.phase;
+      else if (lastPhase !== 'playing') lastPhase = snap.phase;
+    }, 450);
+    renderChip();
+  }
+  window.__g03Hp = { pressure: pressure, slot: slot, grantRelic: grantRelic, applyGuarantees: applyGuarantees,
+    openNodeModal: openNodeModal, selectedNode: selectedNode, RELICS: RELICS };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

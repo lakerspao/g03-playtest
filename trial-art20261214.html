@@ -19552,6 +19552,7 @@
     return triforkMapCache;
   }
 
+  window.__g03MapBridge = { get: function () { return getTriforkMap(); }, set: function (m) { triforkMapCache = m; saveTriforkMap(); if (typeof syncTriforkUi === 'function') syncTriforkUi(); }, reset: function (seed) { return resetTriforkMap(seed); }, params: function (p) { return setCut22TriforkParams(p); } };
   function resetTriforkMap(newSeed) {
     if (!featureFlags.cut22Trifork) return null;
     var seed = (typeof newSeed === 'number' && isFinite(newSeed)) ? (newSeed >>> 0) : CUT22_TRIFORK_PARAMS.defaultMapSeed;
@@ -38661,5 +38662,151 @@
   #art-map-overlay, #art-map-slot .trifork-map-selected-bar, #art-map-enter { transition: none; }
 }
 </style>
+<style id="six-chapters-20261214">
+#chapter-bar { position:absolute; top:50px; left:0; right:0; z-index:6; display:flex; flex-direction:column; align-items:center; gap:4px; pointer-events:none; }
+#chapter-chips { display:flex; gap:4px; max-width:100%; pointer-events:auto; }
+.chapter-chip { min-width:0; height:28px; padding:0 5px; white-space:nowrap; border-radius:8px; border:1.5px solid rgba(201,151,63,.65);
+  background:rgba(10,22,38,.78); color:#e8d9b4; font-size:11px; font-weight:700; cursor:pointer;
+  transition:transform .18s cubic-bezier(.22,1,.36,1), background .18s, opacity .18s; }
+.chapter-chip:active { transform:scale(.94); }
+.chapter-chip.is-current { background:linear-gradient(180deg,#8a6420,#5f430f); color:#ffe9b0; border-color:#ffd76a; box-shadow:0 0 12px rgba(255,190,80,.45); }
+.chapter-chip.is-locked { opacity:.42; filter:grayscale(.7); }
+.chapter-chip.is-cleared { border-color:rgba(90,220,190,.8); }
+#chapter-sub { font-size:11px; white-space:nowrap; color:rgba(232,217,180,.92); text-shadow:0 1px 4px #000; background:rgba(8,16,28,.55);
+  padding:2px 10px; border-radius:8px; pointer-events:none; }
+#chapter-toast { position:absolute; left:50%; top:118px; transform:translate(-50%,-8px); z-index:7; opacity:0;
+  background:rgba(10,22,38,.92); border:1.5px solid #ffd76a; color:#ffe9b0; border-radius:10px; padding:8px 14px;
+  font-size:14px; font-weight:700; pointer-events:none; transition:opacity .3s, transform .3s cubic-bezier(.22,1,.36,1); max-width:88%; text-align:center; }
+#chapter-toast.show { opacity:1; transform:translate(-50%,0); }
+#art-map-overlay[data-chapter="2"] { background:radial-gradient(120% 70% at 50% 0%, rgba(255,160,90,.22), rgba(0,0,0,0) 55%), linear-gradient(180deg,#2e2a1c 0%,#22241a 45%,#12140c 100%); }
+#art-map-overlay[data-chapter="2"] #map-organic-decor { filter:hue-rotate(38deg) saturate(1.15); }
+#art-map-overlay[data-chapter="3"] { background:radial-gradient(120% 70% at 50% 0%, rgba(255,110,70,.24), rgba(0,0,0,0) 55%), linear-gradient(180deg,#3a1e16 0%,#2a140f 45%,#170b08 100%); }
+#art-map-overlay[data-chapter="3"] #map-organic-decor { filter:hue-rotate(-52deg) saturate(1.25); }
+#art-map-overlay[data-chapter="4"] { background:radial-gradient(120% 70% at 50% 0%, rgba(90,220,170,.18), rgba(0,0,0,0) 55%), linear-gradient(180deg,#16302a 0%,#10231f 45%,#081511 100%); }
+#art-map-overlay[data-chapter="4"] #map-organic-decor { filter:hue-rotate(72deg) saturate(1.1); }
+#art-map-overlay[data-chapter="5"] { background:radial-gradient(120% 70% at 50% 0%, rgba(190,170,255,.22), rgba(0,0,0,0) 55%), linear-gradient(180deg,#2c2440 0%,#1f1930 45%,#100c1c 100%); }
+#art-map-overlay[data-chapter="5"] #map-organic-decor { filter:hue-rotate(118deg) saturate(.95); }
+#art-map-overlay[data-chapter="6"] { background:radial-gradient(120% 70% at 50% 0%, rgba(80,230,255,.20), rgba(0,0,0,0) 55%), linear-gradient(180deg,#0a1a30 0%,#061222 45%,#02070f 100%); }
+#art-map-overlay[data-chapter="6"] #map-organic-decor { filter:hue-rotate(160deg) saturate(1.3) brightness(1.08); }
+#art-map-slot .trifork-map-layers { padding-top:112px !important; }
+</style>
+<script id="six-chapters-20261214">
+(function () {
+  var CHAPTERS = [
+    { n:1, name:'堤岸守夜', boss:'驮山翁', seed:20261214, frag:'船票背面，三个歪歪扭扭的名字。',
+      knobs:{ combat:{densityMul:1.12}, elite:{earlyEliteAtSec:18,repeatEliteIntervalSec:42}, event:{anomalyRepeatSec:44} } },
+    { n:2, name:'沉城街道', boss:'万灯婆', seed:20261215, frag:'第十三盏灯，是给没有名字的乘客留的。',
+      knobs:{ combat:{densityMul:1.22}, elite:{earlyEliteAtSec:16,repeatEliteIntervalSec:40}, event:{anomalyRepeatSec:42} } },
+    { n:3, name:'潮眼礁地', boss:'铁钳大掌柜', seed:20261216, frag:'一百年前的账，潮水替他记着。',
+      knobs:{ combat:{densityMul:1.32}, elite:{earlyEliteAtSec:15,repeatEliteIntervalSec:38}, event:{anomalyRepeatSec:40} } },
+    { n:4, name:'沉船墓场', boss:'抱月鲸', seed:20261217, frag:'还有一位乘客，没有上船。',
+      knobs:{ combat:{densityMul:1.42}, elite:{earlyEliteAtSec:14,repeatEliteIntervalSec:36}, event:{anomalyRepeatSec:36} } },
+    { n:5, name:'钟楼雾港', boss:'沉钟巨像', seed:20261218, frag:'晚了一百年的钟，还在数三分钟。',
+      knobs:{ combat:{densityMul:1.52}, elite:{earlyEliteAtSec:13,repeatEliteIntervalSec:34}, event:{anomalyRepeatSec:38} } },
+    { n:6, name:'潮母深渊', boss:'归潮王', seed:20261219, frag:'名单之外，还有第十三位。',
+      knobs:{ combat:{densityMul:1.65}, elite:{earlyEliteAtSec:12,repeatEliteIntervalSec:32}, event:{anomalyRepeatSec:34} } }
+  ];
+  var KEY = 'g03_chapters_v1';
+  function loadState() {
+    try { var s = JSON.parse(window.localStorage.getItem(KEY) || 'null');
+      if (s && s.unlocked >= 1 && s.current >= 1) return s; } catch (e) {}
+    return { unlocked: 1, current: 1, cleared: [], fragments: [] };
+  }
+  var st = loadState();
+  function saveState() { try { window.localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function slotKey(n) { return 'g03_trifork_map_ch' + n; }
+  function bridge() { return window.__g03MapBridge || null; }
+  function snapshotCurrent() {
+    var b = bridge(); if (!b) return;
+    var m = b.get(); if (!m) return;
+    try { window.localStorage.setItem(slotKey(st.current), JSON.stringify(m)); } catch (e) {}
+  }
+  var toastTimer = 0;
+  function toast(msg) {
+    var t = document.getElementById('chapter-toast'); if (!t) return;
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+  function renderBar() {
+    var chips = document.querySelectorAll('.chapter-chip');
+    chips.forEach(function (c) {
+      var n = +c.dataset.chapter;
+      c.classList.toggle('is-current', n === st.current);
+      c.classList.toggle('is-locked', n > st.unlocked);
+      c.classList.toggle('is-cleared', st.cleared.indexOf(n) >= 0);
+      c.textContent = (n > st.unlocked ? '🔒' : '') + '第' + '一二三四五六'[n - 1] + '章';
+    });
+    var ch = CHAPTERS[st.current - 1];
+    var sub = document.getElementById('chapter-sub');
+    if (sub) sub.textContent = '第' + '一二三四五六'[ch.n - 1] + '章 · ' + ch.name + ' · 章末 ' + ch.boss +
+      ' · 主线 ' + ((st.cleared.length) * 6) + '/36 关';
+    var title = document.querySelector('.art-map-title');
+    if (title) title.textContent = ch.name + ' · 选路';
+    var ov = document.getElementById('art-map-overlay');
+    if (ov) ov.dataset.chapter = String(ch.n);
+  }
+  function applyKnobs() { var b = bridge(); if (b) b.params(CHAPTERS[st.current - 1].knobs); }
+  function switchTo(n, silent) {
+    if (n > st.unlocked) { toast('打通上一章潮眼解锁'); return false; }
+    if (n === st.current && !silent) { renderBar(); return true; }
+    snapshotCurrent();
+    st.current = n; saveState();
+    var b = bridge();
+    if (b) {
+      var raw = null;
+      try { raw = window.localStorage.getItem(slotKey(n)); } catch (e) {}
+      if (raw) { try { b.set(JSON.parse(raw)); } catch (e) { b.reset(CHAPTERS[n - 1].seed); } }
+      else b.reset(CHAPTERS[n - 1].seed);
+    }
+    applyKnobs(); renderBar();
+    if (!silent) toast('第' + '一二三四五六'[n - 1] + '章 · ' + CHAPTERS[n - 1].name);
+    return true;
+  }
+  function checkUnlock() {
+    var b = bridge(); if (!b) return;
+    var m = b.get(); if (!m || !m.eyeReached) return;
+    if (st.cleared.indexOf(st.current) >= 0) return;
+    st.cleared.push(st.current);
+    var ch = CHAPTERS[st.current - 1];
+    if (st.fragments.indexOf(ch.frag) < 0) st.fragments.push(ch.frag);
+    if (st.current < 6) {
+      st.unlocked = Math.max(st.unlocked, st.current + 1);
+      toast('通关「' + ch.name + '」！解锁第' + '一二三四五六'[st.current] + '章 · ' + CHAPTERS[st.current].name);
+    } else {
+      toast('六章全通！潮汐轮回开启，六图自由选。');
+    }
+    saveState(); renderBar();
+  }
+  function init() {
+    var ov = document.getElementById('art-map-overlay');
+    if (!ov) { setTimeout(init, 300); return; }
+    if (!document.getElementById('chapter-bar')) {
+      var bar = document.createElement('div'); bar.id = 'chapter-bar';
+      var chips = document.createElement('div'); chips.id = 'chapter-chips';
+      CHAPTERS.forEach(function (ch) {
+        var btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'chapter-chip'; btn.dataset.chapter = String(ch.n);
+        btn.addEventListener('click', function (ev) { ev.stopPropagation(); switchTo(ch.n); });
+        chips.appendChild(btn);
+      });
+      var sub = document.createElement('div'); sub.id = 'chapter-sub';
+      bar.appendChild(chips); bar.appendChild(sub); ov.appendChild(bar);
+      var t = document.createElement('div'); t.id = 'chapter-toast'; ov.appendChild(t);
+    }
+    // first run: keep existing map progress as chapter 1 slot
+    try {
+      if (!window.localStorage.getItem(slotKey(1)) && st.current === 1) snapshotCurrent();
+    } catch (e) {}
+    if (st.current !== 1) { var cur = st.current; st.current = 1; switchTo(cur, true); }
+    applyKnobs(); renderBar();
+    setInterval(checkUnlock, 800);
+  }
+  window.__g03Chapters = { CHAPTERS: CHAPTERS,
+    state: function () { return JSON.parse(JSON.stringify(st)); },
+    switchTo: switchTo, checkUnlock: checkUnlock };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
 </body>
 </html>

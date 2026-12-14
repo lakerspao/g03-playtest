@@ -4,13 +4,73 @@
 <html lang="zh-CN">
 <head>
   <script>window.__G03_TRIAL_DEFAULTS__ = { trialAllOn: true };</script>
+  <script id="save-migration-20261214">
+(function () {
+  // 三章10层版存档迁移/自愈：六章存档、7层旧地图缓存、损坏存档一律修到可用，绝不卡死首屏
+  function parse(k) { try { return JSON.parse(window.localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function drop(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
+  try {
+    var ch = parse('g03_chapters_v1');
+    if (ch) {
+      var unlocked = Math.max(1, Math.min(3, parseInt(ch.unlocked, 10) || 1));
+      var current = Math.max(1, Math.min(3, parseInt(ch.current, 10) || 1));
+      if (current > unlocked) current = unlocked;
+      var cleared = Array.isArray(ch.cleared) ? ch.cleared.filter(function (n, i, a) {
+        return n >= 1 && n <= 3 && a.indexOf(n) === i; }) : [];
+      window.localStorage.setItem('g03_chapters_v1', JSON.stringify({
+        unlocked: unlocked, current: current, cleared: cleared,
+        fragments: Array.isArray(ch.fragments) ? ch.fragments : [] }));
+    }
+    // 地图缓存必须是 11 层 (L0营地..L10潮眼) 且节点形状完整，否则删掉重生（旧7层图/通关死图根源）
+    ['g03_trifork_map_v1', 'g03_trifork_map_ch1', 'g03_trifork_map_ch2', 'g03_trifork_map_ch3',
+     'g03_trifork_map_ch4', 'g03_trifork_map_ch5', 'g03_trifork_map_ch6'].forEach(function (k) {
+      var raw = null; try { raw = window.localStorage.getItem(k); } catch (e) {}
+      if (!raw) return;
+      var m = parse(k);
+      var ok = m && Array.isArray(m.layers) && m.layers.length === 11 &&
+        m.layers.every(function (row) { return Array.isArray(row) && row.length > 0 &&
+          row.every(function (n) { return n && n.id && n.type; }); });
+      if (!ok) drop(k);
+    });
+    var hp = parse('g03_hp_v1');
+    if (hp && typeof hp === 'object') {
+      Object.keys(hp).forEach(function (k) {
+        var s = hp[k];
+        if (s && typeof s === 'object' && 'frac' in s) {
+          s.frac = Math.max(0.05, Math.min(1, parseFloat(s.frac) || 1));
+          if (!Array.isArray(s.relics)) s.relics = [];
+          if (!Array.isArray(s.pendingWeapons)) s.pendingWeapons = [];
+        }
+      });
+      window.localStorage.setItem('g03_hp_v1', JSON.stringify(hp));
+    }
+    var pr = parse('g03_tide_pressure_v1');
+    if (pr) {
+      pr.unlocked = Math.max(0, Math.min(5, parseInt(pr.unlocked, 10) || 0));
+      pr.current = Math.max(0, Math.min(pr.unlocked, parseInt(pr.current, 10) || 0));
+      if (!Array.isArray(pr.curses)) pr.curses = [];
+      window.localStorage.setItem('g03_tide_pressure_v1', JSON.stringify(pr));
+    }
+  } catch (e) { /* 迁移失败也不许挡首屏 */ }
+  // 运行时自愈：脚本抛错且疑似存档问题 -> 清地图/章节存档重载一次（sessionStorage 防循环）
+  window.addEventListener('error', function () {
+    try {
+      if (window.sessionStorage.getItem('g03_healed_20261214')) return;
+      window.sessionStorage.setItem('g03_healed_20261214', '1');
+      ['g03_chapters_v1', 'g03_trifork_map_v1', 'g03_trifork_map_ch1',
+       'g03_trifork_map_ch2', 'g03_trifork_map_ch3'].forEach(drop);
+      setTimeout(function () { window.location.reload(); }, 60);
+    } catch (e) {}
+  });
+})();
+</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>三分钟兽潮 V1.0</title>
   <link rel="icon" href="data:," />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=ZCOOL+KuaiLe&display=swap" />
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=ZCOOL+KuaiLe&display=swap" /><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=ZCOOL+KuaiLe&display=swap" /></noscript>
   <style>
     :root {
       --bg-outer: #0c0906;
@@ -38732,11 +38792,11 @@
 (function () {
   var CHAPTERS = [
     { n:1, name:'堤岸守夜', boss:'驮山翁', seed:20261214, frag:'船票背面，三个歪歪扭扭的名字。',
-      knobs:{ combat:{densityMul:1.12}, elite:{earlyEliteAtSec:18,repeatEliteIntervalSec:42}, event:{anomalyRepeatSec:44} } },
+      knobs:{ combat:{densityMul:1.38}, elite:{earlyEliteAtSec:18,repeatEliteIntervalSec:42}, event:{anomalyRepeatSec:44} } },
     { n:2, name:'沉城雾港', boss:'万灯婆', seed:20261216, frag:'第十三盏灯，是给没有名字的乘客留的。',
-      knobs:{ combat:{densityMul:1.35}, elite:{earlyEliteAtSec:15,repeatEliteIntervalSec:38}, event:{anomalyRepeatSec:40} } },
+      knobs:{ combat:{densityMul:1.52}, elite:{earlyEliteAtSec:15,repeatEliteIntervalSec:38}, event:{anomalyRepeatSec:40} } },
     { n:3, name:'潮母深渊', boss:'归潮王', seed:20261219, frag:'名单之外，还有第十三位。',
-      knobs:{ combat:{densityMul:1.65}, elite:{earlyEliteAtSec:12,repeatEliteIntervalSec:32}, event:{anomalyRepeatSec:34} } }
+      knobs:{ combat:{densityMul:1.66}, elite:{earlyEliteAtSec:12,repeatEliteIntervalSec:32}, event:{anomalyRepeatSec:34} } }
   ];
   var KEY = 'g03_chapters_v1';
   function loadState() {
@@ -38972,8 +39032,11 @@
   function applyPressureKnobs() {
     var mb = mapBridge(); if (!mb) return;
     var p = pressure(), ch = chapter();
-    var baseDensity = [1.12, 1.35, 1.65][ch - 1], baseElite = [42, 38, 32][ch - 1];
-    mb.params({ combat: { densityMul: +(baseDensity * (1 + 0.07 * p.current)).toFixed(3) },
+    var baseDensity = [1.38, 1.52, 1.66][ch - 1], baseElite = [42, 38, 32][ch - 1];
+    var heroComp = { flame: 1.0, gale: 0.93, maul: 1.06 };
+    var snapC = window.__g03HpBridge && window.__g03HpBridge.snap();
+    var compMul = (snapC && heroComp[snapC.character]) || 1;
+    mb.params({ combat: { densityMul: +(baseDensity * compMul * (1 + 0.07 * p.current)).toFixed(3) },
       elite: { repeatEliteIntervalSec: Math.max(18, baseElite - 2 * p.current -
         (p.curses.indexOf('elite_frenzy') >= 0 ? 6 : 0)) } });
   }
@@ -38988,7 +39051,7 @@
     }
     var r = pool[Math.floor(Math.random() * pool.length)];
     owned.push(r.id); persist(ctx);
-    toast(source + '获得潮汐遗物「' + r.name + '」· ' + r.desc);
+    if (window.__g03RelicPop) window.__g03RelicPop(r); else toast(source + '获得潮汐遗物「' + r.name + '」· ' + r.desc);
     return r;
   }
 
@@ -39046,10 +39109,18 @@
     document.getElementById('sts-title').textContent = title;
     document.getElementById('sts-desc').textContent = desc;
     var box = document.getElementById('sts-choices'); box.innerHTML = '';
+    box.className = choices.length > 3 ? 'sts-grid' : '';
     choices.forEach(function (c) {
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'sts-choice'; btn.disabled = !!c.disabled;
-      btn.innerHTML = c.label + (c.sub ? '<small>' + c.sub + '</small>' : '');
+      var iconKind = c.icon || (window.__g03IconKind ? window.__g03IconKind(c.label) : 'relic');
+      var iconUrl = window.__g03Icon ? window.__g03Icon(iconKind) : '';
+      var title = c.name || c.label.replace(/^[\u2600-\u27BF\uD83C-\uDBFF\uDC00-\uDFFF\uFE0F\s]+/, '');
+      btn.innerHTML = (iconUrl ? '<img class="sts-icon" alt="" src="' + iconUrl + '">' : '') +
+        '<span class="sts-text"><b>' + title + '</b>' +
+        (c.price != null ? '<span class="sts-price">◆ ' + c.price + '</span>' : '') +
+        (c.sub ? '<small>' + c.sub + '</small>' : '') + '</span>';
+      if (c.wide) btn.classList.add('sts-wide');
       btn.addEventListener('click', function () { hideModal(); c.fn(); });
       box.appendChild(btn);
     });
@@ -39068,7 +39139,9 @@
             toast('回血至 ' + Math.round(ctx.s.frac * 100) + '%'); renderChip(); } },
         { label: '🔨 锻打强化', sub: '下一关随机一件武器 +1 层', fn: function () {
             ctx.s.upgradePending++; persist(ctx); advanceNode(node);
-            toast('已锻打，下一关武器强化生效'); renderChip(); } }
+            toast('已锻打，下一关武器强化生效'); renderChip(); } },
+        { label: '看广告得回潮药剂', sub: '自愿观看 · 本章余 ' + Math.max(0, 2 - (ctx.s.adPotions || 0)) + ' 次 · 回血 25%',
+          disabled: (ctx.s.adPotions || 0) >= 2, fn: function () { adPotion(); advanceNode(node); renderChip(); } }
       ]);
     } else if (node.type === 'treasure') {
       var cursed = chapter() === 3;
@@ -39110,28 +39183,53 @@
         else toast('晶片不够');
         persist(ctx); renderChip();
       }; }
-      var shopChoices = shelf.map(function (w) {
-        return { label: '⚔ 武器「' + w.name + '」· ' + w.price + '晶片', sub: '下一关到手 2 层（商人货架随机）',
-          disabled: gems < w.price,
-          fn: buy(w.price, function () { ctx.s.pendingWeapons.push(w.id); }) };
-      });
-      shopChoices.push(
-        { label: '🧿 潮汐遗物 · ' + Math.round(110 * priceMul()) + '晶片', disabled: gems < Math.round(110 * priceMul()), fn: buy(Math.round(110 * priceMul()), function () { grantRelic(ctx, '小铺'); }) },
-        { label: '🔨 锻打强化 · ' + Math.round(60 * priceMul()) + '晶片', sub: '下一关随机武器 +1 层', disabled: gems < Math.round(60 * priceMul()),
-          fn: buy(Math.round(60 * priceMul()), function () { ctx.s.upgradePending++; }) },
-        { label: '🩹 回血 +30% · ' + Math.round(40 * priceMul()) + '晶片', disabled: gems < Math.round(40 * priceMul()),
-          fn: buy(Math.round(40 * priceMul()), function () { ctx.s.frac = Math.min(1, ctx.s.frac + 0.30); }) },
-        { label: '🧪 回潮药剂 · ' + Math.round(30 * priceMul()) + '晶片', sub: '战斗内点按回血 25%（现 ' + ctx.s.potions + ' 瓶）', disabled: gems < Math.round(30 * priceMul()),
-          fn: buy(Math.round(30 * priceMul()), function () { ctx.s.potions++; }) },
-        { label: '🕯 净潮香 · ' + Math.round(45 * priceMul()) + '晶片', sub: '下一关诅咒失效（删弱卡对应物）', disabled: gems < Math.round(45 * priceMul()),
-          fn: buy(Math.round(45 * priceMul()), function () { ctx.s.cleanse = true; }) },
-        { label: '🎁 潮汐宝匣 · ' + Math.round(150 * priceMul()) + '晶片', sub: '遗物 + 回血20%（防攒钱无处花）',
-          disabled: gems < Math.round(150 * priceMul()),
-          fn: buy(Math.round(150 * priceMul()), function () {
-            grantRelic(ctx, '宝匣'); ctx.s.frac = Math.min(1, ctx.s.frac + 0.20); }) },
-        { label: '🚪 离开小铺', fn: function () { advanceNode(node); renderChip(); } }
+      var P = function (base) { return Math.round(base * priceMul()); };
+      var pool = [];
+      shelf.forEach(function (w) { pool.push({ kind: 'weapon', weight: 3, choice: {
+        icon: 'weapon', name: w.name, price: w.price, sub: '到手 2 层 · 下一关生效',
+        label: w.name, disabled: gems < w.price,
+        fn: buy(w.price, function () { ctx.s.pendingWeapons.push(w.id); }) } }); });
+      pool.push(
+        { kind: 'relic', weight: 3, choice: { icon: 'relic', name: '潮汐遗物', price: P(110), sub: '被动改规则 · 本章有效',
+          label: '潮汐遗物', disabled: gems < P(110), fn: buy(P(110), function () { grantRelic(ctx, '小铺'); }) } },
+        { kind: 'forge', weight: 2, choice: { icon: 'forge', name: '锻打强化', price: P(60), sub: '随机武器 +1 层',
+          label: '锻打强化', disabled: gems < P(60), fn: buy(P(60), function () { ctx.s.upgradePending++; }) } },
+        { kind: 'heal', weight: 2, choice: { icon: 'heal', name: '烤鱼回血', price: P(40), sub: '血量 +30%',
+          label: '烤鱼回血', disabled: gems < P(40), fn: buy(P(40), function () { ctx.s.frac = Math.min(1, ctx.s.frac + 0.30); }) } },
+        { kind: 'potion', weight: 2, choice: { icon: 'potion', name: '回潮药剂', price: P(30), sub: '战斗内回血 25% · 现 ' + ctx.s.potions + ' 瓶',
+          label: '回潮药剂', disabled: gems < P(30), fn: buy(P(30), function () { ctx.s.potions++; }) } },
+        { kind: 'cleanse', weight: 1.5, choice: { icon: 'cleanse', name: '净潮香', price: P(45), sub: '下一关诅咒失效',
+          label: '净潮香', disabled: gems < P(45), fn: buy(P(45), function () { ctx.s.cleanse = true; }) } },
+        { kind: 'chest', weight: 1, choice: { icon: 'chest', name: '潮汐宝匣', price: P(150), sub: '遗物 + 回血 20%',
+          label: '潮汐宝匣', disabled: gems < P(150),
+          fn: buy(P(150), function () { grantRelic(ctx, '宝匣'); ctx.s.frac = Math.min(1, ctx.s.frac + 0.20); }) } }
       );
-      showModal('商人 · 守夜人小铺', hpText(ctx) + '\n晶片 ' + gems + ' · 货架随机，买完点「离开小铺」', shopChoices);
+      // 每次随机抽 4 件：加权无放回，保底至少 1 件武器/遗物、至少 3 种品类
+      var picked = [];
+      function drawFrom(list) {
+        var total = list.reduce(function (a, x) { return a + x.weight; }, 0), r = srand() * total;
+        for (var di = 0; di < list.length; di++) { r -= list[di].weight; if (r <= 0) return list[di]; }
+        return list[list.length - 1];
+      }
+      var firstPool = pool.filter(function (x) { return x.kind === 'weapon' || x.kind === 'relic'; });
+      if (firstPool.length) { var f0 = drawFrom(firstPool); picked.push(f0); pool.splice(pool.indexOf(f0), 1); }
+      while (picked.length < 4 && pool.length) {
+        var kinds = {}; picked.forEach(function (x) { kinds[x.kind] = 1; });
+        var cand = pool;
+        if (Object.keys(kinds).length < 3 && picked.length >= 2) {
+          var fresh = pool.filter(function (x) { return !kinds[x.kind]; });
+          if (fresh.length) cand = fresh;
+        }
+        var d = drawFrom(cand); picked.push(d); pool.splice(pool.indexOf(d), 1);
+      }
+      var shopChoices = picked.map(function (x) { return x.choice; });
+      shopChoices.push({ icon: 'potion', name: '看广告得药剂', label: '看广告得回潮药剂', wide: true,
+        sub: '自愿观看 · 本章余 ' + Math.max(0, 2 - (ctx.s.adPotions || 0)) + ' 次 · 回血 25%',
+        disabled: (ctx.s.adPotions || 0) >= 2,
+        fn: function () { adPotion(); } });
+      shopChoices.push({ icon: 'leave', name: '离开小铺', label: '离开小铺', wide: true,
+        fn: function () { advanceNode(node); renderChip(); } });
+      showModal('商人 · 守夜人小铺', hpText(ctx) + '\n晶片 ' + gems + ' · 今日货架 4 件', shopChoices);
     }
   }
 
@@ -39179,7 +39277,7 @@
       }
     } else if (phase === 'dead') {
       // 死亡 = 本章重开：解锁进度保留，血量回满，遗物/药剂清空，地图重置
-      s.frac = 1; s.relics = []; a._relics = []; s.potions = 0; s.pendingWeapons = []; s.upgradePending = 0; s.cleanse = false;
+      s.frac = 1; s.relics = []; a._relics = []; s.potions = 0; s.adPotions = 0; s.pendingWeapons = []; s.upgradePending = 0; s.cleanse = false;
       s.started = false; s.deaths++;
       a[battleChapter] = s; saveAll(a);
       var mb = mapBridge();
@@ -39302,10 +39400,220 @@
     }, 450);
     renderChip();
   }
-  window.__g03Hp = { pressure: pressure, slot: slot, grantRelic: grantRelic, applyGuarantees: applyGuarantees,
+  function adPotion() {
+    var ctx = slot();
+    if ((ctx.s.adPotions || 0) >= 2) { toast('本章看广告得药已达上限（2 次）'); return; }
+    var grant = function () {
+      var c2 = slot(); c2.s.potions++; c2.s.adPotions = (c2.s.adPotions || 0) + 1;
+      persist(c2); renderChip();
+      toast('回潮药剂 +1（现 ' + c2.s.potions + ' 瓶，战斗内点按回血 25%）');
+    };
+    // 正式包在此接激励广告 SDK（showRewardedAd 成功回调后 grant）；试玩包走模拟流程
+    if (window.__g03RewardedAd) window.__g03RewardedAd(grant);
+    else if (window.__g03AdPotionSim) window.__g03AdPotionSim(grant);
+    else grant();
+  }
+  window.__g03Hp = { adPotion: adPotion, pressure: pressure, slot: slot, grantRelic: grantRelic, applyGuarantees: applyGuarantees,
     openNodeModal: openNodeModal, selectedNode: selectedNode, RELICS: RELICS };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+})();
+</script>
+<style id="ui-icons-20261214">
+#sts-card { width:min(92%,380px); }
+#sts-choices.sts-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.sts-choice { display:flex; align-items:center; gap:12px; text-align:left; margin:8px 0; padding:10px 12px; }
+#sts-choices.sts-grid .sts-choice { flex-direction:column; text-align:center; gap:6px; margin:0; padding:12px 8px 10px; }
+#sts-choices.sts-grid .sts-choice.sts-wide { grid-column:1 / -1; flex-direction:row; justify-content:center; padding:8px; }
+.sts-icon { width:56px; height:56px; flex:0 0 56px; image-rendering:pixelated; image-rendering:crisp-edges;
+  background:radial-gradient(circle at 50% 42%, rgba(255,214,106,.20), rgba(10,22,38,.55) 72%);
+  border:1.5px solid rgba(201,151,63,.55); border-radius:12px; padding:4px; box-sizing:border-box; }
+#sts-choices.sts-grid .sts-icon { width:64px; height:64px; flex-basis:64px; }
+.sts-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+#sts-choices.sts-grid .sts-text { align-items:center; }
+.sts-text b { font-size:16px; line-height:1.25; }
+.sts-price { color:#ffd23c; font-size:15px; font-weight:900; }
+.sts-choice small { font-size:12px; }
+#relic-pop { position:absolute; left:50%; top:22%; transform:translate(-50%,-8px) scale(.94); z-index:12;
+  display:flex; align-items:center; gap:12px; background:linear-gradient(180deg,#1d3350,#0d1a2c);
+  border:2px solid #ffd23c; border-radius:16px; padding:12px 16px 12px 12px; color:#ffe9b0;
+  box-shadow:0 16px 44px rgba(0,0,0,.65); opacity:0; pointer-events:none;
+  transition:opacity .28s cubic-bezier(.22,1,.36,1), transform .28s cubic-bezier(.22,1.4,.36,1); max-width:88%; }
+#relic-pop.show { opacity:1; transform:translate(-50%,0) scale(1); }
+#relic-pop img { width:60px; height:60px; image-rendering:pixelated; }
+#relic-pop b { font-size:17px; display:block; }
+#relic-pop small { color:#d8c9a3; font-size:12.5px; }
+</style>
+<script id="ui-icons-20261214">
+(function () {
+  // 程序化像素图标：24x24 画布逐块绘制，与像素物品同粒度同色板（深海蓝/暗金/暖光）
+  var cache = {};
+  function px(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+  var DRAW = {
+    weapon: function (g) { // 交叉双剑
+      px(g,4,3,3,3,'#e8f2ff'); px(g,7,6,3,3,'#c9d9ee'); px(g,10,9,3,3,'#aebfd9'); px(g,13,12,3,3,'#93a8c4');
+      px(g,17,3,3,3,'#ffe9b0'); px(g,14,6,3,3,'#f2d488'); px(g,11,9,3,3,'#e0bc66'); px(g,8,12,3,3,'#c9973f');
+      px(g,5,16,4,2,'#7a4a21'); px(g,15,16,4,2,'#7a4a21'); px(g,3,19,3,3,'#3a2a08'); px(g,18,19,3,3,'#3a2a08');
+      px(g,10,4,2,2,'#fff'); px(g,12,4,2,2,'#fff'); },
+    relic: function (g) { // 潮汐宝珠
+      px(g,8,3,8,3,'#7de8ff'); px(g,6,6,12,3,'#3cc8ff'); px(g,5,9,14,5,'#1f8fd0'); px(g,7,14,10,3,'#146a9e');
+      px(g,9,17,6,3,'#0d4a70'); px(g,8,6,3,3,'#ffffff'); px(g,15,10,2,2,'#bdf1ff');
+      px(g,4,20,16,2,'#c9973f'); px(g,10,1,4,2,'#ffd23c'); },
+    forge: function (g) { // 锻打锤+火花
+      px(g,13,2,8,6,'#8d99ae'); px(g,13,2,8,2,'#c9d4e4'); px(g,15,8,3,5,'#6b7686');
+      px(g,6,15,9,3,'#a06a35'); px(g,4,17,4,4,'#7a4a21'); px(g,3,20,3,3,'#54320f');
+      px(g,5,5,2,2,'#ffd23c'); px(g,2,9,2,2,'#ff9e3c'); px(g,8,2,2,2,'#ffe9b0'); px(g,10,8,2,2,'#ff7a3c'); },
+    heal: function (g) { // 烤鱼
+      px(g,3,10,4,5,'#e8a24b'); px(g,7,8,10,8,'#f2b95e'); px(g,17,9,4,3,'#e8a24b'); px(g,17,13,4,3,'#d98f35');
+      px(g,9,10,2,2,'#2a1a08'); px(g,11,8,2,8,'#c97a2e'); px(g,14,8,2,8,'#c97a2e');
+      px(g,5,18,14,2,'#8d99ae'); px(g,8,4,2,3,'#bdf1ff'); px(g,13,3,2,3,'#bdf1ff'); },
+    potion: function (g) { // 药剂瓶
+      px(g,10,2,4,3,'#c9973f'); px(g,11,5,2,3,'#bdf1ff'); px(g,8,8,8,3,'#7de8ff');
+      px(g,6,11,12,8,'#2ee6a8'); px(g,6,15,12,4,'#17b57e'); px(g,8,12,3,3,'#d8fff0');
+      px(g,15,13,2,2,'#d8fff0'); px(g,7,19,10,2,'#0d7a54'); },
+    cleanse: function (g) { // 净潮香
+      px(g,6,19,12,3,'#7a4a21'); px(g,8,16,8,3,'#a06a35'); px(g,11,9,2,8,'#d94f4f');
+      px(g,10,6,4,3,'#ff7a3c'); px(g,11,4,2,2,'#ffd23c');
+      px(g,7,2,2,3,'#cfd8e6'); px(g,14,1,2,3,'#cfd8e6'); px(g,11,0,2,2,'#e8f2ff'); },
+    chest: function (g) { // 宝匣
+      px(g,4,9,16,10,'#8a5a2b'); px(g,4,9,16,3,'#a06a35'); px(g,4,6,16,4,'#6e451f');
+      px(g,4,6,16,2,'#8a5a2b'); px(g,10,6,4,13,'#c9973f'); px(g,10,11,4,4,'#ffd23c');
+      px(g,11,12,2,2,'#7a4a08'); px(g,5,4,2,2,'#ffd23c'); px(g,17,3,2,2,'#ffe9b0'); px(g,12,2,2,2,'#fff'); },
+    campfire: function (g) {
+      px(g,10,3,4,5,'#ffd23c'); px(g,8,7,8,5,'#ff9e3c'); px(g,6,11,12,4,'#ff6b35');
+      px(g,4,16,16,3,'#7a4a21'); px(g,6,19,12,3,'#54320f'); px(g,11,8,2,3,'#fff3c4'); },
+    dice: function (g) {
+      px(g,5,5,14,14,'#f2e4c0'); px(g,5,5,14,3,'#fff8e2'); px(g,5,16,14,3,'#cbbd97');
+      px(g,8,8,3,3,'#22314a'); px(g,14,8,3,3,'#c0392b'); px(g,11,11,3,3,'#22314a');
+      px(g,8,14,3,3,'#22314a'); px(g,14,14,3,3,'#22314a'); },
+    gems: function (g) {
+      px(g,9,4,7,4,'#7de8ff'); px(g,7,8,11,4,'#3cc8ff'); px(g,9,12,7,6,'#1f8fd0'); px(g,11,18,3,3,'#146a9e');
+      px(g,4,14,4,4,'#ffd23c'); px(g,17,15,4,4,'#ff9e3c'); px(g,10,6,2,2,'#fff'); },
+    wave: function (g) {
+      px(g,2,8,6,3,'#3cc8ff'); px(g,8,5,6,3,'#7de8ff'); px(g,14,8,6,3,'#3cc8ff');
+      px(g,4,13,7,3,'#1f8fd0'); px(g,12,13,8,3,'#146a9e'); px(g,6,18,10,3,'#0d4a70');
+      px(g,9,3,3,2,'#ffffff'); },
+    curse: function (g) { // 骷髅
+      px(g,7,4,10,9,'#e8e2d0'); px(g,9,13,6,4,'#d8d0ba'); px(g,8,8,3,4,'#1a2436'); px(g,13,8,3,4,'#1a2436');
+      px(g,11,12,2,2,'#1a2436'); px(g,10,15,1,2,'#8d99ae'); px(g,13,15,1,2,'#8d99ae');
+      px(g,5,19,14,2,'#5a6a80'); },
+    leave: function (g) {
+      px(g,6,3,10,18,'#6e451f'); px(g,8,5,6,14,'#8a5a2b'); px(g,13,11,2,2,'#ffd23c');
+      px(g,17,8,4,3,'#7de8ff'); px(g,19,6,3,7,'#3cc8ff'); },
+    box: function (g) {
+      px(g,5,8,14,11,'#a06a35'); px(g,5,8,14,3,'#c98d4b'); px(g,11,8,2,11,'#7a4a21');
+      px(g,8,4,8,4,'#8a5a2b'); px(g,11,4,2,4,'#ffd23c'); },
+    shield: function (g) {
+      px(g,6,3,12,4,'#c9d4e4'); px(g,6,7,12,7,'#8d99ae'); px(g,8,14,8,4,'#6b7686'); px(g,10,18,4,3,'#4a5568');
+      px(g,11,6,2,9,'#ffd23c'); px(g,8,9,8,2,'#ffd23c'); },
+    boot: function (g) {
+      px(g,8,3,6,10,'#3cc8ff'); px(g,8,13,11,4,'#1f8fd0'); px(g,6,17,14,3,'#7a4a21');
+      px(g,10,5,2,6,'#bdf1ff'); },
+    bell: function (g) {
+      px(g,10,3,4,3,'#c9973f'); px(g,7,6,10,9,'#ffd23c'); px(g,5,15,14,3,'#e0a92e');
+      px(g,10,18,4,3,'#a06a35'); px(g,9,8,3,4,'#fff3c4'); },
+    lens: function (g) {
+      px(g,7,4,10,10,'#7de8ff'); px(g,9,6,6,6,'#1f8fd0'); px(g,10,7,2,2,'#fff');
+      px(g,14,14,6,3,'#7a4a21'); px(g,18,17,3,3,'#54320f'); },
+    heart: function (g) {
+      px(g,5,6,6,5,'#ff5e7a'); px(g,13,6,6,5,'#ff5e7a'); px(g,5,10,14,4,'#f04a66');
+      px(g,8,14,8,3,'#d93a56'); px(g,10,17,4,3,'#b82a44'); px(g,7,7,2,2,'#ffd9de'); }
+  };
+  var RELIC_ICON = { salt_shell: 'shield', tide_heart: 'heart', anchor_core: 'weapon',
+    fog_whistle: 'wave', bao_bell: 'bell', night_lens: 'lens', tide_moss: 'heal', drift_boot: 'boot' };
+  window.__g03Icon = function (kind) {
+    kind = DRAW[kind] ? kind : 'relic';
+    if (cache[kind]) return cache[kind];
+    var c = document.createElement('canvas'); c.width = 24; c.height = 24;
+    DRAW[kind](c.getContext('2d'));
+    return (cache[kind] = c.toDataURL());
+  };
+  window.__g03IconKind = function (label) {
+    label = String(label || '');
+    if (/回血|烤火|药品|打捞/.test(label)) return /烤火/.test(label) ? 'campfire' : 'heal';
+    if (/锻打/.test(label)) return 'forge';
+    if (/遗物/.test(label)) return 'relic';
+    if (/药剂/.test(label)) return 'potion';
+    if (/净潮香/.test(label)) return 'cleanse';
+    if (/宝匣|货舱/.test(label)) return 'chest';
+    if (/武器/.test(label)) return 'weapon';
+    if (/赌/.test(label)) return 'dice';
+    if (/卖给|晶片/.test(label)) return 'gems';
+    if (/潮压/.test(label)) return 'wave';
+    if (/诅咒/.test(label)) return 'curse';
+    if (/离开/.test(label)) return 'leave';
+    return 'box';
+  };
+  window.__g03RelicPop = function (r) {
+    var ov = document.getElementById('art-map-overlay') || document.body;
+    var pop = document.getElementById('relic-pop');
+    if (!pop) { pop = document.createElement('div'); pop.id = 'relic-pop'; ov.appendChild(pop); }
+    pop.innerHTML = '<img alt="" src="' + window.__g03Icon(RELIC_ICON[r.id] || 'relic') + '">' +
+      '<span><small>获得潮汐遗物</small><b>' + r.name + '</b><small>' + r.desc + '</small></span>';
+    pop.classList.add('show');
+    clearTimeout(pop._t); pop._t = setTimeout(function () { pop.classList.remove('show'); }, 3400);
+  };
+  // 试玩模拟激励广告：3 秒倒计时，取消无奖励，看完得药（正式包 __g03RewardedAd SDK 位预留）
+  window.__g03AdPotionSim = function (grant) {
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(4,10,20,.88);display:flex;' +
+      'align-items:center;justify-content:center;font-family:inherit';
+    ov.innerHTML = '<div style="text-align:center;color:#ffe9b0;max-width:82%">' +
+      '<img alt="" style="width:84px;height:84px;image-rendering:pixelated" src="' + window.__g03Icon('potion') + '">' +
+      '<div style="font-size:19px;font-weight:900;margin:10px 0 4px">模拟广告 · 回潮药剂</div>' +
+      '<div style="font-size:13px;color:#d8c9a3">自愿观看，看完得回潮药剂 ×1（回血 25%）</div>' +
+      '<div id="ad-sim-count" style="font-size:30px;font-weight:900;margin:14px 0">3</div>' +
+      '<button id="ad-sim-cancel" type="button" style="background:none;border:1.5px solid #9fb4cc;color:#c9d9ee;' +
+      'border-radius:999px;padding:8px 20px;font-size:14px;cursor:pointer">取消（无奖励）</button></div>';
+    document.body.appendChild(ov);
+    var left = 3, done = false;
+    var timer = setInterval(function () {
+      left--;
+      var c = ov.querySelector('#ad-sim-count');
+      if (left <= 0) { clearInterval(timer); if (!done) { done = true; ov.remove(); grant(); } }
+      else if (c) c.textContent = String(left);
+    }, 1000);
+    ov.querySelector('#ad-sim-cancel').addEventListener('click', function () {
+      clearInterval(timer); done = true; ov.remove();
+    });
+  };
+  // 结算处看广告得药入口（与结算双倍广告并列，不冲突）
+  setInterval(function () {
+    try {
+      if (document.getElementById('ad-potion-btn')) return;
+      var dbl = [...document.querySelectorAll('button')].find(function (b) {
+        return /双倍/.test(b.textContent) && b.offsetParent !== null; });
+      if (!dbl || !window.__g03Hp) return;
+      var ctx = window.__g03Hp.slot();
+      var btn = document.createElement('button');
+      btn.id = 'ad-potion-btn'; btn.type = 'button';
+      btn.textContent = '看广告得回潮药剂（本章余 ' + Math.max(0, 2 - (ctx.s.adPotions || 0)) + ' 次）';
+      btn.style.cssText = dbl.style.cssText;
+      btn.className = dbl.className;
+      btn.disabled = (ctx.s.adPotions || 0) >= 2;
+      btn.addEventListener('click', function () {
+        window.__g03Hp.adPotion();
+        setTimeout(function () { btn.remove(); }, 3600);
+      });
+      dbl.parentNode.insertBefore(btn, dbl.nextSibling);
+    } catch (e) {}
+  }, 900);
+  // 死图自愈：地图开着却无可选节点（旧存档通关残留）-> 自动进下一章或重置本章图
+  setInterval(function () {
+    try {
+      var ov = document.getElementById('art-map-overlay');
+      if (!ov || ov.offsetParent === null && getComputedStyle(ov).display === 'none') return;
+      if (!ov.classList.contains('show') && ov.offsetParent === null) return;
+      var mb = window.__g03MapBridge, ch = window.__g03Chapters;
+      if (!mb || !ch) return;
+      var m = mb.get(); if (!m || !m.layers) return;
+      if (document.querySelectorAll('.trifork-node-btn.is-selectable').length > 0) return;
+      var st = ch.state();
+      if (m.eyeReached && st.current < st.unlocked) { ch.switchTo(st.current + 1); return; }
+      if (m.eyeReached && st.current >= 3) { mb.reset(20261214 + st.current); return; }
+      if (!m.eyeReached) { var seeds = [20261214, 20261216, 20261219]; mb.reset(seeds[st.current - 1]); }
+    } catch (e) {}
+  }, 1500);
 })();
 </script>
 </body>

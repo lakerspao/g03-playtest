@@ -38688,7 +38688,18 @@
 #art-map-overlay[data-chapter="5"] #map-organic-decor { filter:hue-rotate(118deg) saturate(.95); }
 #art-map-overlay[data-chapter="6"] { background:radial-gradient(120% 70% at 50% 0%, rgba(80,230,255,.20), rgba(0,0,0,0) 55%), linear-gradient(180deg,#0a1a30 0%,#061222 45%,#02070f 100%); }
 #art-map-overlay[data-chapter="6"] #map-organic-decor { filter:hue-rotate(160deg) saturate(1.3) brightness(1.08); }
-#art-map-slot .trifork-map-layers { padding-top:112px !important; }
+#art-map-slot .trifork-map-layers { padding-top:128px !important; }
+#chapter-rule { font-size:11px; color:#ffd76a; text-shadow:0 1px 4px #000; background:rgba(8,16,28,.55); padding:1px 10px; border-radius:8px; }
+.trifork-node-btn.ch-fog { filter:blur(3px) brightness(.45); opacity:.55; }
+.trifork-node-btn.ch-fog * { visibility:hidden; }
+.trifork-node-btn.ch-hidden-node { filter:brightness(.6) sepia(.6); }
+.trifork-node-btn.ch-submerged { filter:brightness(.5) hue-rotate(30deg); opacity:.5; }
+@keyframes chDrift { 0%{margin-left:-7px} 50%{margin-left:7px} 100%{margin-left:-7px} }
+.trifork-node-btn.ch-drift { animation:chDrift 3.2s ease-in-out infinite; }
+#chapter-tide { position:absolute; left:0; right:0; bottom:0; z-index:2; pointer-events:none;
+  background:linear-gradient(180deg, rgba(80,200,240,.05), rgba(40,140,210,.38));
+  border-top:2px solid rgba(160,230,255,.65); transition:height 1.2s cubic-bezier(.22,1,.36,1); height:0; }
+
 </style>
 <script id="six-chapters-20261214">
 (function () {
@@ -38758,7 +38769,7 @@
       if (raw) { try { b.set(JSON.parse(raw)); } catch (e) { b.reset(CHAPTERS[n - 1].seed); } }
       else b.reset(CHAPTERS[n - 1].seed);
     }
-    applyKnobs(); renderBar();
+    applyKnobs(); renderBar(); if (typeof applyRules === 'function') applyRules();
     if (!silent) toast('第' + '一二三四五六'[n - 1] + '章 · ' + CHAPTERS[n - 1].name);
     return true;
   }
@@ -38790,7 +38801,7 @@
         chips.appendChild(btn);
       });
       var sub = document.createElement('div'); sub.id = 'chapter-sub';
-      bar.appendChild(chips); bar.appendChild(sub); ov.appendChild(bar);
+      var rule = document.createElement('div'); rule.id = 'chapter-rule'; bar.appendChild(chips); bar.appendChild(sub); bar.appendChild(rule); ov.appendChild(bar); var tide = document.createElement('div'); tide.id = 'chapter-tide'; ov.appendChild(tide);
       var t = document.createElement('div'); t.id = 'chapter-toast'; ov.appendChild(t);
     }
     // first run: keep existing map progress as chapter 1 slot
@@ -38799,11 +38810,41 @@
     } catch (e) {}
     if (st.current !== 1) { var cur = st.current; st.current = 1; switchTo(cur, true); }
     applyKnobs(); renderBar();
-    setInterval(checkUnlock, 800);
+    setInterval(function () { checkUnlock(); applyRules(); }, 800); applyRules();
   }
+
+  var RULES = ['全图选路：精英可绕，休整保底','涨潮追赶：底层被淹，绕路有成本','迷雾礁地：只看相邻两层',
+    '宝藏诅咒：隐藏节点邻近揭示','动态雾港：事件与休整节点漂移','双Boss门：先清精英守门者，祭坛在休整'];
+  function curLayer(m) { var mm = /L(\d+)/.exec((m && m.currentNodeId) || 'L0'); return mm ? +mm[1] : 0; }
+  function applyRules() {
+    var b = bridge(); if (!b) return;
+    var m = b.get(); if (!m) return;
+    var cl = curLayer(m), ch = st.current;
+    var rule = document.getElementById('chapter-rule');
+    if (rule) rule.textContent = '规则 · ' + RULES[ch - 1];
+    document.querySelectorAll('.trifork-node-btn').forEach(function (btn) {
+      var layer = +(btn.dataset.layer || 0), type = btn.dataset.nodeType || '';
+      btn.classList.toggle('ch-fog', ch === 3 && layer > cl + 2);
+      btn.classList.toggle('ch-hidden-node', ch === 4 && type === 'event' && layer > cl + 1);
+      btn.classList.toggle('ch-submerged', ch === 2 && layer < cl);
+      btn.classList.toggle('ch-drift', ch === 5 && (type === 'event' || type === 'rest'));
+    });
+    var tide = document.getElementById('chapter-tide');
+    if (tide) tide.style.height = (ch === 2 ? Math.min(72, cl * 12) : 0) + '%';
+  }
+  document.addEventListener('click', function (ev) {
+    if (st.current !== 6) return;
+    var btn = ev.target.closest && ev.target.closest('.trifork-node-btn');
+    if (!btn || btn.dataset.nodeType !== 'eye') return;
+    var b = bridge(); var m = b && b.get(); if (!m) return;
+    var eliteCleared = (m.clearedNodeIds || []).some(function (id) {
+      return m.layers.flat().some(function (nd) { return nd.id === id && nd.type === 'elite'; });
+    });
+    if (!eliteCleared) { ev.stopPropagation(); ev.preventDefault(); toast('双Boss门：先击败一名精英守门者'); }
+  }, true);
   window.__g03Chapters = { CHAPTERS: CHAPTERS,
     state: function () { return JSON.parse(JSON.stringify(st)); },
-    switchTo: switchTo, checkUnlock: checkUnlock };
+    switchTo: switchTo, checkUnlock: checkUnlock, applyRules: applyRules };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

@@ -38247,5 +38247,143 @@
   else watch();
 })();
 </script>
+
+<style id="map-full-20261214">
+    /* ===== Fullscreen one-screen tide map (STS grammar): whole chart, no scrolling ===== */
+    #art-map-overlay { padding: 0 !important; overflow: hidden !important; }
+    /* floating chrome: title / back do not consume map area */
+    #art-map-overlay .art-map-head {
+      position: absolute; top: 8px; left: 8px; right: 8px; z-index: 6;
+      margin: 0; pointer-events: none;
+    }
+    #art-map-overlay .art-map-spacer { display: none; }
+    #art-map-back {
+      pointer-events: auto; min-height: 38px; padding: 0 12px; font-size: 14px;
+      background: rgba(30,20,10,.72); backdrop-filter: blur(2px);
+    }
+    #art-map-overlay .art-map-title {
+      position: absolute; left: 50%; top: 0; transform: translateX(-50%); white-space: nowrap; font-size: 17px; letter-spacing: 1px;
+      padding: 5px 10px; border-radius: 999px;
+      background: rgba(10,18,30,.62); border: 1.5px solid rgba(201,151,63,.65);
+      box-shadow: 0 4px 12px rgba(0,0,0,.45);
+    }
+    /* map fills the whole stage */
+    #art-map-slot { position: absolute; inset: 0; z-index: 2; }
+    #art-map-slot #trifork-map-panel { position: relative; height: 100%; }
+    #art-map-slot .trifork-map-header {
+      position: absolute; top: 8px; right: 8px; z-index: 6; margin: 0;
+      pointer-events: none;
+    }
+    #art-map-slot .trifork-map-meta {
+      position: absolute; top: 46px; right: 0; white-space: nowrap;
+      font-size: 11px; padding: 3px 9px; border-radius: 999px;
+      background: rgba(10,18,30,.62); border: 1px solid rgba(201,151,63,.5);
+    }
+    #art-map-slot .trifork-reset-btn {
+      pointer-events: auto; min-height: 38px; padding: 0 10px; font-size: 12px;
+      background: rgba(30,20,10,.72); backdrop-filter: blur(2px);
+    }
+    #art-map-slot .trifork-map-canvas-wrap {
+      position: absolute; inset: 0; overflow: hidden !important;
+      border: none; border-radius: 0; box-shadow: inset 0 0 70px rgba(0,0,0,.55);
+      background-size: cover; background-position: center;
+      touch-action: none;
+    }
+    /* all 7 layers on one screen: rows share the full height, never scroll */
+    #art-map-slot .trifork-map-layers {
+      height: 100%; box-sizing: border-box;
+      display: flex; flex-direction: column-reverse; justify-content: space-between;
+      gap: 0; padding: 56px 4px 14px;
+    }
+    #art-map-slot .trifork-layer-row { flex: 1 1 0; min-height: 0; align-items: center; }
+    #art-map-slot .trifork-node-btn {
+      flex: 0 1 104px; max-width: 104px; min-width: 64px;
+      min-height: 44px; height: auto; padding: 0 2px;
+    }
+    #art-map-slot .trifork-node-btn::before {
+      width: 46px; height: 46px; margin: 0 auto 3px;
+      background-size: 100% 100%, 32px 32px; border-width: 2.5px;
+    }
+    #art-map-slot .trifork-node-top { font-size: 11.5px; padding: 0 7px; line-height: 1.5; }
+    #art-map-slot .trifork-node-sub { margin-top: 2px; font-size: 10px; line-height: 1.35; }
+    /* soften stagger so one-screen rows never collide */
+    #art-map-slot .trifork-layer-row .trifork-node-btn { transform: none; }
+    #art-map-slot .trifork-layer-row[data-layer="1"] .trifork-node-btn:nth-child(2) { transform: translate(-10px, 3px) rotate(-2deg); }
+    #art-map-slot .trifork-layer-row[data-layer="1"] .trifork-node-btn:nth-child(4) { transform: translate(12px, 4px) rotate(2deg); }
+    #art-map-slot .trifork-layer-row[data-layer="2"] .trifork-node-btn:nth-child(2) { transform: translate(8px, -3px) rotate(2deg); }
+    #art-map-slot .trifork-layer-row[data-layer="2"] .trifork-node-btn:nth-child(4) { transform: translate(-12px, -2px) rotate(-2deg); }
+    #art-map-slot .trifork-layer-row[data-layer="3"] .trifork-node-btn:nth-child(2) { transform: translate(-14px, -2px) rotate(-2deg); }
+    #art-map-slot .trifork-layer-row[data-layer="3"] .trifork-node-btn:nth-child(4) { transform: translate(10px, -4px) rotate(2deg); }
+    #art-map-slot .trifork-layer-row[data-layer="4"] .trifork-node-btn:nth-child(2) { transform: translate(12px, 3px) rotate(2deg); }
+    #art-map-slot .trifork-layer-row[data-layer="4"] .trifork-node-btn:nth-child(4) { transform: translate(-8px, 3px) rotate(-2deg); }
+    #art-map-slot .trifork-layer-row[data-layer="5"] .trifork-node-btn:nth-child(2) { transform: translate(-8px, 2px); }
+    #art-map-slot .trifork-layer-row[data-layer="5"] .trifork-node-btn:nth-child(4) { transform: translate(-4px, 4px) rotate(-2deg); }
+    /* enter + selected detail: hidden until a selectable node is tapped */
+    #art-map-slot .trifork-map-selected-bar, #art-map-enter {
+      position: absolute; bottom: 12px; z-index: 7; margin: 0;
+      opacity: 0; visibility: hidden; transform: translateY(14px);
+      transition: opacity .22s ease, transform .22s ease, visibility .22s;
+      pointer-events: none;
+    }
+    #art-map-slot .trifork-map-selected-bar {
+      left: 10px; right: 150px; min-height: 64px;
+      display: flex; align-items: center; justify-content: flex-start;
+      padding: 7px 11px; font-size: 11.5px; line-height: 1.5; text-align: left;
+    }
+    #art-map-enter {
+      right: 10px; width: 132px; min-height: 64px;
+      font-size: 20px; letter-spacing: 2px;
+    }
+    #art-map-overlay.map-detail-open .trifork-map-selected-bar,
+    #art-map-overlay.map-detail-open #art-map-enter {
+      opacity: 1; visibility: visible; transform: translateY(0); pointer-events: auto;
+    }
+    @media (max-height: 620px) {
+      #art-map-slot .trifork-map-layers { padding-top: 50px; padding-bottom: 8px; }
+      #art-map-slot .trifork-node-btn::before { width: 38px; height: 38px; background-size: 100% 100%, 27px 27px; }
+      #art-map-slot .trifork-node-sub { display: none; }
+    }
+</style>
+<script id="map-full-detail">
+(function () {
+  // Presentation only: reveal enter/detail after tapping a selectable node;
+  // tap blank chart (or back while open) to collapse. Selection logic untouched.
+  function init() {
+    var ov = document.getElementById('art-map-overlay');
+    if (!ov) { setTimeout(init, 300); return; }
+    var wasOpen = false;
+    new MutationObserver(function () {
+      var open = !ov.classList.contains('art-map-closed');
+      if (open && !wasOpen) ov.classList.remove('map-detail-open');
+      wasOpen = open;
+    }).observe(ov, { attributes: true, attributeFilter: ['class'] });
+    // node buttons stopPropagation, so listen in capture phase; only real taps
+    // count (the game re-clicks the preselected node programmatically on open).
+    ov.addEventListener('click', function (e) {
+      if (!e.isTrusted) return;
+      var btn = e.target.closest ? e.target.closest('.trifork-node-btn') : null;
+      if (btn) {
+        if (btn.classList.contains('is-selectable')) ov.classList.add('map-detail-open');
+        else ov.classList.remove('map-detail-open');
+        return;
+      }
+      if (e.target.id === 'art-map-back') {
+        if (ov.classList.contains('map-detail-open')) {
+          e.preventDefault(); e.stopPropagation();
+          ov.classList.remove('map-detail-open');
+        }
+        return;
+      }
+      if (e.target.closest && e.target.closest('#art-map-enter,.trifork-map-selected-bar,.trifork-reset-btn')) return;
+      ov.classList.remove('map-detail-open');
+    }, true);
+    // kill any residual scroll position from the old layout
+    var wrap = ov.querySelector('.trifork-map-canvas-wrap');
+    if (wrap) { wrap.scrollTop = 0; wrap.addEventListener('scroll', function () { wrap.scrollTop = 0; }); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
 </body>
 </html>

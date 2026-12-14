@@ -26278,7 +26278,20 @@
     if (state.phase !== 'draft' || !draftGuard.active) return false;
     var now = typeof nowMs === 'number' ? nowMs : performance.now();
     if (!draftGuard.animDone) {
-      if (!verifyDraftEnterAnimationsDone(now)) return false;
+      // Failsafe (2026-12-14 branch-evo lock bug): animation verification must
+      // never lock the draft forever. Past arm delay + expected anim + grace,
+      // force-complete. Root cause was evo cards missing entering class/rAF.
+      if (now >= draftGuard.openedAtMs + DRAFT_GUARD.armDelayMs + DRAFT_GUARD.enterAnimMs + DRAFT_GUARD.enterStaggerMs + 600) {
+        draftGuard.animDone = true;
+        draftGuard.animEndAtMs = now;
+        draftGuard.clickableAtMs = Math.min(draftGuard.clickableAtMs || now, now);
+        for (var fi = 0; fi < draftGuard.cardEls.length; fi++) {
+          if (draftGuard.cardEls[fi]) {
+            draftGuard.cardEls[fi].dataset.enterAnimDone = 'true';
+            draftGuard.cardEls[fi].classList.remove('draft-card-entering');
+          }
+        }
+      } else if (!verifyDraftEnterAnimationsDone(now)) return false;
     }
     return now >= draftGuard.clickableAtMs;
   }
@@ -26504,8 +26517,15 @@
             (function (idxE, br, fcE) {
               var btnE = document.createElement('button');
               btnE.type = 'button';
-              btnE.className = 'draft-card is-rare is-entering';
+              btnE.className = 'draft-card is-rare draft-card-arming draft-card-entering';
               btnE.style.setProperty('--fam-color', br.color);
+              btnE.style.animationDuration = DRAFT_GUARD.enterAnimMs + 'ms';
+              btnE.style.animationDelay = (idxE * DRAFT_GUARD.enterStaggerMs) + 'ms';
+              btnE.dataset.index = String(idxE);
+              btnE.dataset.enterAnimDone = 'false';
+              btnE.dataset.armed = 'false';
+              btnE.dataset.selectable = 'true';
+              btnE.setAttribute('aria-disabled', 'true');
               btnE.dataset.buffId = br.id;
               btnE.dataset.cut22Evo = br.key;
               if (fcE) btnE.dataset.triforkNode = fcE.nodeId;
@@ -26517,6 +26537,23 @@
                 '</div>' +
                 '<div class="card-desc">' + br.desc + '</div>' +
                 renderTriforkCardForecastHtml(fcE);
+              var animDoneE = false;
+              var onEvoAnimComplete = function (ev) {
+                if (animDoneE || !ev || ev.animationName !== 'g03DraftCardEnter') return;
+                animDoneE = true;
+                btnE.dataset.enterAnimDone = 'true';
+                btnE.classList.remove('draft-card-entering');
+                if (!draftGuard.active || draftGuard.openedAtMs !== openedNowE) return;
+                draftGuard.animPendingCount = Math.max(0, draftGuard.animPendingCount - 1);
+                if (draftGuard.animPendingCount === 0 && !draftGuard.animDone) {
+                  draftGuard.animDone = true;
+                  draftGuard.animEndAtMs = performance.now();
+                  draftGuard.clickableAtMs = getDraftClickableAtMs();
+                  updateDraftGuardUi(draftGuard.animEndAtMs);
+                }
+              };
+              btnE.addEventListener('animationend', onEvoAnimComplete);
+              btnE.addEventListener('animationcancel', onEvoAnimComplete);
               btnE.addEventListener('pointerdown', function (ev) {
                 ev.stopPropagation();
                 if (!isDraftInteractive(performance.now())) { draftGuard.swallowedClicks++; return; }
@@ -26533,11 +26570,17 @@
               });
               elDraftCards.appendChild(btnE);
               draftGuard.cardEls.push(btnE);
+              draftGuard.ringCircles.push(btnE.querySelector('.draft-arm-ring-progress'));
             })(ebi2, evoBranches[ebi2], evoForecasts[ebi2] || null);
           }
           elDraftOverlay.classList.remove('hidden');
           syncActionClusterVisibility();
           updateQualBannerUi();
+          window.requestAnimationFrame(function () {
+            if (draftGuard.active && draftGuard.openedAtMs === openedNowE) {
+              draftGuard.animRafReady = true;
+            }
+          });
           updateDraftGuardUi(openedNowE);
           return;
         }

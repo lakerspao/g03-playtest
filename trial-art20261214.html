@@ -9992,9 +9992,10 @@
     act = act >= 3 ? 3 : (act === 2 ? 2 : 1);
     var now = (typeof performance !== 'undefined' ? performance.now() : 0);
     if (sceneryFade.act !== act) { sceneryFade.prev = sceneryFade.act; sceneryFade.act = act; sceneryFade.t0 = now; }
-    var k = Math.min(1, (now - sceneryFade.t0) / 1600);
+    var kLin = Math.min(1, (now - sceneryFade.t0) / 1600);
+    var k = kLin * kLin * (3 - 2 * kLin); // ANIM-POLISH smoothstep crossfade
     if (k < 1 && sceneryFade.prev !== act) drawActScenery(c, sceneryFade.prev, t, 1 - k);
-    drawActScenery(c, act, t, k < 1 ? Math.max(0.15, k) : 1);
+    drawActScenery(c, act, t, k < 1 ? k : 1);
     c.imageSmoothingEnabled = false;
   }
 
@@ -10116,7 +10117,8 @@
     c.fillStyle = inst.buffActive ? 'rgba(110,242,255,0.13)' : 'rgba(120,240,255,0.07)';
     c.beginPath(); c.arc(inst.x, inst.y, r, 0, Math.PI * 2); c.fill();
     shadowEllipse(c, inst.x, inst.y + r * 0.5, r * 0.85, r * 0.26, 0.4);
-    drawArt(c, 'T06_float', inst.x, inst.y - r * 0.08, r * 1.95, r * 1.95, trimDecor ? 0.8 : 1);
+    var floatBob = Math.sin(((typeof performance !== 'undefined' ? performance.now() : 0) / 1000) * 1.9 + inst.x * 0.02) * 2.5;
+    drawArt(c, 'T06_float', inst.x, inst.y - r * 0.08 + floatBob, r * 1.95, r * 1.95, trimDecor ? 0.8 : 1); // ANIM-POLISH raft bob
     c.strokeStyle = isWarn ? VIS.warnStroke : VIS.benefitStroke;
     c.lineWidth = inst.buffActive ? 3 : 2;
     c.beginPath(); c.arc(inst.x, inst.y, r, 0, Math.PI * 2); c.stroke();
@@ -10155,9 +10157,16 @@
     }
     if (inst.state !== 'Exhausted') {
       shadowEllipse(c, inst.x, inst.y + r * 0.95, r * 1.1, r * 0.36, 0.42);
+      var twNow = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+      var twinkle = isCrystal ? (0.86 + 0.14 * Math.sin(twNow * 3.1 + inst.x * 0.05 + inst.y * 0.03)) : 1;
       var drew = isCrystal
-        ? drawArt(c, 'T08_crystal', inst.x, inst.y - r * 0.9, r * 2.5, r * 4.4, trimDecor ? 0.85 : 1)
+        ? drawArt(c, 'T08_crystal', inst.x, inst.y - r * 0.9, r * 2.5, r * 4.4, (trimDecor ? 0.85 : 1) * twinkle)
         : drawArt(c, 'T08_barrel', inst.x, inst.y - r * 0.35, r * 2.3, r * 2.75, trimDecor ? 0.85 : 1);
+      if (isCrystal && !trimDecor) { // ANIM-POLISH crystal glints, phase-offset per instance
+        c.fillStyle = 'rgba(190,245,255,' + (0.35 + 0.4 * Math.max(0, Math.sin(twNow * 2.3 + inst.x))).toFixed(2) + ')';
+        c.fillRect(inst.x - 2, inst.y - r * 2.9 + Math.sin(twNow * 1.7 + inst.y) * 3, 4, 4);
+        c.fillRect(inst.x + r * 0.55, inst.y - r * 1.7 + Math.cos(twNow * 2.0 + inst.x) * 3, 3, 3);
+      }
       if (!drew) { c.fillStyle = 'rgba(240,108,54,0.5)'; c.beginPath(); c.arc(inst.x, inst.y, r, 0, Math.PI * 2); c.fill(); }
       if (inst.vfxFlashTimer > 0) {
         c.strokeStyle = '#FFFFFF'; c.lineWidth = 2.4;
@@ -10214,7 +10223,8 @@
     shadowEllipse(c, inst.x, inst.y + r * 0.62, r * 0.9, r * 0.28, 0.38);
     drawArt(c, 'T10_net', inst.x, inst.y - r * 0.1, r * 2.05, r * 2.05, trimDecor ? 0.8 : 0.97);
     if (inst.state === 'Charging') {
-      var frac = clamp(inst.stateTimer / Math.max(0.05, inst.config.triggerDelaySec || 0.35), 0, 1);
+      var fracLin = clamp(inst.stateTimer / Math.max(0.05, inst.config.triggerDelaySec || 0.35), 0, 1);
+      var frac = 1 - Math.pow(1 - fracLin, 3); // ANIM-POLISH easeOutCubic net shrink
       c.strokeStyle = VIS.benefitStroke; c.lineWidth = 3;
       c.beginPath(); c.arc(inst.x, inst.y, r - (r - coreR) * frac, 0, Math.PI * 2); c.stroke();
       if (hooks && hooks.onSensoryPreserveTelegraph) hooks.onSensoryPreserveTelegraph();
@@ -10236,9 +10246,10 @@
     var r = inst.getRadiusPx();
     c.save();
     var tt = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
-    var glow = c.createRadialGradient(inst.x, inst.y, 6, inst.x, inst.y, r);
-    glow.addColorStop(0, 'rgba(255,206,92,' + (inst.buffActive ? 0.42 : 0.30) + ')');
-    glow.addColorStop(0.72, 'rgba(255,180,64,' + (inst.buffActive ? 0.22 : 0.14) + ')');
+    var breath = 0.82 + 0.18 * Math.sin(tt * 2.4 + inst.x * 0.01); // ANIM-POLISH lighthouse breathing
+    var glow = c.createRadialGradient(inst.x, inst.y, 6, inst.x, inst.y, r * (0.97 + 0.03 * Math.sin(tt * 2.4 + inst.x * 0.01)));
+    glow.addColorStop(0, 'rgba(255,206,92,' + ((inst.buffActive ? 0.42 : 0.30) * breath).toFixed(3) + ')');
+    glow.addColorStop(0.72, 'rgba(255,180,64,' + ((inst.buffActive ? 0.22 : 0.14) * breath).toFixed(3) + ')');
     glow.addColorStop(1, 'rgba(255,170,50,0)');
     c.fillStyle = glow;
     c.beginPath(); c.arc(inst.x, inst.y, r, 0, Math.PI * 2); c.fill();
@@ -13298,6 +13309,9 @@
   // sim entity pools: nothing in the simulation (targeting, collisions, RNG)
   // ever reads it, so it cannot perturb deterministic replays.
   var dashGhosts = [];
+  // ANIM-POLISH: enemy death dissolve ghosts — render-only sprite snapshots
+  // (scale-up + fade 240ms) so kills never vanish in one frame. Outside sim pools.
+  var deathGhosts = [];
 
   // Speed awakening (残影) decoy shadow pool — hard-capped at 2 per ROUND4 §0.4 & §4.1
   var decoyPool = createPool(2, function () {
@@ -22252,6 +22266,7 @@
     e.treeBiteCd = 0;
     e.wallBlockCd = 0;
     e.flankPhase = simRng() * Math.PI * 2;
+    e.__animBorn = state.time; e.__flip = 1; e.__spKey = null; // ANIM-POLISH render-only
     e.flankDir = simRng() < 0.5 ? -1 : 1;
     e.speedMul = 0.85 + simRng() * 0.30; // ±15% speed variance (§4)
     // ROUND 5.5 per-type AI fields (constants only — no simRng, Golden-neutral)
@@ -23185,7 +23200,7 @@
     }
     if (a.lerpT < 1 && a.lerpFrom) {
       a.lerpT = Math.min(1, a.lerpT + dt / 1.6);
-      var k = a.lerpT;
+      var k = a.lerpT * a.lerpT * (3 - 2 * a.lerpT); // ANIM-POLISH smoothstep act sweep
       for (var i = 0; i < 3; i++) {
         a.floor[i] = a.lerpFrom.floor[i] + (target.floor[i] - a.lerpFrom.floor[i]) * k;
         a.grid[i] = a.lerpFrom.grid[i] + (target.grid[i] - a.lerpFrom.grid[i]) * k;
@@ -25102,6 +25117,10 @@
 
   function removeDefeatedEnemy(idx, codexId) {
     var e = enemyPool.items[idx];
+    if (e.__spKey && getVfxLevel() !== 'off' && deathGhosts.length < 40) {
+      deathGhosts.push({ x: e.x, y: e.y, r: e.radius, spKey: e.__spKey,
+        flip: e.__flip || 1, life: 0.24, maxLife: 0.24 });
+    }
     enemyPool.freeAt(idx);
     state.kills++;
     if (cut22Flags.p7Weekly && state.weekly && state.weekly.active && (e.type === 'elite' || e.type === 'runner')) {
@@ -29374,7 +29393,7 @@
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.vx *= Math.pow(0.12, dt);
-      pt.vy *= Math.pow(0.12, dt);
+      pt.vy = pt.vy * Math.pow(0.12, dt) + 150 * dt; // ANIM-POLISH: gentle gravity arc
     }
 
     // Enforce particle cap every frame in case density/settings changed (FINISH2-ORDER #3)
@@ -29389,7 +29408,7 @@
         continue;
       }
       dn.y += dn.vy * dt;
-      dn.vy *= Math.pow(0.25, dt);
+      dn.vy *= Math.pow(0.06, dt); // ANIM-POLISH: easeOutCubic-like settle
     }
 
     // Ring & slash VFX
@@ -29410,6 +29429,11 @@
     for (var gh = dashGhosts.length - 1; gh >= 0; gh--) {
       dashGhosts[gh].life -= dt;
       if (dashGhosts[gh].life <= 0) dashGhosts.splice(gh, 1);
+    }
+    // ANIM-POLISH: death dissolve ghosts decay (render-only)
+    for (var dg = deathGhosts.length - 1; dg >= 0; dg--) {
+      deathGhosts[dg].life -= dt;
+      if (deathGhosts[dg].life <= 0) deathGhosts.splice(dg, 1);
     }
   }
 
@@ -30813,7 +30837,7 @@
       var rf = ringFxPool.items[r];
       var a = Math.max(0, rf.life / rf.maxLife);
       c.save();
-      c.globalAlpha = a;
+      c.globalAlpha = a * a * (3 - 2 * a); // ANIM-POLISH smoothstep ring fade
       c.strokeStyle = rf.color;
       c.lineWidth = rf.lineWidth * (0.4 + 0.6 * a);
       if (rf.kind === 'slash' || rf.kind === 'slash_return') {
@@ -30851,7 +30875,8 @@
     for (var tr = 0; tr < trailPool.count; tr++) {
       var tl = trailPool.items[tr];
       c.save();
-      c.globalAlpha = (tl.life / tl.maxLife) * 0.35;
+      var tlK = tl.life / tl.maxLife;
+      c.globalAlpha = tlK * tlK * 0.35; // ANIM-POLISH eased trail fade
       c.fillStyle = tl.color;
       c.beginPath();
       c.arc(tl.x, tl.y, tl.r, 0, Math.PI * 2);
@@ -30861,6 +30886,22 @@
 
     // 8) Enemies
     renderEnemies(c);
+
+    // 8a0) ANIM-POLISH: death dissolve ghosts (scale-up + ease-out fade)
+    for (var dgi = 0; dgi < deathGhosts.length; dgi++) {
+      var dgh = deathGhosts[dgi];
+      var dsp = PixelSprites.get(dgh.spKey);
+      if (!dsp) continue;
+      var dk = Math.max(0, dgh.life / dgh.maxLife);
+      var dScale = (dgh.r * 2.25) / Math.max(dsp.w, dsp.h) * (1 + (1 - dk) * 0.28);
+      c.save();
+      c.globalAlpha = dk * dk * 0.85;
+      c.translate(dgh.x, dgh.y - (1 - dk) * 7);
+      c.scale(dgh.flip < 0 ? -1 : 1, 1);
+      c.drawImage(dsp.flash || dsp.canvas, -dsp.w * dScale * 0.5, -dsp.h * dScale * 0.5,
+        dsp.w * dScale, dsp.h * dScale);
+      c.restore();
+    }
 
     // 8a) Ground strike warnings stay above the enemy layer.
     renderGroundHazards(c);
@@ -30910,7 +30951,8 @@
         var gw = Math.round(gsp.w * gst.scaleMul * 1.05);
         var gh2 = Math.round(gsp.h * gst.scaleMul * 1.05);
         c.save();
-        c.globalAlpha = 0.5 * (gst.life / gst.maxLife);
+        var gstK = gst.life / gst.maxLife;
+        c.globalAlpha = 0.5 * gstK * gstK; // ANIM-POLISH eased ghost fade
         c.translate(Math.round(gst.x), Math.round(gst.y));
         c.scale(gst.flip, 1);
         c.drawImage(gsp.canvas, -Math.round(gw * 0.5), -Math.round(gh2 * 0.56), gw, gh2);
@@ -31262,7 +31304,7 @@
     for (var pt = 0; pt < particlePool.count; pt++) {
       var part = particlePool.items[pt];
       var pa = Math.max(0, part.life / part.maxLife);
-      c.globalAlpha = pa;
+      c.globalAlpha = pa * pa * (3 - 2 * pa); // ANIM-POLISH smoothstep fade
       c.fillStyle = part.color;
       var sz = Math.max(2, Math.round(part.size * (0.45 + 0.65 * pa)));
       c.fillRect(Math.round(part.x - sz * 0.5), Math.round(part.y - sz * 0.5), sz, sz);
@@ -31275,8 +31317,11 @@
     for (var dn = 0; dn < dmgNumPool.count; dn++) {
       var dnum = dmgNumPool.items[dn];
       var da = Math.max(0, dnum.life / dnum.maxLife);
+      var dAge = 1 - da;
+      var dPop = dAge < 0.22 ? (0.6 + 0.4 * (1 - Math.pow(1 - dAge / 0.22, 3))) : 1;
       c.save();
-      c.globalAlpha = da;
+      c.globalAlpha = da < 0.45 ? da / 0.45 : 1; // ANIM-POLISH: hold, then fade
+      c.translate(dnum.x, dnum.y); c.scale(dPop, dPop); c.translate(-dnum.x, -dnum.y);
       c.font = (dnum.crit ? '800 22px ' : '800 13px ') + "'Baloo 2','ZCOOL KuaiLe',sans-serif";
       c.lineWidth = dnum.crit ? 4 : 3;
       c.strokeStyle = '#0D0805';
@@ -31294,7 +31339,8 @@
     // 15) Debut / Boss Banner (non-blocking) & Serial Codex Unlock Toast
     if (state.director.bannerTimer > 0 && state.director.bannerText && !state.director.bannerUseDom) {
       c.save();
-      var ba = Math.min(1, state.director.bannerTimer * 2.5);
+      var baRaw = Math.min(1, state.director.bannerTimer * 2.5);
+      var ba = baRaw * baRaw * (3 - 2 * baRaw); // ANIM-POLISH
       c.globalAlpha = ba;
       c.translate(W * 0.5, 162);
       c.scale(state.director.bannerScale, state.director.bannerScale);
@@ -31825,10 +31871,24 @@
 
       var sp = PixelSprites.get(spKey) || PixelSprites.get('enemy_chaser');
       var img = hitFlash ? sp.flash : sp.canvas;
+      e.__spKey = spKey;
 
       var sx = 1;
       var sy = 1;
       var bobY = 0;
+      // ANIM-POLISH: spawn-in (fade + easeOutBack scale 220ms, no pop-in) and
+      // per-enemy walk bob/squash on its own flankPhase (no lockstep).
+      var animAge = state.time - (e.__animBorn || 0);
+      var spawnK = animAge >= 0.22 ? 1 : Math.max(0, animAge / 0.22);
+      var spawnEase = 1 + 2.2 * Math.pow(spawnK - 1, 3) + 1.2 * Math.pow(spawnK - 1, 2);
+      var walkSpd = Math.min(1, Math.hypot(e.vx, e.vy) / 60 + (e.speed || 0) / 160);
+      var walkPh = state.time * (6.5 + (e.speed || 60) * 0.035) + e.flankPhase * 3.1;
+      if (e.type !== 'boss' && !e.burrowed) {
+        bobY -= Math.abs(Math.sin(walkPh)) * 2.6 * walkSpd;
+        var sq = Math.sin(walkPh * 2) * 0.045 * walkSpd;
+        sx *= 1 + sq; sy *= 1 - sq;
+      }
+      sx *= 0.55 + 0.45 * spawnEase; sy *= 0.55 + 0.45 * spawnEase;
 
       // Splitter imminent-death swell telegraph (§3)
       if (e.type === 'splitter' && !e.isMini && e.hp < e.maxHp * 0.38) {
@@ -31870,22 +31930,22 @@
       else if (e.isElite) targetScale = (r * 2.35) / sp.w;
       var dw = Math.max(12, Math.round(sp.w * targetScale * sx));
       var dh = Math.max(12, Math.round(sp.h * targetScale * sy));
-      var flipX = (p.x < e.x) && (e.type === 'dog' || e.type === 'spitter');
+      // ANIM-POLISH: flip turns through a squash (scaleX lerps), never hard-mirrors
+      var flipTarget = ((p.x < e.x) && (e.type === 'dog' || e.type === 'spitter')) ? -1 : 1;
+      e.__flip = (typeof e.__flip === 'number' ? e.__flip : 1) + (flipTarget - (e.__flip || 1)) * 0.28;
+      if (Math.abs(e.__flip) < 0.12) e.__flip = 0.12 * (flipTarget < 0 ? -1 : 1);
 
-      var drawX = Math.round(e.x);
-      var drawY = Math.round(e.y + bobY);
+      var drawX = e.x;
+      var drawY = e.y + bobY;
 
-      if (deemph) c.globalAlpha = 0.72;
-      if (flipX) {
-        c.save();
-        c.translate(drawX, drawY);
-        c.scale(-1, 1);
-        c.drawImage(img, -Math.round(dw * 0.5), -Math.round(dh * 0.5), dw, dh);
-        c.restore();
-      } else {
-        c.drawImage(img, drawX - Math.round(dw * 0.5), drawY - Math.round(dh * 0.5), dw, dh);
-      }
-      if (deemph) c.globalAlpha = 1;
+      var bodyAlpha = (deemph ? 0.72 : 1) * Math.min(1, spawnK * 1.6);
+      if (bodyAlpha < 1) c.globalAlpha = bodyAlpha;
+      c.save();
+      c.translate(drawX, drawY);
+      c.scale(e.__flip, 1);
+      c.drawImage(img, -dw * 0.5, -dh * 0.5, dw, dh);
+      c.restore();
+      if (bodyAlpha < 1) c.globalAlpha = 1;
 
       var furnace = e.snail;
       var leakOpen = furnace && e.bossPhase === 2 && furnace.move === 'open' && furnace.remaining > bossDef.openByPhase[1];
@@ -32046,7 +32106,7 @@
     var domFam = getDominantFamily();
 
     c.save();
-    c.translate(Math.round(p.x), Math.round(p.y + p.animJumpY));
+    c.translate(p.x, p.y + p.animJumpY); // ANIM-POLISH: sub-pixel, no rounding judder
 
     // Active Dash gold outline & dash_surge golden aura (ROUND51 §1-§2;
     // ROUND 5.6b: the dashing ring is now a GOLD outline — invulnerability
@@ -32227,17 +32287,29 @@
 
     // Pre-baked pixel hero sprite (scales smoothly with Giant stacks + tween squash/stretch)
     var heroSp = PixelSprites.get('hero_' + state.character) || PixelSprites.get('hero_flame');
-    var blinking = p.invuln > 0 && Math.floor(p.invuln * 24) % 2 === 0;
-    var useFlash = blinking || p.animFlash > 0.30;
+    var useFlash = p.animFlash > 0.30;
     var heroImg = useFlash ? heroSp.flash : heroSp.canvas;
     var scaleMul = p.radius / BASE_PLAYER.radius;
     var flipHero = p.faceX < -0.15 ? -1 : 1;
-    var hw = Math.round(heroSp.w * scaleMul * 1.05);
-    var hh = Math.round(heroSp.h * scaleMul * 1.05);
+    var hw = heroSp.w * scaleMul * 1.05;
+    var hh = heroSp.h * scaleMul * 1.05;
+    // ANIM-POLISH: speed-scaled walk bob + lean into movement; idle breathing.
+    var pSpd = Math.hypot(p.vx, p.vy);
+    var pSpdK = Math.min(1, pSpd / 190);
+    var walkBob = -Math.abs(Math.sin(state.time * 11)) * 3.0 * pSpdK
+      + Math.sin(state.time * 2.2) * 0.8 * (1 - pSpdK);
+    var lean = clamp(p.vx / 900, -0.09, 0.09) * flipHero;
+    var walkSq = Math.sin(state.time * 22) * 0.03 * pSpdK;
 
     c.save();
-    c.scale(p.animScaleX * flipHero, p.animScaleY);
-    c.drawImage(heroImg, -Math.round(hw * 0.5), -Math.round(hh * 0.56), hw, hh);
+    if (p.invuln > 0 && !state.dash.dashing) {
+      // soft alpha pulse instead of 24Hz hard blink
+      c.globalAlpha = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(state.time * 26));
+    }
+    c.translate(0, walkBob);
+    c.rotate(lean);
+    c.scale(p.animScaleX * flipHero * (1 + walkSq), p.animScaleY * (1 - walkSq));
+    c.drawImage(heroImg, -hw * 0.5, -hh * 0.56, hw, hh);
     c.restore();
 
     // Mounted w_bee 蜂刺轮炮 sprite + spinning barrel glow driven by heat (0->1)
@@ -34042,10 +34114,24 @@
     elEndMultSlot.dataset.finalScore = String(finalScore);
     elEndMultSlot.dataset.grade = grade;
     elEndMultSlot.innerHTML =
-      '<div class="cut22-settle-head"><span>潮汐计分 · 评级 ' + grade + (isNewBest ? ' · 新纪录!' : '') + '</span><span>' + finalScore + ' 分</span></div>' +
+      '<div class="cut22-settle-head"><span>潮汐计分 · 评级 ' + grade + (isNewBest ? ' · 新纪录!' : '') + '</span><span data-anim-count="' + finalScore + '">' + finalScore + ' 分</span></div>' +
       '<div class="cut22-settle-sub">基础 ' + baseScore + ' × 有效倍率 ' + effMult.toFixed(2) + ' × 规则 ' + ruleFactor.toFixed(2) +
       ' + 保链奖 ' + clutchScore + '（峰值 ×' + m.peakMult.toFixed(1) + ' · 极限保链 ' + m.clutchSaves + ' 次）</div>';
     elEndMultSlot.classList.remove('hidden');
+    // ANIM-POLISH: score count-up display (650ms easeOutCubic, lands exact;
+    // dataset.finalScore above stays the authoritative value from frame 0)
+    var countEl = elEndMultSlot.querySelector('[data-anim-count]');
+    if (countEl && finalScore > 0 && typeof requestAnimationFrame === 'function') {
+      var countT0 = performance.now();
+      var countStep = function (nowMs) {
+        var ck = Math.min(1, (nowMs - countT0) / 650);
+        var ce = 1 - Math.pow(1 - ck, 3);
+        countEl.textContent = Math.round(finalScore * ce) + ' 分';
+        if (ck < 1) requestAnimationFrame(countStep);
+      };
+      countEl.textContent = '0 分';
+      requestAnimationFrame(countStep);
+    }
   }
 
   function updateCurseTick(dt) {
@@ -38539,5 +38625,41 @@
   else init();
 })();
 </script>
+<style id="anim-polish-20261214">
+/* unified ease-out cubic; 120-350ms */
+@keyframes animOverlayIn { 0% { opacity: 0; transform: translateY(10px) scale(.995); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes animFadeUp { 0% { opacity: 0; transform: translateY(14px); } 100% { opacity: 1; transform: translateY(0); } }
+#start-overlay, #end-overlay, #codex-overlay, #char-detail-overlay, #revive-overlay, #share-overlay {
+  animation: animOverlayIn .28s cubic-bezier(.22,1,.36,1) both;
+}
+#art-map-overlay { opacity: 1; transition: opacity .26s cubic-bezier(.22,1,.36,1), visibility 0s linear 0s; }
+#art-map-overlay.art-map-closed { opacity: 0; transition: opacity .22s ease, visibility 0s linear .22s; }
+#art-map-slot .trifork-map-selected-bar, #art-map-enter {
+  transform: translateY(18px) scale(.98);
+  transition: opacity .26s cubic-bezier(.22,1,.36,1), transform .26s cubic-bezier(.22,1,.36,1), visibility 0s linear .26s;
+}
+#art-map-overlay.map-detail-open .trifork-map-selected-bar,
+#art-map-overlay.map-detail-open #art-map-enter {
+  transform: translateY(0) scale(1);
+  transition: opacity .26s cubic-bezier(.22,1,.36,1), transform .26s cubic-bezier(.22,1,.36,1), visibility 0s;
+}
+@keyframes g03DraftCardEnter {
+  0% { transform: translateY(26px) scale(.94); }
+  70% { transform: translateY(-2px) scale(1.012); }
+  100% { transform: translateY(0) scale(1); }
+}
+#end-panel > * { animation: animFadeUp .38s cubic-bezier(.22,1,.36,1) both; }
+#end-panel > *:nth-child(2) { animation-delay: .05s; }
+#end-panel > *:nth-child(3) { animation-delay: .10s; }
+#end-panel > *:nth-child(4) { animation-delay: .15s; }
+#end-panel > *:nth-child(5) { animation-delay: .20s; }
+#end-panel > *:nth-child(6) { animation-delay: .25s; }
+#end-panel > *:nth-child(n+7) { animation-delay: .30s; }
+@media (prefers-reduced-motion: reduce) {
+  #start-overlay, #end-overlay, #codex-overlay, #char-detail-overlay, #revive-overlay, #share-overlay,
+  #end-panel > * { animation: none; }
+  #art-map-overlay, #art-map-slot .trifork-map-selected-bar, #art-map-enter { transition: none; }
+}
+</style>
 </body>
 </html>

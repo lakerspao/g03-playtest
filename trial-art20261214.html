@@ -39616,5 +39616,126 @@
   }, 1500);
 })();
 </script>
+
+<style id="map-big-20261215">
+/* ===== Map big icons: fill real viewport height, badges ~2x, chrome de-overlapped ===== */
+#art-map-overlay {
+  position: fixed !important; inset: 0 auto auto 50% !important;
+  transform: translateX(-50%);
+  width: min(100vw, 560px); height: 100dvh; max-height: 100dvh;
+  --badge: clamp(40px, 5.9dvh, 52px);
+}
+/* row 1: back | title | reset */
+#art-map-overlay .art-map-head { top: 6px; left: 8px; right: 8px; height: 38px; }
+#art-map-back { min-height: 36px; font-size: 13.5px; padding: 0 12px; }
+#art-map-overlay .art-map-title { font-size: 16.5px; padding: 6px 14px; letter-spacing: 1px; }
+#art-map-slot .trifork-map-header { top: 6px; right: 8px; }
+#art-map-slot .trifork-reset-btn { min-height: 36px; font-size: 12.5px; padding: 0 10px; }
+/* row 2: chapter chips (left) | current layer meta (right) — same line, no overlap */
+#chapter-bar { top: 50px !important; left: 8px; right: auto; align-items: flex-start; gap: 3px; }
+#chapter-chips { gap: 5px; }
+.chapter-chip { height: 28px; font-size: 12px; padding: 0 9px; }
+#art-map-slot .trifork-map-meta {
+  top: 50px; right: 8px; font-size: 11.5px; padding: 5px 10px; line-height: 1.2;
+}
+#chapter-rule { font-size: 10.5px !important; max-width: 62vw; margin-top: 1px; }
+/* row 3: hp chip (left) | pressure chip (right) */
+#hp-chip {
+  top: 108px !important; left: 8px; transform: none;
+  font-size: 12.5px; padding: 4px 11px;
+}
+#hp-chip .hpbar { width: 64px; height: 9px; }
+#pressure-chip {
+  top: 108px !important; right: 8px !important;
+  font-size: 12.5px !important; padding: 5px 12px !important; min-height: 30px;
+}
+/* layers: 11 rows share remaining height, one screen, no scroll */
+#art-map-slot .trifork-map-layers {
+  padding: clamp(136px, 17dvh, 144px) 2px 24px !important;
+}
+#art-map-slot .trifork-layer-row { flex: 1 1 0 !important; height: auto !important; min-height: 0; gap: 0; }
+#art-map-slot .trifork-node-btn {
+  flex: 0 0 92px !important; width: 92px; max-width: 92px !important; min-width: 80px !important;
+  height: calc(var(--badge) + 20px) !important; min-height: 60px !important; max-height: none;
+  padding: 0; overflow: visible; background: transparent;
+}
+#art-map-slot .trifork-node-btn::before {
+  width: var(--badge) !important; height: var(--badge) !important;
+  margin: 0 auto 2px;
+  background-size: 100% 100%, calc(var(--badge) * 0.74) calc(var(--badge) * 0.74) !important;
+  border-width: 3px;
+}
+#art-map-slot .trifork-node-btn[data-node-type="elite"]::before,
+#art-map-slot .trifork-node-btn[data-node-type="camp"]::before,
+#art-map-slot .trifork-node-btn[data-node-type="eye"]::before {
+  width: calc(var(--badge) * 1.14) !important; height: calc(var(--badge) * 1.14) !important;
+  background-size: 100% 100%, calc(var(--badge) * 0.84) calc(var(--badge) * 0.84) !important;
+}
+/* label: type name only, one pill, never wraps/splits */
+#art-map-slot .trifork-node-top {
+  display: inline-block; font-size: 12px !important; font-weight: 800; line-height: 1.25;
+  padding: 1px 9px; border-radius: 999px; white-space: nowrap; word-break: keep-all;
+  background: rgba(6,14,26,.78); border: 1px solid rgba(232,217,180,.28);
+  text-shadow: 0 1px 3px #000;
+}
+#art-map-slot .trifork-node-sub { display: none !important; }
+.sts-badge { width: 24px; height: 24px; font-size: 13px; top: -4px; right: 14px; }
+/* gentle stagger only — big badges must not collide */
+#art-map-slot .trifork-layer-row .trifork-node-btn:nth-child(odd) { transform: translate(-4px, 0) rotate(-1deg) !important; }
+#art-map-slot .trifork-layer-row .trifork-node-btn:nth-child(even) { transform: translate(4px, 0) rotate(1deg) !important; }
+/* paths: thinner, dimmer, dots don't compete with badges */
+#trifork-map-edges path { stroke-width: 3 !important; opacity: .5; stroke-dasharray: 0.1 9 !important; }
+#map-organic-decor { opacity: .55; }
+/* selected detail: full-width horizontal bar above a full-width enter button */
+#art-map-slot .trifork-map-selected-bar {
+  left: 10px; right: 10px; bottom: 78px; min-height: 0;
+  display: block; padding: 10px 14px;
+  font-size: 15px; line-height: 1.5; text-align: center;
+  white-space: normal; word-break: keep-all; overflow-wrap: normal;
+  border-radius: 14px;
+}
+#art-map-slot .trifork-map-selected-bar b { font-size: 16.5px; color: #ffe9b0; }
+#art-map-enter {
+  left: 10px; right: 10px; width: auto; bottom: 12px; min-height: 56px;
+  font-size: 20px; letter-spacing: 3px; border-radius: 14px;
+}
+@media (max-height: 700px) {
+  #art-map-overlay { --badge: clamp(36px, 5.6dvh, 44px); }
+  #art-map-slot .trifork-map-layers { padding-top: 138px !important; }
+  #art-map-slot .trifork-node-btn { min-height: 56px !important; }
+}
+</style>
+<script id="map-big-20261215-js">
+(function () {
+  var NAMES = { combat: '战斗', elite: '精英', rest: '休整', event: '事件',
+    camp: '营地', eye: '潮眼', shop: '商人', treasure: '宝藏' };
+  var FORECAST = { combat: '打赢推进一层', elite: '打赢必掉潮汐遗物',
+    rest: '回血或锻打武器，二选一', event: '异象事件，赌一把或稳妥拿好处',
+    camp: '守夜人营地，出发点', eye: '章末决战，打通解锁下一章',
+    shop: '随机 4 件货，用晶片买武器遗物', treasure: '打开货舱得遗物' };
+  function simplify() {
+    document.querySelectorAll('#art-map-slot .trifork-node-btn').forEach(function (btn) {
+      var top = btn.querySelector('.trifork-node-top');
+      var name = NAMES[btn.dataset.nodeType];
+      if (top && name && top.textContent !== name) top.textContent = name;
+    });
+    var meta = document.querySelector('#art-map-slot .trifork-map-meta');
+    if (meta) { var mt = meta.textContent.replace('当前 ', '').replace(' / L', '/').replace(' 节点', '');
+      if (meta.textContent !== mt) meta.textContent = mt; }
+    var bar = document.querySelector('#art-map-slot .trifork-map-selected-bar');
+    var mb = window.__g03MapBridge;
+    if (bar && mb) {
+      var m = mb.get(); if (!m) return;
+      var nd = null;
+      (m.layers || []).flat().forEach(function (n) { if (n.id === m.selectedNodeId) nd = n; });
+      if (!nd) return;
+      var html = '<b>第' + nd.layer + '层 · ' + (NAMES[nd.type] || '战斗') + '</b>　' +
+        (FORECAST[nd.type] || '');
+      if (bar.innerHTML !== html) bar.innerHTML = html;
+    }
+  }
+  setInterval(simplify, 400); simplify();
+})();
+</script>
 </body>
 </html>

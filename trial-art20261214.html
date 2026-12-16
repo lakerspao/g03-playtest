@@ -39163,8 +39163,14 @@
   }
 
   // ===== 模态选择 =====
+  // 2026-12-16 用户反馈：事件点开后必须停留、自己点掉，不能迅速跳到战斗。
+  // 防穿透：面板打开后 600ms 内的点击一律吞掉（同一次触摸/连点不许点穿选项）；
+  // 面板只由玩家明确点选项或「先不选」关闭，无定时器自动关闭。
+  var modalOpenedAt = 0;
+  function modalArmed() { return Date.now() - modalOpenedAt >= 600; }
   function showModal(title, desc, choices) {
     var modal = document.getElementById('sts-modal');
+    modalOpenedAt = Date.now();
     document.getElementById('sts-title').textContent = title;
     document.getElementById('sts-desc').textContent = desc;
     var box = document.getElementById('sts-choices'); box.innerHTML = '';
@@ -39180,7 +39186,18 @@
         (c.price != null ? '<span class="sts-price">◆ ' + c.price + '</span>' : '') +
         (c.sub ? '<small>' + c.sub + '</small>' : '') + '</span>';
       if (c.wide) btn.classList.add('sts-wide');
-      btn.addEventListener('click', function () { hideModal(); c.fn(); });
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (!modalArmed()) return; // 防点击穿透/连点误选，面板停留等玩家自己点
+        hideModal(); c.fn();
+        // 选完停在地图：收起详情/进入键，下一步必须重新点节点确认，不自动跳战斗
+        // （商人买货不推进节点，保留详情方便继续进店/离开）
+        var sn = selectedNode();
+        if (!(sn && sn.type === 'shop' && !sn.cleared)) {
+          var ov = document.getElementById('art-map-overlay');
+          if (ov) ov.classList.remove('map-detail-open');
+        }
+      });
       box.appendChild(btn);
     });
     modal.classList.add('show');
@@ -39384,7 +39401,13 @@
       modal.innerHTML = '<div id="sts-card"><div id="sts-title"></div><div id="sts-desc"></div>' +
         '<div id="sts-choices"></div><button id="sts-cancel" type="button">先不选，回去看地图</button></div>';
       ov.appendChild(modal);
-      document.getElementById('sts-cancel').addEventListener('click', hideModal);
+      document.getElementById('sts-cancel').addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (!modalArmed()) return; // 防穿透：打开瞬间不许被同一次触摸点掉
+        hideModal();
+      });
+      // 面板内点击不许冒泡到地图层（防详情条被误收起/误触其他按钮）
+      modal.addEventListener('click', function (ev) { ev.stopPropagation(); });
       var pchip = document.createElement('button');
       pchip.id = 'pressure-chip'; pchip.type = 'button';
       pchip.style.cssText = 'position:absolute;top:148px;right:8px;z-index:6;border-radius:999px;' +
@@ -39427,9 +39450,39 @@
         openNodeModal(node);
       }
     }, true);
+    // 2026-12-16 用户定版：点事件/休整/宝藏/商人节点直接打开面板并停留，
+    // 玩家自己点选项或「先不选」才关闭，绝不自动跳进战斗。
+    // capture 阶段先记下节点，等节点自身 click 完成选中后再开面板。
+    document.addEventListener('click', function (ev) {
+      if (!ev.isTrusted) return;
+      var btn = ev.target.closest && ev.target.closest('.trifork-node-btn.is-selectable');
+      if (!btn) return;
+      var t = btn.dataset.nodeType;
+      if (['rest', 'event', 'treasure', 'shop'].indexOf(t) < 0) return;
+      var nodeId = btn.dataset.nodeId;
+      setTimeout(function () {
+        var mb = mapBridge(); if (!mb) return;
+        var m = mb.get(); if (!m) return;
+        var node = null;
+        (m.layers || []).flat().forEach(function (nd) { if (nd.id === nodeId) node = nd; });
+        if (node && !node.cleared && m.selectedNodeId === nodeId) openNodeModal(node);
+      }, 60);
+    }, true);
     setInterval(function () {
       applyGuarantees();
       renderChip();
+      // 进入键按节点类型改名：非战斗节点不许写「进入战斗」误导玩家
+      var enterBtn = document.getElementById('art-map-enter');
+      if (enterBtn) {
+        var sn = selectedNode();
+        var label = !sn ? '进入战斗'
+          : sn.type === 'event' ? '进入事件'
+          : sn.type === 'rest' ? '进入休整'
+          : sn.type === 'shop' ? '进入小铺'
+          : sn.type === 'treasure' ? '打开宝藏'
+          : '进入战斗';
+        if (enterBtn.textContent !== label) enterBtn.textContent = label;
+      }
       var pc = document.getElementById('pressure-chip');
       if (pc) { var pp = pressure();
         pc.textContent = '🌊潮压 ' + pp.current + '/' + pp.unlocked + (pp.curses.length ? ' ☠' + pp.curses.length : ''); }

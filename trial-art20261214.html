@@ -10467,6 +10467,7 @@
   var META_KEY = 'g03_meta_v1';
   var CODEX_LEGACY_KEY = 'g03_codex_v1';
   var PROFILE_KEY = 'g03_profile_v1';
+  var STYLE_RECORD_KEY = 'g03_style_record_v1';
   var ONBOARDING_KEY = 'g03_onboarding_v1_seen'; // ROUND54: account-level first-entry onboarding flag
   var DODGE_BANK_ADD = 10;
   var DODGE_BANK_MAX = 30;
@@ -10529,6 +10530,16 @@
       terrainP0: terrainOn
     };
   })();
+
+  var chapterBalancePreview = (function () {
+    var qs = window.location ? window.location.search : '';
+    return !/[?&](?:golden=1|flags=0)(?:&|$)/i.test(qs) && resolveTrialFlag(qs, ['chapterBalance'], true); // 2026-12-16 merged trial: balance R3 default ON (?chapterBalance=0 to disable)
+  })();
+  var CHAPTER_ENEMY_ATTACK_MUL = {
+    flame: [0.70, 0.65, 1.28],
+    gale:  [0.57, 0.50, 0.99],
+    maul:  [0.48, 0.47, 0.71]
+  };
 
   // Staging Terrain P0 options (per-type toggles / fixed template; strictly inactive when featureFlags.terrainP0 === false)
   var terrainP0Options = (function () {
@@ -10892,6 +10903,12 @@
     flank_surge:   { id: 'flank_surge',   name: '侧翼奔袭潮', enemyType: 'runner',  packSize: 5, xpMul: 1.16, color: '#FF9E3C' },
     barrage_skirm: { id: 'barrage_skirm', name: '织弹散兵阵', enemyType: 'spitter', packSize: 4, xpMul: 1.18, color: '#C88CFF' },
     iron_phalanx:  { id: 'iron_phalanx',  name: '重甲推进阵', enemyType: 'chaser',  packSize: 6, xpMul: 1.14, color: '#3CF0B0' }
+  };
+
+  var CUT22_TRIFORK_ROUTE_TUNING = {
+    bounty:  { baseDensityMul: 1.00 },
+    trench:  { baseDensityMul: 0.94, matchExtraBulletSpeedMul: 1.00, enemyHpMul: 0.95, enemyAttackMul: 0.81 },
+    bastion: { baseDensityMul: 1.06, baseSupplyDropChance: 0.015, matchSupplyDropChance: 0.055, eliteSupplyDropChance: 0.25, enemyAttackMul: 1.25 }
   };
 
   var CUT22_TRIFORK_DEFAULT_PARAMS = {
@@ -14451,12 +14468,7 @@
     if (typeof rawObj.lossStreak === 'number' && isFinite(rawObj.lossStreak) && rawObj.lossStreak >= 0) {
       base.lossStreak = Math.min(99, Math.floor(rawObj.lossStreak));
     }
-    if (rawObj.styleRecord && typeof rawObj.styleRecord === 'object') {
-      var sr = rawObj.styleRecord;
-      if (typeof sr.bestScore === 'number' && isFinite(sr.bestScore) && sr.bestScore >= 0) base.styleRecord.bestScore = Math.floor(sr.bestScore);
-      if (typeof sr.bestPeakMult === 'number' && isFinite(sr.bestPeakMult) && sr.bestPeakMult >= 1) base.styleRecord.bestPeakMult = Number(sr.bestPeakMult.toFixed(2));
-      if (typeof sr.totalClutchSaves === 'number' && isFinite(sr.totalClutchSaves) && sr.totalClutchSaves >= 0) base.styleRecord.totalClutchSaves = Math.floor(sr.totalClutchSaves);
-    }
+    mergeStyleRecord(base.styleRecord, rawObj.styleRecord);
     if (getWeeklyApi() && rawObj.weekly && typeof rawObj.weekly === 'object') {
       base.weekly = getWeeklyApi().normalizeRecord(rawObj.weekly);
     }
@@ -14473,6 +14485,34 @@
     if (rawObj.codex && typeof rawObj.codex === 'object') preserveUnknownFields(base.codex, rawObj.codex);
     preserveUnknownFields(base, rawObj);
     return base;
+  }
+
+  function mergeStyleRecord(record, saved) {
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+    if (Number.isFinite(saved.bestScore)) {
+      record.bestScore = Math.max(record.bestScore, Math.floor(saved.bestScore));
+    }
+    if (Number.isFinite(saved.bestPeakMult)) {
+      record.bestPeakMult = Math.max(record.bestPeakMult, Number(saved.bestPeakMult.toFixed(2)));
+    }
+    if (Number.isFinite(saved.totalClutchSaves)) {
+      record.totalClutchSaves = Math.max(record.totalClutchSaves, Math.floor(saved.totalClutchSaves));
+    }
+  }
+
+  function syncStyleRecord(record) {
+    // Older builds replace the whole profile; they leave this key on the same origin alone.
+    try {
+      var raw = window.localStorage.getItem(STYLE_RECORD_KEY);
+      if (raw) {
+        try { mergeStyleRecord(record, JSON.parse(raw)); } catch (e) {}
+      }
+      var hasProgress = record.bestScore > 0 || record.bestPeakMult > 1 || record.totalClutchSaves > 0;
+      var encoded = JSON.stringify(record);
+      if ((raw !== null || hasProgress) && raw !== encoded) {
+        window.localStorage.setItem(STYLE_RECORD_KEY, encoded);
+      }
+    } catch (e) {}
   }
 
   // CUT22 P0-C1: explicitly track profile load outcome so corrupt/unreadable saves are NEVER auto-overwritten
@@ -14507,6 +14547,7 @@
           return createEmptyProfile();
         }
         prof = normalizeProfile(parsed);
+        syncStyleRecord(prof.styleRecord);
         profileLoadState.status = 'ok';
         profileLoadState.writeLocked = false;
         profileLoadState.error = null;
@@ -14559,6 +14600,7 @@
     }
     var target = prof || profile;
     try {
+      syncStyleRecord(target.styleRecord);
       var toSave = target;
       if (target && typeof target.dodgeBank === 'number' && target.dodgeBank > DODGE_BANK_MAX) {
         toSave = Object.assign({}, target, { dodgeBank: DODGE_BANK_MAX });
@@ -14571,6 +14613,13 @@
     } catch (e) {
       return false;
     }
+  }
+
+  function clearProfileStorage() {
+    window.localStorage.removeItem(STYLE_RECORD_KEY);
+    window.localStorage.removeItem(PROFILE_KEY);
+    window.localStorage.removeItem(META_KEY);
+    window.localStorage.removeItem(CODEX_LEGACY_KEY);
   }
 
   var profile = loadProfile();
@@ -17722,12 +17771,13 @@
     var c22 = state.cut22;
     var tp = CUT22_TIDE_PHASES[c22.tideId] || CUT22_TIDE_PHASES.surge;
     var rt = CUT22_FORK_ROUTES[c22.routeId] || CUT22_FORK_ROUTES.bounty;
+    var tuning = featureFlags.cut22Trifork ? CUT22_TRIFORK_ROUTE_TUNING[rt.id] : null;
     var matched = (rt.favTide === tp.id);
-    var enemySpeedMul = tp.enemySpeedMul * (matched && rt.matchExtraEnemySpeedMul ? rt.matchExtraEnemySpeedMul : 1.0);
-    var enemyHpMul = tp.enemyHpMul * (matched && rt.matchExtraEnemyHpMul ? rt.matchExtraEnemyHpMul : 1.0);
-    var enemyBulletSpeedMul = tp.enemyBulletSpeedMul * (matched && rt.matchExtraBulletSpeedMul ? rt.matchExtraBulletSpeedMul : 1.0);
+    var enemySpeedMul = tp.enemySpeedMul * (matched ? (rt.matchExtraEnemySpeedMul || 1) : 1) * (tuning?.enemySpeedMul ?? 1);
+    var enemyHpMul = tp.enemyHpMul * (matched ? (rt.matchExtraEnemyHpMul || 1) : 1) * (tuning?.enemyHpMul ?? 1);
+    var enemyBulletSpeedMul = tp.enemyBulletSpeedMul * (matched ? (tuning?.matchExtraBulletSpeedMul ?? rt.matchExtraBulletSpeedMul ?? 1) : 1);
     var enemyFireCdMul = tp.enemyFireCdMul;
-    var densityMul = rt.baseDensityMul;
+    var densityMul = tuning?.baseDensityMul ?? rt.baseDensityMul;
     var xpDropMul = matched ? rt.matchXpMul : rt.baseXpMul;
     // CUT22 Map Greybox × Fork Route linkage: flooded lowland makes Trench cheaper/more rewarding
     if (featureFlags.cut22MapGreybox && c22.map && c22.map.lowland && c22.map.lowland.enabled && c22.map.lowland.phase === 'flooded' && rt.id === 'trench') {
@@ -17737,8 +17787,9 @@
     if (featureFlags.cut22Trifork && c22.trifork) {
       var tf = c22.trifork;
       if (tf.activeNodeType === 'combat') {
+        var formation = CUT22_TRIFORK_COMBAT_FORMATIONS[tf.activeFeatureId];
         densityMul = Number((densityMul * (CUT22_TRIFORK_PARAMS.combat.densityMul || 1.12)).toFixed(3));
-        xpDropMul = Number((xpDropMul * (CUT22_TRIFORK_PARAMS.combat.xpBonusMul || 1.15)).toFixed(3));
+        xpDropMul = Number((xpDropMul * (formation?.xpMul ?? CUT22_TRIFORK_PARAMS.combat.xpBonusMul)).toFixed(3));
       } else if (tf.activeNodeType === 'rest' && state.time < (CUT22_TRIFORK_PARAMS.rest.earlyWindowSec || 60)) {
         densityMul = Number((densityMul * (CUT22_TRIFORK_PARAMS.rest.earlyDensityMul || 0.78)).toFixed(3));
       } else if (tf.activeNodeType === 'event' && tf.eventRiskPactActive) {
@@ -17748,7 +17799,10 @@
       }
     }
     var eliteCadenceMul = (matched && rt.matchEliteCadenceMul) ? rt.matchEliteCadenceMul : 1.0;
-    var supplyChance = matched && rt.matchSupplyDropChance ? rt.matchSupplyDropChance : (rt.baseSupplyDropChance || 0);
+    var supplyChance = matched
+      ? (tuning?.matchSupplyDropChance ?? rt.matchSupplyDropChance)
+      : undefined;
+    supplyChance = supplyChance ?? tuning?.baseSupplyDropChance ?? rt.baseSupplyDropChance ?? 0;
     return {
       tideId: tp.id,
       tideName: tp.name,
@@ -17763,7 +17817,8 @@
       densityMul: densityMul,
       xpDropMul: xpDropMul,
       eliteCadenceMul: eliteCadenceMul,
-      supplyDropChance: supplyChance
+      supplyDropChance: supplyChance,
+      eliteSupplyDropChance: tuning?.eliteSupplyDropChance ?? 0.50
     };
   }
 
@@ -17931,16 +17986,17 @@
       if (whole > 0) {
         c22.xpBonusAccum -= whole;
         c22.xpBonusGranted += whole;
-        for (var k = 0; k < Math.min(3, whole); k++) {
+        var crystals = Math.min(3, whole);
+        for (var k = 0; k < crystals; k++) {
           var ox = ((c22.xpBonusGranted + k) % 3 - 1) * 9;
           var oy = (((c22.xpBonusGranted + k) >> 1) % 3 - 1) * 9;
-          spawnGem(ex + ox, ey + oy, 1, 'xp');
+          spawnGem(ex + ox, ey + oy, featureFlags.cut22Trifork && k === 0 ? whole - crystals + 1 : 1, 'xp');
         }
       }
     }
     // Bastion route environment supply crystal drop (deterministic cadence, zero simRng drift)
     if (mods.supplyDropChance > 0) {
-      c22.supplyDropCounter += (etype === 'elite' ? 0.50 : mods.supplyDropChance);
+      c22.supplyDropCounter += (etype === 'elite' ? mods.eliteSupplyDropChance : mods.supplyDropChance);
       if (c22.supplyDropCounter >= 1.0) {
         c22.supplyDropCounter -= 1.0;
         c22.supplyDrops++;
@@ -19460,11 +19516,13 @@
 
       // Assign distinct route lanes & varied tide phases so each layer presents genuine route × tide tradeoffs
       var layerNodes = [];
-      var layerBaseTideIdx = (lyr - 1 + Math.floor(rng() * 3)) % 3;
+      var tideRoll = (lyr - 1 + Math.floor(rng() * 3)) % 3;
+      // Reverse the tide rotation against the route lanes, with exactly one favored lane.
+      var favoredCol = nodeCount === 3 ? (2 * tideRoll) % 3 : tideRoll % 2;
       for (var col = 0; col < nodeCount; col++) {
         var routeId = CUT22_ROUTE_IDS[col % 3];
-        // Mix favored & unfavored tide phases across branches so route yield flips visibly across nodes
-        var tideId = CUT22_TIDE_SEQUENCE[(layerBaseTideIdx + col) % 3];
+        var tideIdx = nodeCount === 3 ? (2 * favoredCol - col + 3) % 3 : (col === favoredCol ? col : 2);
+        var tideId = CUT22_TIDE_SEQUENCE[tideIdx];
         var nType = chosenTypes[col];
         var feat = assignNodeFeature(nType, routeId, rng);
         layerNodes.push({
@@ -19510,24 +19568,7 @@
         } else if (nxtL.length === 2) {
           curL[ci].nextIds = [nxtL[0].id, nxtL[1].id];
         } else {
-          // 3 nodes in next layer: center connects to all 3, outer nodes connect to self + center + opposite or 2-3 branches
-          var edgeSet = [];
-          edgeSet.push(nxtL[ci % nxtL.length].id);
-          edgeSet.push(nxtL[1].id);
-          var altIdx = (ci === 1) ? 0 : (ci === 0 ? 2 : 0);
-          if (ci === 1) {
-            edgeSet = [nxtL[0].id, nxtL[1].id, nxtL[2].id];
-          } else {
-            // Ensure >= 2 reachable choices from every node (and 3 when center)
-            var extraIdx = (ci === 0) ? 2 : 0;
-            if (rng() < 0.45 && edgeSet.indexOf(nxtL[extraIdx].id) < 0) edgeSet.push(nxtL[extraIdx].id);
-          }
-          // Deduplicate while keeping order
-          var dedup = [];
-          for (var ei = 0; ei < edgeSet.length; ei++) {
-            if (dedup.indexOf(edgeSet[ei]) < 0) dedup.push(edgeSet[ei]);
-          }
-          curL[ci].nextIds = dedup;
+          curL[ci].nextIds = nxtL.map(function (n) { return n.id; });
         }
       }
       // Safety invariant: every node in nxtL must have at least one incoming edge
@@ -19649,6 +19690,30 @@
     return triforkMapCache;
   }
 
+  function cancelTriforkPromise(map, reason, selectedNodeId) {
+    if (!Array.isArray(map.fulfillmentHistory)) map.fulfillmentHistory = [];
+    map.fulfillmentHistory.push({
+      status: 'cancelled',
+      reason: reason,
+      fromNodeId: map.currentNodeId,
+      selectedNodeId: selectedNodeId,
+      promised: map.promisedForecast
+    });
+    map.promisedForecast = null;
+  }
+
+  function validateTriforkPromise(map, selectedNodeId) {
+    var promise = map.promisedForecast;
+    if (!promise) return;
+    var reachable = getTriforkReachableNextNodes(map, map.currentNodeId);
+    if ((promise.fromNodeId && promise.fromNodeId !== map.currentNodeId) ||
+        !reachable.some(function (node) { return node.id === promise.nodeId; })) {
+      cancelTriforkPromise(map, 'unreachable', selectedNodeId);
+    } else if (promise.nodeId !== selectedNodeId) {
+      cancelTriforkPromise(map, 'route_changed', selectedNodeId);
+    }
+  }
+
   function selectTriforkNode(nodeId) {
     if (!featureFlags.cut22Trifork) return false;
     var m = getTriforkMap();
@@ -19659,8 +19724,8 @@
       if (reachable[i].id === nodeId) { found = reachable[i]; break; }
     }
     if (!found) return false;
+    validateTriforkPromise(m, found.id);
     m.selectedNodeId = found.id;
-    state.cut22.routeId = found.routeId;
     saveTriforkMap();
     if (typeof syncTriforkUi === 'function') syncTriforkUi();
     return true;
@@ -19688,8 +19753,12 @@
     var c22 = state.cut22;
     var tf = c22.trifork;
     var m = getTriforkMap();
+    var savedSelection = m && m.selectedNodeId;
     var node = getActiveTriforkNode();
     if (!m || !node) return;
+    var savedPromise = m.promisedForecast;
+    validateTriforkPromise(m, node.id);
+    if (savedSelection !== m.selectedNodeId || savedPromise !== m.promisedForecast) saveTriforkMap();
 
     tf.activeNodeId = node.id;
     tf.activeLayer = node.layer;
@@ -19710,7 +19779,7 @@
 
     tf.combatBurstTimer = CUT22_TRIFORK_PARAMS.combat.burstFirstAtSec || 12;
     tf.combatBurstsFired = 0;
-    tf.eliteSpawnTimer = CUT22_TRIFORK_PARAMS.elite.earlyEliteAtSec || 18;
+    tf.eliteSpawnTimer = 0;
     tf.eliteAffixSpawns = 0;
     tf.eliteAffixKills = 0;
     tf.eliteBarrageCount = 0;
@@ -19747,6 +19816,12 @@
     var tp = CUT22_TIDE_PHASES[node.tideId] || CUT22_TIDE_PHASES.surge;
     c22.activeRuleText = tp.ruleText;
     c22.routeSynergyActive = (CUT22_FORK_ROUTES[node.routeId].favTide === node.tideId);
+    tf.eliteSpawnTimer = (CUT22_TRIFORK_PARAMS.elite.earlyEliteAtSec || 18) * getCut22EliteCadenceMul();
+  }
+
+  function getCut22EliteCadenceMul() {
+    var route = CUT22_FORK_ROUTES[state.cut22.routeId] || CUT22_FORK_ROUTES.bounty;
+    return route.favTide === state.cut22.tideId ? (route.matchEliteCadenceMul || 1) : 1;
   }
 
   function spawnTriforkCombatFormation(tf, isPity) {
@@ -19754,13 +19829,18 @@
     var count = form.packSize || 5;
     var rng = createTriforkRng((state.seed ^ Math.floor(state.time * 100) ^ (tf.combatBurstsFired * 97)) >>> 0);
     var side = Math.floor(rng() * 4);
+    var spawned = false;
     for (var i = 0; i < count; i++) {
       var angle = (side * Math.PI * 0.5) + ((i - (count - 1) * 0.5) * 0.22);
       var sx = clamp(state.player.x + Math.cos(angle) * 240, 22, W - 22);
       var sy = clamp(state.player.y + Math.sin(angle) * 240, 88, H - 24);
       var e = spawnEnemyImmediate(form.enemyType, sx, sy, { forceCap: false });
-      if (e) e.triforkTag = form.id;
+      if (e) {
+        e.triforkTag = form.id;
+        spawned = true;
+      }
     }
+    if (!spawned) return;
     tf.combatBurstsFired++;
     tf.featureTriggered = true;
     tf.featureTriggerCount++;
@@ -19883,14 +19963,10 @@
       draftIndex: (typeof draftIndex === 'number') ? draftIndex : -1,
       committedAtSec: Number((state.time || 0).toFixed(2))
     };
+    rec.fromNodeId = tf.activeNodeId;
     tf.runForecastPick = rec;
     tf.forecastCommitted = true;
     tf.forecastSource = rec.source;
-    var m = getTriforkMap();
-    if (m) {
-      m.promisedForecast = Object.assign({}, rec);
-      saveTriforkMap();
-    }
     if (typeof syncTriforkUi === 'function') syncTriforkUi();
     return rec;
   }
@@ -19937,13 +20013,14 @@
         tf.combatBurstTimer = CUT22_TRIFORK_PARAMS.combat.burstIntervalSec || 26;
       }
     } else if (tf.activeNodeType === 'elite') {
+      var cadence = getCut22EliteCadenceMul();
       tf.eliteSpawnTimer -= dt;
       if (tf.eliteSpawnTimer <= 0) {
         spawnTriforkAffixedElite(tf, false);
-        tf.eliteSpawnTimer = CUT22_TRIFORK_PARAMS.elite.repeatEliteIntervalSec || 42;
-      } else if (!tf.featureTriggered && t >= (CUT22_TRIFORK_PARAMS.elite.pityTriggerSec || 20)) {
+        tf.eliteSpawnTimer = (CUT22_TRIFORK_PARAMS.elite.repeatEliteIntervalSec || 42) * cadence;
+      } else if (!tf.featureTriggered && t >= (CUT22_TRIFORK_PARAMS.elite.pityTriggerSec || 20) * cadence) {
         spawnTriforkAffixedElite(tf, true);
-        tf.eliteSpawnTimer = CUT22_TRIFORK_PARAMS.elite.repeatEliteIntervalSec || 42;
+        tf.eliteSpawnTimer = (CUT22_TRIFORK_PARAMS.elite.repeatEliteIntervalSec || 42) * cadence;
       }
       // Update barrage_caster affixed elites' radial volley
       for (var ei = 0; ei < enemyPool.count; ei++) {
@@ -20045,12 +20122,14 @@
         if (bk.claimed || bk.life <= 0) tf.restBeacons.splice(bki, 1);
       }
     } else if (tf.activeNodeType === 'eye') {
+      var eyeCadence = getCut22EliteCadenceMul();
       tf.eliteSpawnTimer -= dt;
-      if (tf.eliteSpawnTimer <= 0 || (!tf.featureTriggered && t >= 20)) {
+      var eyePity = !tf.featureTriggered && t >= 20 * eyeCadence;
+      if (tf.eliteSpawnTimer <= 0 || eyePity) {
         tf.activeFeatureId = 'swift_vanguard';
-        spawnTriforkAffixedElite(tf, !tf.featureTriggered && t >= 20);
+        spawnTriforkAffixedElite(tf, eyePity);
         tf.activeFeatureId = 'eye_convergence';
-        tf.eliteSpawnTimer = 38;
+        tf.eliteSpawnTimer = 38 * eyeCadence;
       }
     }
 
@@ -20160,7 +20239,7 @@
   // =========================================================================
   // CUT22 TRIFORK RUNTIME — SEGMENT 3: DRAFT FORECAST EMBEDDING & SETTLEMENT
   // =========================================================================
-  function buildTriforkDraftForecastBindings(cardCount) {
+  function buildTriforkDraftForecastBindings(cardCount, selectable) {
     var tf = state.cut22.trifork;
     tf.draftForecastBindings = [];
     if (!featureFlags.cut22Trifork) return [];
@@ -20168,18 +20247,24 @@
     if (!m) return [];
     var reachable = getTriforkReachableNextNodes(m, tf.activeNodeId);
     if (!reachable.length) return [];
+    var slots = [];
+    for (var slot = 0; slot < cardCount; slot++) {
+      if (!selectable || selectable[slot]) slots.push(slot);
+    }
+    var choosable = slots.length >= 3 && new Set(reachable.map(function (node) { return node.routeId; })).size === 3;
     var rot = (state.drafts || 0) % reachable.length;
-    for (var i = 0; i < cardCount; i++) {
+    for (var i = 0; i < Math.min(slots.length, reachable.length); i++) {
       var nd = reachable[(i + rot) % reachable.length];
-      tf.draftForecastBindings.push({
+      tf.draftForecastBindings[slots[i]] = {
         nodeId: nd.id,
         layer: nd.layer,
         type: nd.type,
         routeId: nd.routeId,
         tideId: nd.tideId,
         featureId: nd.featureId,
-        featureName: nd.featureName
-      });
+        featureName: nd.featureName,
+        choosable: choosable
+      };
     }
     return tf.draftForecastBindings;
   }
@@ -20191,7 +20276,7 @@
     var tp = CUT22_TIDE_PHASES[binding.tideId] || CUT22_TIDE_PHASES.surge;
     var syn = (rt.favTide === tp.id);
     return '<div class="card-trifork-forecast" data-trifork-node="' + binding.nodeId + '" data-trifork-type="' + binding.type + '" data-trifork-route="' + binding.routeId + '" data-trifork-tide="' + binding.tideId + '" style="--tf-color:' + nt.color + ';">' +
-      '<span class="tf-fc-tag">下层预告 L' + binding.layer + '</span>' +
+      '<span class="tf-fc-tag">' + (binding.choosable ? '下层可选 L' : '下层预览 L') + binding.layer + '</span>' +
       '<span class="tf-fc-node" style="color:' + nt.color + ';">' + nt.name + '</span>' +
       '<span class="tf-fc-route">' + rt.shortName + '</span>' +
       '<span class="tf-fc-tide" style="color:' + tp.color + ';">' + tp.name + (syn ? '★顺潮' : '') + '</span>' +
@@ -20212,7 +20297,7 @@
 
     // 2) Evaluate forecast fulfillment for the node that was just played
     var fulfillRec = null;
-    if (tf.incomingPromise && tf.incomingPromise.nodeId === tf.activeNodeId) {
+    if (tf.incomingPromise) {
       var p = tf.incomingPromise;
       var checks = {
         nodeIdMatch: tf.activeNodeId === p.nodeId,
@@ -20224,6 +20309,8 @@
       };
       var matched = checks.nodeIdMatch && checks.typeMatch && checks.routeMatch && checks.tideMatch && checks.featureMatch && checks.featureTriggered;
       fulfillRec = {
+        status: matched ? 'fulfilled' : 'mismatch',
+        outcome: outcome,
         runNumber: (m.runHistory ? m.runHistory.length : 0) + 1,
         nodeId: tf.activeNodeId,
         layer: tf.activeLayer,
@@ -20278,16 +20365,12 @@
       var nextReachable = getTriforkReachableNextNodes(m, activeNode.id);
       if (nextReachable.length > 0) {
         var nextPickId = nextReachable[0].id;
-        if (tf.runForecastPick) {
-          for (var ni = 0; ni < nextReachable.length; ni++) {
-            if (nextReachable[ni].id === tf.runForecastPick.nodeId) {
-              nextPickId = nextReachable[ni].id;
-              break;
-            }
-          }
-          m.promisedForecast = Object.assign({}, tf.runForecastPick);
-        } else {
-          m.promisedForecast = null;
+        var pending = tf.runForecastPick;
+        m.promisedForecast = null;
+        if (pending && pending.fromNodeId === activeNode.id &&
+            nextReachable.some(function (node) { return node.id === pending.nodeId; })) {
+          m.promisedForecast = Object.assign({}, pending);
+          nextPickId = pending.nodeId;
         }
         m.selectedNodeId = nextPickId;
         var nextNd = getTriforkNode(m, nextPickId);
@@ -20313,7 +20396,7 @@
       level: state.level,
       time: Number(state.time.toFixed(2)),
       advanced: advanced,
-      forecastCommitted: tf.runForecastPick ? Object.assign({}, tf.runForecastPick) : null
+      forecastCommitted: advanced && m.promisedForecast ? Object.assign({}, m.promisedForecast) : null
     });
 
     saveTriforkMap();
@@ -20564,7 +20647,7 @@
       var nnt = CUT22_TRIFORK_NODE_TYPES[tf.runForecastPick.type] || CUT22_TRIFORK_NODE_TYPES.combat;
       var nrt = CUT22_FORK_ROUTES[tf.runForecastPick.routeId] || CUT22_FORK_ROUTES.bounty;
       var ntp = CUT22_TIDE_PHASES[tf.runForecastPick.tideId] || CUT22_TIDE_PHASES.surge;
-      nextHtml = '<div>下层预告锁定（来源 ' + tf.runForecastPick.source + '）：<b>L' + tf.runForecastPick.layer + ' · ' + nnt.name + ' · ' + nrt.name + ' · ' + ntp.name + '（' + tf.runForecastPick.featureName + '）</b></div>';
+      nextHtml = '<div>' + (advanced ? '下层预告锁定' : '下层预告待通关') + '（来源 ' + tf.runForecastPick.source + '）：<b>L' + tf.runForecastPick.layer + ' · ' + nnt.name + ' · ' + nrt.name + ' · ' + ntp.name + '（' + tf.runForecastPick.featureName + '）</b></div>';
     }
     elEndTriforkSlot.innerHTML =
       '<div><b>潮汐图进度</b>：L' + tf.activeLayer + ' ' + nt.name + '（' + tf.activeFeatureName + '）— ' +
@@ -22281,6 +22364,10 @@
       // 5.6 cal-A: cap 0.35 -> 0.60 — same lift as Run 2 (elite-event draft
       // + first-band XP) floated both Run 3 groups to 90%.
       hpMul *= 1 + Math.min(0.60, (state.time - 90) / 90 * 0.60);
+    }
+    if (chapterBalancePreview && state.runIndex === 2 && state.character === 'gale' &&
+        !state.daily.active && !state.weekly.active && type !== 'elite' && type !== 'boss') {
+      hpMul *= 0.93;
     }
     // Round 5.1 calibration (coordinator, enemy-only knob): the dash round's two
     // pool buffs count toward family stacks, so bots incidentally reach family
@@ -25620,6 +25707,21 @@
     }
   }
 
+  function hurtPlayerFromEnemy(amount, isProjectile) {
+    var tuning = featureFlags.cut22Trifork ? CUT22_TRIFORK_ROUTE_TUNING[state.cut22.routeId] : null;
+    var mul = tuning?.enemyAttackMul ?? 1;
+    if (chapterBalancePreview && !state.daily.active && !state.weekly.active) {
+      if (isProjectile && state.character === 'flame' && state.runIndex === 3 && state.time >= 130) {
+        mul *= 1.20;
+      } else {
+        mul *= isProjectile && state.character === 'maul' && state.runIndex === 2 && state.time >= 159
+          ? 0.35
+          : (CHAPTER_ENEMY_ATTACK_MUL[state.character]?.[state.runIndex - 1] ?? 1);
+      }
+    }
+    return hurtPlayer(mul === 1 ? amount : Math.max(1, Math.round(amount * mul)));
+  }
+
   function hurtPlayer(amount) {
     if (state.phase !== 'playing') return;
     // ROUND 5.7/5.8 rule 'greed': all enemy-sourced damage +20% (daily rule or run mutator)
@@ -26536,6 +26638,128 @@
     return true;
   }
 
+  function initDraftGuardForCards(cardCount) {
+    initDraftGuardUi();
+    var openedNow = performance.now();
+    var totalAnimDur = DRAFT_GUARD.enterAnimMs + Math.max(0, cardCount - 1) * DRAFT_GUARD.enterStaggerMs;
+    draftGuard.active = true;
+    draftGuard.openedAtMs = openedNow;
+    draftGuard.expectedAnimEndMs = openedNow + totalAnimDur;
+    draftGuard.animEndAtMs = 0;
+    draftGuard.animDone = false;
+    draftGuard.animRafReady = false;
+    draftGuard.animPendingCount = cardCount;
+    draftGuard.fallbackFrameSeq = 0;
+    draftGuard.fallbackSamples = [];
+    draftGuard.clickableAtMs = Math.max(openedNow + DRAFT_GUARD.armDelayMs, draftGuard.expectedAnimEndMs);
+    draftGuard.armedPressCard = null;
+    draftGuard.cardEls = [];
+    draftGuard.ringCircles = [];
+  }
+
+  function attachGuardedDraftCard(btn, bodyHtml, idx, isRecycled) {
+    var cards = draftGuard.cardEls;
+    btn.classList.add('draft-card-arming', 'draft-card-entering');
+    btn.dataset.index = String(idx);
+    btn.dataset.selectable = isRecycled ? 'false' : 'true';
+    btn.dataset.armed = 'false';
+    btn.setAttribute('aria-disabled', 'true');
+    btn.style.animationDuration = DRAFT_GUARD.enterAnimMs + 'ms';
+    btn.style.animationDelay = (idx * DRAFT_GUARD.enterStaggerMs) + 'ms';
+    btn.innerHTML = bodyHtml +
+      '<span class="card-arm-ring-badge" data-visible="true" data-progress="0" data-remaining-ms="' + DRAFT_GUARD.armDelayMs + '" aria-hidden="true">' +
+        '<span class="draft-arm-ring">' +
+          '<svg viewBox="0 0 36 36">' +
+            '<circle class="draft-arm-ring-track" cx="18" cy="18" r="14"></circle>' +
+            '<circle class="draft-arm-ring-progress" cx="18" cy="18" r="14" stroke-dasharray="' + DRAFT_RING_CIRCUMFERENCE.toFixed(2) + '" stroke-dashoffset="0"></circle>' +
+          '</svg>' +
+        '</span>' +
+      '</span>';
+
+    var animCompletedForCard = false;
+    btn.dataset.enterAnimDone = 'false';
+    var onCardEnterAnimComplete = function (ev) {
+      if (animCompletedForCard || !ev || ev.animationName !== 'g03DraftCardEnter') return;
+      animCompletedForCard = true;
+      btn.dataset.enterAnimDone = 'true';
+      btn.classList.remove('draft-card-entering');
+      if (!draftGuard.active || draftGuard.cardEls !== cards) return;
+      draftGuard.animPendingCount = Math.max(0, draftGuard.animPendingCount - 1);
+      if (draftGuard.animPendingCount === 0 && !draftGuard.animDone) {
+        draftGuard.animDone = true;
+        draftGuard.animEndAtMs = performance.now();
+        draftGuard.clickableAtMs = getDraftClickableAtMs();
+        updateDraftGuardUi(draftGuard.animEndAtMs);
+      }
+    };
+    btn.addEventListener('animationend', onCardEnterAnimComplete);
+    btn.addEventListener('animationcancel', onCardEnterAnimComplete);
+
+    btn.addEventListener('pointerdown', function (ev) {
+      ev.stopPropagation();
+      if (draftGuard.cardEls !== cards) return;
+      if (isRecycled) {
+        if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
+        if (ev.cancelable) ev.preventDefault();
+        return;
+      }
+      var now = performance.now();
+      var hasCoords = hasValidPointerCoords(ev);
+      var inCard = hasCoords && isPointInsideRect(ev.clientX, ev.clientY, btn.getBoundingClientRect());
+      var targetInsideCard = ev.target === btn || btn.contains(ev.target);
+      if (!isDraftInteractive(now) || !inCard || !targetInsideCard) {
+        if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
+        draftGuard.swallowedClicks++;
+        if (ev.cancelable) ev.preventDefault();
+        return;
+      }
+      draftGuard.armedPressCard = btn;
+    });
+
+    btn.addEventListener('pointercancel', function () {
+      if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
+    });
+
+    btn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (draftGuard.cardEls !== cards) return;
+      if (isRecycled) {
+        draftGuard.armedPressCard = null;
+        if (ev.cancelable) ev.preventDefault();
+        return;
+      }
+      var now = performance.now();
+      var hasCoords = hasValidPointerCoords(ev);
+      var validDetail = typeof ev.detail === 'number' && ev.detail > 0;
+      var inCard = hasCoords && isPointInsideRect(ev.clientX, ev.clientY, btn.getBoundingClientRect());
+      var targetInsideCard = ev.target === btn || btn.contains(ev.target);
+      var pressOk = draftGuard.armedPressCard === btn;
+      draftGuard.armedPressCard = null;
+      if (!isDraftInteractive(now) || !validDetail || !inCard || !targetInsideCard || !pressOk) {
+        draftGuard.swallowedClicks++;
+        if (ev.cancelable) ev.preventDefault();
+        return;
+      }
+      applyDraftPick(idx);
+    });
+    elDraftCards.appendChild(btn);
+    draftGuard.cardEls.push(btn);
+    draftGuard.ringCircles.push(btn.querySelector('.draft-arm-ring-progress'));
+  }
+
+  function presentGuardedDraft() {
+    elDraftOverlay.classList.remove('hidden');
+    syncActionClusterVisibility();
+    updateQualBannerUi();
+    var cards = draftGuard.cardEls;
+    window.requestAnimationFrame(function () {
+      if (draftGuard.active && draftGuard.cardEls === cards) {
+        draftGuard.animRafReady = true;
+      }
+    });
+    updateDraftGuardUi(draftGuard.openedAtMs);
+  }
+
   function openDraftScreen(isChestFallback) {
     var queueEntry = (Array.isArray(state.pendingDraftQueue) && state.pendingDraftQueue.length > 0)
       ? state.pendingDraftQueue[0]
@@ -26559,10 +26783,9 @@
       }
       state.cut22.involuntaryPauses++;
       // Embedded Hero Branch Evolution inside EXISTING draft pause (0 extra pause!)
-    if (featureFlags.cut22HeroEvo && isCut22EvoEligible()) {
+      if (featureFlags.cut22HeroEvo && isCut22EvoEligible()) {
         var pair = CUT22_HERO_EVOS[state.character];
         if (pair) {
-          initDraftGuardUi();
           state.phase = 'draft';
           state.activeDraft = Object.assign({}, queueEntry);
           if (elDraftOverlay) elDraftOverlay.dataset.draftSource = queueEntry.source;
@@ -26573,20 +26796,7 @@
           state.cut22.evo.embeddedOffered = true;
           state.input.keys = {};
           clearAllInputAndStop(false);
-          var openedNowE = performance.now();
-          draftGuard.active = true;
-          draftGuard.openedAtMs = openedNowE;
-          draftGuard.expectedAnimEndMs = openedNowE + DRAFT_GUARD.enterAnimMs + DRAFT_GUARD.enterStaggerMs;
-          draftGuard.animEndAtMs = 0;
-          draftGuard.animDone = false;
-          draftGuard.animRafReady = false;
-          draftGuard.animPendingCount = 2;
-          draftGuard.fallbackFrameSeq = 0;
-          draftGuard.fallbackSamples = [];
-          draftGuard.clickableAtMs = Math.max(openedNowE + DRAFT_GUARD.armDelayMs, draftGuard.expectedAnimEndMs);
-          draftGuard.armedPressCard = null;
-          draftGuard.cardEls = [];
-          draftGuard.ringCircles = [];
+          initDraftGuardForCards(2);
           var heroName = CHARACTERS[state.character] ? CHARACTERS[state.character].name : state.character;
           elDraftTitle.textContent = '分支进化 · ' + heroName + '（停顿 ' + state.cut22.involuntaryPauses + '/' + CUT22_PAUSE_CAP + '）';
           elDraftSub.textContent = '嵌入现有选牌流程 · 两条质变流派二选一（0 新增停顿）';
@@ -26599,19 +26809,12 @@
             (function (idxE, br, fcE) {
               var btnE = document.createElement('button');
               btnE.type = 'button';
-              btnE.className = 'draft-card is-rare draft-card-arming draft-card-entering';
+              btnE.className = 'draft-card is-rare';
               btnE.style.setProperty('--fam-color', br.color);
-              btnE.style.animationDuration = DRAFT_GUARD.enterAnimMs + 'ms';
-              btnE.style.animationDelay = (idxE * DRAFT_GUARD.enterStaggerMs) + 'ms';
-              btnE.dataset.index = String(idxE);
-              btnE.dataset.enterAnimDone = 'false';
-              btnE.dataset.armed = 'false';
-              btnE.dataset.selectable = 'true';
-              btnE.setAttribute('aria-disabled', 'true');
               btnE.dataset.buffId = br.id;
               btnE.dataset.cut22Evo = br.key;
               if (fcE) btnE.dataset.triforkNode = fcE.nodeId;
-              btnE.innerHTML =
+              var bodyHtml =
                 '<div class="card-head">' +
                   '<span class="card-glyph" style="border-color:' + br.color + ';color:' + br.color + ';">' + br.glyph + '</span>' +
                   '<span class="card-name">' + br.name + '</span>' +
@@ -26619,51 +26822,10 @@
                 '</div>' +
                 '<div class="card-desc">' + br.desc + '</div>' +
                 renderTriforkCardForecastHtml(fcE);
-              var animDoneE = false;
-              var onEvoAnimComplete = function (ev) {
-                if (animDoneE || !ev || ev.animationName !== 'g03DraftCardEnter') return;
-                animDoneE = true;
-                btnE.dataset.enterAnimDone = 'true';
-                btnE.classList.remove('draft-card-entering');
-                if (!draftGuard.active || draftGuard.openedAtMs !== openedNowE) return;
-                draftGuard.animPendingCount = Math.max(0, draftGuard.animPendingCount - 1);
-                if (draftGuard.animPendingCount === 0 && !draftGuard.animDone) {
-                  draftGuard.animDone = true;
-                  draftGuard.animEndAtMs = performance.now();
-                  draftGuard.clickableAtMs = getDraftClickableAtMs();
-                  updateDraftGuardUi(draftGuard.animEndAtMs);
-                }
-              };
-              btnE.addEventListener('animationend', onEvoAnimComplete);
-              btnE.addEventListener('animationcancel', onEvoAnimComplete);
-              btnE.addEventListener('pointerdown', function (ev) {
-                ev.stopPropagation();
-                if (!isDraftInteractive(performance.now())) { draftGuard.swallowedClicks++; return; }
-                draftGuard.armedPressCard = btnE;
-              });
-              btnE.addEventListener('click', function (ev) {
-                ev.stopPropagation();
-                if (!isDraftInteractive(performance.now()) || draftGuard.armedPressCard !== btnE) {
-                  draftGuard.swallowedClicks++;
-                  return;
-                }
-                draftGuard.armedPressCard = null;
-                applyDraftPick(idxE);
-              });
-              elDraftCards.appendChild(btnE);
-              draftGuard.cardEls.push(btnE);
-              draftGuard.ringCircles.push(btnE.querySelector('.draft-arm-ring-progress'));
+              attachGuardedDraftCard(btnE, bodyHtml, idxE, false);
             })(ebi2, evoBranches[ebi2], evoForecasts[ebi2] || null);
           }
-          elDraftOverlay.classList.remove('hidden');
-          syncActionClusterVisibility();
-          updateQualBannerUi();
-          window.requestAnimationFrame(function () {
-            if (draftGuard.active && draftGuard.openedAtMs === openedNowE) {
-              draftGuard.animRafReady = true;
-            }
-          });
-          updateDraftGuardUi(openedNowE);
+          presentGuardedDraft();
           return;
         }
       }
@@ -26678,7 +26840,6 @@
       state.activeDraft = null;
       return;
     }
-    initDraftGuardUi();
     state.phase = 'draft';
     state.activeDraft = Object.assign({}, queueEntry);
     if (elDraftOverlay) elDraftOverlay.dataset.draftSource = queueEntry.source;
@@ -26687,21 +26848,7 @@
     state.input.keys = {};
     clearAllInputAndStop(false);
 
-    var openedNow = performance.now();
-    var totalAnimDur = DRAFT_GUARD.enterAnimMs + Math.max(0, picks.length - 1) * DRAFT_GUARD.enterStaggerMs;
-    draftGuard.active = true;
-    draftGuard.openedAtMs = openedNow;
-    draftGuard.expectedAnimEndMs = openedNow + totalAnimDur;
-    draftGuard.animEndAtMs = 0;
-    draftGuard.animDone = false;
-    draftGuard.animRafReady = false;
-    draftGuard.animPendingCount = picks.length;
-    draftGuard.fallbackFrameSeq = 0;
-    draftGuard.fallbackSamples = [];
-    draftGuard.clickableAtMs = Math.max(openedNow + DRAFT_GUARD.armDelayMs, draftGuard.expectedAnimEndMs);
-    draftGuard.armedPressCard = null;
-    draftGuard.cardEls = [];
-    draftGuard.ringCircles = [];
+    initDraftGuardForCards(picks.length);
 
     var draftPickLabel = picks.length >= 4 ? '四选一' : '三选一';
     elDraftTitle.textContent = isChest
@@ -26721,7 +26868,9 @@
     elDraftCards.innerHTML = '';
     elDraftCards.classList.toggle('is-quad', picks.length >= 4);
     var famStacksForDraft = computeFamilyStacks();
-    var triforkCardForecasts = featureFlags.cut22Trifork ? buildTriforkDraftForecastBindings(picks.length) : [];
+    var triforkCardForecasts = featureFlags.cut22Trifork
+      ? buildTriforkDraftForecastBindings(picks.length, picks.map(function (pick) { return !pick.recycled; }))
+      : [];
 
     // Rare rule rb_recycle (回收协议): only when a maxed buff is actually drawn & displayed, auto-convert +15 gems without changing draft card count (ROUND5 §2.1)
     if ((state.buffs.rb_recycle || 0) > 0) {
@@ -26813,9 +26962,7 @@
           (isWeaponCard ? ' draft-card-weapon' : '') +
           (isFirstWeaponCard ? ' draft-card-first-collect' : '') +
           (isRareCard ? ' draft-card-rare' : '') +
-          (isRecycled ? ' draft-card-recycled' : '') +
-          ' draft-card-arming draft-card-entering';
-        btn.dataset.index = String(idx);
+          (isRecycled ? ' draft-card-recycled' : '');
         btn.dataset.buffId = pick.id;
         if (isWeaponCard) {
           btn.dataset.weaponId = wDef.id;
@@ -26825,16 +26972,9 @@
         if (isRareCard) btn.dataset.rareBuff = 'true';
         if (isRecycled) {
           btn.dataset.recycled = 'true';
-          btn.dataset.selectable = 'false';
           btn.disabled = true;
-        } else {
-          btn.dataset.selectable = 'true';
         }
-        btn.dataset.armed = 'false';
-        btn.setAttribute('aria-disabled', 'true');
         btn.style.setProperty('--fam-color', fam.color);
-        btn.style.animationDuration = DRAFT_GUARD.enterAnimMs + 'ms';
-        btn.style.animationDelay = (idx * DRAFT_GUARD.enterStaggerMs) + 'ms';
 
         var bodyHtml;
         if (isWeaponCard) {
@@ -26926,83 +27066,7 @@
           bodyHtml += renderTriforkCardForecastHtml(tfCardFc);
         }
 
-        btn.innerHTML = bodyHtml +
-          '<span class="card-arm-ring-badge" data-visible="true" data-progress="0" data-remaining-ms="' + DRAFT_GUARD.armDelayMs + '" aria-hidden="true">' +
-            '<span class="draft-arm-ring">' +
-              '<svg viewBox="0 0 36 36">' +
-                '<circle class="draft-arm-ring-track" cx="18" cy="18" r="14"></circle>' +
-                '<circle class="draft-arm-ring-progress" cx="18" cy="18" r="14" stroke-dasharray="' + DRAFT_RING_CIRCUMFERENCE.toFixed(2) + '" stroke-dashoffset="0"></circle>' +
-              '</svg>' +
-            '</span>' +
-          '</span>';
-
-        var animCompletedForCard = false;
-        btn.dataset.enterAnimDone = 'false';
-        var onCardEnterAnimComplete = function (ev) {
-          if (animCompletedForCard || !ev || ev.animationName !== 'g03DraftCardEnter') return;
-          animCompletedForCard = true;
-          btn.dataset.enterAnimDone = 'true';
-          btn.classList.remove('draft-card-entering');
-          if (!draftGuard.active || draftGuard.openedAtMs !== openedNow) return;
-          draftGuard.animPendingCount = Math.max(0, draftGuard.animPendingCount - 1);
-          if (draftGuard.animPendingCount === 0 && !draftGuard.animDone) {
-            draftGuard.animDone = true;
-            draftGuard.animEndAtMs = performance.now();
-            draftGuard.clickableAtMs = getDraftClickableAtMs();
-            updateDraftGuardUi(draftGuard.animEndAtMs);
-          }
-        };
-        btn.addEventListener('animationend', onCardEnterAnimComplete);
-        btn.addEventListener('animationcancel', onCardEnterAnimComplete);
-
-        btn.addEventListener('pointerdown', function (ev) {
-          ev.stopPropagation();
-          if (isRecycled) {
-            if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
-            if (ev.cancelable) ev.preventDefault();
-            return;
-          }
-          var now = performance.now();
-          var hasCoords = hasValidPointerCoords(ev);
-          var inCard = hasCoords && isPointInsideRect(ev.clientX, ev.clientY, btn.getBoundingClientRect());
-          var targetInsideCard = ev.target === btn || btn.contains(ev.target);
-          if (!isDraftInteractive(now) || !inCard || !targetInsideCard) {
-            if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
-            draftGuard.swallowedClicks++;
-            if (ev.cancelable) ev.preventDefault();
-            return;
-          }
-          draftGuard.armedPressCard = btn;
-        });
-
-        btn.addEventListener('pointercancel', function () {
-          if (draftGuard.armedPressCard === btn) draftGuard.armedPressCard = null;
-        });
-
-        btn.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          if (isRecycled) {
-            draftGuard.armedPressCard = null;
-            if (ev.cancelable) ev.preventDefault();
-            return;
-          }
-          var now = performance.now();
-          var hasCoords = hasValidPointerCoords(ev);
-          var validDetail = typeof ev.detail === 'number' && ev.detail > 0;
-          var inCard = hasCoords && isPointInsideRect(ev.clientX, ev.clientY, btn.getBoundingClientRect());
-          var targetInsideCard = ev.target === btn || btn.contains(ev.target);
-          var pressOk = draftGuard.armedPressCard === btn;
-          draftGuard.armedPressCard = null;
-          if (!isDraftInteractive(now) || !validDetail || !inCard || !targetInsideCard || !pressOk) {
-            draftGuard.swallowedClicks++;
-            if (ev.cancelable) ev.preventDefault();
-            return;
-          }
-          applyDraftPick(idx);
-        });
-        elDraftCards.appendChild(btn);
-        draftGuard.cardEls.push(btn);
-        draftGuard.ringCircles.push(btn.querySelector('.draft-arm-ring-progress'));
+        attachGuardedDraftCard(btn, bodyHtml, idx, isRecycled);
       })(i, picks[i]);
     }
 
@@ -27014,15 +27078,7 @@
       saveProfile(profile);
     }
 
-    elDraftOverlay.classList.remove('hidden');
-    syncActionClusterVisibility();
-    updateQualBannerUi();
-    window.requestAnimationFrame(function () {
-      if (draftGuard.active && draftGuard.openedAtMs === openedNow) {
-        draftGuard.animRafReady = true;
-      }
-    });
-    updateDraftGuardUi(openedNow);
+    presentGuardedDraft();
   }
 
   // Rare rule rb_mirror (镜像草案): grant +1 stack to a random owned non-max buff via simRng (free, never exceeds max, ROUND5 §2.1)
@@ -27152,8 +27208,9 @@
     }
     var id = state.draftOptions[index];
     // CUT22 Trifork: commit the next-layer route forecast carried on the picked draft card (0 extra pause!)
-    if (featureFlags.cut22Trifork && state.cut22.trifork.draftForecastBindings && state.cut22.trifork.draftForecastBindings[index]) {
-      commitTriforkForecastFromNode(state.cut22.trifork.draftForecastBindings[index], 'draft_card', index);
+    var forecast = state.cut22.trifork.draftForecastBindings[index];
+    if (featureFlags.cut22Trifork && forecast && forecast.choosable) {
+      commitTriforkForecastFromNode(forecast, 'draft_card', index);
     }
     // CUT22 P3 Embedded Hero Branch Evolution pick resolution
     if (featureFlags.cut22HeroEvo && CUT22_EVO_BY_ID[id]) {
@@ -27905,7 +27962,7 @@
       addTrauma(0.12);
       if (Math.hypot(p.x - hx, p.y - hy) <= hr + p.radius * 0.5) {
         if (p.invuln <= 0) state.monsterFx.minerHits++;
-        hurtPlayer(hd);
+        hurtPlayerFromEnemy(hd);
       }
     }
   }
@@ -27977,7 +28034,7 @@
     if ((bands.x !== null && Math.abs(p.x - bands.x) <= reach) ||
         (bands.y !== null && Math.abs(p.y - bands.y) <= reach)) {
       state.bossEvent.bandHits++;
-      hurtPlayer(BOSS_BY_ID[e.bossId].bandDamageByTier[Math.min(3, state.runIndex) - 1]);
+      hurtPlayerFromEnemy(BOSS_BY_ID[e.bossId].bandDamageByTier[Math.min(3, state.runIndex) - 1]);
     }
   }
 
@@ -28075,7 +28132,7 @@
       }
       if (hit) {
         state.bossEvent.ashHits++;
-        state.bossEvent.ashHpLost += hurtPlayer(cfg.ashDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
+        state.bossEvent.ashHpLost += hurtPlayerFromEnemy(cfg.ashDamageByTier[Math.min(3, state.runIndex) - 1]) || 0;
       }
     }
   }
@@ -28617,7 +28674,7 @@
             spawnParticles(e.x, e.y, 10, '#C08A4E', 45, 130, 2, 4, { decorative: true });
             AudioEngine.playSfx('explosion', 2, { rand: fxRng() });
             addTrauma(0.10);
-            if (dist < 62) hurtPlayer(Math.round(e.dmg * auraMul));
+            if (dist < 62) hurtPlayerFromEnemy(Math.round(e.dmg * auraMul));
             e.burrowed = false;
             e.aiState = 0;
             e.aiCooldown = 2.4;
@@ -28879,7 +28936,7 @@
       // Enemy contact damage against player (0.4s invuln window, §3)
       if (!isUnbalanced && !e.burrowed && pDist < hitDist - 1.5) {
         var cDmg = (behavior === 'charger' && e.aiState === 2) ? (ENEMY_DEFS.charger.dashDmg || 16) : e.dmg;
-        hurtPlayer(Math.round(cDmg * auraMul));
+        hurtPlayerFromEnemy(Math.round(cDmg * auraMul));
       }
       if (e.spider && !isUnbalanced && state.phase === 'playing') {
         // The player's giant contact can cross the threshold during this enemy update.
@@ -29332,7 +29389,7 @@
       var rr = p.radius + b.radius - 2;
       if (dx * dx + dy * dy <= rr * rr) {
         eBulletPool.freeAt(i);
-        hurtPlayer(b.damage);
+        hurtPlayerFromEnemy(b.damage, true);
       }
     }
   }
@@ -35912,9 +35969,7 @@
       clearTimeout(saveResetArmTimer);
       saveResetArmTimer = 0;
       try {
-        window.localStorage.removeItem(PROFILE_KEY);
-        window.localStorage.removeItem(META_KEY);
-        window.localStorage.removeItem(CODEX_LEGACY_KEY);
+        clearProfileStorage();
         window.localStorage.removeItem(ONBOARDING_KEY);
       } catch (e) {}
       window.location.reload();
@@ -36801,7 +36856,12 @@
               var tm = featureFlags.cut22Trifork ? getTriforkMap() : null;
               var fHist = (tm && Array.isArray(tm.fulfillmentHistory)) ? tm.fulfillmentHistory : [];
               var fOk = 0;
-              for (var fi = 0; fi < fHist.length; fi++) { if (fHist[fi].matched) fOk++; }
+              var fCancelled = 0;
+              for (var fi = 0; fi < fHist.length; fi++) {
+                if (fHist[fi].status === 'cancelled') fCancelled++;
+                else if (fHist[fi].matched) fOk++;
+              }
+              var fEvaluated = fHist.length - fCancelled;
               return {
                 enabled: !!featureFlags.cut22Trifork,
                 activeNodeId: tf.activeNodeId,
@@ -36847,9 +36907,10 @@
                   eyeReached: !!tm.eyeReached,
                   promisedForecast: tm.promisedForecast ? Object.assign({}, tm.promisedForecast) : null,
                   reachableNextIds: getTriforkReachableNextNodes(tm, tm.currentNodeId).map(function (n) { return n.id; }),
-                  fulfillmentTotal: fHist.length,
+                  fulfillmentTotal: fEvaluated,
                   fulfillmentMatched: fOk,
-                  fulfillmentRate: fHist.length > 0 ? Number((fOk / fHist.length).toFixed(4)) : 1
+                  forecastCancelled: fCancelled,
+                  fulfillmentRate: fEvaluated > 0 ? Number((fOk / fEvaluated).toFixed(4)) : 1
                 } : null
               };
             })()
@@ -37223,9 +37284,7 @@
         profileLoadState.rawLength = 0;
         profile = createEmptyProfile();
         try {
-          window.localStorage.removeItem(PROFILE_KEY);
-          window.localStorage.removeItem(META_KEY);
-          window.localStorage.removeItem(CODEX_LEGACY_KEY);
+          clearProfileStorage();
         } catch (e) {}
         // ROUND54: harness resets represent a returning player — the first-entry
         // guide must not freeze scripted flows; W14 simulates a new account via

@@ -3572,21 +3572,53 @@
       font-weight: 700;
       white-space: nowrap;
     }
+    .cut22-start-title {
+      color: #FFE9B0;
+      font-weight: 800;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .cut22-start-title small {
+      display: block;
+      color: #9FB4CC;
+      font-weight: 400;
+      font-size: 10px;
+    }
+    .cut22-start-desc {
+      color: #CBEAFF;
+      font-size: 11px;
+      line-height: 1.45;
+      min-height: 16px;
+    }
     .cut22-start-route-btn, .cut22-start-evo-btn {
       flex: 1 1 0;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
-      padding: 4px 6px;
-      border-radius: 7px;
+      padding: 7px 6px;
+      border-radius: 8px;
       border: 1px solid rgba(255, 255, 255, 0.22);
       background: rgba(255, 255, 255, 0.06);
       color: #D9E6F2;
       cursor: pointer;
+      line-height: 1.3;
+    }
+    .cut22-start-route-btn small, .cut22-start-evo-btn small {
+      display: block;
+      font-size: 10px;
+      font-weight: 400;
+      color: #9FB4CC;
     }
     .cut22-start-route-btn.is-active, .cut22-start-evo-btn.is-active {
       border-color: #3CF0B0;
-      background: rgba(60, 240, 176, 0.22);
+      border-width: 2px;
+      background: rgba(60, 240, 176, 0.26);
       color: #FFFFFF;
+      box-shadow: 0 0 0 1px rgba(60, 240, 176, 0.45) inset;
+    }
+    .cut22-start-route-btn.is-active::before, .cut22-start-evo-btn.is-active::before {
+      content: '✓ ';
+      color: #3CF0B0;
+      font-weight: 900;
     }
 
     /* === CUT22 Map Interactive Structures Greybox Strip (non-blocking, hidden when flag OFF) === */
@@ -4319,17 +4351,19 @@
         </div>
         <!-- CUT22 Pre-Run Fork Route + Preselected Hero Evolution Branch (hidden when flags OFF) -->
         <div id="cut22-start-panel" class="hidden">
+          <div class="cut22-start-title">开局打法 · 三岔路线<small>选一条，本局全程生效；和当前潮相合拍时收益放大</small></div>
           <div class="cut22-start-row">
-            <span class="cut22-start-label">三岔路线</span>
-            <button type="button" class="cut22-start-route-btn is-active" data-route="bounty">猎潮急道</button>
-            <button type="button" class="cut22-start-route-btn" data-route="trench">聚晶暗渠</button>
-            <button type="button" class="cut22-start-route-btn" data-route="bastion">铸垒稳道</button>
+            <button type="button" class="cut22-start-route-btn is-active" data-route="bounty"><b>猎潮急道</b><small>经验多 · 精英勤</small></button>
+            <button type="button" class="cut22-start-route-btn" data-route="trench"><b>聚晶暗渠</b><small>怪更弱 · 更好打</small></button>
+            <button type="button" class="cut22-start-route-btn" data-route="bastion"><b>铸垒稳道</b><small>怪更凶 · 掉补给</small></button>
           </div>
+          <div class="cut22-start-desc" id="cut22-route-desc"></div>
+          <div class="cut22-start-title">预选进化分支<small>局内进化选牌的默认项；停顿次数用完时自动按此进化，不打断战斗</small></div>
           <div class="cut22-start-row">
-            <span class="cut22-start-label">预选进化</span>
             <button type="button" class="cut22-start-evo-btn is-active" data-evo-key="A">分支A（默认）</button>
             <button type="button" class="cut22-start-evo-btn" data-evo-key="B">分支B</button>
           </div>
+          <div class="cut22-start-desc" id="cut22-evo-desc"></div>
         </div>
         <!-- CUT22 Trifork Vertical Out-of-Run Tide Map (Bottom Camp -> Top Eye of Tide; hidden when flag OFF) -->
         <div id="trifork-map-panel" class="hidden" data-current="" data-selected="" data-clears="0">
@@ -18466,14 +18500,27 @@
       for (var sbi = 0; sbi < elCut22StartRouteBtns.length; sbi++) {
         elCut22StartRouteBtns[sbi].classList.toggle('is-active', elCut22StartRouteBtns[sbi].dataset.route === c22.routeId);
       }
+      var routeDescEl = document.getElementById('cut22-route-desc');
+      if (routeDescEl) {
+        var ROUTE_PLAIN_DESC = {
+          bounty: '✓猎潮急道：经验 +12%（涌潮时 +45%），精英来得更勤、怪跑得更快——升级快，压力也大。',
+          trench: '✓聚晶暗渠：怪更脆更弱（血 -5%、攻 -19%）、数量略少，暗潮时经验 +40%——最好打的一条。',
+          bastion: '✓铸垒稳道：怪更多更凶（密度 +6%、攻 +25%），但击杀常掉回血补给，沉潮时经验 +20%——靠补给续航。'
+        };
+        routeDescEl.textContent = ROUTE_PLAIN_DESC[c22.routeId] || '';
+      }
       var curPre = (c22.evo.preselected && c22.evo.preselected[state.character]) || 'A';
       var heroEvos = CUT22_HERO_EVOS[state.character] || CUT22_HERO_EVOS.flame;
       for (var ebi = 0; ebi < elCut22StartEvoBtns.length; ebi++) {
         var ek = elCut22StartEvoBtns[ebi].dataset.evoKey;
         elCut22StartEvoBtns[ebi].classList.toggle('is-active', ek === curPre);
         if (heroEvos[ek]) {
-          elCut22StartEvoBtns[ebi].textContent = '分支' + ek + ' · ' + heroEvos[ek].name;
+          elCut22StartEvoBtns[ebi].innerHTML = '<b>分支' + ek + ' · ' + heroEvos[ek].name + '</b><small>' + heroEvos[ek].tag + '</small>';
         }
+      }
+      var evoDescEl = document.getElementById('cut22-evo-desc');
+      if (evoDescEl && heroEvos[curPre]) {
+        evoDescEl.textContent = '✓分支' + curPre + '「' + heroEvos[curPre].name + '」：' + heroEvos[curPre].desc;
       }
     }
     syncCut22MapHudUi();
@@ -19874,6 +19921,8 @@
     if (nodeType === 'rest') {
       return { featureId: 'sanctuary_beacon', featureName: '庇护信标' };
     }
+    if (nodeType === 'treasure') return { featureId: 'sunken_cache', featureName: '沉船宝藏' };
+    if (nodeType === 'shop') return { featureId: 'night_shop', featureName: '守夜人小铺' };
     var formId = routeId === 'bounty' ? 'flank_surge' : (routeId === 'trench' ? 'barrage_skirm' : 'iron_phalanx');
     var form = CUT22_TRIFORK_COMBAT_FORMATIONS[formId];
     return { featureId: form.id, featureName: form.name };
@@ -19899,40 +19948,43 @@
       cleared: true
     }]);
 
-    // Layers 1..branchLayers: 2-3 branching nodes per layer with anti-drought pity
-    var layersSinceRestOrEvent = 0;
-    var hasEliteSoFar = false;
-    var typePool = ['combat', 'elite', 'event', 'rest'];
+    // Layers 1..branchLayers: quota route design (2026-12-18, route-design.md)
+    // Per layer: >=2 combat-class (combat/elite), <=1 non-combat. L5 treasure,
+    // L9 rest, L3/L7 shop occupy the single non-combat slot (applyGuarantees
+    // re-asserts for old saves). Runtime gate caps consecutive non-combat at 2
+    // and requires >=5 combat-class clears before the Eye.
     for (var lyr = 1; lyr <= branchLayers; lyr++) {
-      // Layer 1..4 always have 3 nodes (full trifork); Layer 5 has 2 or 3 nodes converging to Eye
-      var nodeCount = (lyr === branchLayers) ? (rng() < 0.5 ? 2 : 3) : 3;
+      var nodeCount = 3;
       var chosenTypes = [];
+      var combatClass = function () {
+        return (lyr >= 3 && rng() < 0.35) ? 'elite' : 'combat';
+      };
       if (lyr === 1) {
-        // Layer 1 always exposes rich first decision: combat / elite / rest or event
-        chosenTypes = ['combat', 'elite', rng() < 0.5 ? 'event' : 'rest'];
+        chosenTypes = ['combat', 'combat', rng() < 0.5 ? 'event' : 'rest'];
+      } else if (lyr === 5) {
+        chosenTypes = [combatClass(), combatClass(), 'treasure'];
+      } else if (lyr === branchLayers) {
+        chosenTypes = [combatClass(), combatClass(), 'rest'];
+      } else if (lyr === 3 || lyr === 7) {
+        chosenTypes = [combatClass(), combatClass(), 'shop'];
+      } else if (rng() < 0.20) {
+        chosenTypes = [combatClass(), combatClass(), combatClass()];
       } else {
-        for (var c = 0; c < nodeCount; c++) {
-          chosenTypes.push(typePool[Math.floor(rng() * typePool.length)]);
+        chosenTypes = [combatClass(), combatClass(), rng() < 0.5 ? 'event' : 'rest'];
+      }
+      // At most one elite per layer
+      var eliteSeen = false;
+      for (var ei = 0; ei < chosenTypes.length; ei++) {
+        if (chosenTypes[ei] === 'elite') {
+          if (eliteSeen) chosenTypes[ei] = 'combat';
+          eliteSeen = true;
         }
       }
-      // Guarantee >= 2 distinct types per layer
-      var distinctMap = {};
-      for (var di = 0; di < chosenTypes.length; di++) distinctMap[chosenTypes[di]] = true;
-      if (Object.keys(distinctMap).length < CUT22_TRIFORK_PARAMS.minDistinctTypesPerLayer) {
-        chosenTypes[chosenTypes.length - 1] = (chosenTypes[0] === 'combat') ? 'event' : 'combat';
+      // Shuffle columns so the non-combat slot is not always the same lane
+      for (var si = chosenTypes.length - 1; si > 0; si--) {
+        var sj = Math.floor(rng() * (si + 1));
+        var tmpT = chosenTypes[si]; chosenTypes[si] = chosenTypes[sj]; chosenTypes[sj] = tmpT;
       }
-      // Anti-drought pity: guarantee rest or event within pityMaxLayersWithoutRestOrEvent
-      var hasRestOrEvent = chosenTypes.indexOf('rest') >= 0 || chosenTypes.indexOf('event') >= 0;
-      if (!hasRestOrEvent && (layersSinceRestOrEvent + 1) >= CUT22_TRIFORK_PARAMS.pityMaxLayersWithoutRestOrEvent) {
-        chosenTypes[nodeCount - 1] = (lyr % 2 === 0) ? 'rest' : 'event';
-        hasRestOrEvent = true;
-      }
-      // Guarantee elite appears by pityEliteByLayer
-      if (!hasEliteSoFar && lyr >= CUT22_TRIFORK_PARAMS.pityEliteByLayer && chosenTypes.indexOf('elite') < 0) {
-        chosenTypes[Math.min(1, nodeCount - 1)] = 'elite';
-      }
-      if (chosenTypes.indexOf('elite') >= 0) hasEliteSoFar = true;
-      layersSinceRestOrEvent = hasRestOrEvent ? 0 : (layersSinceRestOrEvent + 1);
 
       // Assign distinct route lanes & varied tide phases so each layer presents genuine route × tide tradeoffs
       var layerNodes = [];
@@ -39318,6 +39370,8 @@
 .sts-choice:disabled { opacity:.6; cursor: default; }
 .sts-choice small { display:block; font-size:12px; font-weight:400; color:#cbbd97; margin-top:2px; }
 #sts-cancel { display:block; margin:6px auto 0; background:none; border:none; color:#9fb4cc; font-size:13px; cursor:pointer; padding:6px; }
+.trifork-node-btn.route-submerged { opacity:.42; filter:grayscale(.75); }
+.trifork-node-btn.route-submerged .trifork-node-top::after { content:' 🌊'; }
 #potion-btn { display:none; }
 #potion-btn.show { display:grid; }
 #action-cluster.onboarding-spotlight #potion-btn { pointer-events:none; }
@@ -39397,12 +39451,15 @@
   }
 
   // ===== 地图保底规则（尖塔式）：首层无精英 / 中层宝藏 / Boss前休整 / 商店一间 =====
+  // stsV2 (2026-12-18 route design): per-layer quota >=2 combat-class / <=1
+  // non-combat; old saves get uncleared layers rebalanced in place.
   function applyGuarantees() {
     var mb = mapBridge(); if (!mb) return;
-    var m = mb.get(); if (!m || m.stsV1 || !m.layers) return;
+    var m = mb.get(); if (!m || m.stsV2 || !m.layers) return;
     var L = m.layers;
     function conv(layerIdx, fromTypes, toType, featureName) {
       var row = L[layerIdx] || [];
+      if (row.some(function (nd) { return nd.type === toType; })) return row[0];
       for (var i = 0; i < row.length; i++) {
         if (fromTypes.indexOf(row[i].type) >= 0 && !row[i].cleared) {
           row[i].type = toType; row[i].featureName = featureName; return row[i];
@@ -39410,12 +39467,25 @@
       }
       return null;
     }
-    (L[1] || []).forEach(function (nd) { if (nd.type === 'elite') { nd.type = 'combat'; nd.featureName = '堤岸首战'; } });
-    conv(5, ['event', 'combat', 'rest'], 'treasure', '沉船宝藏');
-    conv(9, ['combat', 'event'], 'rest', '潮眼前哨休整');
-    if (!conv(3, ['event'], 'shop', '守夜人小铺')) conv(2, ['event', 'combat'], 'shop', '守夜人小铺');
-    if (!conv(7, ['event'], 'shop', '守夜人小铺')) conv(8, ['event', 'combat'], 'shop', '守夜人小铺');
+    (L[1] || []).forEach(function (nd) { if (nd.type === 'elite' && !nd.cleared) { nd.type = 'combat'; nd.featureName = '堤岸首战'; } });
+    conv(5, ['event', 'rest', 'combat'], 'treasure', '沉船宝藏');
+    conv(9, ['event', 'combat'], 'rest', '潮眼前哨休整');
+    if (!conv(3, ['event', 'rest'], 'shop', '守夜人小铺')) conv(2, ['event', 'rest'], 'shop', '守夜人小铺');
+    if (!conv(7, ['event', 'rest'], 'shop', '守夜人小铺')) conv(8, ['event', 'rest'], 'shop', '守夜人小铺');
+    // Quota rebalance: keep at most 1 uncleared non-combat per layer
+    // (priority treasure > shop > rest > event), excess becomes combat.
+    var NON = ['rest', 'event', 'treasure', 'shop'];
+    var PRIO = { treasure: 0, shop: 1, rest: 2, event: 3 };
+    for (var li = 1; li < L.length - 1; li++) {
+      var non = (L[li] || []).filter(function (nd) { return !nd.cleared && NON.indexOf(nd.type) >= 0; });
+      if (non.length <= 1) continue;
+      non.sort(function (a, b) { return PRIO[a.type] - PRIO[b.type]; });
+      for (var ni = 1; ni < non.length; ni++) {
+        non[ni].type = 'combat'; non[ni].featureName = '潮兽巡逻';
+      }
+    }
     m.stsV1 = true;
+    m.stsV2 = true;
     mb.set(m);
   }
 
@@ -39434,6 +39504,8 @@
     mb.set(m);
     var ctx = slot(); ctx.s.clears++; ctx.s.started = true; persist(ctx);
     var income = { rest: 0, treasure: 20, shop: 0, event: 15 }[node.type] || 0;
+    // Route design: consecutive non-combat income decays (2nd in a row halved)
+    if (income && routeStats(m).consecNon >= 2) income = Math.round(income / 2);
     if (income && bridge()) bridge().addGems(Math.round(income * incomeMul()));
   }
   function selectedNode() {
@@ -39442,6 +39514,52 @@
     var found = null;
     (m.layers || []).flat().forEach(function (nd) { if (nd.id === m.selectedNodeId) found = nd; });
     return found;
+  }
+
+  // ===== 路线门禁（2026-12-18 route-design.md）：连避上限2 + 潮眼战绩>=5 =====
+  var ROUTE_BATTLE_QUOTA = 5;
+  var ROUTE_MAX_CONSEC_NON = 2;
+  function routeStats(m) {
+    var types = (m.trailEdges || []).map(function (e) { return e.type; })
+      .filter(function (t) { return t && t !== 'camp' && t !== 'eye'; });
+    var battles = types.filter(function (t) { return t === 'combat' || t === 'elite'; }).length;
+    var consecNon = 0;
+    for (var i = types.length - 1; i >= 0; i--) {
+      if (types[i] === 'combat' || types[i] === 'elite') break;
+      consecNon++;
+    }
+    return { battles: battles, consecNon: consecNon, picks: types.length };
+  }
+  function routeGate(m) {
+    if (!m || !m.layers) return { locked: false, battles: 0, quota: ROUTE_BATTLE_QUOTA, consecNon: 0 };
+    var stats = routeStats(m);
+    var branchLayers = m.layers.length - 2; // exclude camp + eye
+    var cur = /L(\d+)/.exec(m.currentNodeId || 'L0');
+    var curLayer = cur ? +cur[1] : 0;
+    var remainingInclNext = Math.max(0, branchLayers - curLayer);
+    // Old saves that already avoided past the quota stay completable.
+    var quota = Math.min(ROUTE_BATTLE_QUOTA, stats.battles + remainingInclNext);
+    var need = quota - stats.battles;
+    var remainingAfterNext = Math.max(0, remainingInclNext - 1);
+    var locked = false, reason = '';
+    if (curLayer < branchLayers && stats.consecNon >= ROUTE_MAX_CONSEC_NON) {
+      locked = true;
+      reason = '🌊避战涨潮：已连避 ' + stats.consecNon + ' 层，非战斗节点被淹没，先打一场退潮';
+    } else if (curLayer < branchLayers && need > remainingAfterNext) {
+      locked = true;
+      reason = '⚔潮眼战绩 ' + stats.battles + '/' + quota + '：再避战就凑不够，先打一场';
+    }
+    return { locked: locked, reason: reason, battles: stats.battles, quota: quota, consecNon: stats.consecNon };
+  }
+  function applyRouteGateVisual() {
+    var mb = mapBridge(); if (!mb) return;
+    var m = mb.get(); if (!m) return;
+    var gate = routeGate(m);
+    document.querySelectorAll('.trifork-node-btn').forEach(function (btn) {
+      var isNon = MODAL_NODE_TYPES.indexOf(btn.dataset.nodeType) >= 0;
+      var selectable = btn.classList.contains('is-selectable');
+      btn.classList.toggle('route-submerged', !!(gate.locked && isNon && selectable));
+    });
   }
 
   // ===== 模态选择 =====
@@ -39669,6 +39787,8 @@
     var ctx = slot();
     var pct = Math.round(ctx.s.frac * 100);
     var chunks = ['❤ ' + pct + '%', '遗物 ' + ctx.s.relics.length, '药剂 ' + ctx.s.potions];
+    var mb = mapBridge(); var mm = mb && mb.get();
+    if (mm) { var g = routeGate(mm); chunks.push('⚔战绩 ' + g.battles + '/' + g.quota); }
     if (ctx.s.upgradePending) chunks.push('待锻打');
     var status = chunks.join(' · ');
     if (chip.dataset.status === status) return;
@@ -39745,6 +39865,18 @@
       });
       document.querySelector('#action-cluster .combat-utility').appendChild(potion);
     }
+    // 路线门禁：锁定期间非战斗节点不可选/不可进（避战涨潮/战绩门槛）
+    document.addEventListener('click', function (ev) {
+      var btn = ev.target.closest && ev.target.closest('.trifork-node-btn');
+      if (!btn || MODAL_NODE_TYPES.indexOf(btn.dataset.nodeType) < 0) return;
+      if (!btn.classList.contains('is-selectable')) return;
+      var mb = mapBridge(); var m = mb && mb.get(); if (!m) return;
+      var gate = routeGate(m);
+      if (gate.locked) {
+        ev.stopPropagation(); ev.preventDefault();
+        toast(gate.reason);
+      }
+    }, true);
     // 非战斗节点拦截进入键
     document.addEventListener('click', function (ev) {
       var enter = ev.target.closest && ev.target.closest('#art-map-enter');
@@ -39752,11 +39884,15 @@
       var node = selectedNode();
       if (node && MODAL_NODE_TYPES.indexOf(node.type) >= 0 && !node.cleared) {
         ev.stopPropagation(); ev.preventDefault();
+        var mb = mapBridge(); var m = mb && mb.get();
+        var gate = m && routeGate(m);
+        if (gate && gate.locked) { toast(gate.reason); return; }
         openNodeModal(node);
       }
     }, true);
     setInterval(function () {
       applyGuarantees();
+      applyRouteGateVisual();
       renderChip();
       var pc = document.getElementById('pressure-chip');
       if (pc) { var pp = pressure();
@@ -39802,7 +39938,8 @@
     else grant();
   }
   window.__g03Hp = { adPotion: adPotion, pressure: pressure, slot: slot, grantRelic: grantRelic, applyGuarantees: applyGuarantees,
-    openNodeModal: openNodeModal, closeNodeModal: hideModal, selectedNode: selectedNode, RELICS: RELICS };
+    openNodeModal: openNodeModal, closeNodeModal: hideModal, selectedNode: selectedNode, RELICS: RELICS,
+    routeGate: routeGate, routeStats: routeStats };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

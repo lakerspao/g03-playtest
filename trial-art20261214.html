@@ -3476,6 +3476,25 @@
       border-color: #4DD8FF; background: rgba(77,216,255,0.2); color: #D8F7FF;
     }
     .cut22-desc { font-size: 11px; color: #C9B892; line-height: 1.4; margin-top: 3px; }
+    /* 2026-12-18 指引直观化：用途一句话/选项小字/选中常驻说明/可折叠 */
+    .cut22-guide { font-size: 11px; color: #9FE8C8; line-height: 1.45; margin: 1px 0 5px; }
+    .cut22-step-label { font-size: 11px; font-weight: 800; color: #FFE39A; margin: 6px 0 1px; }
+    .cut22-step-label small { font-weight: 400; color: #9FB4CC; }
+    .cut22-pill-btn b { display: block; font-size: 11px; line-height: 1.3; }
+    .cut22-pill-btn small { display: block; font-size: 9.5px; font-weight: 400; color: #B9A87F; line-height: 1.3; margin-top: 1px; }
+    .cut22-pill-btn.selected { border-width: 2px; box-shadow: 0 0 0 1px rgba(255,210,60,0.4) inset; }
+    .cut22-pill-btn.selected b::before { content: '✓ '; color: #FFD23C; font-weight: 900; }
+    .cut22-desc-live {
+      font-size: 11px; color: #EDE3C8; line-height: 1.5; margin-top: 5px;
+      padding: 6px 8px; border-radius: 7px; background: rgba(255,210,60,0.08);
+      border-left: 3px solid rgba(255,210,60,0.55);
+    }
+    .cut22-fold-btn {
+      flex: 0 0 auto; padding: 2px 9px; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.07);
+      color: #E8DEC8; font-size: 10.5px; font-weight: 700;
+    }
+    .cut22-fold-body.folded { display: none; }
     .cut22-input {
       flex: 1 1 160px; padding: 5px 8px; border-radius: 7px;
       border: 1px solid rgba(255,255,255,0.2); background: rgba(10,8,6,0.75);
@@ -4147,11 +4166,11 @@
       <div class="hud-top-row">
         <div class="hud-group">
           <div class="hud-pill" id="hud-level">Lv. 1</div>
-          <div class="hud-pill" id="hud-size">巨人 0阶</div>
+          <div class="hud-pill" id="hud-size" title="巨人阶数：越高撞怪伤害越高">巨人 0阶</div>
         </div>
         <div class="hud-pill" id="hud-timer">03:00</div>
         <div class="hud-group">
-          <div class="hud-pill" id="hud-kills">清除 0</div>
+          <div class="hud-pill" id="hud-kills" title="本局已击杀的怪">击杀 0</div>
           <button id="vfx-btn" type="button" aria-label="切换特效强度">特效：全</button>
           <button id="mute-btn" type="button" aria-label="切换音乐静音">音乐：开</button>
         </div>
@@ -4162,7 +4181,7 @@
       </div>
       <div class="bar-wrap" id="xp-bar-wrap">
         <div class="bar-fill" id="xp-fill"></div>
-        <div class="bar-label" id="xp-label">晶片 0 / 16</div>
+        <div class="bar-label" id="xp-label">晶片 0 / 16（吃满升级选强化）</div>
       </div>
       <div class="bar-wrap hidden" id="boss-bar-wrap">
         <div class="bar-fill" id="boss-fill"></div>
@@ -4387,43 +4406,55 @@
         <!-- CUT22 P6: 局前诅咒开关（先单条可选行为规则再叠 1~3 层，并入遗产规则卡与连败自愿降敌压档；默认 flag 关隐藏） -->
         <div id="start-curse-box" class="cut22-card hidden" data-curse-level="0" data-curse-rule="" data-relief="false">
           <div class="cut22-card-head">
-            <span id="start-curse-title">诅咒开关 · 无诅咒（纯净基准）</span>
-            <span id="start-curse-mult" class="cut22-badge">倍率 ×1.00</span>
+            <span id="start-curse-title">诅咒（自愿加难换高分）· 未开</span>
+            <span id="start-curse-mult" class="cut22-badge">收益 ×1.00</span>
+            <button type="button" class="cut22-fold-btn" data-fold-target="curse-fold-body" aria-expanded="true">收起</button>
           </div>
+          <div class="cut22-guide">自己给本局加难度，结算分数按倍率放大。新手不用开，保持 0 关就是正常难度。</div>
+          <div class="cut22-fold-body" id="curse-fold-body">
+          <div class="cut22-step-label">第 1 步 · 选一种麻烦 <small>（只生效选中的一种）</small></div>
           <div class="cut22-row" id="curse-rule-btns" role="radiogroup" aria-label="单条可选诅咒规则（含遗产规则并入）">
-            <button type="button" class="cut22-pill-btn selected" data-curse-rule="blood_tide">血潮涌浪</button>
-            <button type="button" class="cut22-pill-btn" data-curse-rule="cursed_elite">咒印精英</button>
-            <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_fuse">遗产·危潮引信</button>
-            <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_glass_pact">遗产·脆甲重压</button>
+            <button type="button" class="cut22-pill-btn selected" data-curse-rule="blood_tide"><b>血潮涌浪</b><small>怪潮两波涌来</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-rule="cursed_elite"><b>咒印精英</b><small>精英带盾，破盾爆赏金</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_fuse"><b>危潮引信</b><small>大怪死后延迟爆炸</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_glass_pact"><b>脆甲重压</b><small>怪更快更痛，但更脆</small></button>
           </div>
-          <div class="cut22-row" id="curse-level-btns" role="radiogroup" aria-label="诅咒叠层（仅1条行为规则+数值压档）">
-            <button type="button" class="cut22-pill-btn selected" data-curse-lv="0">0 关</button>
-            <button type="button" class="cut22-pill-btn" data-curse-lv="1">1层 ×1.25</button>
-            <button type="button" class="cut22-pill-btn" data-curse-lv="2">2层 ×1.60</button>
-            <button type="button" class="cut22-pill-btn" data-curse-lv="3">3层 ×2.05</button>
+          <div class="cut22-step-label">第 2 步 · 选加难层数 <small>（层数越高怪越强、分数倍率越高）</small></div>
+          <div class="cut22-row" id="curse-level-btns" role="radiogroup" aria-label="加难层数">
+            <button type="button" class="cut22-pill-btn selected" data-curse-lv="0"><b>0 关</b><small>正常难度</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-lv="1"><b>1 层</b><small>收益 ×1.25</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-lv="2"><b>2 层</b><small>收益 ×1.60</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-lv="3"><b>3 层</b><small>收益 ×2.05</small></button>
           </div>
           <div class="cut22-row">
             <button type="button" id="curse-relief-btn" class="cut22-pill-btn relief hidden">连败缓冲 · 自愿降敌压档：关（敌-12%，零永久战力）</button>
           </div>
-          <div id="start-curse-desc" class="cut22-desc">无诅咒：原版纯净参数。开启时最多引入 1 条行为规则再叠层，无局内强制停顿。</div>
+          <div id="start-curse-desc" class="cut22-desc-live">当前：未开诅咒，正常难度，结算收益 ×1.00。</div>
+          </div>
         </div>
 
         <!-- CUT22 P7: 周挑战（固定种子/统一R2/轮换计分题/挑战码+构筑摘要，仅单机本地竞分；默认 flag 关隐藏） -->
         <div id="start-weekly-box" class="cut22-card hidden" data-week-key="">
           <div class="cut22-card-head">
-            <span id="weekly-title">周挑战 · 本地同种子竞分</span>
-            <span id="weekly-theme-badge" class="cut22-badge">轮换计分题</span>
+            <span id="weekly-title">周挑战（每周同图比分数）</span>
+            <span id="weekly-theme-badge" class="cut22-badge">本周主题</span>
+            <button type="button" class="cut22-fold-btn" data-fold-target="weekly-fold-body" aria-expanded="true">收起</button>
           </div>
-          <div id="weekly-info" class="cut22-desc">本周周挑战载入中…</div>
+          <div class="cut22-guide">每周一张固定地图、同一套规则，大家打同一局比分数；现在只记录你自己的本地最佳。</div>
+          <div class="cut22-fold-body" id="weekly-fold-body">
+          <div id="weekly-info" class="cut22-desc-live">本周挑战载入中…</div>
           <div class="cut22-row">
-            <button type="button" id="weekly-btn" class="cut22-pill-btn selected">开始本周挑战（统一 R2 · 单机竞分）</button>
+            <button type="button" id="weekly-btn" class="cut22-pill-btn"><b>开始本周挑战</b><small>打本周这张固定图，刷自己的最高分</small></button>
           </div>
+          <div class="cut22-step-label">挑战码 · 分享同一局 <small>（把一局打包成一串码发给朋友）</small></div>
+          <div class="cut22-guide">朋友发你的码粘贴到下面，就能打和他完全相同的一局比分数；你打完一局后，结算页可以复制自己的码发给朋友。</div>
           <div class="cut22-row">
-            <input type="text" id="challenge-code-input" class="cut22-input" placeholder="粘贴挑战码 G03W-... 或纯数字种子" aria-label="挑战码输入">
-            <button type="button" id="challenge-code-apply-btn" class="cut22-pill-btn" style="flex:0 0 auto;">载入挑战码</button>
-            <button type="button" id="challenge-code-clear-btn" class="cut22-pill-btn hidden" style="flex:0 0 auto;">清除</button>
+            <input type="text" id="challenge-code-input" class="cut22-input" placeholder="粘贴朋友发的挑战码（G03W- 开头）" aria-label="挑战码输入">
+            <button type="button" id="challenge-code-apply-btn" class="cut22-pill-btn" style="flex:0 0 auto;"><b>载入这局</b></button>
+            <button type="button" id="challenge-code-clear-btn" class="cut22-pill-btn hidden" style="flex:0 0 auto;"><b>清除</b></button>
           </div>
-          <div id="challenge-code-preview" class="cut22-desc hidden"></div>
+          <div id="challenge-code-preview" class="cut22-desc-live hidden"></div>
+          </div>
         </div>
 
         <button id="start-onboarding-btn" class="onboarding-link-btn" type="button">操作说明（冲刺 / 避障）</button>
@@ -4474,7 +4505,7 @@
           <div class="codex-title-wrap">
             <div class="codex-title">兽潮图鉴</div>
             <div class="codex-progress-line" id="codex-progress-line">怪 0/9 · 武器 0/23 · Buff 0/23 · 词缀 0/16 · 觉醒 0/8 · 共鸣 0/9 · 稀有 0/7</div>
-            <div class="codex-purpose" id="codex-purpose">图鉴：你的收藏档案，集齐一章得称号</div>
+            <div class="codex-purpose" id="codex-purpose">图鉴 = 收藏档案：见过的怪、用过的武器和强化都记在这里，集齐一类得称号，不影响战力</div>
             <div class="codex-milestones" id="codex-milestones"></div>
           </div>
           <button id="codex-close-btn" type="button" aria-label="关闭图鉴">关闭</button>
@@ -4482,8 +4513,8 @@
         <div class="codex-tabs" id="codex-tabs" role="tablist">
           <button type="button" class="codex-tab active" data-codex-tab="monsters" role="tab" aria-selected="true">怪物</button>
           <button type="button" class="codex-tab" data-codex-tab="weapons" role="tab" aria-selected="false">武器</button>
-          <button type="button" class="codex-tab" data-codex-tab="buffs" role="tab" aria-selected="false">Buff</button>
-          <button type="button" class="codex-tab" data-codex-tab="affixes" role="tab" aria-selected="false">词缀</button>
+          <button type="button" class="codex-tab" data-codex-tab="buffs" role="tab" aria-selected="false">强化</button>
+          <button type="button" class="codex-tab" data-codex-tab="affixes" role="tab" aria-selected="false">武器词缀</button>
         </div>
         <div id="codex-body"></div>
       </div>
@@ -4492,7 +4523,7 @@
     <!-- Draft Overlay -->
     <div class="overlay hidden" id="draft-overlay">
       <div class="draft-header">
-        <div class="draft-title" id="draft-title">兽能升级 · 三选一</div>
+        <div class="draft-title" id="draft-title">升级了 · 选一个强化（三选一）</div>
         <div class="draft-sub" id="draft-sub">点选强化立即生效并实演</div>
         <div class="draft-teach-line hidden" id="draft-teach-line" data-visible="false">升级！选 1 张，这局就变强<span class="draft-teach-sub">吃晶片升级 → 升级三选一</span></div>
       </div>
@@ -4535,7 +4566,7 @@
             <div id="end-terrain-p0-slot" class="hidden" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(140,244,255,0.35);border-radius:6px;background:rgba(12,20,30,0.72);font-size:11px;line-height:1.45;color:#d6f4ff;text-align:left;"></div>
             <div class="legacy-section" id="legacy-section">
               <div class="legacy-header">
-                <span class="legacy-title">传承一件 · 下局自动带入</span>
+                <span class="legacy-title">传承一件（下局开局自动带上，怪密度 +10%）</span>
                 <button id="legacy-skip-btn" type="button">不传承</button>
               </div>
               <div class="legacy-current-row">
@@ -4544,7 +4575,7 @@
               </div>
               <div class="legacy-teach-hint hidden" id="legacy-teach-hint">选一件传承，下局开局自动带上</div>
             </div>
-            <div id="end-p8-note" class="cut22-p8-note hidden">双倍仅用于图鉴与局外晶片消费</div>
+            <div id="end-p8-note" class="cut22-p8-note hidden">双倍晶片只翻倍局外收藏用的晶片，不影响本局战力</div>
           </div>
         </div>
         <div id="end-scroll-cue" hidden>↓ 向下滑动查看结算详情</div>
@@ -14105,10 +14136,10 @@
   // CUT22 P6: Single selectable behavior rule first (incl. merged legacy rule cards), then 1-3 pressure layers.
   // Hard invariant: at most 1 unfamiliar behavior rule active even at Lv.3.
   var CURSE_RULES = [
-    { id: 'blood_tide', kind: 'behavior', source: 'curse', name: '血潮涌浪', desc: '每幕触发 2 轮 7s 血潮涌浪（仅敌方增密，击杀额获咒印分）' },
-    { id: 'cursed_elite', kind: 'behavior', source: 'curse', name: '咒印精英', desc: '精英与首领获 +15% 咒印护盾，击破必爆咒印赏金' },
-    { id: 'legacy_fuse', kind: 'behavior', source: 'legacy_merged', name: '遗产·危潮引信', desc: '（并入遗产规则）重型/精英倒下引燃延时引信波，高危高分' },
-    { id: 'legacy_glass_pact', kind: 'behavior', source: 'legacy_merged', name: '遗产·脆甲重压', desc: '（并入遗产规则）敌方移速 +8%/伤害 +10% 但血量 -10%（纯敌方旋钮）' }
+    { id: 'blood_tide', kind: 'behavior', source: 'curse', name: '血潮涌浪', desc: '每幕有 2 波怪潮涌来（每波 7 秒，怪变多），这段时间击杀额外给分' },
+    { id: 'cursed_elite', kind: 'behavior', source: 'curse', name: '咒印精英', desc: '精英怪和 Boss 多一层护盾（+15%），打碎护盾必爆赏金分' },
+    { id: 'legacy_fuse', kind: 'behavior', source: 'legacy_merged', name: '危潮引信', desc: '重型怪和精英怪死后会延迟爆炸，躲开爆炸圈；越危险分越多' },
+    { id: 'legacy_glass_pact', kind: 'behavior', source: 'legacy_merged', name: '脆甲重压', desc: '怪跑得更快（+8%）、打人更痛（+10%），但血更薄（-10%），杀得也更快' }
   ];
   var CURSE_RULE_BY_ID = {};
   for (var cri = 0; cri < CURSE_RULES.length; cri++) CURSE_RULE_BY_ID[CURSE_RULES[cri].id] = CURSE_RULES[cri];
@@ -15668,7 +15699,7 @@
           elStartAdDodgeBtn.textContent = '充能冷却中（还剩 ' + Math.ceil(waitMs / 1000) + 's · 库存 ' + startBankDisp + 's/' + DODGE_BANK_MAX + 's）';
         } else {
           elStartAdDodgeBtn.disabled = false;
-          elStartAdDodgeBtn.textContent = '看广告攒避障 +' + DODGE_BANK_ADD + 's（库存 ' + startBankDisp + 's / ' + DODGE_BANK_MAX + 's）';
+          elStartAdDodgeBtn.textContent = '看广告攒避障 +' + DODGE_BANK_ADD + ' 秒（避障=战斗中自动躲怪；库存 ' + startBankDisp + '/' + DODGE_BANK_MAX + ' 秒）';
         }
       }
     }
@@ -33500,9 +33531,9 @@
         var rewardTxt = d.lastRewardDate === info.dateStr ? '今日奖励已领' : '首局到结算领避障 +10s';
         var boardSt = getDailyBoardState();
         var boardNote = (boardSt.bound && boardSt.degraded) ? ' ｜ 榜单配置缺失（已降级本地）' : '';
-        elDailyInfo.textContent = '今日规则：' + info.ruleName + ' · ' + info.ruleDesc +
+        elDailyInfo.textContent = '每日挑战 = 每天一张固定图、一条特殊规则，打完领奖励。今日规则「' + info.ruleName + '」：' + info.ruleDesc +
           ' ｜ 今日 Boss：' + describeBoss(info.bossId, info.bossFormId).label +
-          ' ｜ 今日难度：按你的进度 R' + info.tierRunIndex + ' 档' +
+          ' ｜ 难度按你的进度自动匹配' +
           ' ｜ 最高分 ' + (d.bestScore || 0) +
           ((d.hardBestScore || 0) > 0 ? ' ｜ 加码最高 ' + d.hardBestScore : '') +
           ' ｜ 连打 ' + (d.streak || 0) + ' 天 ｜ ' + rewardTxt + boardNote;
@@ -33521,7 +33552,7 @@
           if (mIsDone) mDone++;
           mParts.push((mIsDone ? '✓' : '·') + mDef.name + ' ' + Math.min(mDef.target, mTasks.best[mDef.id] || 0) + '/' + mDef.target);
         }
-        elDailyTasks.textContent = '每日任务 ' + mDone + '/3（任意模式单局最佳）：' + mParts.join(' ｜ ');
+        elDailyTasks.textContent = '每日任务 ' + mDone + '/3（任意模式打一局就算，完成一个奖励避障 +2 秒）：' + mParts.join(' ｜ ');
         elDailyTasks.dataset.tasksDone = '' + mDone;
       }
     } catch (e) {}
@@ -33529,8 +33560,8 @@
     try {
       if (elDailyHardBtn && info) {
         elDailyHardBtn.textContent = dailyHardSelected
-          ? '加码挑战：已开（再叠『' + info.hardRuleName + '』· 分数 ×' + DAILY_HARD_SCORE_MUL + '）'
-          : '加码挑战：关（开启再叠『' + info.hardRuleName + '』· 分数 ×' + DAILY_HARD_SCORE_MUL + '）';
+          ? '加码已开：再加一条麻烦『' + info.hardRuleName + '』，分数 ×' + DAILY_HARD_SCORE_MUL
+          : '加码（可选）：再加一条麻烦『' + info.hardRuleName + '』换分数 ×' + DAILY_HARD_SCORE_MUL + '，新手不用开';
         elDailyHardBtn.classList.toggle('on', dailyHardSelected);
         elDailyHardBtn.dataset.hard = dailyHardSelected ? 'on' : 'off';
         elDailyHardBtn.dataset.hardRule = info.hardRuleId;
@@ -34328,11 +34359,11 @@
     if (profile.legacy && profile.legacy.kind === 'weapon' && WEAPON_BY_ID[profile.legacy.id]) {
       var wDef = WEAPON_BY_ID[profile.legacy.id];
       var afName = (profile.legacy.affix && AFFIX_BY_ID[profile.legacy.affix]) ? ('【' + AFFIX_BY_ID[profile.legacy.affix].name + '】') : '';
-      elStartLegacyPill.textContent = '传承槽已就绪：' + wDef.glyph + ' ' + wDef.name + afName + '（武器带入 ×1 · 敌密 ×1.10）';
+      elStartLegacyPill.textContent = '传承已备好：下局开局自动带上武器「' + wDef.name + afName + '」（代价：怪密度 +10%）';
       elStartLegacyPill.classList.remove('hidden');
     } else if (profile.legacy && BUFF_BY_ID[profile.legacy.id]) {
       var bDef = BUFF_BY_ID[profile.legacy.id];
-      elStartLegacyPill.textContent = '传承槽已就绪：' + bDef.glyph + ' ' + bDef.name + '（开局自动带入 ×1 · 敌密 ×1.10）';
+      elStartLegacyPill.textContent = '传承已备好：下局开局自动带上「' + bDef.name + '」（代价：怪密度 +10%）';
       elStartLegacyPill.classList.remove('hidden');
     } else {
       elStartLegacyPill.classList.add('hidden');
@@ -34988,18 +35019,21 @@
         elStartCurseBox.dataset.relief = reliefSelected ? 'true' : 'false';
         if (elStartCurseTitle) {
           elStartCurseTitle.textContent = reliefSelected
-            ? '连败缓冲 · 自愿降敌压档（零永久战力）'
-            : (curseSelectedLevel > 0 ? ('诅咒开关 · ' + cLayer.name + ' · ' + rDef.name) : '诅咒开关 · 无诅咒（纯净基准）');
+            ? '连败缓冲 · 已开（本局怪变弱）'
+            : (curseSelectedLevel > 0 ? ('诅咒（加难换分）· 已开 ' + curseSelectedLevel + ' 层 · ' + rDef.name) : '诅咒（自愿加难换高分）· 未开');
         }
         if (elStartCurseMult) {
-          elStartCurseMult.textContent = reliefSelected ? '敌压 -12%' : ('倍率 ×' + cLayer.mult.toFixed(2));
+          elStartCurseMult.textContent = reliefSelected ? '怪变弱 -12%' : ('收益 ×' + cLayer.mult.toFixed(2));
         }
         if (elStartCurseDesc) {
+          var hpPct = Math.round((cLayer.hpMul - 1) * 100);
+          var dmgPct = Math.round((cLayer.dmgMul - 1) * 100);
+          var spdPct = Math.round((cLayer.speedMul - 1) * 100);
           elStartCurseDesc.textContent = reliefSelected
-            ? '自愿降敌压档：仅将本局敌血/敌伤 -12%、敌速 -5%，绝不赠送永久战力（获胜后重置连败）。'
+            ? '当前：连败缓冲已开——本局怪的血和伤害 -12%、速度 -5%，只帮你过这一局，不送永久战力；赢了连败计数清零。'
             : (curseSelectedLevel > 0
-              ? ('单条行为规则[' + rDef.name + ']：' + rDef.desc + '；叠层 ' + curseSelectedLevel + '/3 仅增敌方数值，绝不同时引入三条陌生规则。')
-              : '无诅咒：原版纯净参数。先选 1 条行为规则（含遗产规则并入），再叠 1~3 层敌方压力。');
+              ? ('当前：已开 ' + curseSelectedLevel + ' 层「' + rDef.name + '」——' + rDef.desc + '。另外怪的血 +' + hpPct + '%、伤害 +' + dmgPct + '%、速度 +' + spdPct + '%；结算分数 ×' + cLayer.mult.toFixed(2) + '。想关掉选回「0 关」。')
+              : '当前：未开诅咒，正常难度，结算收益 ×1.00。想多拿分：先选一种麻烦，再选 1~3 层。');
         }
         if (elCurseRuleBtns) {
           var rBtns = elCurseRuleBtns.querySelectorAll('[data-curse-rule]');
@@ -35017,7 +35051,7 @@
           var showRelief = (profile.lossStreak || 0) >= 2 || reliefSelected;
           elCurseReliefBtn.classList.toggle('hidden', !showRelief);
           elCurseReliefBtn.classList.toggle('selected', !!reliefSelected);
-          elCurseReliefBtn.textContent = '连败缓冲(' + (profile.lossStreak || 0) + '连败) · 自愿降敌压档：' + (reliefSelected ? '开（敌-12%，零永久战力）' : '关');
+          elCurseReliefBtn.innerHTML = '<b>连败缓冲（已连败 ' + (profile.lossStreak || 0) + ' 局）· ' + (reliefSelected ? '已开' : '关') + '</b><small>打开后本局怪变弱 12%，帮你缓一口气，不送永久战力</small>';
         }
       }
     }
@@ -35029,19 +35063,18 @@
         var wInfo = getWeeklyInfoFor();
         if (wInfo) {
           elStartWeeklyBox.dataset.weekKey = wInfo.weekKey;
-          if (elWeeklyTitle) elWeeklyTitle.textContent = '周挑战 ' + wInfo.weekKey + '（' + wInfo.rangeLabel + '）';
+          if (elWeeklyTitle) elWeeklyTitle.textContent = '周挑战（每周同图比分数）· ' + wInfo.rangeLabel;
           if (elWeeklyThemeBadge) elWeeklyThemeBadge.textContent = wInfo.scoringTheme.shortName;
           var bestTxt = (profile.weekly && profile.weekly.weekKey === wInfo.weekKey && profile.weekly.attempts > 0)
-            ? ('本周本地最佳：' + profile.weekly.bestScore + ' 分（' + profile.weekly.attempts + ' 局）')
-            : '本周尚未挑战';
+            ? ('你本周最佳：' + profile.weekly.bestScore + ' 分（已打 ' + profile.weekly.attempts + ' 局）')
+            : '你本周还没打过';
           if (elWeeklyInfo) {
-            elWeeklyInfo.textContent = '轮换计分题：' + wInfo.scoringTheme.name + ' · 规则：' + wInfo.comboLabel + ' · 固定种子 ' + wInfo.seed + ' · 统一 R2 · ' + bestTxt + '（单机本地竞分，联网后议）';
+            elWeeklyInfo.textContent = '本周主题「' + wInfo.scoringTheme.name + '」：' + wInfo.comboLabel + '。地图和难度本周固定不变，反复打刷最高分。' + bestTxt + '。';
           }
         }
         if (elChallengeCodePreview && elChallengeCodeClearBtn) {
           if (importedChallenge && importedChallenge.ok) {
-            elChallengeCodePreview.textContent = '已载入挑战码：' + importedChallenge.weekKey + ' · 种子 ' + importedChallenge.seed +
-              ' · ' + importedChallenge.themeName + ' · 构筑摘要[' + importedChallenge.buildSummary.label + ']（分享零奖励）';
+            elChallengeCodePreview.textContent = '已载入朋友的这一局：主题「' + importedChallenge.themeName + '」，构筑 ' + importedChallenge.buildSummary.label + '。点上面「开始本周挑战」就打这一局，比谁分高。';
             elChallengeCodePreview.classList.remove('hidden');
             elChallengeCodeClearBtn.classList.remove('hidden');
           } else {
@@ -35054,6 +35087,26 @@
   }
 
   function wireCut22UiEvents() {
+    // 2026-12-18 指引折叠：新玩家可收起诅咒/周挑战选项区，只留用途一句话
+    var foldBtns = document.querySelectorAll('.cut22-fold-btn');
+    for (var fi = 0; fi < foldBtns.length; fi++) {
+      (function (btn) {
+        var body = document.getElementById(btn.getAttribute('data-fold-target'));
+        if (!body) return;
+        var storeKey = 'g03-fold-' + btn.getAttribute('data-fold-target');
+        try {
+          if (window.localStorage && localStorage.getItem(storeKey) === '1') {
+            body.classList.add('folded'); btn.textContent = '展开'; btn.setAttribute('aria-expanded', 'false');
+          }
+        } catch (e) {}
+        btn.addEventListener('click', function () {
+          var folded = body.classList.toggle('folded');
+          btn.textContent = folded ? '展开' : '收起';
+          btn.setAttribute('aria-expanded', folded ? 'false' : 'true');
+          try { if (window.localStorage) localStorage.setItem(storeKey, folded ? '1' : '0'); } catch (e) {}
+        });
+      })(foldBtns[fi]);
+    }
     if (elCurseRuleBtns) {
       elCurseRuleBtns.addEventListener('click', function (e) {
         var btn = e.target && e.target.closest ? e.target.closest('[data-curse-rule]') : null;
@@ -38958,7 +39011,8 @@
 
   var drawer = document.createElement('div');
   drawer.className = 'art-drawer hidden'; drawer.id = 'art-drawer';
-  drawer.innerHTML = '<div class="art-drawer-head"><span>挑战与设置</span><button type="button" id="art-drawer-close">收起</button></div>';
+  drawer.innerHTML = '<div class="art-drawer-head"><span>挑战与设置</span><button type="button" id="art-drawer-close">收起</button></div>' +
+    '<div class="cut22-guide" style="margin:2px 2px 6px;">这里全是可选玩法和设置，新手不用管，关掉这里直接点「开始战斗」就行。每一块下面都写了是干什么的、有什么效果。</div>';
   ['run-badge','start-legacy-pill','start-ad-dodge-btn','start-vfx-btn','start-dash-side-btn','mute-btn',
    'cut22-start-panel','daily-btn','daily-info','daily-hard-btn','daily-tasks',
    'start-curse-box','start-weekly-box','start-reset-btn'].forEach(function (id) {
@@ -39786,10 +39840,10 @@
     var chip = document.getElementById('hp-chip'); if (!chip) return;
     var ctx = slot();
     var pct = Math.round(ctx.s.frac * 100);
-    var chunks = ['❤ ' + pct + '%', '遗物 ' + ctx.s.relics.length, '药剂 ' + ctx.s.potions];
+    var chunks = ['❤血量 ' + pct + '%', '遗物 ' + ctx.s.relics.length + ' 件', '回血药剂 ' + ctx.s.potions + ' 瓶'];
     var mb = mapBridge(); var mm = mb && mb.get();
-    if (mm) { var g = routeGate(mm); chunks.push('⚔战绩 ' + g.battles + '/' + g.quota); }
-    if (ctx.s.upgradePending) chunks.push('待锻打');
+    if (mm) { var g = routeGate(mm); chunks.push('⚔战绩 ' + g.battles + '/' + g.quota + '（打满才能进潮眼）'); }
+    if (ctx.s.upgradePending) chunks.push('有武器待锻打（去休整点升级）');
     var status = chunks.join(' · ');
     if (chip.dataset.status === status) return;
     chip.dataset.status = status;
@@ -39840,15 +39894,21 @@
       pchip.addEventListener('click', function (ev) {
         ev.stopPropagation();
         var p = pressure();
-        showModal('潮压等级 ' + p.current + ' / 已解锁 ' + p.unlocked,
-          '玩得越久越难：通关任意一章解锁下一档潮压（最高5档）。\n每档：怪密度+7%、精英更频、休整回血-3%、商人涨价10%；奖励：晶石产出+15%/档。\n当前晶石倍率 ×' + incomeMul().toFixed(2), [
-          { label: '🌊 切换潮压档位', sub: '在 0..' + p.unlocked + ' 间循环（下一档：通关任意章解锁）', fn: function () {
+        showModal('潮压 = 难度档位（当前 ' + p.current + ' 档 / 已解锁 ' + p.unlocked + ' 档）',
+          '潮压就是整趟远征的难度开关：档位越高怪越难打，但晶石掉得越多。\n' +
+          '怎么涨：每通关一章，解锁 +1 档（最高 5 档）；解锁不会自动升档，要不要升由你点下面按钮决定。\n' +
+          '每升 1 档：怪密度 +7%、精英来得更勤、休整回血 -3%、商人涨价 10%；好处：晶石产出 +15%。\n' +
+          '你现在 ' + p.current + ' 档：怪密度 +' + (7 * p.current) + '%、晶石产出 ×' + incomeMul().toFixed(2) + '。' +
+          (p.current >= 5 ? '已是最高档，怪最密、晶石最多。' : '') + '\n' +
+          '怎么降：点「切换档位」会一档一档往上升，升到已解锁的最高档后再点一次，就回到 0 档（最简单）。太难随时降回来，不扣任何东西。\n' +
+          '下面三个「诅咒」是额外自选的麻烦，每开一个晶石再 +15%，新手不用开。', [
+          { label: '🌊 切换潮压档位（现在 ' + p.current + ' 档）', sub: p.unlocked ? ('点一次升 1 档，升满 ' + p.unlocked + ' 档后再点回到 0 档') : '还没解锁：通关任意一章后解锁 1 档', fn: function () {
               p.current = p.unlocked ? (p.current + 1) % (p.unlocked + 1) : 0;
               savePressure(p); applyPressureKnobs(); renderChip();
-              toast('潮压 ' + p.current + ' 档'); } },
-          { label: (p.curses.indexOf('slow_heal') >= 0 ? '☑' : '☐') + ' 诅咒·伤口难愈', sub: '休整回血减半，晶石产出 +15%', fn: function () { toggleCurse('slow_heal'); } },
-          { label: (p.curses.indexOf('greedy_shop') >= 0 ? '☑' : '☐') + ' 诅咒·黑心商人', sub: '商人涨价30%，晶石产出 +15%', fn: function () { toggleCurse('greedy_shop'); } },
-          { label: (p.curses.indexOf('elite_frenzy') >= 0 ? '☑' : '☐') + ' 诅咒·精英狂潮', sub: '精英间隔-6秒，晶石产出 +15%', fn: function () { toggleCurse('elite_frenzy'); } }
+              toast(p.current === 0 ? '潮压已降回 0 档（最简单）' : '潮压升到 ' + p.current + ' 档：更难，晶石更多'); } },
+          { label: (p.curses.indexOf('slow_heal') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·伤口难愈', sub: '休整回血减半，换晶石产出 +15%（再点一次关掉）', fn: function () { toggleCurse('slow_heal'); } },
+          { label: (p.curses.indexOf('greedy_shop') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·黑心商人', sub: '商人涨价 30%，换晶石产出 +15%（再点一次关掉）', fn: function () { toggleCurse('greedy_shop'); } },
+          { label: (p.curses.indexOf('elite_frenzy') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·精英狂潮', sub: '精英怪来得更勤，换晶石产出 +15%（再点一次关掉）', fn: function () { toggleCurse('elite_frenzy'); } }
         ]);
       });
       status.appendChild(pchip);
@@ -39896,7 +39956,8 @@
       renderChip();
       var pc = document.getElementById('pressure-chip');
       if (pc) { var pp = pressure();
-        pc.textContent = '🌊潮压 ' + pp.current + '/' + pp.unlocked + (pp.curses.length ? ' ☠' + pp.curses.length : ''); }
+        pc.textContent = '🌊潮压 ' + pp.current + '档/解锁' + pp.unlocked + (pp.curses.length ? ' ☠' + pp.curses.length : '') + ' · 点看说明';
+        pc.title = '潮压=难度档位，点开看说明和切换'; }
       var clearedCount = (window.__g03Chapters && window.__g03Chapters.state().cleared.length) || 0;
       var p2 = pressure();
       if (clearedCount > p2.lastCleared) {

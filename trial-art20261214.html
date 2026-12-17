@@ -4067,6 +4067,13 @@
     .draft-card .card-name { overflow-wrap: anywhere; }
     .draft-card .card-badges { flex-wrap: wrap; flex-shrink: 1; justify-content: flex-start; }
     .draft-card[data-cut22-evo] .card-desc { display: block !important; }
+    /* 2026-12-18: evo/draft card head spacing (tag was inline, stuck to title) */
+    .draft-card .card-head { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; row-gap: 6px; }
+    .draft-card .card-glyph { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: 0 0 auto; border: 1.5px solid; border-radius: 8px; font-size: 14px; line-height: 1; }
+    .draft-card .card-tag { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; line-height: 1.6; white-space: nowrap; }
+    .draft-card[data-cut22-evo] { gap: 8px; padding: 12px 14px; }
+    .draft-card[data-cut22-evo] .card-desc { line-height: 1.55; font-size: 13px; }
+
     #draft-overlay { background: linear-gradient(180deg, rgba(10,8,5,.92), rgba(10,8,5,.78)); }
     .draft-card { background: linear-gradient(180deg, #32240f, #201507) !important; border: 2.5px solid #6b5322 !important; border-radius: 16px !important; }
     /* ---- settlement slim ---- */

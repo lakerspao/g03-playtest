@@ -35898,6 +35898,12 @@
     elDraftOverlay.classList.add('hidden');
     if (elReviveOverlay) elReviveOverlay.classList.add('hidden');
     elEndOverlay.classList.remove('hidden');
+    // 2026-12-18 flow fix: settlement primary = continue route selection;
+    // timestamp guards against held-finger release click-through to home.
+    state.endShownAtMs = performance.now();
+    if (elRestartSameCharBtn && window.__artRequestBattle) {
+      elRestartSameCharBtn.textContent = outcome === 'won' ? '继续选路' : '回选路 · 重开本章';
+    }
 
     var isWeeklyRun = !!(cut22Flags.p7Weekly && state.weekly && state.weekly.active);
     if (isWeeklyRun) {
@@ -36427,6 +36433,7 @@
   if (elRestartSameCharBtn) {
     elRestartSameCharBtn.addEventListener('click', function () {
       if (state.phase !== 'dead' && state.phase !== 'won') return;
+      if (performance.now() - (state.endShownAtMs || 0) < 700) return; // anti click-through
       if (cut22Flags.p7Weekly && state.weekly && state.weekly.active) {
         pendingWeekly = true;
       }
@@ -36434,11 +36441,15 @@
         ? state.character
         : ((profile.lastChar && CHARACTERS[profile.lastChar]) ? profile.lastChar : CHAR_IDS[0]);
       selectCharacterInternal(sameChar);
-      if (window.__artRequestBattle) { window.__artRequestBattle(function () { startRun(); }, function () { pendingWeekly = false; }); } else { startRun(); }
+      if (window.__artRequestBattle) {
+        elEndOverlay.classList.add('hidden'); // map replaces settlement; back returns here
+        window.__artRequestBattle(function () { startRun(); }, function () { pendingWeekly = false; elEndOverlay.classList.remove('hidden'); });
+      } else { startRun(); }
     });
   }
 
   elRestartBtn.addEventListener('click', function () {
+    if (performance.now() - (state.endShownAtMs || 0) < 700) return; // anti click-through to home
     restoreMainRngIfIsolated();
     state.weekly.active = false;
     state.phase = 'ready';

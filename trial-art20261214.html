@@ -12363,6 +12363,44 @@
       shortMech: '无人机伴飞，专打 520px 内最远怪补刀',
       desc: '伴飞无人机专点最远目标，与主机分工'
     }
+,
+    // Boss 专属武器（2026-12-18 用户令：杀 Boss 解锁，sidegrade 同级伤害，机制有趣优先）
+    { id: 'w_boss_colossus', name: '巨像震环', family: 'melee', signee: '冲击环击退', bossWeapon: true, bossId: 'colossus', bossName: '虚空巨像',
+      baseInterval: 2.20, dmgCoef: 1.15, affixCoef: 1.00,
+      appliesFlags: { projectile: false, ranged: false, deploy: false, melee: true, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '◎', color: '#FF3D68',
+      shortMech: '每 2.2s 以你为中心震出冲击环，范围伤害并强击退贴脸怪',
+      desc: '虚空巨像的冲击环：贴脸怪越多，震得越爽' },
+    { id: 'w_boss_spider', name: '织隙蛛网', family: 'build', signee: '蛛网陷阱失衡', bossWeapon: true, bossId: 'loom_spider', bossName: '织隙蛛',
+      baseInterval: 2.60, dmgCoef: 0.55, affixCoef: 1.05,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '✳', color: '#77CDE5',
+      shortMech: '在怪最密处铺蛛网 3s：网内怪失衡并持续掉血',
+      desc: '织隙蛛的网：怪自己走进来，自己出不去' },
+    { id: 'w_boss_snail', name: '锁炉熔径', family: 'build', signee: '移动留熔岩', bossWeapon: true, bossId: 'furnace_snail', bossName: '锁炉螺',
+      baseInterval: 0.90, dmgCoef: 0.60, affixCoef: 1.05,
+      appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '♨', color: '#FF8C42',
+      shortMech: '移动时沿途留熔岩火径，追你的怪踩火持续灼烧',
+      desc: '锁炉螺的熔径：你跑得越欢，身后越烫' },
+    { id: 'w_boss_owl', name: '听步回旋', family: 'melee', signee: '双向回旋镖', bossWeapon: true, bossId: 'step_owl', bossName: '听步鸮',
+      baseInterval: 1.30, dmgCoef: 0.65, affixCoef: 1.00,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: true, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '↺', color: '#CF9CF5',
+      shortMech: '朝最近怪掷出双回旋刃，穿透一排怪',
+      desc: '听步鸮的回旋刃：听声辨位，一掷穿排' },
+    { id: 'w_boss_lizard', name: '照壁影袭', family: 'summon', signee: '影分身偷袭', bossWeapon: true, bossId: 'shade_lizard', bossName: '照壁蜥',
+      baseInterval: 1.60, dmgCoef: 1.00, affixCoef: 1.00,
+      appliesFlags: { projectile: false, ranged: true, deploy: false, melee: false, summon: true },
+      implemented: true, legacyBuffId: null, glyph: '◐', color: '#F2DFEA',
+      shortMech: '影分身周期闪现到最强怪身后偷袭一刀',
+      desc: '照壁蜥的影子：你打正面，它捅背后' },
+    { id: 'w_boss_antelope', name: '折风刃', family: 'gun', signee: '移速换射速', bossWeapon: true, bossId: 'wind_antelope', bossName: '折风羚',
+      baseInterval: 0.55, dmgCoef: 0.60, affixCoef: 0.95,
+      appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
+      implemented: true, legacyBuffId: null, glyph: '≋', color: '#7CFFC8',
+      shortMech: '穿透风刃：你跑得越快，射得越密',
+      desc: '折风羚的风刃：脚步就是扳机' }
   ];
 
   var WEAPON_BY_ID = {};
@@ -16978,6 +17016,8 @@
   function isWeaponEligibleForDraft(weaponId, isForced) {
     var wDef = WEAPON_BY_ID[weaponId];
     if (!wDef) return false;
+    // Boss 专属武器：击败对应 Boss 解锁后才进选牌池
+    if (wDef.bossWeapon && !isForced && !(profile.codex.weapons[weaponId] && profile.codex.weapons[weaponId].got)) return false;
     if (!isForced && !wDef.implemented) return false;
     var owned = state.weapons[weaponId];
     if (owned && owned.stacks > 0) {
@@ -18610,6 +18650,10 @@
     var evo = state.cut22.evo;
     evo.chosenBranchId = chosen.id;
     evo.chosenBranchKey = chosen.key;
+    evo.stream = dominantEvoStream();
+    evo.variantName = evoVariantOf(chosen, evo.stream).variantName;
+    evo.variantCd = 1.0;
+    recordEvoVariant(cid, evo.stream, chosen.key);
     evo.chosenVia = via || 'embedded_draft';
     evo.embeddedOffered = true;
     if (chosen.id === 'maul_aegis') {
@@ -18617,7 +18661,7 @@
       evo.aegisReady = true;
     }
     // Non-modal celebration: ZERO extra involuntary pause
-    showBanner('分支进化 · ' + chosen.name, chosen.desc, chosen.color, 1.8);
+    showBanner('分支进化 · ' + evo.variantName, evoVariantOf(chosen, evo.stream).desc, chosen.color, 1.8);
     spawnRingFx(state.player.x, state.player.y, 95, chosen.color, 0.34, 4, 'ring');
     AudioEngine.playSfx('levelUp', 2);
     state.hudDirty = true;
@@ -23973,6 +24017,8 @@
         saveProfile(profile);
       }
       var warningName = warningBoss.name + (warningBoss.formName ? '（' + warningBoss.formName + '）' : '');
+      var bwId = BOSS_WEAPON_BY_BOSS[warningBoss.bossId];
+      if (bwId && WEAPON_BY_ID[bwId]) bossTeachSub += ' · 打死它得专属武器「' + WEAPON_BY_ID[bwId].name + '」';
       showBanner('警告 · ' + warningName + '即将降临', bossTeachSub, BOSS_BY_ID[warningBoss.bossId].color, 1.4);
     }
 
@@ -25247,7 +25293,316 @@
     state.weaponFx.onelineFocus = Number(p.onelineFocus.toFixed(3));
   }
 
+
+  // =========================================================================
+  // 2026-12-18 用户令：防固定打法（潮压逼位）+ Boss 专属武器
+  // 玩家数值表零改动；逼位只加敌方压力，预警清晰、移动解除、不秒杀。
+  // =========================================================================
+  var BOSS_WEAPON_BY_BOSS = { colossus: 'w_boss_colossus', loom_spider: 'w_boss_spider', furnace_snail: 'w_boss_snail',
+    step_owl: 'w_boss_owl', shade_lizard: 'w_boss_lizard', wind_antelope: 'w_boss_antelope' };
+
+  function antiCampThreshold() {
+    var t = state.time;
+    var base = t < 105 ? 6.0 : (t < 150 ? 4.5 : 3.5);
+    base -= Math.min(0.7, Math.max(0, (state.runIndex || 1) - 1) * 0.15);
+    return Math.max(2.8, base);
+  }
+  function updateAntiCamp(dt) {
+    if (state.phase !== 'playing') return;
+    var p = state.player;
+    if (!state.antiCamp) state.antiCamp = { ax: p.x, ay: p.y, still: 0, warn: null, strikes: 0, taught: false };
+    var ac = state.antiCamp;
+    // 预警结算
+    if (ac.warn) {
+      ac.warn.t -= dt;
+      if (ac.warn.t <= 0) {
+        var hit = false;
+        for (var zi = 0; zi < ac.warn.zones.length; zi++) {
+          var z = ac.warn.zones[zi];
+          spawnRingFx(z.x, z.y, z.r, '#FF3B3B', 0.24, 3, 'ring');
+          spawnParticles(z.x, z.y, 10, ac.warn.color, 60, 180, 2.5, 4.5, { decorative: true });
+          if (Math.hypot(p.x - z.x, p.y - z.y) <= z.r) hit = true;
+        }
+        if (hit) hurtPlayer(ac.warn.dmg);
+        ac.warn = null; ac.still = 0; ac.ax = p.x; ac.ay = p.y;
+      }
+      return;
+    }
+    if (state.time < 60) { ac.ax = p.x; ac.ay = p.y; ac.still = 0; return; } // 前期允许靠墙
+    if (Math.hypot(p.x - ac.ax, p.y - ac.ay) > 72) { ac.ax = p.x; ac.ay = p.y; ac.still = 0; return; }
+    ac.still += dt;
+    if (ac.still < antiCampThreshold()) return;
+    // 触发逼位：形态按时间段+局数轮换，同一站位不能通吃
+    ac.strikes++;
+    var form = (Math.floor(state.time / 45) + (state.runIndex || 1) + ac.strikes) % 3;
+    var dmg = Math.min(14, 7 + ac.strikes * 2 + Math.floor(state.time / 60));
+    var zones, label, color;
+    if (form === 0) { zones = [{ x: ac.ax, y: ac.ay, r: 96 }]; label = '涨潮淹脚下'; color = '#3CC8FF'; }
+    else if (form === 1) { zones = [{ x: p.x, y: p.y, r: 62 }]; label = '远程狙击锁定'; color = '#FF3B3B'; dmg = Math.min(14, dmg + 3); }
+    else {
+      zones = [{ x: p.x, y: p.y, r: 58 }, { x: p.x - 95, y: p.y - 95, r: 58 }, { x: p.x + 95, y: p.y - 95, r: 58 },
+               { x: p.x - 95, y: p.y + 95, r: 58 }, { x: p.x + 95, y: p.y + 95, r: 58 }];
+      label = '包围圈收紧'; color = '#FF9E3C';
+    }
+    ac.warn = { zones: zones, t: 1.3, maxT: 1.3, dmg: dmg, color: color, label: label };
+    showBanner('⚠ ' + label, '站太久了——红圈落下前挪个位置就没事', color, 1.3);
+    AudioEngine.playSfx('bossWarn', 1);
+  }
+  function renderAntiCamp(c) {
+    var ac = state.antiCamp;
+    if (ac && ac.warn) {
+      for (var i = 0; i < ac.warn.zones.length; i++) {
+        var z = ac.warn.zones[i];
+        var prog = 1 - ac.warn.t / ac.warn.maxT;
+        c.save();
+        c.globalAlpha = 0.16 + prog * 0.22;
+        c.fillStyle = '#FF3B3B';
+        c.beginPath(); c.arc(z.x, z.y, z.r, 0, Math.PI * 2); c.fill();
+        c.globalAlpha = 0.95;
+        c.strokeStyle = '#FF3B3B'; c.lineWidth = 3; c.setLineDash([8, 5]);
+        c.beginPath(); c.arc(z.x, z.y, z.r, 0, Math.PI * 2); c.stroke();
+        c.setLineDash([]);
+        c.strokeStyle = '#FFE26A'; c.lineWidth = 2;
+        c.beginPath(); c.arc(z.x, z.y, z.r * prog, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#FFFFFF'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center';
+        if (i === 0) c.fillText('挪开！', z.x, z.y - z.r - 8);
+        c.restore();
+      }
+    }
+    // 蛛网区
+    var fx = state.bossWeaponFx;
+    if (fx && fx.webs) {
+      for (var w = 0; w < fx.webs.length; w++) {
+        var web = fx.webs[w];
+        c.save();
+        c.globalAlpha = Math.min(0.5, web.life / 3 * 0.5);
+        c.strokeStyle = '#77CDE5'; c.lineWidth = 1.5;
+        for (var ring = 1; ring <= 3; ring++) { c.beginPath(); c.arc(web.x, web.y, web.r * ring / 3, 0, Math.PI * 2); c.stroke(); }
+        for (var sp = 0; sp < 6; sp++) {
+          var a = sp * Math.PI / 3;
+          c.beginPath(); c.moveTo(web.x, web.y); c.lineTo(web.x + Math.cos(a) * web.r, web.y + Math.sin(a) * web.r); c.stroke();
+        }
+        c.restore();
+      }
+    }
+  }
+
+  function bossWeaponDmg(wid) {
+    var w = state.weapons[wid]; var def = WEAPON_BY_ID[wid];
+    var mods = getWeaponAffixMods(wid);
+    return state.stats.damage * def.dmgCoef * getWeaponStackDmgMul(w.stacks) * mods.staticDmgMul;
+  }
+  function updateBossWeapons(dt) {
+    var p = state.player;
+    if (!state.bossWeaponFx) state.bossWeaponFx = { cd: {}, webs: [], lastX: p.x, lastY: p.y };
+    var fx = state.bossWeaponFx;
+    // 蛛网持续效果
+    for (var wi = fx.webs.length - 1; wi >= 0; wi--) {
+      var web = fx.webs[wi]; web.life -= dt; web.tick -= dt;
+      if (web.life <= 0) { fx.webs.splice(wi, 1); continue; }
+      if (web.tick <= 0) {
+        web.tick = 0.5;
+        for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
+          var e = enemyPool.items[ei];
+          if (Math.hypot(e.x - web.x, e.y - web.y) <= web.r + e.radius) {
+            applyEnemyStatus(e, 'unbalance', 0.6, {});
+            damageEnemy(ei, web.dps * 0.5, false, 0, 0, { weaponId: 'w_boss_spider' });
+          }
+        }
+      }
+    }
+    var ids = ['w_boss_colossus', 'w_boss_spider', 'w_boss_snail', 'w_boss_owl', 'w_boss_lizard', 'w_boss_antelope'];
+    for (var k = 0; k < ids.length; k++) {
+      var wid = ids[k]; var w = state.weapons[wid];
+      if (!w || w.stacks <= 0) continue;
+      var def = WEAPON_BY_ID[wid];
+      fx.cd[wid] = (fx.cd[wid] || 0) - dt;
+      if (fx.cd[wid] > 0) continue;
+      var dmg = bossWeaponDmg(wid);
+      if (wid === 'w_boss_colossus') {
+        fx.cd[wid] = def.baseInterval;
+        spawnRingFx(p.x, p.y, 130, def.color, 0.24, 4, 'ring');
+        for (var i = enemyPool.count - 1; i >= 0; i--) {
+          var en = enemyPool.items[i]; var d = Math.hypot(en.x - p.x, en.y - p.y);
+          if (d <= 130 + en.radius) {
+            var nx = d > 1 ? (en.x - p.x) / d : 1, ny = d > 1 ? (en.y - p.y) / d : 0;
+            damageEnemy(i, dmg, false, nx * 320, ny * 320, { weaponId: wid });
+          }
+        }
+        AudioEngine.playSfx('explosion', 2);
+      } else if (wid === 'w_boss_spider') {
+        var tgt = findNearestEnemy(p.x, p.y, 380);
+        if (!tgt) { fx.cd[wid] = 0.3; continue; }
+        fx.cd[wid] = def.baseInterval;
+        fx.webs.push({ x: tgt.x, y: tgt.y, r: 78, life: 3.0, tick: 0, dps: dmg });
+        if (fx.webs.length > 3) fx.webs.shift();
+      } else if (wid === 'w_boss_snail') {
+        var moved = Math.hypot(p.x - fx.lastX, p.y - fx.lastY);
+        if (moved < 26) { fx.cd[wid] = 0.15; continue; }
+        fx.cd[wid] = def.baseInterval; fx.lastX = p.x; fx.lastY = p.y;
+        spawnFireZone(p.x, p.y, 44, 2.2, dmg * 0.55, wid);
+      } else if (wid === 'w_boss_owl') {
+        var t2 = findNearestEnemy(p.x, p.y, 420);
+        if (!t2) { fx.cd[wid] = 0.25; continue; }
+        fx.cd[wid] = def.baseInterval;
+        var base = Math.atan2(t2.y - p.y, t2.x - p.x);
+        for (var sgn = -1; sgn <= 1; sgn += 2) {
+          var ang = base + sgn * 0.28;
+          spawnPlayerBullet(p.x, p.y, Math.cos(ang) * 520, Math.sin(ang) * 520, dmg, 8, 3, state.stats.knockback * 0.6, false,
+            { weaponId: wid, kind: 'bolt', color: def.color, life: 0.85 });
+        }
+      } else if (wid === 'w_boss_lizard') {
+        var best = null, bestHp = -1;
+        for (var j = 0; j < enemyPool.count; j++) {
+          var ej = enemyPool.items[j];
+          if (!ej.burrowed && ej.hp > bestHp) { bestHp = ej.hp; best = ej; }
+        }
+        if (!best) { fx.cd[wid] = 0.3; continue; }
+        fx.cd[wid] = def.baseInterval;
+        spawnParticles(best.x - 26, best.y + 10, 8, def.color, 40, 130, 2.5, 4.5, { decorative: true });
+        spawnRingFx(best.x, best.y, 42, def.color, 0.24, 3, 'ring');
+        var bIdx = enemyPool.items.indexOf(best);
+        if (bIdx >= 0) damageEnemy(bIdx, dmg, true, 60, 0, { weaponId: wid });
+      } else if (wid === 'w_boss_antelope') {
+        var t3 = findNearestEnemy(p.x, p.y, 440);
+        if (!t3) { fx.cd[wid] = 0.2; continue; }
+        var spd = Math.hypot(p.vx || 0, p.vy || 0);
+        fx.cd[wid] = Math.max(0.65, def.baseInterval / (1 + Math.min(1.2, spd / 220)));
+        var a3 = Math.atan2(t3.y - p.y, t3.x - p.x);
+        spawnPlayerBullet(p.x, p.y, Math.cos(a3) * 640, Math.sin(a3) * 640, dmg, 6, 2, state.stats.knockback * 0.4, false,
+          { weaponId: wid, kind: 'bolt', color: def.color, life: 0.75 });
+      }
+    }
+  }
+
+  // Boss 击杀奖励动画（约 2.2s，可点跳过）→ 结算
+  function bossKillReward(bossDef) {
+    var wid = BOSS_WEAPON_BY_BOSS[bossDef.id];
+    var wDef = wid ? WEAPON_BY_ID[wid] : null;
+    var first = !!(wDef && !(profile.codex.weapons[wid] && profile.codex.weapons[wid].got));
+    if (wDef && first) {
+      if (!profile.codex.weapons[wid]) profile.codex.weapons[wid] = { got: false, picks: 0 };
+      profile.codex.weapons[wid].got = true;
+      profile.codex.hasNew = true;
+      grantWeaponInternal(wid, { ignoreDistinctCap: true });
+    } else if (wDef) {
+      profile.totalGems = (profile.totalGems || 0) + 30;
+    }
+    saveProfile(profile);
+    state.phase = 'bossReward';
+    var done = false;
+    var ov = document.createElement('div');
+    ov.id = 'boss-reward-overlay';
+    ov.setAttribute('style', 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(4,8,16,0.72);');
+    var title = first ? '🎉 新武器解锁！' : 'Boss 讨伐奖励';
+    var body = wDef
+      ? ('<div style="font-size:64px;line-height:1.1">' + wDef.glyph + '</div>' +
+         '<div style="font-size:30px;font-weight:800;color:' + wDef.color + '">' + wDef.name + '</div>' +
+         '<div style="font-size:15px;color:#FFE9A8;margin:6px 0">' + bossDef.name + ' 的专属武器</div>' +
+         '<div style="font-size:16px;color:#fff;line-height:1.5">' + wDef.shortMech + '</div>' +
+         '<div style="font-size:14px;color:#9FE8FF;margin-top:8px">' + (first ? '已点亮图鉴 · 下局起选牌能抽到它' : '已拥有 · 转化奖励 +30 晶石') + '</div>')
+      : '<div style="color:#fff">讨伐成功！</div>';
+    ov.innerHTML = '<div style="text-align:center;max-width:82vw;padding:28px 22px;border:3px solid #FFD23C;border-radius:20px;background:linear-gradient(180deg,#1B2A44,#0E1626);box-shadow:0 0 42px rgba(255,210,60,0.55);animation:bossRewardPop .45s ease-out">' +
+      '<div style="font-size:22px;font-weight:800;color:#FFD23C">' + title + '</div>' + body +
+      '<div style="font-size:13px;color:#B9C7DE;margin-top:14px">点任意处继续</div></div>' +
+      '<style>@keyframes bossRewardPop{from{transform:scale(.6) rotateY(70deg);opacity:0}to{transform:scale(1) rotateY(0);opacity:1}}</style>';
+    document.body.appendChild(ov);
+    AudioEngine.playSfx('codexUnlock', 1);
+    function finish() {
+      if (done) return; done = true;
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+      enterEndPhase('won');
+    }
+    ov.addEventListener('pointerdown', finish);
+    setTimeout(finish, 2200);
+    return { weaponId: wid, first: first };
+  }
+
+
+  // =========================================================================
+  // 2026-12-18 用户拍板：分支进化随本局武器流派变体
+  // 流派=本局武器 family stacks 主导（gun枪械/melee近战/build+summon建造召唤）；
+  // 无明显主导=均衡流（原版进化）。变体=原A/B效果 + 流派附加机制，数值同级。
+  // =========================================================================
+  var EVO_STREAMS = {
+    gun:   { id: 'gun',   name: '枪械流', prefix: '弹幕·', extra: '附加：每 2.4s 朝最近怪齐射 3 发穿透弹' },
+    melee: { id: 'melee', name: '近战流', prefix: '狂战·', extra: '附加：每 2.8s 震出冲击环击退贴脸怪' },
+    build: { id: 'build', name: '建造召唤流', prefix: '阵地·', extra: '附加：每 3.2s 在怪堆里点燃一片火区' },
+    balanced: { id: 'balanced', name: '均衡流', prefix: '', extra: '原版进化，无附加' }
+  };
+  function dominantEvoStream() {
+    var score = { gun: 0, melee: 0, build: 0 };
+    var keys = Object.keys(state.weapons || {});
+    for (var i = 0; i < keys.length; i++) {
+      var w = state.weapons[keys[i]]; var def = WEAPON_BY_ID[keys[i]];
+      if (!w || w.stacks <= 0 || !def) continue;
+      if (def.family === 'gun') score.gun += w.stacks;
+      else if (def.family === 'melee') score.melee += w.stacks;
+      else if (def.family === 'build' || def.family === 'summon') score.build += w.stacks;
+    }
+    var best = 'balanced', bestV = 1; // 至少2层且严格领先才算主导
+    ['gun', 'melee', 'build'].forEach(function (k) { if (score[k] > bestV) { bestV = score[k]; best = k; } });
+    // 并列最高 -> 均衡
+    var tied = ['gun', 'melee', 'build'].filter(function (k) { return score[k] === bestV && bestV > 1; });
+    if (tied.length > 1) best = 'balanced';
+    return best;
+  }
+  function evoVariantOf(br, stream) {
+    var st = EVO_STREAMS[stream] || EVO_STREAMS.balanced;
+    return Object.assign({}, br, {
+      stream: stream, variantName: st.prefix + br.name,
+      name: st.prefix + br.name,
+      desc: '因为你这局主打' + st.name + '，所以进化成「' + st.prefix + br.name + '」：' + br.desc + '。' + st.extra + '。'
+    });
+  }
+  function evoVariantStore() {
+    try { return JSON.parse(window.localStorage.getItem('g03_evo_variants_v1') || '{}'); } catch (e) { return {}; }
+  }
+  function recordEvoVariant(charId, stream, branchKey) {
+    var store = evoVariantStore();
+    store[charId + '_' + stream + '_' + branchKey] = true;
+    try { window.localStorage.setItem('g03_evo_variants_v1', JSON.stringify(store)); } catch (e) {}
+  }
+  function updateEvoVariant(dt) {
+    var evo = state.cut22 && state.cut22.evo;
+    if (!evo || !evo.chosenBranchId || !evo.stream || evo.stream === 'balanced') return;
+    evo.variantCd = (evo.variantCd || 0) - dt;
+    if (evo.variantCd > 0) return;
+    var p = state.player;
+    if (evo.stream === 'gun') {
+      var t = findNearestEnemy(p.x, p.y, 440);
+      if (!t) { evo.variantCd = 0.3; return; }
+      evo.variantCd = 2.4;
+      var base = Math.atan2(t.y - p.y, t.x - p.x);
+      for (var k = -1; k <= 1; k++) {
+        var ang = base + k * 0.16;
+        spawnPlayerBullet(p.x, p.y, Math.cos(ang) * 600, Math.sin(ang) * 600,
+          state.stats.damage * 0.50, 6, 2, state.stats.knockback * 0.4, false,
+          { weaponId: 'evo_variant', kind: 'bolt', color: '#FFD23C', life: 0.8 });
+      }
+    } else if (evo.stream === 'melee') {
+      evo.variantCd = 2.8;
+      spawnRingFx(p.x, p.y, 112, '#8BD450', 0.24, 4, 'ring');
+      for (var i = enemyPool.count - 1; i >= 0; i--) {
+        var en = enemyPool.items[i]; var d = Math.hypot(en.x - p.x, en.y - p.y);
+        if (d <= 112 + en.radius) {
+          var nx = d > 1 ? (en.x - p.x) / d : 1, ny = d > 1 ? (en.y - p.y) / d : 0;
+          damageEnemy(i, state.stats.damage * 0.80, false, nx * 280, ny * 280, { weaponId: 'evo_variant' });
+        }
+      }
+    } else if (evo.stream === 'build') {
+      var t2 = findNearestEnemy(p.x, p.y, 400);
+      if (!t2) { evo.variantCd = 0.3; return; }
+      evo.variantCd = 3.2;
+      spawnFireZone(t2.x, t2.y, 56, 2.4, state.stats.damage * 0.35, 'evo_variant');
+      spawnRingFx(t2.x, t2.y, 56, '#E8A33D', 0.24, 3, 'ring');
+    }
+  }
+
   function updateStageBGunWeapons(dt) {
+    updateAntiCamp(dt);
+    updateBossWeapons(dt);
+    updateEvoVariant(dt);
     updateDuetWeapon(dt);
     updatePopcornWeapon(dt);
     updateCloudlineWeapon(dt);
@@ -25859,7 +26214,7 @@
     if (cut22Flags.p5Multiplier) {
       multOnEvent('boss', 28, '斩首狂潮');
     }
-    enterEndPhase('won');
+    bossKillReward(defeatedBoss); // 2026-12-18: 专属武器奖励动画后结算
     return true;
   }
 
@@ -27315,11 +27670,12 @@
           initDraftGuardForCards(2);
           var heroName = CHARACTERS[state.character] ? CHARACTERS[state.character].name : state.character;
           elDraftTitle.textContent = '分支进化 · ' + heroName + '（停顿 ' + state.cut22.involuntaryPauses + '/' + CUT22_PAUSE_CAP + '）';
-          elDraftSub.textContent = '嵌入现有选牌流程 · 两条质变流派二选一（0 新增停顿）';
+          var evoStreamNow = dominantEvoStream();
+          elDraftSub.textContent = '你这局主打' + EVO_STREAMS[evoStreamNow].name + '，进化随流派变体 · 两条二选一';
           if (elDraftTeachLine) elDraftTeachLine.classList.add('hidden');
           elDraftCards.innerHTML = '';
           elDraftCards.classList.remove('is-quad');
-          var evoBranches = [pair.A, pair.B];
+          var evoBranches = [evoVariantOf(pair.A, evoStreamNow), evoVariantOf(pair.B, evoStreamNow)];
           var evoForecasts = featureFlags.cut22Trifork ? buildTriforkDraftForecastBindings(evoBranches.length) : [];
           for (var ebi2 = 0; ebi2 < evoBranches.length; ebi2++) {
             (function (idxE, br, fcE) {
@@ -31500,6 +31856,8 @@
       c.restore();
     }
 
+    renderAntiCamp(c); // 2026-12-18 逼位预警圈+蛛网
+
     // 5) Gems (Mint-green breathing diamonds, golden chests, tree fruits)
     renderGems(c);
 
@@ -33940,14 +34298,15 @@
         var spKey = WEAPON_SPRITE_KEY[wDef.id] || '';
         var iconInner = spKey
           ? ('<canvas class="codex-sprite-canvas" width="36" height="36" data-codex-sprite="' + spKey + '"></canvas>')
-          : (wEntry.got ? wDef.glyph : '?');
-        var wName = wEntry.got ? wDef.name : '???';
+          : ((wEntry.got || wDef.bossWeapon) ? wDef.glyph : '?');
+        var wName = (wEntry.got || wDef.bossWeapon) ? wDef.name : '???';
         var wTags = '<span class="codex-tag">' + wFam.name + '</span>' +
           (wEntry.got ? ('<span class="codex-tag">' + wDef.signee + '</span>') : '');
         var wSeg = poolSegmentOf('weapon', wDef.id);
         var wSegLocked = !wEntry.got && wSeg > getUnlockedSegment();
         var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) :
-          (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮');
+          (wDef.bossWeapon ? ('Boss 专属 · 击败' + wDef.bossName + '获得：' + getWeaponCodexIntro(wDef)) :
+          (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮'));
         var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) : '已获次数：0';
         html +=
           '<div class="codex-card' + (wEntry.got ? '' : ' is-silhouette') + '" data-codex-weapon="' + wDef.id + '" data-got="' + (wEntry.got ? 'true' : 'false') + '" data-seg="' + wSeg + '" style="--fam-color:' + wFam.color + ';">' +
@@ -33962,6 +34321,25 @@
             '</div>' +
           '</div>';
       }
+      html += '</div>';
+      // 进化变体图鉴（2026-12-18 流派变体）
+      var evoStore = evoVariantStore();
+      var evoGot = Object.keys(evoStore).length;
+      html += '<div class="codex-section-bar"><span class="codex-section-title">进化变体 · ' + evoGot + '/18</span><span>进化随本局流派变</span></div>';
+      html += '<div class="codex-grid">';
+      ['flame', 'gale', 'maul'].forEach(function (cid) {
+        var pair2 = CUT22_HERO_EVOS[cid]; if (!pair2) return;
+        ['gun', 'melee', 'build'].forEach(function (stream) {
+          [pair2.A, pair2.B].forEach(function (br) {
+            var v = evoVariantOf(br, stream);
+            var got = !!evoStore[cid + '_' + stream + '_' + br.key];
+            html += '<div class="codex-card' + (got ? '' : ' is-silhouette') + '" data-codex-evo-variant="' + cid + '_' + stream + '_' + br.key + '" style="--fam-color:' + br.color + ';">' +
+              '<div class="codex-icon-box">' + br.glyph + '</div>' +
+              '<div class="codex-card-info"><div class="codex-card-head"><span class="codex-card-name">' + v.variantName + '</span></div>' +
+              '<div class="codex-card-desc">' + (got ? v.desc : ('未解锁 · 用' + (CHARACTERS[cid] ? CHARACTERS[cid].name : cid) + '主打' + EVO_STREAMS[stream].name + '并选分支' + br.key + '进化获得')) + '</div></div></div>';
+          });
+        });
+      });
       html += '</div>';
     } else if (codexActiveTab === 'buffs') {
       var persistedAw = (profile && profile.codex && profile.codex.awakenings) ? profile.codex.awakenings : {};
@@ -34620,6 +34998,7 @@
     state.lastPick = null;
     state.buffs = {};
     state.weapons = {};
+    state.antiCamp = null; state.bossWeaponFx = null;
     state.awakenings = {};
     state.awakeningFx = {
       frenzyActive: false,

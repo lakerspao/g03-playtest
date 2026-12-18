@@ -12365,42 +12365,42 @@
     }
 ,
     // Boss 专属武器（2026-12-18 用户令：杀 Boss 解锁，sidegrade 同级伤害，机制有趣优先）
-    { id: 'w_boss_colossus', name: '巨像震环', family: 'melee', signee: '冲击环击退', bossWeapon: true, bossId: 'colossus', bossName: '虚空巨像',
-      baseInterval: 2.20, dmgCoef: 1.15, affixCoef: 1.00,
+    { id: 'w_boss_colossus', name: '虚空巨像·借怪摔碑', family: 'melee', signee: '借怪摔碑', bossWeapon: true, bossId: 'colossus', bossName: '虚空巨像',
+      baseInterval: 2.2, dmgCoef: 1.3, affixCoef: 1.00,
       appliesFlags: { projectile: false, ranged: false, deploy: false, melee: true, summon: false },
       implemented: true, legacyBuffId: null, glyph: '◎', color: '#FF3D68',
-      shortMech: '每 2.2s 以你为中心震出冲击环，范围伤害并强击退贴脸怪',
-      desc: '虚空巨像的冲击环：贴脸怪越多，震得越爽' },
-    { id: 'w_boss_spider', name: '织隙蛛网', family: 'build', signee: '蛛网陷阱失衡', bossWeapon: true, bossId: 'loom_spider', bossName: '织隙蛛',
-      baseInterval: 2.60, dmgCoef: 0.55, affixCoef: 1.05,
+      shortMech: '绕怪换边，让它的巨像砸向怪堆。',
+      desc: '每2.2秒借最近怪的影子化为巨像，随玩家转向0.55秒后锁向预警0.25秒；倒下时支点受1.3倍伤害，前方90px处半径56px内受0.7倍伤害并短暂失衡，支点死亡仍照常砸落。' },
+    { id: 'w_boss_spider', name: '织隙蛛·断丝借刀', family: 'build', signee: '断丝借刀', bossWeapon: true, bossId: 'loom_spider', bossName: '织隙蛛',
+      baseInterval: 1.2, dmgCoef: 0.9, affixCoef: 1.05,
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '✳', color: '#77CDE5',
-      shortMech: '在怪最密处铺蛛网 3s：网内怪失衡并持续掉血',
-      desc: '织隙蛛的网：怪自己走进来，自己出不去' },
-    { id: 'w_boss_snail', name: '锁炉熔径', family: 'build', signee: '移动留熔岩', bossWeapon: true, bossId: 'furnace_snail', bossName: '锁炉螺',
-      baseInterval: 0.90, dmgCoef: 0.60, affixCoef: 1.05,
+      shortMech: '横穿蛛丝，拽怪撞怪！',
+      desc: '脚下牵丝连接160px内敌人，离丝24px后横穿丝段中部可断丝借刀；目标在0.22秒内被拉向原落脚点，最多160px，目标与沿途敌人各受一次伤害；丝持续3秒，断丝后冷却1.2秒。' },
+    { id: 'w_boss_snail', name: '锁炉螺', family: 'build', signee: '绕行砸盖', bossWeapon: true, bossId: 'furnace_snail', bossName: '锁炉螺',
+      baseInterval: 1.0, dmgCoef: 0.9, affixCoef: 1.05,
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '♨', color: '#FF8C42',
-      shortMech: '移动时沿途留熔岩火径，追你的怪踩火持续灼烧',
-      desc: '锁炉螺的熔径：你跑得越欢，身后越烫' },
-    { id: 'w_boss_owl', name: '听步回旋', family: 'melee', signee: '双向回旋镖', bossWeapon: true, bossId: 'step_owl', bossName: '听步鸮',
-      baseInterval: 1.30, dmgCoef: 0.65, affixCoef: 1.00,
+      shortMech: '绕怪走四分之一圈，炉盖砸它一下。',
+      desc: '锁定48–110px内最近的敌人，绕它净走90°触发单体砸击；反绕抵消进度，目标离开环带则清零，两次砸击至少间隔1秒。' },
+    { id: 'w_boss_owl', name: '听步鸮·抄弯猎手', family: 'melee', signee: 'turn-shortcut', bossWeapon: true, bossId: 'step_owl', bossName: '听步鸮',
+      baseInterval: 1.5, dmgCoef: 1.2, affixCoef: 1.00,
       appliesFlags: { projectile: true, ranged: true, deploy: false, melee: true, summon: false },
       implemented: true, legacyBuffId: null, glyph: '↺', color: '#CF9CF5',
-      shortMech: '朝最近怪掷出双回旋刃，穿透一排怪',
-      desc: '听步鸮的回旋刃：听声辨位，一掷穿排' },
-    { id: 'w_boss_lizard', name: '照壁影袭', family: 'summon', signee: '影分身偷袭', bossWeapon: true, bossId: 'shade_lizard', bossName: '照壁蜥',
-      baseInterval: 1.60, dmgCoef: 1.00, affixCoef: 1.00,
+      shortMech: '急转再跑，鸮抄近路切追兵。',
+      desc: '冷却结束后急转70°～140°，再累计前进60像素，鸮从转弯前60像素脚印直线掠至脚边，0.18秒内每怪仅伤一次；等待时再次急转会重记拐角。' },
+    { id: 'w_boss_lizard', name: '照壁蜥｜两面夹击', family: 'summon', signee: 'shadow-pincer', bossWeapon: true, bossId: 'shade_lizard', bossName: '照壁蜥',
+      baseInterval: 3, dmgCoef: 2.4, affixCoef: 1.00,
       appliesFlags: { projectile: false, ranged: true, deploy: false, melee: false, summon: true },
       implemented: true, legacyBuffId: null, glyph: '◐', color: '#F2DFEA',
-      shortMech: '影分身周期闪现到最强怪身后偷袭一刀',
-      desc: '照壁蜥的影子：你打正面，它捅背后' },
-    { id: 'w_boss_antelope', name: '折风刃', family: 'gun', signee: '移速换射速', bossWeapon: true, bossId: 'wind_antelope', bossName: '折风羚',
-      baseInterval: 0.55, dmgCoef: 0.60, affixCoef: 0.95,
+      shortMech: '留下影子，绕到怪背后，夹住就咬！',
+      desc: '每3秒在脚下留下持续2.8秒的固定影子；与影子从两侧夹住160范围内的敌人时发动一次双面扑咬，每轮仅触发一次，未夹住不补伤。' },
+    { id: 'w_boss_antelope', name: '折风羚', family: 'gun', signee: 'reverse-ram', bossWeapon: true, bossId: 'wind_antelope', bossName: '折风羚',
+      baseInterval: 1.2, dmgCoef: 0.65, affixCoef: 0.95,
       appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '≋', color: '#7CFFC8',
-      shortMech: '穿透风刃：你跑得越快，射得越密',
-      desc: '折风羚的风刃：脚步就是扳机' }
+      shortMech: '跑够再掉头，把追兵顶回怪堆。',
+      desc: '同向跑满45px后急转至少135°，顶飞身后最近的追兵；撞上另一只怪时，两只都受伤。' }
   ];
 
   var WEAPON_BY_ID = {};
@@ -25396,84 +25396,615 @@
     var p = state.player;
     if (!state.bossWeaponFx) state.bossWeaponFx = { cd: {}, webs: [], lastX: p.x, lastY: p.y };
     var fx = state.bossWeaponFx;
-    // 蛛网持续效果
-    for (var wi = fx.webs.length - 1; wi >= 0; wi--) {
-      var web = fx.webs[wi]; web.life -= dt; web.tick -= dt;
-      if (web.life <= 0) { fx.webs.splice(wi, 1); continue; }
-      if (web.tick <= 0) {
-        web.tick = 0.5;
-        for (var ei = enemyPool.count - 1; ei >= 0; ei--) {
-          var e = enemyPool.items[ei];
-          if (Math.hypot(e.x - web.x, e.y - web.y) <= web.r + e.radius) {
-            applyEnemyStatus(e, 'unbalance', 0.6, {});
-            damageEnemy(ei, web.dps * 0.5, false, 0, 0, { weaponId: 'w_boss_spider' });
-          }
-        }
-      }
-    }
-    var ids = ['w_boss_colossus', 'w_boss_spider', 'w_boss_snail', 'w_boss_owl', 'w_boss_lizard', 'w_boss_antelope'];
-    for (var k = 0; k < ids.length; k++) {
-      var wid = ids[k]; var w = state.weapons[wid];
-      if (!w || w.stacks <= 0) continue;
-      var def = WEAPON_BY_ID[wid];
-      fx.cd[wid] = (fx.cd[wid] || 0) - dt;
-      if (fx.cd[wid] > 0) continue;
-      var dmg = bossWeaponDmg(wid);
-      if (wid === 'w_boss_colossus') {
-        fx.cd[wid] = def.baseInterval;
-        spawnRingFx(p.x, p.y, 130, def.color, 0.24, 4, 'ring');
-        for (var i = enemyPool.count - 1; i >= 0; i--) {
-          var en = enemyPool.items[i]; var d = Math.hypot(en.x - p.x, en.y - p.y);
-          if (d <= 130 + en.radius) {
-            var nx = d > 1 ? (en.x - p.x) / d : 1, ny = d > 1 ? (en.y - p.y) / d : 0;
-            damageEnemy(i, dmg, false, nx * 320, ny * 320, { weaponId: wid });
-          }
-        }
-        AudioEngine.playSfx('explosion', 2);
-      } else if (wid === 'w_boss_spider') {
-        var tgt = findNearestEnemy(p.x, p.y, 380);
-        if (!tgt) { fx.cd[wid] = 0.3; continue; }
-        fx.cd[wid] = def.baseInterval;
-        fx.webs.push({ x: tgt.x, y: tgt.y, r: 78, life: 3.0, tick: 0, dps: dmg });
-        if (fx.webs.length > 3) fx.webs.shift();
-      } else if (wid === 'w_boss_snail') {
-        var moved = Math.hypot(p.x - fx.lastX, p.y - fx.lastY);
-        if (moved < 26) { fx.cd[wid] = 0.15; continue; }
-        fx.cd[wid] = def.baseInterval; fx.lastX = p.x; fx.lastY = p.y;
-        spawnFireZone(p.x, p.y, 44, 2.2, dmg * 0.55, wid);
-      } else if (wid === 'w_boss_owl') {
-        var t2 = findNearestEnemy(p.x, p.y, 420);
-        if (!t2) { fx.cd[wid] = 0.25; continue; }
-        fx.cd[wid] = def.baseInterval;
-        var base = Math.atan2(t2.y - p.y, t2.x - p.x);
-        for (var sgn = -1; sgn <= 1; sgn += 2) {
-          var ang = base + sgn * 0.28;
-          spawnPlayerBullet(p.x, p.y, Math.cos(ang) * 520, Math.sin(ang) * 520, dmg, 8, 3, state.stats.knockback * 0.6, false,
-            { weaponId: wid, kind: 'bolt', color: def.color, life: 0.85 });
-        }
-      } else if (wid === 'w_boss_lizard') {
-        var best = null, bestHp = -1;
-        for (var j = 0; j < enemyPool.count; j++) {
-          var ej = enemyPool.items[j];
-          if (!ej.burrowed && ej.hp > bestHp) { bestHp = ej.hp; best = ej; }
-        }
-        if (!best) { fx.cd[wid] = 0.3; continue; }
-        fx.cd[wid] = def.baseInterval;
-        spawnParticles(best.x - 26, best.y + 10, 8, def.color, 40, 130, 2.5, 4.5, { decorative: true });
-        spawnRingFx(best.x, best.y, 42, def.color, 0.24, 3, 'ring');
-        var bIdx = enemyPool.items.indexOf(best);
-        if (bIdx >= 0) damageEnemy(bIdx, dmg, true, 60, 0, { weaponId: wid });
-      } else if (wid === 'w_boss_antelope') {
-        var t3 = findNearestEnemy(p.x, p.y, 440);
-        if (!t3) { fx.cd[wid] = 0.2; continue; }
-        var spd = Math.hypot(p.vx || 0, p.vy || 0);
-        fx.cd[wid] = Math.max(0.65, def.baseInterval / (1 + Math.min(1.2, spd / 220)));
-        var a3 = Math.atan2(t3.y - p.y, t3.x - p.x);
-        spawnPlayerBullet(p.x, p.y, Math.cos(a3) * 640, Math.sin(a3) * 640, dmg, 6, 2, state.stats.knockback * 0.4, false,
-          { weaponId: wid, kind: 'bolt', color: def.color, life: 0.75 });
-      }
-    }
+    var w;
+    w = state.weapons['w_boss_colossus']; if (w && w.stacks > 0) bossFun_colossus(dt, fx, p);
+    w = state.weapons['w_boss_spider']; if (w && w.stacks > 0) bossFun_spider(dt, fx, p);
+    w = state.weapons['w_boss_snail']; if (w && w.stacks > 0) bossFun_snail(dt, fx, p);
+    w = state.weapons['w_boss_owl']; if (w && w.stacks > 0) bossFun_owl(dt, fx, p);
+    w = state.weapons['w_boss_lizard']; if (w && w.stacks > 0) bossFun_lizard(dt, fx, p);
+    w = state.weapons['w_boss_antelope']; if (w && w.stacks > 0) bossFun_antelope(dt, fx, p);
   }
+
+  //DEF name=虚空巨像·借怪摔碑 signee=借怪摔碑 interval=2.2 dmgCoef=1.3 shortMech=绕怪换边，让它的巨像砸向怪堆。 desc=每2.2秒借最近怪的影子化为巨像，随玩家转向0.55秒后锁向预警0.25秒；倒下时支点受1.3倍伤害，前方90px处半径56px内受0.7倍伤害并短暂失衡，支点死亡仍照常砸落。
+  function bossFun_colossus(dt,fx,p){
+      var wid='w_boss_colossus',s=fx.colossus,items=enemyPool.items;
+      var i,j,e,a,idx,dx,dy,len,q,best,x,y,r,dmg,hit=false;
+      dt=Math.max(0,dt||0);
+      if(!s)s=fx.colossus={
+          phase:0,t:0,cd:0,anchor:null,lastX:0,lastY:0,
+          dirX:0,dirY:1,viz:0
+      };
+      s.cd=Math.max(0,s.cd-dt);
+
+      if(s.phase===0){
+          if(s.cd>0)return;
+          a=null;best=Infinity;
+          for(i=enemyPool.count-1;i>=0;i--){
+              e=items[i];
+              if(!e||e.hp<=0||e.burrowed)continue;
+              dx=e.x-p.x;dy=e.y-p.y;q=dx*dx+dy*dy;
+              if(q<best){best=q;a=e;}
+          }
+          if(!a)return;
+          s.anchor=a;s.lastX=a.x;s.lastY=a.y;
+          dx=p.x-a.x;dy=p.y-a.y;len=Math.sqrt(dx*dx+dy*dy);
+          s.dirX=len>0.001?dx/len:0;
+          s.dirY=len>0.001?dy/len:1;
+          s.phase=1;s.t=0;s.cd=2.2;s.viz=0;
+          return;
+      }
+
+      // 一旦发现支点死亡或离池，后续只保留最后位置。
+      a=s.anchor;idx=-1;
+      if(a&&a.hp>0){
+          for(i=enemyPool.count-1;i>=0;i--){
+              if(items[i]===a){idx=i;break;}
+          }
+      }
+      if(idx<0)s.anchor=null;
+
+      s.t+=dt;
+      if(s.phase===1){
+          a=s.anchor;
+          if(a){s.lastX=a.x;s.lastY=a.y;}
+          dx=p.x-s.lastX;dy=p.y-s.lastY;
+          len=Math.sqrt(dx*dx+dy*dy);
+          if(len>0.001){s.dirX=dx/len;s.dirY=dy/len;}
+          s.viz-=dt;
+          if(s.viz<=0&&s.t<0.55){
+              s.viz=0.09;
+              spawnRingFx(s.lastX,s.lastY,19,'#8764cf',0.12,2,'ring');
+              spawnRingFx(
+                  s.lastX+s.dirX*90,s.lastY+s.dirY*90,
+                  56,'#74569c',0.12,1,'ring'
+              );
+          }
+          if(s.t<0.55)return;
+          s.phase=2;s.t=0;
+          x=s.lastX+s.dirX*90;y=s.lastY+s.dirY*90;
+          spawnRingFx(x,y,56,'#dc9bff',0.25,3,'ring');
+          for(j=0;j<=6;j++){
+              q=j*15;
+              spawnParticles(
+                  s.lastX+s.dirX*q,s.lastY+s.dirY*q,
+                  2,'#9870ce',0,12,0.25,2,{decorative:true}
+              );
+          }
+          return;
+      }
+
+      if(s.t<0.25)return;
+      x=s.lastX+s.dirX*90;y=s.lastY+s.dirY*90;
+      dmg=bossWeaponDmg(wid); // 已含1.3
+      if(s.anchor&&idx>=0&&!s.anchor.burrowed){
+          damageEnemy(idx,dmg,false,0,0,{weaponId:wid});
+          hit=true;
+      }
+      for(i=enemyPool.count-1;i>=0;i--){
+          e=items[i];
+          if(!e||e.hp<=0||e.burrowed)continue;
+          dx=e.x-x;dy=e.y-y;r=56+(e.radius||0);
+          if(dx*dx+dy*dy>r*r)continue;
+          damageEnemy(i,dmg*(0.7/1.3),false,0,0,{weaponId:wid});
+          if(e.hp>0)applyEnemyStatus(e,'unbalance',0.35,{});
+          hit=true;
+      }
+      for(j=0;j<=6;j++){
+          q=j*15;
+          spawnParticles(
+              s.lastX+s.dirX*q,s.lastY+s.dirY*q,
+              4,'#634387',10,45,0.3,3,{decorative:true}
+          );
+      }
+      spawnRingFx(x,y,56,'#d6b1ff',0.3,5,'ring');
+      spawnParticles(x,y,22,'#bd90ed',25,110,0.4,4,{decorative:true});
+      if(hit)AudioEngine.playSfx('explosion',2);
+      s.phase=0;s.t=0;s.anchor=null;
+  }
+
+  //DEF name=织隙蛛·断丝借刀 signee=断丝借刀 interval=1.2 dmgCoef=0.9 shortMech=横穿蛛丝，拽怪撞怪！ desc=脚下牵丝连接160px内敌人，离丝24px后横穿丝段中部可断丝借刀；目标在0.22秒内被拉向原落脚点，最多160px，目标与沿途敌人各受一次伤害；丝持续3秒，断丝后冷却1.2秒。
+  function bossFun_spider(dt,fx,p){
+      var wid='w_boss_spider',s=fx.spider,items=enemyPool.items;
+      var i,j,e,t,idx=-1,best,ax,ay,vx,vy,ll,u,dx,dy;
+      var den,crossT,crossU,qx,qy,ox,oy,nx,ny,r,dist,f;
+      dt=Math.max(0,dt||0);
+      if(!s)s=fx.spider={
+          target:null,anchorXY:null,armed:false,ttl:0,cd:0,
+          pullT:0,hitSet:[],px:p.x,py:p.y,vis:0
+      };
+      ox=s.px;oy=s.py;s.px=p.x;s.py=p.y;
+      s.cd=Math.max(0,s.cd-dt);
+
+      function clearSilk(){
+          s.target=null;s.anchorXY=null;s.armed=false;
+          s.ttl=0;s.pullT=0;s.hitSet=[];
+          // 不重置冷却：只有断丝动作启动1.2秒冷却。
+      }
+
+      if(!s.target){
+          if(s.cd>0)return;
+          t=null;best=160*160;
+          for(i=enemyPool.count-1;i>=0;i--){
+              e=items[i];
+              if(!e||e.hp<=0||e.burrowed)continue;
+              dx=e.x-p.x;dy=e.y-p.y;
+              dist=dx*dx+dy*dy;
+              if(dist<=best){best=dist;t=e;}
+          }
+          if(t){
+              s.target=t;s.anchorXY={x:p.x,y:p.y};
+              s.armed=false;s.ttl=3;s.pullT=0;s.hitSet=[];s.vis=0;
+          }
+          return;
+      }
+
+      t=s.target;
+      for(i=enemyPool.count-1;i>=0;i--){
+          if(items[i]===t){idx=i;break;}
+      }
+      if(idx<0||t.hp<=0||t.burrowed){clearSilk();return;}
+      ax=s.anchorXY.x;ay=s.anchorXY.y;
+
+      if(s.pullT>0){
+          s.pullT=Math.max(0,s.pullT-dt);
+          f=1-s.pullT/0.22;
+          ox=t.x;oy=t.y;
+          nx=s.startX+(s.endX-s.startX)*f;
+          ny=s.startY+(s.endY-s.startY)*f;
+          t.x=nx;t.y=ny;
+          vx=nx-ox;vy=ny-oy;ll=vx*vx+vy*vy;
+          for(i=enemyPool.count-1;i>=0;i--){
+              e=items[i];
+              if(!e||e===t||e.hp<=0||e.burrowed||
+                 s.hitSet.indexOf(e)>=0)continue;
+              u=ll>0?Math.max(0,Math.min(1,
+                  ((e.x-ox)*vx+(e.y-oy)*vy)/ll)):0;
+              dx=e.x-ox-vx*u;dy=e.y-oy-vy*u;
+              r=(t.radius||12)+(e.radius||12);
+              if(dx*dx+dy*dy<=r*r){
+                  s.hitSet.push(e);
+                  damageEnemy(i,s.dmg,false,0,0,{weaponId:wid});
+              }
+          }
+          if(s.pullT<=0){
+              for(i=enemyPool.count-1;i>=0;i--){
+                  if(items[i]===t){
+                      if(t.hp>0&&!t.burrowed)
+                          damageEnemy(i,s.dmg,false,0,0,{weaponId:wid});
+                      break;
+                  }
+              }
+              spawnRingFx(nx,ny,24,'#d6b0ff',0.18,2,'ring');
+              clearSilk();
+          }
+          return;
+      }
+
+      s.ttl-=dt;
+      if(s.ttl<=0){clearSilk();return;}
+      vx=t.x-ax;vy=t.y-ay;ll=vx*vx+vy*vy;
+      s.vis-=dt;
+      if(s.vis<=0){
+          s.vis=0.10;
+          for(j=0;j<=6;j++){
+              f=j/6;
+              spawnParticles(
+                  ax+vx*f,ay+vy*f,1,s.armed?'#e9caff':'#89739e',
+                  0,5,0.16,1.4,{decorative:true}
+              );
+          }
+      }
+      if(ll<1)return;
+      if(!s.armed){
+          u=Math.max(0,Math.min(1,((p.x-ax)*vx+(p.y-ay)*vy)/ll));
+          dx=p.x-ax-vx*u;dy=p.y-ay-vy*u;
+          if(dx*dx+dy*dy>=24*24)s.armed=true;
+          return;
+      }
+
+      dx=p.x-ox;dy=p.y-oy;den=dx*vy-dy*vx;
+      if(Math.abs(den)<0.0001)return;
+      qx=ax-ox;qy=ay-oy;
+      crossT=(qx*vy-qy*vx)/den;
+      crossU=(qx*dy-qy*dx)/den;
+      if(crossT<=0||crossT>1||crossU<0.15||crossU>0.85)return;
+
+      s.dmg=bossWeaponDmg(wid);
+      s.startX=t.x;s.startY=t.y;
+      dx=ax-t.x;dy=ay-t.y;dist=Math.sqrt(dx*dx+dy*dy);
+      f=dist>0?Math.min(160,dist)/dist:0;
+      s.endX=t.x+dx*f;s.endY=t.y+dy*f;
+      s.pullT=0.22;s.cd=1.2;s.armed=false;s.hitSet=[];
+      spawnRingFx(
+          ox+(p.x-ox)*crossT,oy+(p.y-oy)*crossT,
+          20,'#efd7ff',0.22,2,'ring'
+      );
+      AudioEngine.playSfx('explosion',2);
+  }
+
+  //DEF name=锁炉螺 signee=绕行砸盖 interval=1.0 dmgCoef=0.9 shortMech=绕怪走四分之一圈，炉盖砸它一下。 desc=锁定48–110px内最近的敌人，绕它净走90°触发单体砸击；反绕抵消进度，目标离开环带则清零，两次砸击至少间隔1秒。
+  function bossFun_snail(dt,fx,p){
+      var wid='w_boss_snail',s=fx.snail,items=enemyPool.items;
+      var i,e,idx=-1,best=Infinity;
+      var x=p.x,y=p.y,px,py,dx,dy,d2,ax,ay;
+      var inner=48*48,outer=110*110,color='#ffb45e';
+      dt=Math.max(0,dt||0);
+      if(!s)s=fx.snail={
+          prevPX:x,prevPY:y,cd:0,lockFx:0,target:null,turn:0
+      };
+      px=s.prevPX;py=s.prevPY;
+      s.prevPX=x;s.prevPY=y;
+      s.cd=Math.max(0,s.cd-dt);
+      s.lockFx-=dt;
+
+      for(i=enemyPool.count-1;i>=0;i--){
+          e=items[i];
+          if(!e||e.hp<=0||e.burrowed)continue;
+          dx=x-e.x;dy=y-e.y;d2=dx*dx+dy*dy;
+          if(d2<inner||d2>outer)continue;
+          if(e===s.target){idx=i;break;}
+          if(d2<best){best=d2;idx=i;}
+      }
+      if(idx<0){
+          s.target=null;s.turn=0;
+          return;
+      }
+
+      e=items[idx];
+      if(e!==s.target){
+          s.target=e;s.turn=0;s.lockFx=0;
+      }else if(px!==x||py!==y){
+          ax=px-e.x;ay=py-e.y;
+          dx=x-e.x;dy=y-e.y;
+          s.turn+=Math.atan2(ax*dy-ay*dx,ax*dx+ay*dy);
+      }
+
+      if(s.lockFx<=0){
+          spawnRingFx(e.x,e.y,(e.radius||12)+6,color,0.23,2,'ring');
+          s.lockFx=0.24;
+      }
+      if(Math.abs(s.turn)>=Math.PI/2&&s.cd===0){
+          x=e.x;y=e.y;s.turn=0;s.cd=1;
+          damageEnemy(idx,bossWeaponDmg(wid),false,0,0,{weaponId:wid});
+          spawnParticles(x,y,12,color,20,100,0.12,0.32,{decorative:true});
+          AudioEngine.playSfx('explosion',2);
+      }
+  }
+
+  //DEF name=听步鸮·抄弯猎手 signee=turn-shortcut interval=1.5 dmgCoef=1.2 shortMech=急转再跑，鸮抄近路切追兵。 desc=冷却结束后急转70°～140°，再累计前进60像素，鸮从转弯前60像素脚印直线掠至脚边，0.18秒内每怪仅伤一次；等待时再次急转会重记拐角。
+  function bossFun_owl(dt,fx,p){
+      var wid='w_boss_owl',s=fx.owl,items=enemyPool.items;
+      var a,b,q,dx,dy,len,nx,ny,dot,d,remain,start,t;
+      var i,j,e,x,y,r,px,py,f,fresh=false;
+      p=p||state.player;
+      dt=typeof dt==='number'&&isFinite(dt)?Math.max(0,dt):0;
+
+      if(!s){
+          s=fx.owl={
+              cd:0,path:[{x:p.x,y:p.y}],hx:0,hy:0,
+              corner:null,start:null,travel:0,flight:null,hitSet:[]
+          };
+      }
+      s.cd=Math.max(0,s.cd-dt);
+      a=s.path[s.path.length-1];
+      dx=p.x-a.x;dy=p.y-a.y;
+      len=Math.sqrt(dx*dx+dy*dy);
+
+      if(len>180){
+          s.path=[{x:p.x,y:p.y}];
+          s.hx=0;s.hy=0;
+          s.corner=null;s.start=null;s.travel=0;
+      }else if(len>=5){
+          nx=dx/len;ny=dy/len;
+          dot=s.hx*nx+s.hy*ny;
+
+          if(!s.flight&&s.cd<=0&&(s.hx||s.hy)&&
+             dot<=Math.cos(70*Math.PI/180)+1e-10&&
+             dot>=Math.cos(140*Math.PI/180)-1e-10){
+              remain=60;start=null;b=a;
+              for(j=s.path.length-2;j>=0;j--){
+                  q=s.path[j];
+                  dx=b.x-q.x;dy=b.y-q.y;
+                  d=Math.sqrt(dx*dx+dy*dy);
+                  if(d>=remain&&d>0){
+                      t=remain/d;
+                      start={x:b.x-dx*t,y:b.y-dy*t};
+                      break;
+                  }
+                  remain-=d;b=q;
+              }
+              s.corner=start?{x:a.x,y:a.y}:null;
+              s.start=start;s.travel=0;
+              if(start){
+                  spawnRingFx(a.x,a.y,12,'#b9efff',0.22,2,'ring');
+                  spawnParticles(start.x,start.y,5,'#c7eaff',
+                      0,6,0.2,1,{decorative:true});
+              }
+          }
+
+          // 使用上一有效路段方向，不用平滑方向判定急转。
+          s.hx=nx;s.hy=ny;
+          if(s.corner&&!s.flight&&s.cd<=0) s.travel+=len;
+
+          s.path.push({x:p.x,y:p.y});
+          remain=0;
+          for(j=s.path.length-1;j>0;j--){
+              a=s.path[j];b=s.path[j-1];
+              dx=a.x-b.x;dy=a.y-b.y;
+              remain+=Math.sqrt(dx*dx+dy*dy);
+              if(remain>240){
+                  if(j>1) s.path.splice(0,j-1);
+                  break;
+              }
+          }
+
+          if(s.corner&&!s.flight&&s.cd<=0&&s.travel>=60){
+              s.flight={
+                  sx:s.start.x,sy:s.start.y,ex:p.x,ey:p.y,
+                  x:s.start.x,y:s.start.y,t:0,dmg:bossWeaponDmg(wid)
+              };
+              s.hitSet=[];s.cd=1.5;
+              s.corner=null;s.start=null;s.travel=0;
+              fresh=true;
+              spawnRingFx(s.flight.x,s.flight.y,20,'#e3f6ff',0.18,3,'ring');
+              AudioEngine.playSfx('explosion',2);
+          }
+      }
+
+      f=s.flight;
+      if(!f) return;
+      px=f.x;py=f.y;
+      // 本帧刚发动时不能倒用整帧 dt 推进飞行。
+      f.t=Math.min(0.18,f.t+(fresh?0:dt));
+      t=f.t/0.18;
+      f.x=f.sx+(f.ex-f.sx)*t;
+      f.y=f.sy+(f.ey-f.sy)*t;
+      dx=f.x-px;dy=f.y-py;len=dx*dx+dy*dy;
+
+      for(i=enemyPool.count-1;i>=0;i--){
+          e=items[i];
+          if(!e||e.hp<=0||e.burrowed||s.hitSet.indexOf(e)!==-1) continue;
+          q=len>0?((e.x-px)*dx+(e.y-py)*dy)/len:0;
+          q=Math.max(0,Math.min(1,q));
+          x=e.x-(px+dx*q);y=e.y-(py+dy*q);
+          r=(e.radius||0)+16;
+          if(x*x+y*y<=r*r){
+              s.hitSet.push(e);
+              spawnParticles(e.x,e.y,7,'#ffe5aa',
+                  0,9,0.2,2,{decorative:true});
+              damageEnemy(i,f.dmg,false,0,0,{weaponId:wid});
+          }
+      }
+
+      d=Math.sqrt(len);
+      q=Math.max(1,Math.ceil(d/14));
+      for(j=0;j<q;j++){
+          t=(j+1)/q;
+          spawnParticles(px+dx*t,py+dy*t,2,'#c7eaff',
+              0,4,0.15,1,{decorative:true});
+      }
+      spawnRingFx(f.x,f.y,13,'#ecfaff',0.09,2,'ring');
+      if(f.t>=0.18){
+          spawnRingFx(f.ex,f.ey,25,'#b9efff',0.2,2,'ring');
+          s.flight=null;s.hitSet=[];
+      }
+  }
+
+  //DEF name=照壁蜥｜两面夹击 signee=shadow-pincer interval=3 dmgCoef=2.4 shortMech=留下影子，绕到怪背后，夹住就咬！ desc=每3秒在脚下留下持续2.8秒的固定影子；与影子从两侧夹住160范围内的敌人时发动一次双面扑咬，每轮仅触发一次，未夹住不补伤。
+  function bossFun_lizard(dt,fx,p){
+      var wid='w_boss_lizard',color='#a3e6b1',s=fx.lizard;
+      var fresh=false,newBite=false,i,e,r,ax,ay,bx,by,da,db;
+      var lx,ly,len2,mx,my,t,qx,qy,score,b,u;
+      var best=-1,bestScore=Infinity,tx=0,ty=0;
+      p=p||state.player;
+      dt=typeof dt==='number'&&isFinite(dt)?Math.max(0,dt):0;
+
+      if(!s){
+          s=fx.lizard={cycle:0,sx:p.x,sy:p.y,alive:false,bite:null};
+          fresh=true;
+      }else{
+          s.cycle+=dt;
+          if(s.cycle>=3){
+              s.cycle%=3;
+              fresh=true;
+          }
+      }
+
+      if(fresh){
+          s.sx=p.x;s.sy=p.y;
+          s.alive=s.cycle<2.8;
+          if(s.alive){
+              spawnRingFx(s.sx,s.sy,15,color,2.8-s.cycle,2,'ring');
+              spawnParticles(s.sx,s.sy,8,color,
+                  8,24,0.3,2,{decorative:true});
+          }
+      }
+      if(s.cycle>=2.8) s.alive=false;
+
+      if(s.alive){
+          lx=p.x-s.sx;ly=p.y-s.sy;
+          len2=lx*lx+ly*ly;
+          mx=(p.x+s.sx)*0.5;my=(p.y+s.sy)*0.5;
+          if(len2>0){
+              for(i=enemyPool.count-1;i>=0;i--){
+                  e=enemyPool.items[i];
+                  if(!e||e.hp<=0||e.burrowed) continue;
+                  r=e.radius||12;
+                  ax=p.x-e.x;ay=p.y-e.y;
+                  bx=s.sx-e.x;by=s.sy-e.y;
+                  da=ax*ax+ay*ay;db=bx*bx+by*by;
+                  if(da<=r*r||db<=r*r||da>25600||db>25600) continue;
+                  if(ax*bx+ay*by>-0.5*Math.sqrt(da*db)) continue;
+                  t=((e.x-s.sx)*lx+(e.y-s.sy)*ly)/len2;
+                  t=Math.max(0,Math.min(1,t));
+                  qx=s.sx+lx*t-e.x;qy=s.sy+ly*t-e.y;
+                  if(qx*qx+qy*qy>r*r) continue;
+                  score=(e.x-mx)*(e.x-mx)+(e.y-my)*(e.y-my);
+                  if(score<bestScore){
+                      bestScore=score;best=i;tx=e.x;ty=e.y;
+                  }
+              }
+          }
+          if(best>=0){
+              s.alive=false;
+              s.bite={sx:s.sx,sy:s.sy,px:p.x,py:p.y,x:tx,y:ty,t:0};
+              newBite=true;
+              damageEnemy(best,bossWeaponDmg(wid),false,0,0,{weaponId:wid});
+              spawnRingFx(tx,ty,26,color,0.22,3,'ring');
+              spawnParticles(tx,ty,14,color,35,95,0.25,3,{decorative:true});
+              AudioEngine.playSfx('explosion',2);
+          }
+      }
+
+      b=s.bite;
+      if(b){
+          b.t+=newBite?0:dt;
+          u=Math.min(1,b.t/0.18);
+          spawnParticles(b.sx+(b.x-b.sx)*u,b.sy+(b.y-b.sy)*u,
+              3,color,4,16,0.12,2,{decorative:true});
+          spawnParticles(b.px+(b.x-b.px)*u,b.py+(b.y-b.py)*u,
+              3,color,4,16,0.12,2,{decorative:true});
+          if(u>=1) s.bite=null;
+      }
+  }
+
+  //DEF name=折风羚 signee=reverse-ram interval=1.2 dmgCoef=0.65 shortMech=跑够再掉头，把追兵顶回怪堆。 desc=同向跑满45px后急转至少135°，顶飞身后最近的追兵；撞上另一只怪时，两只都受伤。
+  function bossFun_antelope(dt,fx,p){
+      var wid='w_boss_antelope',opt={weaponId:wid},color='#9ee9cf';
+      var s=fx.antelope,items=enemyPool.items,ram,target;
+      var i,e,idx,hit,first,t,dx,dy,len,d2,nx,ny,dot;
+      var step,x,y,x2,y2,sx,sy,a,b,c,r,q,best,base;
+      p=p||state.player;
+      dt=typeof dt==='number'&&isFinite(dt)?Math.max(0,dt):0;
+
+      function indexOfEnemy(target){
+          for(var j=enemyPool.count-1;j>=0;j--){
+              if(items[j]===target) return j;
+          }
+          return -1;
+      }
+      function impact(x,y,ux,uy){
+          spawnRingFx(x,y,22,color,0.2,2,'ring');
+          for(var j=0;j<4;j++){
+              spawnParticles(x+ux*j*7,y+uy*j*7,
+                  4,color,18,55,0.12,0.25,{decorative:true});
+          }
+          AudioEngine.playSfx('explosion',2);
+      }
+
+      if(!s){
+          s=fx.antelope={
+              cd:0,lastX:p.x,lastY:p.y,dir:null,
+              dist:0,idle:0,ram:null
+          };
+      }
+      s.cd=Math.max(0,s.cd-dt);
+
+      ram=s.ram;
+      if(ram){
+          target=ram.enemy;
+          idx=indexOfEnemy(target);
+          if(idx<0||target.hp<=0||target.burrowed){
+              s.ram=null;
+          }else{
+              step=Math.min(dt,ram.left);
+              nx=ram.nx;ny=ram.ny;
+              x=ram.x;y=ram.y;
+              x2=x+nx*95*step/0.22;
+              y2=y+ny*95*step/0.22;
+              sx=x2-x;sy=y2-y;a=sx*sx+sy*sy;
+              hit=null;first=Infinity;
+
+              for(i=enemyPool.count-1;i>=0;i--){
+                  e=items[i];
+                  if(!e||e===target||e.hp<=0||e.burrowed) continue;
+                  dx=x-e.x;dy=y-e.y;
+                  r=(target.radius||0)+(e.radius||0);
+                  c=dx*dx+dy*dy-r*r;
+                  if(c<=0){
+                      t=0;
+                  }else{
+                      if(!a) continue;
+                      b=dx*sx+dy*sy;q=b*b-a*c;
+                      if(b>=0||q<0) continue;
+                      t=(-b-Math.sqrt(q))/a;
+                  }
+                  if(t>=0&&t<=1&&t<first){
+                      first=t;hit=e;
+                  }
+              }
+
+              target.x=ram.x=hit?x+sx*first:x2;
+              target.y=ram.y=hit?y+sy*first:y2;
+              ram.left-=step;
+
+              if(hit){
+                  x=target.x;y=target.y;base=ram.dmg;
+                  s.ram=null;
+                  // 每次伤害后重新查索引，避免池压缩导致错打。
+                  idx=indexOfEnemy(hit);
+                  if(idx>=0&&hit.hp>0&&!hit.burrowed){
+                      damageEnemy(idx,base,false,0,0,opt);
+                  }
+                  idx=indexOfEnemy(target);
+                  if(idx>=0&&target.hp>0&&!target.burrowed){
+                      damageEnemy(idx,base,false,0,0,opt);
+                  }
+                  impact(x,y,nx,ny);
+              }else if(ram.left<=0){
+                  s.ram=null;
+              }
+          }
+      }
+
+      dx=p.x-s.lastX;dy=p.y-s.lastY;
+      len=Math.sqrt(dx*dx+dy*dy);
+      if(len<0.01){
+          s.idle+=dt;
+          if(s.idle>0.25){
+              s.dir=null;s.dist=0;
+          }
+          return;
+      }
+      s.lastX=p.x;s.lastY=p.y;
+      s.idle=0;
+      nx=dx/len;ny=dy/len;
+      dot=s.dir?nx*s.dir.x+ny*s.dir.y:0;
+
+      if(s.dir&&dot>=Math.cos(35*Math.PI/180)){
+          s.dist=Math.min(45,s.dist+len);
+          return;
+      }
+
+      if(s.dir&&dot<=-Math.SQRT1_2+1e-10&&
+         s.dist>=45&&s.cd<=0&&!s.ram){
+          idx=-1;best=Infinity;
+          for(i=enemyPool.count-1;i>=0;i--){
+              e=items[i];
+              if(!e||e.hp<=0||e.burrowed) continue;
+              dx=e.x-p.x;dy=e.y-p.y;
+              d2=dx*dx+dy*dy;
+              if(d2<=0||d2>=best) continue;
+              // 身后以掉头前的奔跑方向为准，不另加窄锥形限制。
+              if(dx*s.dir.x+dy*s.dir.y>=0) continue;
+              idx=i;best=d2;
+          }
+          if(idx>=0){
+              target=items[idx];
+              s.cd=1.2;
+              s.ram={
+                  enemy:target,x:target.x,y:target.y,
+                  nx:nx,ny:ny,left:0.22,dmg:bossWeaponDmg(wid)
+              };
+              // 顶飞本身不伤害；撞上另一只怪才结算双方。
+              impact(target.x,target.y,nx,ny);
+          }
+      }
+
+      s.dir={x:nx,y:ny};
+      s.dist=Math.min(45,len);
+  }
+
 
   // Boss 击杀奖励动画（约 2.2s，可点跳过）→ 结算
   function bossKillReward(bossDef) {

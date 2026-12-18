@@ -12390,7 +12390,7 @@
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '✳', color: '#77CDE5',
       shortMech: '拉开一步，横切亮起的蛛丝，拽怪撞怪。',
-      desc: '脚印连到附近敌人，3.8秒内离丝16px再横切亮丝。普通怪被拽向脚印，最多撞伤3只旁敌；首领与精英在原地受伤。断丝后冷却1.8秒。' },
+      desc: '脚印连到附近敌人，3.8秒内离丝11px再横切亮丝。普通怪被拽向脚印，最多撞伤3只旁敌；首领与精英在原地受伤。断丝后冷却1.8秒。' },
     { id: 'w_boss_snail', name: '锁炉螺', family: 'build', signee: '绕行砸盖', bossWeapon: true, bossId: 'furnace_snail', bossName: '锁炉螺',
       baseInterval: 1.25, dmgCoef: 0.88, affixCoef: 1.05,
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
@@ -12408,7 +12408,7 @@
       appliesFlags: { projectile: false, ranged: true, deploy: false, melee: false, summon: true },
       implemented: true, legacyBuffId: null, glyph: '◐', color: '#F2DFEA',
       shortMech: '留下影子，绕到怪背后，夹住就咬！',
-      desc: '在脚下留下持续3.2秒的固定影子。走到近敌另一侧，敌人在你与影子的连线附近即可夹咬一只。夹咬后2.9秒再留影。' },
+      desc: '在脚下留下持续4.5秒的固定影子。走到近敌另一侧，敌人在你与影子的连线附近即可夹咬一只。夹咬后2.9秒再留影。' },
     { id: 'w_boss_antelope', name: '折风羚', family: 'gun', signee: 'reverse-ram', bossWeapon: true, bossId: 'wind_antelope', bossName: '折风羚',
       baseInterval: 1.3, dmgCoef: 0.86, affixCoef: 0.95,
       appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
@@ -25606,7 +25606,7 @@
 
   var BOSS_SPIDER = {
     minRange: 34, maxRange: 176, life: 3.8, minLength: 18, maxLength: 246, retetherDistance: 223,
-    armDistance: 16, cutSlack: 10, endSlack: 12, minCrossFraction: 0.30,
+    armDistance: 11, cutSlack: 10, endSlack: 18, minCrossFraction: 0.22,
     pullDistance: 140, pullTime: 0.22, collisionTargets: 3, collisionMul: 0.50
   };
 
@@ -25847,8 +25847,8 @@
   }
 
   var BOSS_LIZARD = {
-    life: 3.2, range: 190, spacing: 52, angle: Math.cos(104 * Math.PI / 180),
-    margin: 19, biteTime: 0.18
+    life: 4.5, range: 215, spacing: 42, angle: Math.cos(92 * Math.PI / 180),
+    margin: 30, biteTime: 0.18
   };
 
   function bossFun_lizard(dt, fx, p) {

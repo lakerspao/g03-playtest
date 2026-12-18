@@ -12055,9 +12055,9 @@
         chapter = chapterState.current;
       }
     } catch (err) {}
-    if (chapter === 2) return { debut: 140, hpMul: 0.85 };
-    if (chapter === 3) return { debut: 160, hpMul: 1.0 };
-    return { debut: 120, hpMul: 0.6 };
+    if (chapter === 2) return { debut: 140, hpMul: 0.85, chapter: 2 };
+    if (chapter === 3) return { debut: 160, hpMul: 1.0, chapter: 3 };
+    return { debut: 120, hpMul: 0.6, chapter: 1 };
   }
   function rosterDebutAt(type) {
     var def = ENEMY_DEFS[type];
@@ -24062,7 +24062,7 @@
       }
       var warningName = warningBoss.name + (warningBoss.formName ? '（' + warningBoss.formName + '）' : '');
       var bwId = BOSS_WEAPON_BY_BOSS[warningBoss.bossId];
-      if (bwId && WEAPON_BY_ID[bwId]) bossTeachSub += ' · 打死它得专属武器「' + WEAPON_BY_ID[bwId].name + '」；打残也掉碎片，3块合成';
+      if (bwId && WEAPON_BY_ID[bwId]) bossTeachSub += ' · 打死它得专属武器「' + WEAPON_BY_ID[bwId].name + '」；打残得碎片，定向落在本章未合成武器上，3块合成';
       showBanner('警告 · ' + warningName + '即将降临', bossTeachSub, BOSS_BY_ID[warningBoss.bossId].color, 1.4);
     }
 
@@ -26948,39 +26948,46 @@
     }
     // 按生成时的初始最大生命判定；致死一击跨两档时分别发放。
     if (e.type === 'boss' && e.shardInitMaxHp > 0) {
-      var shardWid = BOSS_WEAPON_BY_BOSS[e.bossId];
-      if (shardWid) {
-        if (!profile.codex.weapons[shardWid]) {
-          profile.codex.weapons[shardWid] = { got: false, picks: 0, shards: 0 };
-        }
-        var shardEntry = profile.codex.weapons[shardWid];
-        var shardDef = WEAPON_BY_ID[shardWid];
-        var shardName = (shardDef && shardDef.name) || shardWid;
-        var shardFlags = ['shard50Given', 'shard25Given'];
-        var shardRatios = [0.5, 0.25];
-        for (var shardIndex = 0; shardIndex < shardFlags.length; shardIndex++) {
-          var shardFlag = shardFlags[shardIndex];
-          if (!e[shardFlag] && e.hp <= e.shardInitMaxHp * shardRatios[shardIndex]) {
-            var shardClaim = state.g03ShardLedgerRuntime ?
-              state.g03ShardLedgerRuntime.claim(e, shardFlag) : null;
-            if (shardClaim !== true) continue;
-            e[shardFlag] = true;
-            if (shardEntry.got) {
-              profile.totalGems = (profile.totalGems || 0) + 10;
+      var shardChapter = bossChapterCfg().chapter;
+      var shardChapterWeapons = {
+        1: ['w_boss_colossus', 'w_boss_spider'],
+        2: ['w_boss_snail', 'w_boss_owl'],
+        3: ['w_boss_lizard', 'w_boss_antelope']
+      }[shardChapter] || ['w_boss_colossus', 'w_boss_spider'];
+      var shardFlags = ['shard50Given', 'shard25Given'];
+      var shardRatios = [0.5, 0.25];
+      for (var shardIndex = 0; shardIndex < shardFlags.length; shardIndex++) {
+        var shardFlag = shardFlags[shardIndex];
+        if (!e[shardFlag] && e.hp <= e.shardInitMaxHp * shardRatios[shardIndex]) {
+          var shardClaim = state.g03ShardLedgerRuntime ?
+            state.g03ShardLedgerRuntime.claim(e, shardFlag) : null;
+          if (shardClaim !== true) continue;
+          e[shardFlag] = true;
+          var shardAvailable = shardChapterWeapons.filter(function (wid) {
+            return !(profile.codex.weapons[wid] && profile.codex.weapons[wid].got === true);
+          });
+          if (!shardAvailable.length) {
+            profile.totalGems = (profile.totalGems || 0) + 10;
+            saveProfile(profile);
+            showBanner('本章武器已集齐，碎片转为 +10 晶石', '本章两把武器都已合成，每块碎片转为10晶石', '#ffd166', 2.8);
+          } else {
+            var shardWid = shardAvailable[Math.floor(Math.random() * shardAvailable.length)];
+            if (!profile.codex.weapons[shardWid]) {
+              profile.codex.weapons[shardWid] = { got: false, picks: 0, shards: 0 };
+            }
+            var shardEntry = profile.codex.weapons[shardWid];
+            var shardDef = WEAPON_BY_ID[shardWid];
+            var shardName = (shardDef && shardDef.name) || shardWid;
+            shardEntry.shards = Math.max(0, Math.floor(Number(shardEntry.shards) || 0)) + 1;
+            if (shardEntry.shards >= 3) {
+              shardEntry.got = true;
+              profile.codex.hasNew = true;
+              shardEntry.shards = 0;
               saveProfile(profile);
-              showBanner('专属武器碎片已转为 +10 晶石', shardName + ' 已拥有，每块碎片转为10晶石', '#ffd166', 2.8);
+              showBanner('集齐3块，合成整把专属武器！', shardName + ' · 碎片 3/3 · 下局起选牌能抽到', '#ffd166', 3.2);
             } else {
-              shardEntry.shards = Math.max(0, Math.floor(Number(shardEntry.shards) || 0)) + 1;
-              if (shardEntry.shards >= 3) {
-                shardEntry.got = true;
-                profile.codex.hasNew = true;
-                shardEntry.shards = 0;
-                saveProfile(profile);
-                showBanner('集齐3块，合成整把专属武器！', shardName + ' · 碎片 3/3 · 下局起选牌能抽到', '#ffd166', 3.2);
-              } else {
-                saveProfile(profile);
-                showBanner('Boss 专属武器碎片 +1', shardName + ' · 碎片 ' + shardEntry.shards + '/3，集齐3块合成整把', '#ffd166', 2.8);
-              }
+              saveProfile(profile);
+              showBanner('本章定向碎片 +1', '只落在本章还没合成的武器上：' + shardName + ' · 碎片 ' + shardEntry.shards + '/3', '#ffd166', 2.8);
             }
           }
         }
@@ -34988,9 +34995,14 @@
           (wEntry.got ? ('<span class="codex-tag">' + wDef.signee + '</span>') : '');
         var wSeg = poolSegmentOf('weapon', wDef.id);
         var wSegLocked = !wEntry.got && wSeg > getUnlockedSegment();
-        // 2026-12-18 Boss分档+碎片：仅未获得的Boss武器改用碎片说明与进度。
+        // Boss武器章节按ID判定，避免依赖碎片发放作用域中的常量。
+        var wBossChapter = ({
+          w_boss_colossus: 1, w_boss_spider: 1,
+          w_boss_snail: 2, w_boss_owl: 2,
+          w_boss_lizard: 3, w_boss_antelope: 3
+        })[wDef.id];
         var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) :
-          (wDef.bossWeapon ? ('Boss 专属 · 把' + wDef.bossName + '的血量首次打到50%及以下、25%及以下，各得1块专属武器碎片；集齐3块合成整把，下局起选牌能抽到。击败该Boss也能直接获得整把，碎片清零；已拥有后，每块碎片转10晶石，击杀奖励转30晶石。' + getWeaponCodexIntro(wDef)) :
+          (wDef.bossWeapon ? ('第' + wBossChapter + '章 Boss 专属 · 本章Boss血量首次降至50%及以下、25%及以下时各得1块碎片；碎片只定向落在本章还没合成的武器上。集齐3块合成整把；击败Boss也能直接获得该Boss对应整把；当章两把都已拥有后，每块碎片转10晶石，击杀奖励转30晶石。' + getWeaponCodexIntro(wDef)) :
           (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮'));
         var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) :
           (wDef.bossWeapon ? ('碎片进度：' + (wEntry.shards || 0) + '/3') : '已获次数：0');

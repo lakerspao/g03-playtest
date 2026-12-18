@@ -44217,8 +44217,17 @@ function ltCollection(S, H) {
   function render() {
     try {
       if (cardNode) {
-        var info = chapterInfo(), html = '<div style="font-weight:bold;margin-bottom:6px">本层情报 · ' + esc(info.title) + '</div><div>' + esc(info.threat) + '</div><div style="margin-top:6px"><b>可尝试反应：</b>' + esc(reactionsText()) + '</div>';
-        html += '<div style="border-top:1px solid #52616e;margin-top:10px;padding-top:8px"><b>配装（' + slots() + '/4格 · 专属 ' + bossCount() + '/3）</b> ' + button(panelOpen ? '收起' : '展开/选择', 'toggle') + '</div>';
+        var info = chapterInfo(), html = '';
+        cardNode.style.padding = panelOpen ? '14px' : '4px 12px';
+        if (!panelOpen) {
+          html = '<button type="button" data-act="toggle" style="box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;min-height:44px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer">'
+            + '<span style="display:block;flex:1 1 0%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">配装 ' + slots() + '/4格 · 本层情报：' + esc(info.title + ' ' + info.threat) + '</span>'
+            + '<span style="display:block;flex:0 0 auto;margin-left:8px;white-space:nowrap;pointer-events:none">展开 \u25b8</span>'
+            + '</button>';
+        } else {
+          html = '<div style="font-weight:bold;margin-bottom:6px">本层情报 · ' + esc(info.title) + '</div><div>' + esc(info.threat) + '</div><div style="margin-top:6px"><b>可尝试反应：</b>' + esc(reactionsText()) + '</div>';
+          html += '<div style="border-top:1px solid #52616e;margin-top:10px;padding-top:8px"><b>配装（' + slots() + '/4格 · 专属 ' + bossCount() + '/3）</b> ' + button(panelOpen ? '收起' : '展开/选择', 'toggle') + '</div>';
+        }
         if (panelOpen) {
           html += '<div style="margin:6px 0">专属武器（未解锁的武器显示碎片进度）：</div>';
           for (var i = 0; i < bossWeapons.length; i++) {
@@ -44263,7 +44272,7 @@ function ltCollection(S, H) {
       if (start && !cardNode) {
         cardNode = document.createElement('div');
         cardNode.id = 'g03-loadout-card';
-        cardNode.style.cssText = 'box-sizing:border-box;width:100%;max-width:520px;margin:10px auto;padding:14px;background:#192630;color:#f1f5f7;border:1px solid #52616e;border-radius:14px;font:15px/1.45 sans-serif;text-align:left';
+        cardNode.style.cssText = 'box-sizing:border-box;width:100%;max-width:520px;margin:8px auto;padding:4px 12px;background:#192630;color:#f1f5f7;border:1px solid #52616e;border-radius:14px;font:15px/1.45 sans-serif;text-align:left';
         if (start.id === 'start-btn') start.parentNode.insertBefore(cardNode, start);
         else start.parentNode.insertBefore(cardNode, start.nextSibling);
       }

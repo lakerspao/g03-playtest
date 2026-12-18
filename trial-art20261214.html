@@ -12026,9 +12026,23 @@
   }
   // Effective debut second for this run; -1 = roster-excluded this run.
   // Non-roster types (elite/boss) and roster-less runs use the base table.
+  // 2026-12-18 Boss分档+碎片
+  function bossChapterCfg() {
+    var chapter = 1;
+    try {
+      var chapterState = window.__g03Chapters.state();
+      if (chapterState && (chapterState.current === 1 || chapterState.current === 2 || chapterState.current === 3)) {
+        chapter = chapterState.current;
+      }
+    } catch (err) {}
+    if (chapter === 2) return { debut: 140, hpMul: 0.85 };
+    if (chapter === 3) return { debut: 160, hpMul: 1.0 };
+    return { debut: 120, hpMul: 0.6 };
+  }
   function rosterDebutAt(type) {
     var def = ENEMY_DEFS[type];
     if (!def) return -1;
+    if (type === 'boss') return bossChapterCfg().debut;
     if (!state.roster || !ROSTER_POOL_SET[type]) return def.debut;
     var v = state.roster.debutAt[type];
     return (typeof v === 'number') ? v : -1;
@@ -14847,9 +14861,12 @@
       if (rc.weapons && typeof rc.weapons === 'object') {
         for (var w = 0; w < WEAPONS.length; w++) {
           var wk = WEAPONS[w].id;
+          // 2026-12-18 Boss分档+碎片：旧存档缺省为0，碎片按非负整数清洗。
+          base.codex.weapons[wk].shards = 0;
           if (rc.weapons[wk]) {
             base.codex.weapons[wk].got = !!rc.weapons[wk].got;
             base.codex.weapons[wk].picks = Math.max(0, Math.floor(Number(rc.weapons[wk].picks) || 0));
+            base.codex.weapons[wk].shards = Math.min(2, Math.max(0, Math.floor(Number(rc.weapons[wk].shards) || 0)));
           }
         }
       }
@@ -23076,9 +23093,11 @@
       e.bossId = state.bossId;
       var bossDef = BOSS_BY_ID[e.bossId];
       var tier = Math.min(3, state.runIndex) - 1;
-      var bossHp = bossDef.hpByTier[tier];
+      var bossHp = Math.max(1, Math.round(bossDef.hpByTier[tier] * bossChapterCfg().hpMul));
       e.hp = bossHp;
       e.maxHp = bossHp;
+      e.shard50Given = false;
+      e.shard25Given = false;
       e.speed = def.speed;
       e.dmg = def.dmg;
       e.radius = def.radius;
@@ -23455,10 +23474,11 @@
     var weaponsGot = 0;
     for (var w = 0; w < WEAPONS.length; w++) {
       var wid = WEAPONS[w].id;
-      var pW = (profile.codex.weapons && profile.codex.weapons[wid]) || { got: false, picks: 0 };
+      var pW = (profile.codex.weapons && profile.codex.weapons[wid]) || { got: false, picks: 0, shards: 0 };
       var wGot = !!(pW.got || state.runCodex.weaponsGot[wid]);
       var wPicks = pW.picks + (state.runCodex.weaponPicks[wid] || 0);
-      weapons[wid] = { got: wGot, picks: wPicks };
+      // 2026-12-18 Boss分档+碎片：透传永久碎片进度，旧存档缺省为0。
+      weapons[wid] = { got: wGot, picks: wPicks, shards: pW.shards || 0 };
       if (wGot) weaponsGot++;
     }
 
@@ -24000,7 +24020,7 @@
     // entrance slam lands exactly 3.0s after the banner, as announced
     // (Codex 5.6 finding: at debut-3 the slam trailed the countdown by 0.5s).
     if (!state.director.bossWarned && !state.director.bossSpawned &&
-        state.runIndex >= ENEMY_DEFS.boss.minRun && t >= ENEMY_DEFS.boss.debut - 2.5) {
+        state.runIndex >= ENEMY_DEFS.boss.minRun && t >= rosterDebutAt('boss') - 2.5) {
       state.director.bossWarned = true;
       state.bossEvent.warnedAt = t;
       AudioEngine.playSfx('bossWarn', 1);
@@ -24018,7 +24038,7 @@
       }
       var warningName = warningBoss.name + (warningBoss.formName ? '（' + warningBoss.formName + '）' : '');
       var bwId = BOSS_WEAPON_BY_BOSS[warningBoss.bossId];
-      if (bwId && WEAPON_BY_ID[bwId]) bossTeachSub += ' · 打死它得专属武器「' + WEAPON_BY_ID[bwId].name + '」';
+      if (bwId && WEAPON_BY_ID[bwId]) bossTeachSub += ' · 打死它得专属武器「' + WEAPON_BY_ID[bwId].name + '」；打残也掉碎片，3块合成';
       showBanner('警告 · ' + warningName + '即将降临', bossTeachSub, BOSS_BY_ID[warningBoss.bossId].color, 1.4);
     }
 
@@ -26067,8 +26087,12 @@
     var wid = BOSS_WEAPON_BY_BOSS[bossDef.id];
     var wDef = wid ? WEAPON_BY_ID[wid] : null;
     var first = !!(wDef && !(profile.codex.weapons[wid] && profile.codex.weapons[wid].got));
+    // 2026-12-18 Boss分档+碎片：击杀结算清空碎片，已拥有仍按原逻辑奖励30晶石。
+    if (wDef) {
+      if (!profile.codex.weapons[wid]) profile.codex.weapons[wid] = { got: false, picks: 0, shards: 0 };
+      profile.codex.weapons[wid].shards = 0;
+    }
     if (wDef && first) {
-      if (!profile.codex.weapons[wid]) profile.codex.weapons[wid] = { got: false, picks: 0 };
       profile.codex.weapons[wid].got = true;
       profile.codex.hasNew = true;
       grantWeaponInternal(wid, { ignoreDistinctCap: true });
@@ -26894,6 +26918,43 @@
       rem -= absorbed;
     }
     e.hp -= rem;
+    // 2026-12-18 Boss分档+碎片：先结算血量阈值，致死一击跨过两档时分别发放。
+    if (e.type === 'boss' && e.maxHp > 0) {
+      var shardWid = BOSS_WEAPON_BY_BOSS[e.bossId];
+      if (shardWid) {
+        if (!profile.codex.weapons[shardWid]) {
+          profile.codex.weapons[shardWid] = { got: false, picks: 0, shards: 0 };
+        }
+        var shardEntry = profile.codex.weapons[shardWid];
+        var shardDef = WEAPON_BY_ID[shardWid];
+        var shardName = (shardDef && shardDef.name) || shardWid;
+        var shardFlags = ['shard50Given', 'shard25Given'];
+        var shardRatios = [0.5, 0.25];
+        for (var shardIndex = 0; shardIndex < shardFlags.length; shardIndex++) {
+          var shardFlag = shardFlags[shardIndex];
+          if (!e[shardFlag] && e.hp <= e.maxHp * shardRatios[shardIndex]) {
+            e[shardFlag] = true;
+            if (shardEntry.got) {
+              profile.totalGems = (profile.totalGems || 0) + 10;
+              saveProfile(profile);
+              showBanner('专属武器碎片已转为 +10 晶石', shardName + ' 已拥有，每块碎片转为10晶石', '#ffd166', 2.8);
+            } else {
+              shardEntry.shards = Math.max(0, Math.floor(Number(shardEntry.shards) || 0)) + 1;
+              if (shardEntry.shards >= 3) {
+                shardEntry.got = true;
+                profile.codex.hasNew = true;
+                shardEntry.shards = 0;
+                saveProfile(profile);
+                showBanner('集齐3块，合成整把专属武器！', shardName + ' · 碎片 3/3 · 下局起选牌能抽到', '#ffd166', 3.2);
+              } else {
+                saveProfile(profile);
+                showBanner('Boss 专属武器碎片 +1', shardName + ' · 碎片 ' + shardEntry.shards + '/3，集齐3块合成整把', '#ffd166', 2.8);
+              }
+            }
+          }
+        }
+      }
+    }
     var overkill = e.hp < 0 ? (-e.hp) : 0;
 
     if (weaponId) {
@@ -34892,10 +34953,12 @@
           (wEntry.got ? ('<span class="codex-tag">' + wDef.signee + '</span>') : '');
         var wSeg = poolSegmentOf('weapon', wDef.id);
         var wSegLocked = !wEntry.got && wSeg > getUnlockedSegment();
+        // 2026-12-18 Boss分档+碎片：仅未获得的Boss武器改用碎片说明与进度。
         var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) :
-          (wDef.bossWeapon ? ('Boss 专属 · 击败' + wDef.bossName + '获得：' + getWeaponCodexIntro(wDef)) :
+          (wDef.bossWeapon ? ('Boss 专属 · 把' + wDef.bossName + '的血量首次打到50%及以下、25%及以下，各得1块专属武器碎片；集齐3块合成整把，下局起选牌能抽到。击败该Boss也能直接获得整把，碎片清零；已拥有后，每块碎片转10晶石，击杀奖励转30晶石。' + getWeaponCodexIntro(wDef)) :
           (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮'));
-        var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) : '已获次数：0';
+        var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) :
+          (wDef.bossWeapon ? ('碎片进度：' + (wEntry.shards || 0) + '/3') : '已获次数：0');
         html +=
           '<div class="codex-card' + (wEntry.got ? '' : ' is-silhouette') + '" data-codex-weapon="' + wDef.id + '" data-got="' + (wEntry.got ? 'true' : 'false') + '" data-seg="' + wSeg + '" style="--fam-color:' + wFam.color + ';">' +
             '<div class="codex-icon-box">' + iconInner + '</div>' +

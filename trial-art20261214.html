@@ -12366,41 +12366,41 @@
 ,
     // Boss 专属武器（2026-12-18 用户令：杀 Boss 解锁，sidegrade 同级伤害，机制有趣优先）
     { id: 'w_boss_colossus', name: '虚空巨像·借怪摔碑', family: 'melee', signee: '借怪摔碑', bossWeapon: true, bossId: 'colossus', bossName: '虚空巨像',
-      baseInterval: 2.2, dmgCoef: 1.3, affixCoef: 1.00,
+      baseInterval: 2.2, dmgCoef: 1.18, affixCoef: 1.00,
       appliesFlags: { projectile: false, ranged: false, deploy: false, melee: true, summon: false },
       implemented: true, legacyBuffId: null, glyph: '◎', color: '#FF3D68',
-      shortMech: '绕怪换边，让它的巨像砸向怪堆。',
-      desc: '每2.2秒借最近怪的影子化为巨像，随玩家转向0.55秒后锁向预警0.25秒；倒下时支点受1.3倍伤害，前方90px处半径56px内受0.7倍伤害并短暂失衡，支点死亡仍照常砸落。' },
+      shortMech: '绕亮圈里的怪换边，把碑砸到它身后。',
+      desc: '借附近敌人为支点，绕它转约32°锁定碑的方向。短暂预警后砸向支点另一侧，支点受1.18倍伤害，落区最多4只旁敌受0.48倍伤害并短暂失衡。锁向后支点死亡仍落碑，冷却2.2秒。' },
     { id: 'w_boss_spider', name: '织隙蛛·断丝借刀', family: 'build', signee: '断丝借刀', bossWeapon: true, bossId: 'loom_spider', bossName: '织隙蛛',
-      baseInterval: 1.2, dmgCoef: 0.9, affixCoef: 1.05,
+      baseInterval: 1.8, dmgCoef: 1.0, affixCoef: 1.05,
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '✳', color: '#77CDE5',
-      shortMech: '横穿蛛丝，拽怪撞怪！',
-      desc: '脚下牵丝连接160px内敌人，离丝24px后横穿丝段中部可断丝借刀；目标在0.22秒内被拉向原落脚点，最多160px，目标与沿途敌人各受一次伤害；丝持续3秒，断丝后冷却1.2秒。' },
+      shortMech: '拉开一步，横切亮起的蛛丝，拽怪撞怪。',
+      desc: '脚印连到附近敌人，3.8秒内离丝16px再横切亮丝。普通怪被拽向脚印，最多撞伤3只旁敌；首领与精英在原地受伤。断丝后冷却1.8秒。' },
     { id: 'w_boss_snail', name: '锁炉螺', family: 'build', signee: '绕行砸盖', bossWeapon: true, bossId: 'furnace_snail', bossName: '锁炉螺',
-      baseInterval: 1.0, dmgCoef: 0.9, affixCoef: 1.05,
+      baseInterval: 1.25, dmgCoef: 0.88, affixCoef: 1.05,
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '♨', color: '#FF8C42',
-      shortMech: '绕怪走四分之一圈，炉盖砸它一下。',
-      desc: '锁定48–110px内最近的敌人，绕它净走90°触发单体砸击；反绕抵消进度，目标离开环带则清零，两次砸击至少间隔1秒。' },
+      shortMech: '沿怪身边绕，填满橙色刻度就砸下炉盖。',
+      desc: '锁定42–144px内最近的敌人，净绕75°触发单体砸击。反绕抵消进度，短暂离开锁定距离保留进度，冷却1.25秒。' },
     { id: 'w_boss_owl', name: '听步鸮·抄弯猎手', family: 'melee', signee: 'turn-shortcut', bossWeapon: true, bossId: 'step_owl', bossName: '听步鸮',
-      baseInterval: 1.5, dmgCoef: 1.2, affixCoef: 1.00,
+      baseInterval: 1.8, dmgCoef: 0.95, affixCoef: 1.00,
       appliesFlags: { projectile: true, ranged: true, deploy: false, melee: true, summon: false },
       implemented: true, legacyBuffId: null, glyph: '↺', color: '#CF9CF5',
       shortMech: '急转再跑，鸮抄近路切追兵。',
-      desc: '冷却结束后急转70°～140°，再累计前进60像素，鸮从转弯前60像素脚印直线掠至脚边，0.18秒内每怪仅伤一次；等待时再次急转会重记拐角。' },
+      desc: '连续急转55°–142°后再跑40px。鸮从拐前的脚印挑一条能切到沿途敌人的近路，掠向脚边。首只伤害全额，后续最多3只伤害减半，冷却1.8秒。' },
     { id: 'w_boss_lizard', name: '照壁蜥｜两面夹击', family: 'summon', signee: 'shadow-pincer', bossWeapon: true, bossId: 'shade_lizard', bossName: '照壁蜥',
-      baseInterval: 3, dmgCoef: 2.4, affixCoef: 1.00,
+      baseInterval: 2.9, dmgCoef: 2.1, affixCoef: 1.00,
       appliesFlags: { projectile: false, ranged: true, deploy: false, melee: false, summon: true },
       implemented: true, legacyBuffId: null, glyph: '◐', color: '#F2DFEA',
       shortMech: '留下影子，绕到怪背后，夹住就咬！',
-      desc: '每3秒在脚下留下持续2.8秒的固定影子；与影子从两侧夹住160范围内的敌人时发动一次双面扑咬，每轮仅触发一次，未夹住不补伤。' },
+      desc: '在脚下留下持续3.2秒的固定影子。走到近敌另一侧，敌人在你与影子的连线附近即可夹咬一只。夹咬后2.9秒再留影。' },
     { id: 'w_boss_antelope', name: '折风羚', family: 'gun', signee: 'reverse-ram', bossWeapon: true, bossId: 'wind_antelope', bossName: '折风羚',
-      baseInterval: 1.2, dmgCoef: 0.65, affixCoef: 0.95,
+      baseInterval: 1.3, dmgCoef: 0.86, affixCoef: 0.95,
       appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '≋', color: '#7CFFC8',
-      shortMech: '跑够再掉头，把追兵顶回怪堆。',
-      desc: '同向跑满45px后急转至少135°，顶飞身后最近的追兵；撞上另一只怪时，两只都受伤。' }
+      shortMech: '脚边亮角后掉头，把近处追兵顶回怪堆。',
+      desc: '同向跑满42px后急转至少125°，向身后近处的追兵顶撞。追兵落地必受伤，撞上另一只怪再追加伤害；首领与精英在原地受伤。冷却1.3秒。' }
   ];
 
   var WEAPON_BY_ID = {};
@@ -25392,617 +25392,673 @@
     var mods = getWeaponAffixMods(wid);
     return state.stats.damage * def.dmgCoef * getWeaponStackDmgMul(w.stacks) * mods.staticDmgMul;
   }
+
+  function bossTargetIndex(id) {
+    if (id === null) return -1;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (e.id === id && e.hp > 0 && !e.burrowed) return i;
+    }
+    return -1;
+  }
+
+  function bossNearestTarget(p, min, max) {
+    var closest = max * max, min2 = min * min, target = null;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (e.hp <= 0 || e.burrowed) continue;
+      var dx = p.x - e.x, dy = p.y - e.y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 >= min2 && d2 <= closest) {
+        target = e;
+        closest = d2;
+      }
+    }
+    return target;
+  }
+
+  function bossOrbitStep(p, px, py, target) {
+    // Use the same enemy position at both ends so enemy motion earns no progress.
+    var ax = px - target.x, ay = py - target.y;
+    var bx = p.x - target.x, by = p.y - target.y;
+    return Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+  }
+
+  function bossCanDisplace(e) {
+    return e.type !== 'boss' && e.type !== 'elite' && !e.isElite && !(e.airTimer > 0);
+  }
+
+  function bossDisplaceEnemy(e, x, y, dt) {
+    e.x = clamp(x, 12, W - 12);
+    e.y = clamp(y, 76, H - 12);
+    if (state.terrainP0) state.terrainP0.resolveEnemyCollision(e, dt, getTerrainP0Hooks());
+  }
+
+  var BOSS_TURN = {
+    sample: 8, history: 180, idle: 0.28, window: 0.24,
+    aligned: Math.cos(26 * Math.PI / 180), sharp: Math.cos(55 * Math.PI / 180),
+    settled: Math.cos(16 * Math.PI / 180)
+  };
+
+  function bossTrackTurn(dt, fx, p) {
+    var cfg = BOSS_TURN;
+    var s = fx.footwork || (fx.footwork = {
+      time: 0, gap: 0, run: 0, hx: 0, hy: 0, pending: null, path: [{ x: p.x, y: p.y, d: 0 }]
+    });
+    s.time += dt;
+    s.gap += dt;
+    var corner = s.path[s.path.length - 1];
+    var dx = p.x - corner.x, dy = p.y - corner.y, length = Math.hypot(dx, dy);
+    if (length > cfg.history || s.gap > cfg.idle) {
+      s.gap = 0; s.run = 0; s.pending = null;
+      s.path = [{ x: p.x, y: p.y, d: corner.d }];
+      return null;
+    }
+    if (length < cfg.sample) return null;
+    s.gap = 0;
+    var nx = dx / length, ny = dy / length;
+    var d = corner.d + length;
+    s.path.push({ x: p.x, y: p.y, d: d });
+    while (s.path.length > 2 && d - s.path[1].d > cfg.history) s.path.shift();
+
+    var dot = nx * s.hx + ny * s.hy;
+    if (s.run === 0 || dot >= cfg.aligned) {
+      if (s.run === 0) { s.hx = nx; s.hy = ny; }
+      s.run = Math.min(cfg.history, s.run + length);
+      s.pending = null;
+      return null;
+    }
+    if (!s.pending) {
+      s.pending = { corner: corner, time: s.time, nx: nx, ny: ny, length: length };
+      return null;
+    }
+    var pending = s.pending;
+    var settled = nx * pending.nx + ny * pending.ny >= cfg.settled;
+    var turn = dot <= cfg.sharp && settled && s.time - pending.time <= cfg.window;
+    if (!turn && s.time - pending.time < cfg.window) {
+      pending.nx = nx; pending.ny = ny; pending.length = length;
+      return null;
+    }
+    var event = turn ? { corner: pending.corner, dot: dot, run: s.run, hx: s.hx, hy: s.hy, nx: nx, ny: ny } : null;
+    s.hx = nx; s.hy = ny; s.run = length + pending.length;
+    s.pending = null;
+    return event;
+  }
+
+  function bossFootprint(fx, distance) {
+    var path = fx.footwork.path;
+    for (var i = path.length - 1; i > 0; i--) {
+      var b = path[i], a = path[i - 1];
+      if (a.d > distance) continue;
+      var t = (distance - a.d) / (b.d - a.d);
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    }
+    return null;
+  }
+
   function updateBossWeapons(dt) {
+    if (state.bossKilled) return;
     var p = state.player;
     if (!state.bossWeaponFx) state.bossWeaponFx = { cd: {}, webs: [], lastX: p.x, lastY: p.y };
     var fx = state.bossWeaponFx;
+    var owl = state.weapons.w_boss_owl, antelope = state.weapons.w_boss_antelope;
+    var turn = (owl && owl.stacks > 0) || (antelope && antelope.stacks > 0) ? bossTrackTurn(dt, fx, p) : null;
     var w;
     w = state.weapons['w_boss_colossus']; if (w && w.stacks > 0) bossFun_colossus(dt, fx, p);
-    w = state.weapons['w_boss_spider']; if (w && w.stacks > 0) bossFun_spider(dt, fx, p);
-    w = state.weapons['w_boss_snail']; if (w && w.stacks > 0) bossFun_snail(dt, fx, p);
-    w = state.weapons['w_boss_owl']; if (w && w.stacks > 0) bossFun_owl(dt, fx, p);
-    w = state.weapons['w_boss_lizard']; if (w && w.stacks > 0) bossFun_lizard(dt, fx, p);
-    w = state.weapons['w_boss_antelope']; if (w && w.stacks > 0) bossFun_antelope(dt, fx, p);
+    w = state.weapons['w_boss_spider']; if (!state.bossKilled && w && w.stacks > 0) bossFun_spider(dt, fx, p);
+    w = state.weapons['w_boss_snail']; if (!state.bossKilled && w && w.stacks > 0) bossFun_snail(dt, fx, p);
+    if (!state.bossKilled && owl && owl.stacks > 0) bossFun_owl(dt, fx, p, turn);
+    w = state.weapons['w_boss_lizard']; if (!state.bossKilled && w && w.stacks > 0) bossFun_lizard(dt, fx, p);
+    if (!state.bossKilled && antelope && antelope.stacks > 0) bossFun_antelope(dt, fx, p, turn);
   }
 
-  //DEF name=虚空巨像·借怪摔碑 signee=借怪摔碑 interval=2.2 dmgCoef=1.3 shortMech=绕怪换边，让它的巨像砸向怪堆。 desc=每2.2秒借最近怪的影子化为巨像，随玩家转向0.55秒后锁向预警0.25秒；倒下时支点受1.3倍伤害，前方90px处半径56px内受0.7倍伤害并短暂失衡，支点死亡仍照常砸落。
-  function bossFun_colossus(dt,fx,p){
-      var wid='w_boss_colossus',s=fx.colossus,items=enemyPool.items;
-      var i,j,e,a,idx,dx,dy,len,q,best,x,y,r,dmg,hit=false;
-      dt=Math.max(0,dt||0);
-      if(!s)s=fx.colossus={
-          phase:0,t:0,cd:0,anchor:null,lastX:0,lastY:0,
-          dirX:0,dirY:1,viz:0
-      };
-      s.cd=Math.max(0,s.cd-dt);
+  var BOSS_COLOSSUS = {
+    minRange: 26, maxRange: 176, trackTime: 1.15, turn: 32 * Math.PI / 180, warning: 0.20,
+    reach: 84, radius: 52, splashCoef: 0.48, splashTargets: 4, unbalance: 0.30
+  };
 
-      if(s.phase===0){
-          if(s.cd>0)return;
-          a=null;best=Infinity;
-          for(i=enemyPool.count-1;i>=0;i--){
-              e=items[i];
-              if(!e||e.hp<=0||e.burrowed)continue;
-              dx=e.x-p.x;dy=e.y-p.y;q=dx*dx+dy*dy;
-              if(q<best){best=q;a=e;}
-          }
-          if(!a)return;
-          s.anchor=a;s.lastX=a.x;s.lastY=a.y;
-          dx=p.x-a.x;dy=p.y-a.y;len=Math.sqrt(dx*dx+dy*dy);
-          s.dirX=len>0.001?dx/len:0;
-          s.dirY=len>0.001?dy/len:1;
-          s.phase=1;s.t=0;s.cd=2.2;s.viz=0;
-          return;
-      }
+  function bossFun_colossus(dt, fx, p) {
+    var wid = 'w_boss_colossus', cfg = BOSS_COLOSSUS;
+    var s = fx.colossus || (fx.colossus = { cd: 0, phase: 0, anchorId: null });
+    s.cd = Math.max(0, s.cd - dt);
+    if (s.phase === 0) {
+      if (s.cd > 0) return;
+      var target = bossNearestTarget(p, cfg.minRange, cfg.maxRange);
+      if (!target) return;
+      s.anchorId = target.id;
+      s.phase = 1;
+      s.left = cfg.trackTime;
+      s.turn = 0;
+      s.px = p.x;
+      s.py = p.y;
+    }
 
-      // 一旦发现支点死亡或离池，后续只保留最后位置。
-      a=s.anchor;idx=-1;
-      if(a&&a.hp>0){
-          for(i=enemyPool.count-1;i>=0;i--){
-              if(items[i]===a){idx=i;break;}
-          }
+    var idx = bossTargetIndex(s.anchorId);
+    var e = idx >= 0 ? enemyPool.items[idx] : null;
+    s.left -= dt;
+    if (s.phase === 1) {
+      var dx = e ? e.x - p.x : 0, dy = e ? e.y - p.y : 0;
+      var distance = Math.hypot(dx, dy);
+      if (s.left <= 0 || distance < cfg.minRange || distance > cfg.maxRange) {
+        s.phase = 0;
+        return;
       }
-      if(idx<0)s.anchor=null;
+      var step = bossOrbitStep(p, s.px, s.py, e);
+      s.turn += step;
+      s.px = p.x; s.py = p.y;
+      s.x = e.x; s.y = e.y; s.r = e.radius || 12;
+      s.endX = s.x + dx * cfg.reach / distance;
+      s.endY = s.y + dy * cfg.reach / distance;
+      if (Math.abs(s.turn) >= cfg.turn && step * s.turn > 0) {
+        s.phase = 2;
+        s.left = cfg.warning;
+        s.cd = WEAPON_BY_ID[wid].baseInterval;
+      }
+      return;
+    }
+    if (s.left > 0) return;
 
-      s.t+=dt;
-      if(s.phase===1){
-          a=s.anchor;
-          if(a){s.lastX=a.x;s.lastY=a.y;}
-          dx=p.x-s.lastX;dy=p.y-s.lastY;
-          len=Math.sqrt(dx*dx+dy*dy);
-          if(len>0.001){s.dirX=dx/len;s.dirY=dy/len;}
-          s.viz-=dt;
-          if(s.viz<=0&&s.t<0.55){
-              s.viz=0.09;
-              spawnRingFx(s.lastX,s.lastY,19,'#8764cf',0.12,2,'ring');
-              spawnRingFx(
-                  s.lastX+s.dirX*90,s.lastY+s.dirY*90,
-                  56,'#74569c',0.12,1,'ring'
-              );
-          }
-          if(s.t<0.55)return;
-          s.phase=2;s.t=0;
-          x=s.lastX+s.dirX*90;y=s.lastY+s.dirY*90;
-          spawnRingFx(x,y,56,'#dc9bff',0.25,3,'ring');
-          for(j=0;j<=6;j++){
-              q=j*15;
-              spawnParticles(
-                  s.lastX+s.dirX*q,s.lastY+s.dirY*q,
-                  2,'#9870ce',0,12,0.25,2,{decorative:true}
-              );
-          }
-          return;
-      }
-
-      if(s.t<0.25)return;
-      x=s.lastX+s.dirX*90;y=s.lastY+s.dirY*90;
-      dmg=bossWeaponDmg(wid); // 已含1.3
-      if(s.anchor&&idx>=0&&!s.anchor.burrowed){
-          damageEnemy(idx,dmg,false,0,0,{weaponId:wid});
-          hit=true;
-      }
-      for(i=enemyPool.count-1;i>=0;i--){
-          e=items[i];
-          if(!e||e.hp<=0||e.burrowed)continue;
-          dx=e.x-x;dy=e.y-y;r=56+(e.radius||0);
-          if(dx*dx+dy*dy>r*r)continue;
-          damageEnemy(i,dmg*(0.7/1.3),false,0,0,{weaponId:wid});
-          if(e.hp>0)applyEnemyStatus(e,'unbalance',0.35,{});
-          hit=true;
-      }
-      for(j=0;j<=6;j++){
-          q=j*15;
-          spawnParticles(
-              s.lastX+s.dirX*q,s.lastY+s.dirY*q,
-              4,'#634387',10,45,0.3,3,{decorative:true}
-          );
-      }
-      spawnRingFx(x,y,56,'#d6b1ff',0.3,5,'ring');
-      spawnParticles(x,y,22,'#bd90ed',25,110,0.4,4,{decorative:true});
-      if(hit)AudioEngine.playSfx('explosion',2);
-      s.phase=0;s.t=0;s.anchor=null;
+    var dmg = bossWeaponDmg(wid), meta = { weaponId: wid };
+    var splash = [];
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var other = enemyPool.items[i];
+      if (other.id === s.anchorId || other.hp <= 0 || other.burrowed) continue;
+      var sx = other.x - s.endX, sy = other.y - s.endY;
+      var d2 = sx * sx + sy * sy, radius = cfg.radius + (other.radius || 0);
+      if (d2 <= radius * radius) splash.push({ id: other.id, d2: d2 });
+    }
+    if (e) damageEnemy(idx, dmg, false, 0, 0, meta);
+    splash.sort(function (a, b) { return a.d2 - b.d2; });
+    var splashDamage = dmg * cfg.splashCoef / WEAPON_BY_ID[wid].dmgCoef;
+    for (var j = 0; j < Math.min(cfg.splashTargets, splash.length) && !state.bossKilled; j++) {
+      var splashId = splash[j].id;
+      idx = bossTargetIndex(splashId);
+      if (idx < 0) continue;
+      var victim = enemyPool.items[idx];
+      var killed = damageEnemy(idx, splashDamage, false, 0, 0, meta);
+      if (!killed && victim.id === splashId) applyEnemyStatus(victim, 'unbalance', cfg.unbalance, {});
+    }
+    spawnRingFx(s.endX, s.endY, cfg.radius, '#edd6ff', 0.22, 2, 'ring');
+    spawnParticles(s.endX, s.endY, 8, '#bd90ed', 25, 110, 1, 4, { decorative: true });
+    AudioEngine.playSfx('explosion', 2);
+    s.phase = 0;
   }
 
-  //DEF name=织隙蛛·断丝借刀 signee=断丝借刀 interval=1.2 dmgCoef=0.9 shortMech=横穿蛛丝，拽怪撞怪！ desc=脚下牵丝连接160px内敌人，离丝24px后横穿丝段中部可断丝借刀；目标在0.22秒内被拉向原落脚点，最多160px，目标与沿途敌人各受一次伤害；丝持续3秒，断丝后冷却1.2秒。
-  function bossFun_spider(dt,fx,p){
-      var wid='w_boss_spider',s=fx.spider,items=enemyPool.items;
-      var i,j,e,t,idx=-1,best,ax,ay,vx,vy,ll,u,dx,dy;
-      var den,crossT,crossU,qx,qy,ox,oy,nx,ny,r,dist,f;
-      dt=Math.max(0,dt||0);
-      if(!s)s=fx.spider={
-          target:null,anchorXY:null,armed:false,ttl:0,cd:0,
-          pullT:0,hitSet:[],px:p.x,py:p.y,vis:0
-      };
-      ox=s.px;oy=s.py;s.px=p.x;s.py=p.y;
-      s.cd=Math.max(0,s.cd-dt);
+  var BOSS_SPIDER = {
+    minRange: 34, maxRange: 176, life: 3.8, minLength: 18, maxLength: 246, retetherDistance: 223,
+    armDistance: 16, cutSlack: 10, endSlack: 12, minCrossFraction: 0.30,
+    pullDistance: 140, pullTime: 0.22, collisionTargets: 3, collisionMul: 0.50
+  };
 
-      function clearSilk(){
-          s.target=null;s.anchorXY=null;s.armed=false;
-          s.ttl=0;s.pullT=0;s.hitSet=[];
-          // 不重置冷却：只有断丝动作启动1.2秒冷却。
-      }
-
-      if(!s.target){
-          if(s.cd>0)return;
-          t=null;best=160*160;
-          for(i=enemyPool.count-1;i>=0;i--){
-              e=items[i];
-              if(!e||e.hp<=0||e.burrowed)continue;
-              dx=e.x-p.x;dy=e.y-p.y;
-              dist=dx*dx+dy*dy;
-              if(dist<=best){best=dist;t=e;}
-          }
-          if(t){
-              s.target=t;s.anchorXY={x:p.x,y:p.y};
-              s.armed=false;s.ttl=3;s.pullT=0;s.hitSet=[];s.vis=0;
-          }
-          return;
-      }
-
-      t=s.target;
-      for(i=enemyPool.count-1;i>=0;i--){
-          if(items[i]===t){idx=i;break;}
-      }
-      if(idx<0||t.hp<=0||t.burrowed){clearSilk();return;}
-      ax=s.anchorXY.x;ay=s.anchorXY.y;
-
-      if(s.pullT>0){
-          s.pullT=Math.max(0,s.pullT-dt);
-          f=1-s.pullT/0.22;
-          ox=t.x;oy=t.y;
-          nx=s.startX+(s.endX-s.startX)*f;
-          ny=s.startY+(s.endY-s.startY)*f;
-          t.x=nx;t.y=ny;
-          vx=nx-ox;vy=ny-oy;ll=vx*vx+vy*vy;
-          for(i=enemyPool.count-1;i>=0;i--){
-              e=items[i];
-              if(!e||e===t||e.hp<=0||e.burrowed||
-                 s.hitSet.indexOf(e)>=0)continue;
-              u=ll>0?Math.max(0,Math.min(1,
-                  ((e.x-ox)*vx+(e.y-oy)*vy)/ll)):0;
-              dx=e.x-ox-vx*u;dy=e.y-oy-vy*u;
-              r=(t.radius||12)+(e.radius||12);
-              if(dx*dx+dy*dy<=r*r){
-                  s.hitSet.push(e);
-                  damageEnemy(i,s.dmg,false,0,0,{weaponId:wid});
-              }
-          }
-          if(s.pullT<=0){
-              for(i=enemyPool.count-1;i>=0;i--){
-                  if(items[i]===t){
-                      if(t.hp>0&&!t.burrowed)
-                          damageEnemy(i,s.dmg,false,0,0,{weaponId:wid});
-                      break;
-                  }
-              }
-              spawnRingFx(nx,ny,24,'#d6b0ff',0.18,2,'ring');
-              clearSilk();
-          }
-          return;
-      }
-
-      s.ttl-=dt;
-      if(s.ttl<=0){clearSilk();return;}
-      vx=t.x-ax;vy=t.y-ay;ll=vx*vx+vy*vy;
-      s.vis-=dt;
-      if(s.vis<=0){
-          s.vis=0.10;
-          for(j=0;j<=6;j++){
-              f=j/6;
-              spawnParticles(
-                  ax+vx*f,ay+vy*f,1,s.armed?'#e9caff':'#89739e',
-                  0,5,0.16,1.4,{decorative:true}
-              );
-          }
-      }
-      if(ll<1)return;
-      if(!s.armed){
-          u=Math.max(0,Math.min(1,((p.x-ax)*vx+(p.y-ay)*vy)/ll));
-          dx=p.x-ax-vx*u;dy=p.y-ay-vy*u;
-          if(dx*dx+dy*dy>=24*24)s.armed=true;
-          return;
-      }
-
-      dx=p.x-ox;dy=p.y-oy;den=dx*vy-dy*vx;
-      if(Math.abs(den)<0.0001)return;
-      qx=ax-ox;qy=ay-oy;
-      crossT=(qx*vy-qy*vx)/den;
-      crossU=(qx*dy-qy*dx)/den;
-      if(crossT<=0||crossT>1||crossU<0.15||crossU>0.85)return;
-
-      s.dmg=bossWeaponDmg(wid);
-      s.startX=t.x;s.startY=t.y;
-      dx=ax-t.x;dy=ay-t.y;dist=Math.sqrt(dx*dx+dy*dy);
-      f=dist>0?Math.min(160,dist)/dist:0;
-      s.endX=t.x+dx*f;s.endY=t.y+dy*f;
-      s.pullT=0.22;s.cd=1.2;s.armed=false;s.hitSet=[];
-      spawnRingFx(
-          ox+(p.x-ox)*crossT,oy+(p.y-oy)*crossT,
-          20,'#efd7ff',0.22,2,'ring'
-      );
-      AudioEngine.playSfx('explosion',2);
+  function bossSegmentDistanceSq(x, y, ax, ay, bx, by) {
+    var vx = bx - ax, vy = by - ay;
+    var lenSq = vx * vx + vy * vy;
+    var t = lenSq > 0 ? clamp(((x - ax) * vx + (y - ay) * vy) / lenSq, 0, 1) : 0;
+    var dx = x - ax - vx * t, dy = y - ay - vy * t;
+    return dx * dx + dy * dy;
   }
 
-  //DEF name=锁炉螺 signee=绕行砸盖 interval=1.0 dmgCoef=0.9 shortMech=绕怪走四分之一圈，炉盖砸它一下。 desc=锁定48–110px内最近的敌人，绕它净走90°触发单体砸击；反绕抵消进度，目标离开环带则清零，两次砸击至少间隔1秒。
-  function bossFun_snail(dt,fx,p){
-      var wid='w_boss_snail',s=fx.snail,items=enemyPool.items;
-      var i,e,idx=-1,best=Infinity;
-      var x=p.x,y=p.y,px,py,dx,dy,d2,ax,ay;
-      var inner=48*48,outer=110*110,color='#ffb45e';
-      dt=Math.max(0,dt||0);
-      if(!s)s=fx.snail={
-          prevPX:x,prevPY:y,cd:0,lockFx:0,target:null,turn:0
-      };
-      px=s.prevPX;py=s.prevPY;
-      s.prevPX=x;s.prevPY=y;
-      s.cd=Math.max(0,s.cd-dt);
-      s.lockFx-=dt;
+  function bossFun_spider(dt, fx, p) {
+    var wid = 'w_boss_spider', cfg = BOSS_SPIDER;
+    var s = fx.spider || (fx.spider = { cd: 0, id: null, pull: null, px: p.x, py: p.y });
+    var px = s.px, py = s.py;
+    s.px = p.x; s.py = p.y;
+    s.cd = Math.max(0, s.cd - dt);
 
-      for(i=enemyPool.count-1;i>=0;i--){
-          e=items[i];
-          if(!e||e.hp<=0||e.burrowed)continue;
-          dx=x-e.x;dy=y-e.y;d2=dx*dx+dy*dy;
-          if(d2<inner||d2>outer)continue;
-          if(e===s.target){idx=i;break;}
-          if(d2<best){best=d2;idx=i;}
-      }
-      if(idx<0){
-          s.target=null;s.turn=0;
-          return;
-      }
+    if (s.id === null) {
+      if (s.cd > 0) return;
+      var target = bossNearestTarget(p, cfg.minRange, cfg.maxRange);
+      if (!target) return;
+      s.id = target.id;
+      s.ax = p.x; s.ay = p.y;
+      s.x = target.x; s.y = target.y;
+      s.side = 0; s.ttl = cfg.life;
+      return;
+    }
 
-      e=items[idx];
-      if(e!==s.target){
-          s.target=e;s.turn=0;s.lockFx=0;
-      }else if(px!==x||py!==y){
-          ax=px-e.x;ay=py-e.y;
-          dx=x-e.x;dy=y-e.y;
-          s.turn+=Math.atan2(ax*dy-ay*dx,ax*dx+ay*dy);
+    var idx = bossTargetIndex(s.id);
+    if (idx < 0) {
+      s.id = null; s.pull = null;
+      return;
+    }
+    var e = enemyPool.items[idx], pull = s.pull;
+    var vx = e.x - s.ax, vy = e.y - s.ay, length = Math.hypot(vx, vy);
+    s.x = e.x; s.y = e.y;
+    if (pull) {
+      var step = Math.min(dt, pull.left);
+      var fraction = length > 0 ? Math.min(1, pull.speed * step / length) : 0;
+      var ox = e.x, oy = e.y, targetRadius = e.radius || 12;
+      if (bossCanDisplace(e)) bossDisplaceEnemy(e, ox - vx * fraction, oy - vy * fraction, step);
+      else pull.left = step;
+      s.x = e.x; s.y = e.y;
+      pull.left = Math.max(0, pull.left - step);
+      var dragged = Math.hypot(s.x - ox, s.y - oy) > 0.01;
+      for (var i = enemyPool.count - 1; dragged && i >= 0 && pull.hits.length < cfg.collisionTargets && !state.bossKilled; i--) {
+        var other = enemyPool.items[i];
+        if (other.id === s.id || other.hp <= 0 || other.burrowed || pull.hits.indexOf(other.id) >= 0) continue;
+        var radius = targetRadius + (other.radius || 12);
+        if (bossSegmentDistanceSq(other.x, other.y, ox, oy, s.x, s.y) > radius * radius) continue;
+        pull.hits.push(other.id);
+        damageEnemy(i, pull.dmg * cfg.collisionMul, false, 0, 0, pull.meta);
       }
+      if (pull.left <= 0) {
+        idx = bossTargetIndex(s.id);
+        if (idx >= 0 && !state.bossKilled) damageEnemy(idx, pull.dmg, false, 0, 0, pull.meta);
+        spawnRingFx(s.x, s.y, 26, '#baf5ff', 0.20, 2, 'ring');
+        s.id = null; s.pull = null;
+      }
+      return;
+    }
 
-      if(s.lockFx<=0){
-          spawnRingFx(e.x,e.y,(e.radius||12)+6,color,0.23,2,'ring');
-          s.lockFx=0.24;
+    s.ttl -= dt;
+    if (s.ttl <= 0 || length > cfg.maxLength ||
+        bossSegmentDistanceSq(p.x, p.y, s.ax, s.ay, s.x, s.y) > cfg.retetherDistance * cfg.retetherDistance) {
+      s.id = null;
+      return;
+    }
+    if (length < cfg.minLength) {
+      if (Math.hypot(p.x - s.ax, p.y - s.ay) > cfg.minRange + cfg.armDistance) s.id = null;
+      return;
+    }
+    var nx = vx / length, ny = vy / length;
+    var side = nx * (p.y - s.ay) - ny * (p.x - s.ax);
+    if (!s.side) {
+      if (Math.abs(side) >= cfg.armDistance) s.side = Math.sign(side);
+      return;
+    }
+
+    // Compare both player positions against this frame's silk. A moving enemy
+    // can swing the silk, but the player has to make the transverse step.
+    var mx = p.x - px, my = p.y - py;
+    var toward = (ny * mx - nx * my) * s.side;
+    var after = side * s.side, before = after + toward;
+    if (toward > 0 && toward >= Math.hypot(mx, my) * cfg.minCrossFraction && before > 0 && after <= cfg.cutSlack) {
+      var fractionToCut = clamp((before - cfg.cutSlack) / toward, 0, 1);
+      var cutX = px + mx * fractionToCut, cutY = py + my * fractionToCut;
+      var along = (cutX - s.ax) * nx + (cutY - s.ay) * ny;
+      if (along >= -cfg.endSlack && along <= length + cfg.endSlack) {
+        var dmg = bossWeaponDmg(wid), meta = { weaponId: wid };
+        s.cd = WEAPON_BY_ID[wid].baseInterval;
+        if (bossCanDisplace(e)) {
+          s.pull = { left: cfg.pullTime, speed: Math.min(cfg.pullDistance, length) / cfg.pullTime, dmg: dmg, hits: [], meta: meta };
+        } else {
+          damageEnemy(idx, dmg, false, 0, 0, meta);
+          s.id = null;
+        }
+        spawnRingFx(cutX, cutY, 24, '#baf5ff', 0.22, 2, 'ring');
+        AudioEngine.playSfx('slash', 2);
+        return;
       }
-      if(Math.abs(s.turn)>=Math.PI/2&&s.cd===0){
-          x=e.x;y=e.y;s.turn=0;s.cd=1;
-          damageEnemy(idx,bossWeaponDmg(wid),false,0,0,{weaponId:wid});
-          spawnParticles(x,y,12,color,20,100,0.12,0.32,{decorative:true});
-          AudioEngine.playSfx('explosion',2);
-      }
+    }
+    if (after <= -cfg.armDistance) s.side = -s.side;
   }
 
-  //DEF name=听步鸮·抄弯猎手 signee=turn-shortcut interval=1.5 dmgCoef=1.2 shortMech=急转再跑，鸮抄近路切追兵。 desc=冷却结束后急转70°～140°，再累计前进60像素，鸮从转弯前60像素脚印直线掠至脚边，0.18秒内每怪仅伤一次；等待时再次急转会重记拐角。
-  function bossFun_owl(dt,fx,p){
-      var wid='w_boss_owl',s=fx.owl,items=enemyPool.items;
-      var a,b,q,dx,dy,len,nx,ny,dot,d,remain,start,t;
-      var i,j,e,x,y,r,px,py,f,fresh=false;
-      p=p||state.player;
-      dt=typeof dt==='number'&&isFinite(dt)?Math.max(0,dt):0;
+  var BOSS_SNAIL = {
+    minRange: 42, maxRange: 144, holdMin: 34, holdMax: 160, grace: 0.24, turn: 75 * Math.PI / 180
+  };
 
-      if(!s){
-          s=fx.owl={
-              cd:0,path:[{x:p.x,y:p.y}],hx:0,hy:0,
-              corner:null,start:null,travel:0,flight:null,hitSet:[]
-          };
+  function bossFun_snail(dt, fx, p) {
+    var wid = 'w_boss_snail', cfg = BOSS_SNAIL;
+    var s = fx.snail || (fx.snail = { id: null, cd: 0, px: p.x, py: p.y });
+    var px = s.px, py = s.py;
+    s.px = p.x; s.py = p.y;
+    s.cd = Math.max(0, s.cd - dt);
+    var idx = bossTargetIndex(s.id);
+    var e = idx >= 0 ? enemyPool.items[idx] : null;
+    var step = 0;
+    if (e) {
+      var range = Math.hypot(p.x - e.x, p.y - e.y);
+      if (range < cfg.holdMin || range > cfg.holdMax) {
+        s.outside += dt;
+        if (s.outside > cfg.grace) e = null;
+      } else {
+        if (s.outside === 0) step = bossOrbitStep(p, px, py, e);
+        s.outside = 0;
       }
-      s.cd=Math.max(0,s.cd-dt);
-      a=s.path[s.path.length-1];
-      dx=p.x-a.x;dy=p.y-a.y;
-      len=Math.sqrt(dx*dx+dy*dy);
-
-      if(len>180){
-          s.path=[{x:p.x,y:p.y}];
-          s.hx=0;s.hy=0;
-          s.corner=null;s.start=null;s.travel=0;
-      }else if(len>=5){
-          nx=dx/len;ny=dy/len;
-          dot=s.hx*nx+s.hy*ny;
-
-          if(!s.flight&&s.cd<=0&&(s.hx||s.hy)&&
-             dot<=Math.cos(70*Math.PI/180)+1e-10&&
-             dot>=Math.cos(140*Math.PI/180)-1e-10){
-              remain=60;start=null;b=a;
-              for(j=s.path.length-2;j>=0;j--){
-                  q=s.path[j];
-                  dx=b.x-q.x;dy=b.y-q.y;
-                  d=Math.sqrt(dx*dx+dy*dy);
-                  if(d>=remain&&d>0){
-                      t=remain/d;
-                      start={x:b.x-dx*t,y:b.y-dy*t};
-                      break;
-                  }
-                  remain-=d;b=q;
-              }
-              s.corner=start?{x:a.x,y:a.y}:null;
-              s.start=start;s.travel=0;
-              if(start){
-                  spawnRingFx(a.x,a.y,12,'#b9efff',0.22,2,'ring');
-                  spawnParticles(start.x,start.y,5,'#c7eaff',
-                      0,6,0.2,1,{decorative:true});
-              }
-          }
-
-          // 使用上一有效路段方向，不用平滑方向判定急转。
-          s.hx=nx;s.hy=ny;
-          if(s.corner&&!s.flight&&s.cd<=0) s.travel+=len;
-
-          s.path.push({x:p.x,y:p.y});
-          remain=0;
-          for(j=s.path.length-1;j>0;j--){
-              a=s.path[j];b=s.path[j-1];
-              dx=a.x-b.x;dy=a.y-b.y;
-              remain+=Math.sqrt(dx*dx+dy*dy);
-              if(remain>240){
-                  if(j>1) s.path.splice(0,j-1);
-                  break;
-              }
-          }
-
-          if(s.corner&&!s.flight&&s.cd<=0&&s.travel>=60){
-              s.flight={
-                  sx:s.start.x,sy:s.start.y,ex:p.x,ey:p.y,
-                  x:s.start.x,y:s.start.y,t:0,dmg:bossWeaponDmg(wid)
-              };
-              s.hitSet=[];s.cd=1.5;
-              s.corner=null;s.start=null;s.travel=0;
-              fresh=true;
-              spawnRingFx(s.flight.x,s.flight.y,20,'#e3f6ff',0.18,3,'ring');
-              AudioEngine.playSfx('explosion',2);
-          }
-      }
-
-      f=s.flight;
-      if(!f) return;
-      px=f.x;py=f.y;
-      // 本帧刚发动时不能倒用整帧 dt 推进飞行。
-      f.t=Math.min(0.18,f.t+(fresh?0:dt));
-      t=f.t/0.18;
-      f.x=f.sx+(f.ex-f.sx)*t;
-      f.y=f.sy+(f.ey-f.sy)*t;
-      dx=f.x-px;dy=f.y-py;len=dx*dx+dy*dy;
-
-      for(i=enemyPool.count-1;i>=0;i--){
-          e=items[i];
-          if(!e||e.hp<=0||e.burrowed||s.hitSet.indexOf(e)!==-1) continue;
-          q=len>0?((e.x-px)*dx+(e.y-py)*dy)/len:0;
-          q=Math.max(0,Math.min(1,q));
-          x=e.x-(px+dx*q);y=e.y-(py+dy*q);
-          r=(e.radius||0)+16;
-          if(x*x+y*y<=r*r){
-              s.hitSet.push(e);
-              spawnParticles(e.x,e.y,7,'#ffe5aa',
-                  0,9,0.2,2,{decorative:true});
-              damageEnemy(i,f.dmg,false,0,0,{weaponId:wid});
-          }
-      }
-
-      d=Math.sqrt(len);
-      q=Math.max(1,Math.ceil(d/14));
-      for(j=0;j<q;j++){
-          t=(j+1)/q;
-          spawnParticles(px+dx*t,py+dy*t,2,'#c7eaff',
-              0,4,0.15,1,{decorative:true});
-      }
-      spawnRingFx(f.x,f.y,13,'#ecfaff',0.09,2,'ring');
-      if(f.t>=0.18){
-          spawnRingFx(f.ex,f.ey,25,'#b9efff',0.2,2,'ring');
-          s.flight=null;s.hitSet=[];
-      }
+    }
+    if (!e) {
+      e = bossNearestTarget(p, cfg.minRange, cfg.maxRange);
+      s.id = e ? e.id : null;
+      s.turn = 0; s.outside = 0;
+      if (!e) return;
+    }
+    s.x = e.x; s.y = e.y; s.r = (e.radius || 12) + 8;
+    s.angle = Math.atan2(p.y - e.y, p.x - e.x);
+    s.turn = clamp(s.turn + step, -cfg.turn, cfg.turn);
+    if (Math.abs(s.turn) >= cfg.turn && s.cd === 0 && step * s.turn > 0) {
+      s.turn = 0;
+      s.cd = WEAPON_BY_ID[wid].baseInterval;
+      damageEnemy(idx, bossWeaponDmg(wid), false, 0, 0, { weaponId: wid });
+      spawnRingFx(s.x, s.y, s.r + 18, '#ffd293', 0.22, 2, 'ring');
+      spawnParticles(s.x, s.y, 7, '#ffb45e', 28, 94, 1, 3, { decorative: true });
+      AudioEngine.playSfx('explosion', 2);
+    }
   }
 
-  //DEF name=照壁蜥｜两面夹击 signee=shadow-pincer interval=3 dmgCoef=2.4 shortMech=留下影子，绕到怪背后，夹住就咬！ desc=每3秒在脚下留下持续2.8秒的固定影子；与影子从两侧夹住160范围内的敌人时发动一次双面扑咬，每轮仅触发一次，未夹住不补伤。
-  function bossFun_lizard(dt,fx,p){
-      var wid='w_boss_lizard',color='#a3e6b1',s=fx.lizard;
-      var fresh=false,newBite=false,i,e,r,ax,ay,bx,by,da,db;
-      var lx,ly,len2,mx,my,t,qx,qy,score,b,u;
-      var best=-1,bestScore=Infinity,tx=0,ty=0;
-      p=p||state.player;
-      dt=typeof dt==='number'&&isFinite(dt)?Math.max(0,dt):0;
+  var BOSS_OWL = {
+    maxTurn: Math.cos(142 * Math.PI / 180), lookBack: [54, 90, 126], followThrough: 40,
+    aimTime: 0.47, flightTime: 0.18, width: 26, targets: 4, extraMul: 0.50
+  };
 
-      if(!s){
-          s=fx.lizard={cycle:0,sx:p.x,sy:p.y,alive:false,bite:null};
-          fresh=true;
-      }else{
-          s.cycle+=dt;
-          if(s.cycle>=3){
-              s.cycle%=3;
-              fresh=true;
-          }
+  function bossOwlTakeoff(p, footprints) {
+    var best = null, quality = 1;
+    for (var i = 0; i < footprints.length; i++) {
+      var point = footprints[i];
+      for (var j = enemyPool.count - 1; j >= 0; j--) {
+        var e = enemyPool.items[j];
+        if (e.hp <= 0 || e.burrowed) continue;
+        var r = (e.radius || 0) + BOSS_OWL.width;
+        var fit = bossSegmentDistanceSq(e.x, e.y, point.x, point.y, p.x, p.y) / (r * r);
+        if (fit < quality) { best = point; quality = fit; }
       }
-
-      if(fresh){
-          s.sx=p.x;s.sy=p.y;
-          s.alive=s.cycle<2.8;
-          if(s.alive){
-              spawnRingFx(s.sx,s.sy,15,color,2.8-s.cycle,2,'ring');
-              spawnParticles(s.sx,s.sy,8,color,
-                  8,24,0.3,2,{decorative:true});
-          }
-      }
-      if(s.cycle>=2.8) s.alive=false;
-
-      if(s.alive){
-          lx=p.x-s.sx;ly=p.y-s.sy;
-          len2=lx*lx+ly*ly;
-          mx=(p.x+s.sx)*0.5;my=(p.y+s.sy)*0.5;
-          if(len2>0){
-              for(i=enemyPool.count-1;i>=0;i--){
-                  e=enemyPool.items[i];
-                  if(!e||e.hp<=0||e.burrowed) continue;
-                  r=e.radius||12;
-                  ax=p.x-e.x;ay=p.y-e.y;
-                  bx=s.sx-e.x;by=s.sy-e.y;
-                  da=ax*ax+ay*ay;db=bx*bx+by*by;
-                  if(da<=r*r||db<=r*r||da>25600||db>25600) continue;
-                  if(ax*bx+ay*by>-0.5*Math.sqrt(da*db)) continue;
-                  t=((e.x-s.sx)*lx+(e.y-s.sy)*ly)/len2;
-                  t=Math.max(0,Math.min(1,t));
-                  qx=s.sx+lx*t-e.x;qy=s.sy+ly*t-e.y;
-                  if(qx*qx+qy*qy>r*r) continue;
-                  score=(e.x-mx)*(e.x-mx)+(e.y-my)*(e.y-my);
-                  if(score<bestScore){
-                      bestScore=score;best=i;tx=e.x;ty=e.y;
-                  }
-              }
-          }
-          if(best>=0){
-              s.alive=false;
-              s.bite={sx:s.sx,sy:s.sy,px:p.x,py:p.y,x:tx,y:ty,t:0};
-              newBite=true;
-              damageEnemy(best,bossWeaponDmg(wid),false,0,0,{weaponId:wid});
-              spawnRingFx(tx,ty,26,color,0.22,3,'ring');
-              spawnParticles(tx,ty,14,color,35,95,0.25,3,{decorative:true});
-              AudioEngine.playSfx('explosion',2);
-          }
-      }
-
-      b=s.bite;
-      if(b){
-          b.t+=newBite?0:dt;
-          u=Math.min(1,b.t/0.18);
-          spawnParticles(b.sx+(b.x-b.sx)*u,b.sy+(b.y-b.sy)*u,
-              3,color,4,16,0.12,2,{decorative:true});
-          spawnParticles(b.px+(b.x-b.px)*u,b.py+(b.y-b.py)*u,
-              3,color,4,16,0.12,2,{decorative:true});
-          if(u>=1) s.bite=null;
-      }
+    }
+    return best;
   }
 
-  //DEF name=折风羚 signee=reverse-ram interval=1.2 dmgCoef=0.65 shortMech=跑够再掉头，把追兵顶回怪堆。 desc=同向跑满45px后急转至少135°，顶飞身后最近的追兵；撞上另一只怪时，两只都受伤。
-  function bossFun_antelope(dt,fx,p){
-      var wid='w_boss_antelope',opt={weaponId:wid},color='#9ee9cf';
-      var s=fx.antelope,items=enemyPool.items,ram,target;
-      var i,e,idx,hit,first,t,dx,dy,len,d2,nx,ny,dot;
-      var step,x,y,x2,y2,sx,sy,a,b,c,r,q,best,base;
-      p=p||state.player;
-      dt=typeof dt==='number'&&isFinite(dt)?Math.max(0,dt):0;
-
-      function indexOfEnemy(target){
-          for(var j=enemyPool.count-1;j>=0;j--){
-              if(items[j]===target) return j;
+  function bossFun_owl(dt, fx, p, turn) {
+    var wid = 'w_boss_owl', cfg = BOSS_OWL;
+    var s = fx.owl || (fx.owl = { cd: 0, start: null, flight: null, aimLeft: 0 });
+    s.cd = Math.max(0, s.cd - dt);
+    var f = s.flight;
+    if (!f) {
+      s.aimLeft -= dt;
+      if (s.aimLeft <= 0) s.start = null;
+      if (turn && s.cd === 0) {
+        s.footprints = [];
+        if (turn.dot >= cfg.maxTurn) {
+          for (var i = 0; i < cfg.lookBack.length; i++) {
+            var point = bossFootprint(fx, turn.corner.d - cfg.lookBack[i]);
+            if (point) s.footprints.push(point);
           }
-          return -1;
+        }
+        s.start = s.footprints[0] || null;
+        s.cutAt = turn.corner.d + cfg.followThrough;
+        s.lastTry = -1;
+        s.aimLeft = cfg.aimTime;
       }
-      function impact(x,y,ux,uy){
-          spawnRingFx(x,y,22,color,0.2,2,'ring');
-          for(var j=0;j<4;j++){
-              spawnParticles(x+ux*j*7,y+uy*j*7,
-                  4,color,18,55,0.12,0.25,{decorative:true});
-          }
-          AudioEngine.playSfx('explosion',2);
+      var path = fx.footwork.path;
+      var walked = path[path.length - 1].d;
+      if (s.start && walked >= s.cutAt && walked !== s.lastTry) {
+        s.lastTry = walked;
+        var start = bossOwlTakeoff(p, s.footprints);
+        if (!start) return;
+        s.flight = {
+          sx: start.x, sy: start.y, ex: p.x, ey: p.y, x: start.x, y: start.y,
+          t: 0, dmg: bossWeaponDmg(wid), hits: [], meta: { weaponId: wid }
+        };
+        s.start = null;
+        s.cd = WEAPON_BY_ID[wid].baseInterval;
+        AudioEngine.playSfx('reaperThrow', 2);
       }
+      return;
+    }
 
-      if(!s){
-          s=fx.antelope={
-              cd:0,lastX:p.x,lastY:p.y,dir:null,
-              dist:0,idle:0,ram:null
-          };
+    var px = f.x, py = f.y;
+    f.t = Math.min(cfg.flightTime, f.t + dt);
+    var t = f.t / cfg.flightTime;
+    f.x = f.sx + (f.ex - f.sx) * t;
+    f.y = f.sy + (f.ey - f.sy) * t;
+    if (f.hits.length < cfg.targets) {
+      var dx = f.x - px, dy = f.y - py;
+      var candidates = [];
+      for (var k = enemyPool.count - 1; k >= 0; k--) {
+        var e = enemyPool.items[k];
+        if (e.hp <= 0 || e.burrowed || f.hits.indexOf(e.id) >= 0) continue;
+        var r = (e.radius || 0) + cfg.width;
+        if (bossSegmentDistanceSq(e.x, e.y, px, py, f.x, f.y) <= r * r) {
+          candidates.push({ id: e.id, ahead: (e.x - px) * dx + (e.y - py) * dy });
+        }
       }
-      s.cd=Math.max(0,s.cd-dt);
-
-      ram=s.ram;
-      if(ram){
-          target=ram.enemy;
-          idx=indexOfEnemy(target);
-          if(idx<0||target.hp<=0||target.burrowed){
-              s.ram=null;
-          }else{
-              step=Math.min(dt,ram.left);
-              nx=ram.nx;ny=ram.ny;
-              x=ram.x;y=ram.y;
-              x2=x+nx*95*step/0.22;
-              y2=y+ny*95*step/0.22;
-              sx=x2-x;sy=y2-y;a=sx*sx+sy*sy;
-              hit=null;first=Infinity;
-
-              for(i=enemyPool.count-1;i>=0;i--){
-                  e=items[i];
-                  if(!e||e===target||e.hp<=0||e.burrowed) continue;
-                  dx=x-e.x;dy=y-e.y;
-                  r=(target.radius||0)+(e.radius||0);
-                  c=dx*dx+dy*dy-r*r;
-                  if(c<=0){
-                      t=0;
-                  }else{
-                      if(!a) continue;
-                      b=dx*sx+dy*sy;q=b*b-a*c;
-                      if(b>=0||q<0) continue;
-                      t=(-b-Math.sqrt(q))/a;
-                  }
-                  if(t>=0&&t<=1&&t<first){
-                      first=t;hit=e;
-                  }
-              }
-
-              target.x=ram.x=hit?x+sx*first:x2;
-              target.y=ram.y=hit?y+sy*first:y2;
-              ram.left-=step;
-
-              if(hit){
-                  x=target.x;y=target.y;base=ram.dmg;
-                  s.ram=null;
-                  // 每次伤害后重新查索引，避免池压缩导致错打。
-                  idx=indexOfEnemy(hit);
-                  if(idx>=0&&hit.hp>0&&!hit.burrowed){
-                      damageEnemy(idx,base,false,0,0,opt);
-                  }
-                  idx=indexOfEnemy(target);
-                  if(idx>=0&&target.hp>0&&!target.burrowed){
-                      damageEnemy(idx,base,false,0,0,opt);
-                  }
-                  impact(x,y,nx,ny);
-              }else if(ram.left<=0){
-                  s.ram=null;
-              }
-          }
+      candidates.sort(function (a, b) { return a.ahead - b.ahead; });
+      for (var j = 0; j < candidates.length && f.hits.length < cfg.targets && !state.bossKilled; j++) {
+        var id = candidates[j].id, idx = bossTargetIndex(id);
+        if (idx < 0) continue;
+        var first = f.hits.length === 0;
+        f.hits.push(id);
+        if (first) {
+          var victim = enemyPool.items[idx];
+          spawnRingFx(victim.x, victim.y, 23, '#e8cdff', 0.17, 2, 'ring');
+          AudioEngine.playSfx('slash', 2);
+        }
+        damageEnemy(idx, first ? f.dmg : f.dmg * cfg.extraMul, false, 0, 0, f.meta);
       }
+    }
+    if (f.t >= cfg.flightTime) s.flight = null;
+  }
 
-      dx=p.x-s.lastX;dy=p.y-s.lastY;
-      len=Math.sqrt(dx*dx+dy*dy);
-      if(len<0.01){
-          s.idle+=dt;
-          if(s.idle>0.25){
-              s.dir=null;s.dist=0;
-          }
-          return;
+  var BOSS_LIZARD = {
+    life: 3.2, range: 190, spacing: 52, angle: Math.cos(104 * Math.PI / 180),
+    margin: 19, biteTime: 0.18
+  };
+
+  function bossFun_lizard(dt, fx, p) {
+    var wid = 'w_boss_lizard', cfg = BOSS_LIZARD;
+    var s = fx.lizard || (fx.lizard = { px: p.x, py: p.y, left: 0, cd: 0, bite: null });
+    var moved = p.x !== s.px || p.y !== s.py;
+    s.px = p.x; s.py = p.y;
+    if (s.bite) {
+      s.bite.t += dt;
+      if (s.bite.t >= cfg.biteTime) s.bite = null;
+    }
+    s.cd = Math.max(0, s.cd - dt);
+    if (s.cd > 0) return;
+    s.left = Math.max(0, s.left - dt);
+    if (s.left === 0) {
+      s.sx = p.x; s.sy = p.y; s.left = cfg.life;
+      return;
+    }
+    var lx = p.x - s.sx, ly = p.y - s.sy, lengthSq = lx * lx + ly * ly;
+    if (!moved || lengthSq < cfg.spacing * cfg.spacing) return;
+
+    var best = -1, score = Infinity;
+    var midX = (p.x + s.sx) * 0.5, midY = (p.y + s.sy) * 0.5;
+    var rangeSq = cfg.range * cfg.range;
+    for (var i = enemyPool.count - 1; i >= 0; i--) {
+      var e = enemyPool.items[i];
+      if (e.hp <= 0 || e.burrowed) continue;
+      var radius = e.radius || 12, inner = radius + 4;
+      var ax = p.x - e.x, ay = p.y - e.y, bx = s.sx - e.x, by = s.sy - e.y;
+      var da = ax * ax + ay * ay, db = bx * bx + by * by;
+      if (da <= inner * inner || db <= inner * inner || da > rangeSq || db > rangeSq) continue;
+      if (ax * bx + ay * by > cfg.angle * Math.sqrt(da * db)) continue;
+      var along = -(bx * lx + by * ly) / lengthSq;
+      if (along < 0.10 || along > 0.90) continue;
+      var gapX = bx + lx * along, gapY = by + ly * along, width = radius + cfg.margin;
+      if (gapX * gapX + gapY * gapY > width * width) continue;
+      var dx = e.x - midX, dy = e.y - midY, d2 = dx * dx + dy * dy;
+      if (d2 < score) { best = i; score = d2; }
+    }
+    if (best < 0) return;
+
+    var victim = enemyPool.items[best], x = victim.x, y = victim.y;
+    s.left = 0;
+    s.cd = WEAPON_BY_ID[wid].baseInterval;
+    s.bite = { sx: s.sx, sy: s.sy, px: p.x, py: p.y, x: x, y: y, t: 0 };
+    damageEnemy(best, bossWeaponDmg(wid), false, 0, 0, { weaponId: wid });
+    spawnRingFx(x, y, 26, '#cbffd7', 0.22, 2, 'ring');
+    spawnParticles(x, y, 6, '#a3e6b1', 28, 85, 1, 3, { decorative: true });
+    AudioEngine.playSfx('slash', 2);
+  }
+
+  var BOSS_ANTELOPE = {
+    run: 42, turn: Math.cos(125 * Math.PI / 180), range: 156, forwardDot: 0.18,
+    reach: 95, flightTime: 0.22, collisionMul: 0.70
+  };
+
+  function bossFun_antelope(dt, fx, p, turn) {
+    var wid = 'w_boss_antelope', cfg = BOSS_ANTELOPE;
+    var s = fx.antelope || (fx.antelope = { cd: 0, ram: null });
+    s.cd = Math.max(0, s.cd - dt);
+    var ram = s.ram;
+    if (ram) {
+      var idx = bossTargetIndex(ram.id);
+      if (idx < 0) { s.ram = null; return; }
+      var target = enemyPool.items[idx];
+      var x = target.x, y = target.y;
+      var step = Math.min(ram.left, dt), distance = cfg.reach * step / cfg.flightTime;
+      if (bossCanDisplace(target)) bossDisplaceEnemy(target, x + ram.nx * distance, y + ram.ny * distance, step);
+      else ram.left = step;
+      ram.left = Math.max(0, ram.left - step);
+
+      var dx = target.x - x, dy = target.y - y, segmentSq = dx * dx + dy * dy;
+      var hitId = null, first = Infinity;
+      if (segmentSq > 0.001) {
+        for (var i = enemyPool.count - 1; i >= 0; i--) {
+          var other = enemyPool.items[i];
+          if (other.id === ram.id || other.hp <= 0 || other.burrowed) continue;
+          var ox = x - other.x, oy = y - other.y;
+          var radius = (target.radius || 12) + (other.radius || 12);
+          var ahead = ox * dx + oy * dy;
+          if (ahead >= 0) continue;
+          var c = ox * ox + oy * oy - radius * radius;
+          var discriminant = ahead * ahead - segmentSq * c;
+          if (discriminant < 0) continue;
+          var contact = c <= 0 ? 0 : (-ahead - Math.sqrt(discriminant)) / segmentSq;
+          if (contact <= 1 && contact < first) { first = contact; hitId = other.id; }
+        }
       }
-      s.lastX=p.x;s.lastY=p.y;
-      s.idle=0;
-      nx=dx/len;ny=dy/len;
-      dot=s.dir?nx*s.dir.x+ny*s.dir.y:0;
-
-      if(s.dir&&dot>=Math.cos(35*Math.PI/180)){
-          s.dist=Math.min(45,s.dist+len);
-          return;
+      if (hitId !== null) { target.x = x + dx * first; target.y = y + dy * first; }
+      ram.x = target.x; ram.y = target.y;
+      if (hitId !== null || ram.left <= 0) {
+        s.ram = null;
+        damageEnemy(idx, ram.dmg, false, 0, 0, ram.meta);
+        var hitIdx = bossTargetIndex(hitId);
+        if (hitIdx >= 0 && !state.bossKilled) damageEnemy(hitIdx, ram.dmg * cfg.collisionMul, false, 0, 0, ram.meta);
+        spawnRingFx(ram.x, ram.y, hitId === null ? 25 : 34, '#9ee9cf', 0.22, 2, 'ring');
+        spawnParticles(ram.x, ram.y, 6, '#9ee9cf', 25, 100, 1, 3, { decorative: true });
+        AudioEngine.playSfx('wallHit', 2);
       }
+      return;
+    }
 
-      if(s.dir&&dot<=-Math.SQRT1_2+1e-10&&
-         s.dist>=45&&s.cd<=0&&!s.ram){
-          idx=-1;best=Infinity;
-          for(i=enemyPool.count-1;i>=0;i--){
-              e=items[i];
-              if(!e||e.hp<=0||e.burrowed) continue;
-              dx=e.x-p.x;dy=e.y-p.y;
-              d2=dx*dx+dy*dy;
-              if(d2<=0||d2>=best) continue;
-              // 身后以掉头前的奔跑方向为准，不另加窄锥形限制。
-              if(dx*s.dir.x+dy*s.dir.y>=0) continue;
-              idx=i;best=d2;
-          }
-          if(idx>=0){
-              target=items[idx];
-              s.cd=1.2;
-              s.ram={
-                  enemy:target,x:target.x,y:target.y,
-                  nx:nx,ny:ny,left:0.22,dmg:bossWeaponDmg(wid)
-              };
-              // 顶飞本身不伤害；撞上另一只怪才结算双方。
-              impact(target.x,target.y,nx,ny);
-          }
+    if (!turn || s.cd > 0 || turn.run < cfg.run || turn.dot > cfg.turn) return;
+    var closest = cfg.range * cfg.range, best = -1;
+    for (var j = enemyPool.count - 1; j >= 0; j--) {
+      var e = enemyPool.items[j];
+      if (e.hp <= 0 || e.burrowed) continue;
+      var vx = e.x - p.x, vy = e.y - p.y, d2 = vx * vx + vy * vy;
+      if (d2 <= 0 || d2 > closest || vx * turn.hx + vy * turn.hy >= 0) continue;
+      if (vx * turn.nx + vy * turn.ny < Math.sqrt(d2) * cfg.forwardDot) continue;
+      best = j; closest = d2;
+    }
+    if (best < 0) return;
+
+    var victim = enemyPool.items[best];
+    var dmg = bossWeaponDmg(wid), meta = { weaponId: wid };
+    s.cd = WEAPON_BY_ID[wid].baseInterval;
+    spawnRingFx(victim.x, victim.y, 23, '#baffdf', 0.16, 2, 'ring');
+    if (!bossCanDisplace(victim)) {
+      damageEnemy(best, dmg, false, 0, 0, meta);
+      AudioEngine.playSfx('wallHit', 2);
+      return;
+    }
+    var d = Math.sqrt(closest);
+    s.ram = {
+      id: victim.id, x: victim.x, y: victim.y, left: cfg.flightTime,
+      nx: (victim.x - p.x) / d, ny: (victim.y - p.y) / d, dmg: dmg, meta: meta
+    };
+    AudioEngine.playSfx('dash', 2);
+  }
+
+  function bossCueLine(c, ax, ay, bx, by, color, opacity, width) {
+    c.strokeStyle = color; c.globalAlpha = opacity; c.lineWidth = width;
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+  }
+
+  function bossCueRing(c, x, y, radius, color, opacity, width) {
+    c.strokeStyle = color; c.globalAlpha = opacity; c.lineWidth = width;
+    c.beginPath(); c.arc(x, y, radius, 0, Math.PI * 2); c.stroke();
+  }
+
+  function bossCueChevron(c, x, y, nx, ny, color, opacity) {
+    c.strokeStyle = color; c.globalAlpha = opacity; c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(x - nx * 7 - ny * 6, y - ny * 7 + nx * 6);
+    c.lineTo(x, y);
+    c.lineTo(x - nx * 7 + ny * 6, y - ny * 7 - nx * 6);
+    c.stroke();
+  }
+
+  function renderBossWeapons(c, vfxLevel) {
+    var fx = state.bossWeaponFx;
+    if (!fx) return;
+    var p = state.player, full = vfxLevel === 'full';
+    c.save();
+    c.lineCap = 'round';
+
+    var col = fx.colossus;
+    if (col && col.phase > 0) {
+      var locked = col.phase === 2;
+      var opacity = locked ? 0.92 : 0.40 + 0.35 * clamp(Math.abs(col.turn) / BOSS_COLOSSUS.turn, 0, 1);
+      bossCueRing(c, col.x, col.y, col.r + 5, '#e2adff', opacity, 2);
+      if (!locked) c.setLineDash([5, 5]);
+      bossCueLine(c, col.x, col.y, col.endX, col.endY, '#e2adff', opacity, 2);
+      bossCueRing(c, col.endX, col.endY, BOSS_COLOSSUS.radius, '#e2adff', opacity, 2);
+      c.setLineDash([]);
+    }
+
+    var silk = fx.spider;
+    if (silk && silk.id !== null) {
+      if (!silk.side && !silk.pull) c.setLineDash([5, 5]);
+      bossCueLine(c, silk.ax, silk.ay, silk.x, silk.y, '#a4f1ff', silk.side || silk.pull ? 0.87 : 0.45, silk.pull ? 3 : 2);
+      c.setLineDash([]);
+      bossCueRing(c, silk.ax, silk.ay, 6, '#a4f1ff', 0.86, 2);
+    }
+
+    var snail = fx.snail;
+    if (snail && snail.id !== null) {
+      bossCueRing(c, snail.x, snail.y, snail.r, '#ffae61', snail.outside > 0 ? 0.22 : 0.46, 2);
+      if (snail.turn) {
+        c.globalAlpha = snail.cd > 0 || snail.outside > 0 ? 0.6 : 0.95;
+        c.strokeStyle = '#ffe197'; c.lineWidth = 3;
+        var arc = snail.turn / BOSS_SNAIL.turn * Math.PI * 2;
+        c.beginPath(); c.arc(snail.x, snail.y, snail.r, snail.angle - arc, snail.angle, arc < 0); c.stroke();
       }
+    }
 
-      s.dir={x:nx,y:ny};
-      s.dist=Math.min(45,len);
+    var owl = fx.owl;
+    if (owl && owl.start) {
+      c.setLineDash([5, 5]);
+      bossCueLine(c, owl.start.x, owl.start.y, p.x, p.y, '#dfc1ff', 0.6, 2);
+      c.setLineDash([]);
+      bossCueRing(c, owl.start.x, owl.start.y, 8, '#dfc1ff', 0.84, 2);
+    }
+    if (owl && owl.flight) {
+      var f = owl.flight, trail = Math.max(0, f.t / BOSS_OWL.flightTime - 0.62);
+      var tailX = f.sx + (f.ex - f.sx) * trail, tailY = f.sy + (f.ey - f.sy) * trail;
+      if (full) bossCueLine(c, tailX, tailY, f.x, f.y, '#ae73f7', 0.46, 7);
+      bossCueLine(c, tailX, tailY, f.x, f.y, '#f1e4ff', 0.96, 3);
+    }
+
+    var lizard = fx.lizard;
+    if (lizard && lizard.left > 0) {
+      bossCueRing(c, lizard.sx, lizard.sy, 13, '#b8f7c8', 0.72, 2);
+      bossCueLine(c, lizard.sx - 5, lizard.sy, lizard.sx + 5, lizard.sy, '#dcffe3', 0.92, 2);
+      var span = Math.hypot(p.x - lizard.sx, p.y - lizard.sy);
+      if (span >= BOSS_LIZARD.spacing && span <= BOSS_LIZARD.range * 2) {
+        c.setLineDash([4, 6]);
+        bossCueLine(c, lizard.sx, lizard.sy, p.x, p.y, '#b8f7c8', 0.40, 2);
+        c.setLineDash([]);
+      }
+    }
+    if (lizard && lizard.bite) {
+      var b = lizard.bite, travel = b.t / BOSS_LIZARD.biteTime;
+      var end = Math.min(1, travel + 0.26), start = Math.max(0, travel - 0.22);
+      bossCueLine(c, b.sx + (b.x - b.sx) * start, b.sy + (b.y - b.sy) * start,
+        b.sx + (b.x - b.sx) * end, b.sy + (b.y - b.sy) * end, '#e2ffdf', 0.94, 3);
+      bossCueLine(c, b.px + (b.x - b.px) * start, b.py + (b.y - b.py) * start,
+        b.px + (b.x - b.px) * end, b.py + (b.y - b.py) * end, '#e2ffdf', 0.94, 3);
+    }
+
+    var antelope = fx.antelope;
+    if (antelope && antelope.ram) {
+      var ram = antelope.ram;
+      bossCueLine(c, ram.x - ram.nx * 24, ram.y - ram.ny * 24, ram.x, ram.y, '#baffdf', 0.95, 3);
+    } else if (antelope && antelope.cd === 0 && fx.footwork.run >= BOSS_ANTELOPE.run) {
+      var nx = -fx.footwork.hx, ny = -fx.footwork.hy, offset = p.radius + 13;
+      bossCueChevron(c, p.x + nx * offset, p.y + ny * offset, nx, ny, '#baffdf', 0.9);
+    }
+    c.restore();
   }
 
 
@@ -32388,6 +32444,7 @@
     }
 
     renderAntiCamp(c); // 2026-12-18 逼位预警圈+蛛网
+    renderBossWeapons(c, vfxLvRender);
 
     // 5) Gems (Mint-green breathing diamonds, golden chests, tree fruits)
     renderGems(c);

@@ -28,7 +28,7 @@
       if (!raw) return;
       var m = parse(k);
       var ok = m && Array.isArray(m.layers) && m.layers.length === 11 &&
-        m.layers.every(function (row) { return Array.isArray(row) && row.length > 0 &&
+        m.layers.every(function (row, i) { return Array.isArray(row) && row.length >= (i === 0 || i === 10 ? 1 : 2) &&
           row.every(function (n) { return n && n.id && n.type; }); });
       if (!ok) drop(k);
     });
@@ -65,24 +65,46 @@
 })();
 </script>
 <script id="lt-pending-apply-20261218">
-// 长线碎片pending补发：主脚本加载profile前执行，marker防重复
-(function(){try{
-  var lt=JSON.parse(window.localStorage.getItem('g03_longterm_v1')||'null');
-  if(!lt||!Array.isArray(lt.pendingShards)||!lt.pendingShards.length)return;
-  var p=JSON.parse(window.localStorage.getItem('g03_profile_v1')||'null');if(!p)return;
-  p.codex=p.codex||{};p.codex.weapons=p.codex.weapons||{};
-  p._ltApplied=Array.isArray(p._ltApplied)?p._ltApplied:[];
-  var changed=false;
-  lt.pendingShards.forEach(function(g){
-    if(p._ltApplied.indexOf(g.id)>=0)return;
-    var e=p.codex.weapons[g.wid]||(p.codex.weapons[g.wid]={got:false,picks:0,shards:0});
-    if(e.got){p.totalGems=(p.totalGems||0)+30;}
-    else{e.shards=(Number(e.shards)||0)+1;
-      if(e.shards>=3){e.got=true;e.shards=0;p.codex.hasNew=true;}}
-    p._ltApplied.push(g.id);changed=true;
-  });
-  if(changed)window.localStorage.setItem('g03_profile_v1',JSON.stringify(p));
-}catch(e){}})();
+// Apply the same one-time reward to a loaded save or to the live profile.
+(function () {
+  function applyShard(p, wid, id) {
+    p._ltApplied = Array.isArray(p._ltApplied) ? p._ltApplied : [];
+    if (p._ltApplied.includes(id)) return '';
+    p.codex = p.codex || {};
+    p.codex.weapons = p.codex.weapons || {};
+    var entry = Object.assign({ got: false, picks: 0, shards: 0 }, p.codex.weapons[wid]);
+    var message;
+    if (entry.got) {
+      p.totalGems = (p.totalGems || 0) + 30;
+      message = '武器已拥有，碎片换成 30 晶石';
+    } else {
+      entry.shards = (Number(entry.shards) || 0) + 1;
+      if (entry.shards >= 3) {
+        entry.got = true; entry.shards = 0; p.codex.hasNew = true;
+        message = '集齐 3 片，已合成整把武器';
+      } else {
+        message = '碎片 +1（' + entry.shards + '/3）';
+      }
+    }
+    p.codex.weapons[wid] = entry;
+    p._ltApplied.push(id);
+    return message;
+  }
+  window.__g03ApplyLongtermShard = applyShard;
+  try {
+    var lt = JSON.parse(window.localStorage.getItem('g03_longterm_v1') || 'null');
+    if (!lt || !Array.isArray(lt.pendingShards) || !lt.pendingShards.length) return;
+    var p = JSON.parse(window.localStorage.getItem('g03_profile_v1') || 'null');
+    if (!p || Array.isArray(p) || typeof p !== 'object') return;
+    var changed = false;
+    lt.pendingShards.forEach(function (reward) {
+      if (reward && typeof reward.id === 'string' && /^w_boss_\w+$/.test(reward.wid)) {
+        if (applyShard(p, reward.wid, reward.id)) changed = true;
+      }
+    });
+    if (changed) window.localStorage.setItem('g03_profile_v1', JSON.stringify(p));
+  } catch (e) { /* Preserve the pending rewards for the next load. */ }
+})();
 </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -3532,6 +3554,7 @@
       margin-top: 4px; padding: 4px 6px; border-radius: 6px;
       background: rgba(0,0,0,0.45); font-family: monospace; font-size: 10px;
       color: #9EE7FF; word-break: break-all;
+      user-select: text; -webkit-user-select: text;
     }
     .cut22-p8-note {
       font-size: 11px; color: #C9B892; text-align: center; margin: 2px 0 4px;
@@ -4390,14 +4413,14 @@
         </div>
         <!-- CUT22 Pre-Run Fork Route + Preselected Hero Evolution Branch (hidden when flags OFF) -->
         <div id="cut22-start-panel" class="hidden">
-          <div class="cut22-start-title">开局打法 · 三岔路线<small>选一条，本局全程生效；和当前潮相合拍时收益放大</small></div>
+          <div class="cut22-start-title">开局打法 · 三岔路线<small id="cut22-route-guide">点路线看效果，地图开战时用所选节点的路线。</small></div>
           <div class="cut22-start-row">
             <button type="button" class="cut22-start-route-btn is-active" data-route="bounty"><b>猎潮急道</b><small>经验多 · 精英勤</small></button>
             <button type="button" class="cut22-start-route-btn" data-route="trench"><b>聚晶暗渠</b><small>怪更弱 · 更好打</small></button>
             <button type="button" class="cut22-start-route-btn" data-route="bastion"><b>铸垒稳道</b><small>怪更凶 · 掉补给</small></button>
           </div>
           <div class="cut22-start-desc" id="cut22-route-desc"></div>
-          <div class="cut22-start-title">预选进化分支<small>局内进化选牌的默认项；停顿次数用完时自动按此进化，不打断战斗</small></div>
+          <div class="cut22-start-title">预选进化分支<small>第 2 次选牌、3 级或 45 秒达成其一后，进化会进选牌。共可停顿 3 次，用完就按预选自动进化。</small></div>
           <div class="cut22-start-row">
             <button type="button" class="cut22-start-evo-btn is-active" data-evo-key="A">分支A（默认）</button>
             <button type="button" class="cut22-start-evo-btn" data-evo-key="B">分支B</button>
@@ -4427,49 +4450,49 @@
         <div id="start-curse-box" class="cut22-card hidden" data-curse-level="0" data-curse-rule="" data-relief="false">
           <div class="cut22-card-head">
             <span id="start-curse-title">诅咒（自愿加难换高分）· 未开</span>
-            <span id="start-curse-mult" class="cut22-badge">收益 ×1.00</span>
+            <span id="start-curse-mult" class="cut22-badge">计分 ×1.00</span>
             <button type="button" class="cut22-fold-btn" data-fold-target="curse-fold-body" aria-expanded="true">收起</button>
           </div>
           <div class="cut22-guide">自己给本局加难度，结算分数按倍率放大。新手不用开，保持 0 关就是正常难度。</div>
           <div class="cut22-fold-body" id="curse-fold-body">
           <div class="cut22-step-label">第 1 步 · 选一种麻烦 <small>（只生效选中的一种）</small></div>
           <div class="cut22-row" id="curse-rule-btns" role="radiogroup" aria-label="单条可选诅咒规则（含遗产规则并入）">
-            <button type="button" class="cut22-pill-btn selected" data-curse-rule="blood_tide"><b>血潮涌浪</b><small>怪潮两波涌来</small></button>
-            <button type="button" class="cut22-pill-btn" data-curse-rule="cursed_elite"><b>咒印精英</b><small>精英带盾，破盾爆赏金</small></button>
-            <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_fuse"><b>危潮引信</b><small>大怪死后延迟爆炸</small></button>
+            <button type="button" class="cut22-pill-btn selected" data-curse-rule="blood_tide"><b>血潮涌浪</b><small>每分钟亮两次血潮提示</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-rule="cursed_elite"><b>咒印精英</b><small>精英和 Boss 额外多 15% 血</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_fuse"><b>危潮引信</b><small>本版只生效选中的层数</small></button>
             <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_glass_pact"><b>脆甲重压</b><small>怪更快更痛，但更脆</small></button>
           </div>
           <div class="cut22-step-label">第 2 步 · 选加难层数 <small>（层数越高怪越强、分数倍率越高）</small></div>
           <div class="cut22-row" id="curse-level-btns" role="radiogroup" aria-label="加难层数">
             <button type="button" class="cut22-pill-btn selected" data-curse-lv="0"><b>0 关</b><small>正常难度</small></button>
-            <button type="button" class="cut22-pill-btn" data-curse-lv="1"><b>1 层</b><small>收益 ×1.25</small></button>
-            <button type="button" class="cut22-pill-btn" data-curse-lv="2"><b>2 层</b><small>收益 ×1.60</small></button>
-            <button type="button" class="cut22-pill-btn" data-curse-lv="3"><b>3 层</b><small>收益 ×2.05</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-lv="1"><b>1 层</b><small>计分 ×1.25</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-lv="2"><b>2 层</b><small>计分 ×1.60</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-lv="3"><b>3 层</b><small>计分 ×2.05</small></button>
           </div>
           <div class="cut22-row">
-            <button type="button" id="curse-relief-btn" class="cut22-pill-btn relief hidden">连败缓冲 · 自愿降敌压档：关（敌-12%，零永久战力）</button>
+            <button type="button" id="curse-relief-btn" class="cut22-pill-btn relief hidden">连败缓冲 · 敌人生命和伤害 −12%，移速 −5%</button>
           </div>
-          <div id="start-curse-desc" class="cut22-desc-live">当前：未开诅咒，正常难度，结算收益 ×1.00。</div>
+          <div id="start-curse-desc" class="cut22-desc-live">当前为正常难度，计分 ×1.00。</div>
           </div>
         </div>
 
         <!-- CUT22 P7: 周挑战（固定种子/统一R2/轮换计分题/挑战码+构筑摘要，仅单机本地竞分；默认 flag 关隐藏） -->
         <div id="start-weekly-box" class="cut22-card hidden" data-week-key="">
           <div class="cut22-card-head">
-            <span id="weekly-title">周挑战（每周同图比分数）</span>
+            <span id="weekly-title">周挑战（用相同种子比分）</span>
             <span id="weekly-theme-badge" class="cut22-badge">本周主题</span>
             <button type="button" class="cut22-fold-btn" data-fold-target="weekly-fold-body" aria-expanded="true">收起</button>
           </div>
-          <div class="cut22-guide">每周一张固定地图、同一套规则，大家打同一局比分数；现在只记录你自己的本地最佳。</div>
+          <div class="cut22-guide">每周固定战斗种子、规则和 R2 难度，路线由你选。最高分记在这台设备上。</div>
           <div class="cut22-fold-body" id="weekly-fold-body">
           <div id="weekly-info" class="cut22-desc-live">本周挑战载入中…</div>
           <div class="cut22-row">
-            <button type="button" id="weekly-btn" class="cut22-pill-btn"><b>开始本周挑战</b><small>打本周这张固定图，刷自己的最高分</small></button>
+            <button type="button" id="weekly-btn" class="cut22-pill-btn"><b>开始本周挑战</b><small>选路开战，刷自己的最高分</small></button>
           </div>
-          <div class="cut22-step-label">挑战码 · 分享同一局 <small>（把一局打包成一串码发给朋友）</small></div>
-          <div class="cut22-guide">朋友发你的码粘贴到下面，就能打和他完全相同的一局比分数；你打完一局后，结算页可以复制自己的码发给朋友。</div>
+          <div class="cut22-step-label">挑战码 · 和朋友比一局</div>
+          <div class="cut22-guide">粘贴朋友的码，带入同一周的规则、战斗种子和默认角色。路线、诅咒和构筑由你选。结算页可以复制挑战码。</div>
           <div class="cut22-row">
-            <input type="text" id="challenge-code-input" class="cut22-input" placeholder="粘贴朋友发的挑战码（G03W- 开头）" aria-label="挑战码输入">
+            <input type="text" id="challenge-code-input" class="cut22-input" placeholder="G03W- 挑战码或数字种子" aria-label="挑战码输入">
             <button type="button" id="challenge-code-apply-btn" class="cut22-pill-btn" style="flex:0 0 auto;"><b>载入这局</b></button>
             <button type="button" id="challenge-code-clear-btn" class="cut22-pill-btn hidden" style="flex:0 0 auto;"><b>清除</b></button>
           </div>
@@ -4525,7 +4548,7 @@
           <div class="codex-title-wrap">
             <div class="codex-title">兽潮图鉴</div>
             <div class="codex-progress-line" id="codex-progress-line">怪 0/9 · 武器 0/23 · Buff 0/23 · 词缀 0/16 · 觉醒 0/8 · 共鸣 0/9 · 稀有 0/7</div>
-            <div class="codex-purpose" id="codex-purpose">图鉴 = 收藏档案：见过的怪、用过的武器和强化都记在这里，集齐一类得称号，不影响战力</div>
+            <div class="codex-purpose" id="codex-purpose">图鉴记录见过的怪、用过的武器和强化。收藏里程碑给称号与分享框，六兽集齐还能选一个加成。</div>
             <div class="codex-milestones" id="codex-milestones"></div>
           </div>
           <button id="codex-close-btn" type="button" aria-label="关闭图鉴">关闭</button>
@@ -4622,13 +4645,13 @@
     </div>
 
     <!-- Share Card Overlay (ROUND 5.7) -->
-    <div class="overlay hidden" id="share-overlay">
+    <div class="overlay hidden" id="share-overlay" role="dialog" aria-modal="true" aria-label="分享卡">
       <div class="panel share-panel">
         <div class="title">分享卡</div>
         <div class="subtitle">长按图片保存，或截图分享给好友</div>
         <img id="share-img" class="share-img" alt="三分钟兽潮分享卡" />
         <div class="end-btn-stack">
-          <button id="share-close-btn" class="secondary-btn" type="button">关闭</button>
+          <button id="share-close-btn" class="secondary-btn" type="button">返回结算</button>
         </div>
       </div>
     </div>
@@ -6022,7 +6045,7 @@
       index: 0,
       name: '击杀数模式 · 狂潮猎杀',
       shortName: '击杀猎潮',
-      desc: '击杀权重翻倍（每杀 +25 分 · 精英 +80 · 存活 +2/秒 · 通关 +800）',
+      desc: '每杀 +25 分 · 精英另加 80 · 存活每秒 +2 · 通关 +800',
       compute: function (m) {
         return m.kills * 25 + m.elites * 80 + m.survivalSec * 2 + (m.won ? 800 : 0);
       }
@@ -6032,7 +6055,7 @@
       index: 1,
       name: '铁壁守阵 · 存活竞分',
       shortName: '铁壁守阵',
-      desc: '存活权重翻倍（每秒 +15 分 · 每杀 +8 · 斩王 +400 · 通关 +1200）',
+      desc: '存活每秒 +15 分 · 每杀 +8 · 击败 Boss +400 · 通关 +1200',
       compute: function (m) {
         return m.survivalSec * 15 + m.kills * 8 + (m.bossKilled ? 400 : 0) + (m.won ? 1200 : 0);
       }
@@ -6042,7 +6065,7 @@
       index: 2,
       name: '斩首猎王 · 精英赏金',
       shortName: '斩首猎王',
-      desc: '精英与首领高额计分（斩王 +1500 · 精英 +120 · 每杀 +10 · 存活 +4/秒 · 通关 +600）',
+      desc: '击败 Boss +1500 分 · 精英另加 120 · 每杀 +10 · 存活每秒 +4 · 通关 +600',
       compute: function (m) {
         return (m.bossKilled ? 1500 : 0) + m.elites * 120 + m.kills * 10 + m.survivalSec * 4 + (m.won ? 600 : 0);
       }
@@ -11174,7 +11197,7 @@
         tag: '印记连爆',
         glyph: '✦',
         color: '#FF6A2B',
-        desc: '命中叠审判印记(3层或击杀)→0.35s预警后范围引爆并受控传染，共用感官预算'
+        desc: '命中给怪加印记，持续 4.5 秒。叠到 3 层或击杀带印记的怪，0.35 秒后炸伤周围敌人'
       },
       B: {
         id: 'flame_pyreline',
@@ -11184,7 +11207,7 @@
         tag: '火带控场',
         glyph: '♨',
         color: '#FF9E3C',
-        desc: '移动沿途留持续灼烧火带(减速追兵)，弹道穿火带附点燃持续炙烤'
+        desc: '每移动一小段（56 像素）留一片 3.6 秒的火，烧伤并减速踏进去的怪。击中火里的怪，再烧 2 秒'
       }
     },
     gale: {
@@ -11196,7 +11219,7 @@
         tag: '折返卷晶',
         glyph: '↺',
         color: '#FFE02E',
-        desc: '冲刺或疾走抛出回旋风刃，折返穿透敌群并顺流卷回沿途晶球'
+        desc: '冲刺或移动 155 像素时丢出风刃，穿过敌群后回到身边，并带回沿途经验晶球'
       },
       B: {
         id: 'gale_zephyr_echo',
@@ -11206,7 +11229,7 @@
         tag: '急停交叉火',
         glyph: '◈',
         color: '#55F0FF',
-        desc: '急停或冲刺落点留下风之残影(最多2个)，自动交叉齐射风针压制'
+        desc: '冲刺、原地停约 0.73 秒或跑 2.2 秒会留残影，自动放风针。残影留 3.8 秒，最多 2 个'
       }
     },
     maul: {
@@ -11218,7 +11241,7 @@
         tag: '正面破阵',
         glyph: '≋',
         color: '#27E6C5',
-        desc: '每3次命中或冲刺落点向前扇形震出裂波，强击退并失衡敌群开路'
+        desc: '每命中 3 次或冲刺落地，向前放出裂波，造成 1.45 倍伤害、击退敌人并让它们失衡 0.65 秒'
       },
       B: {
         id: 'maul_aegis',
@@ -11228,7 +11251,7 @@
         tag: '清弹反打',
         glyph: '⬡',
         color: '#7CFFC8',
-        desc: '周期蓄能护体壳，受击或贴险瞬间吸收伤害并释放360°反震环清除周边敌弹'
+        desc: '受击时挡住这次伤害，敌弹贴近也会触发。反震清掉附近敌弹并伤敌，6.5 秒充好下一次'
       }
     }
   };
@@ -14208,9 +14231,9 @@
   // CUT22 P6: Single selectable behavior rule first (incl. merged legacy rule cards), then 1-3 pressure layers.
   // Hard invariant: at most 1 unfamiliar behavior rule active even at Lv.3.
   var CURSE_RULES = [
-    { id: 'blood_tide', kind: 'behavior', source: 'curse', name: '血潮涌浪', desc: '每幕有 2 波怪潮涌来（每波 7 秒，怪变多），这段时间击杀额外给分' },
-    { id: 'cursed_elite', kind: 'behavior', source: 'curse', name: '咒印精英', desc: '精英怪和 Boss 多一层护盾（+15%），打碎护盾必爆赏金分' },
-    { id: 'legacy_fuse', kind: 'behavior', source: 'legacy_merged', name: '危潮引信', desc: '重型怪和精英怪死后会延迟爆炸，躲开爆炸圈；越危险分越多' },
+    { id: 'blood_tide', kind: 'behavior', source: 'curse', name: '血潮涌浪', desc: '每分钟的第 18、44 秒亮血潮提示，各持续 7 秒。敌人属性和结算倍率按层数算' },
+    { id: 'cursed_elite', kind: 'behavior', source: 'curse', name: '咒印精英', desc: '精英和 Boss 的生命在层数加成后再乘 1.15' },
+    { id: 'legacy_fuse', kind: 'behavior', source: 'legacy_merged', name: '危潮引信', desc: '本版只生效层数带来的怪物强化和分数倍率' },
     { id: 'legacy_glass_pact', kind: 'behavior', source: 'legacy_merged', name: '脆甲重压', desc: '怪跑得更快（+8%）、打人更痛（+10%），但血更薄（-10%），杀得也更快' }
   ];
   var CURSE_RULE_BY_ID = {};
@@ -14659,6 +14682,7 @@
         boss: false, bank: false, rare: false, codex: 0,
         legacy: false }, // ROUND 5.10d: settlement legacy-picker teaching, taught once
       totalGems: 0,
+      _ltApplied: [],
       dodgeBank: 0,
       // ROUND 5.7: daily challenge record + Codex B milestone titles
       // ROUND 5.7b: hardBest* = the hard layer's own best track, kept
@@ -14709,6 +14733,7 @@
     if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return base;
     if (typeof rawObj.runs === 'number' && rawObj.runs >= 0) base.runs = Math.floor(rawObj.runs);
     if (typeof rawObj.totalGems === 'number' && rawObj.totalGems >= 0) base.totalGems = Math.floor(rawObj.totalGems);
+    if (Array.isArray(rawObj._ltApplied)) base._ltApplied = rawObj._ltApplied.filter(function (id) { return typeof id === 'string'; });
     if (typeof rawObj.dodgeBank === 'number' && rawObj.dodgeBank >= 0) {
       base.dodgeBank = clamp(Number(rawObj.dodgeBank), 0, DODGE_BANK_MAX);
     }
@@ -16555,6 +16580,7 @@
       encirclementR: 0,
       bannerText: '',
       bannerSub: '',
+      bannerDetail: '',
       bannerColor: '#FFD23C',
       bannerColor2: null,
       bannerTimer: 0,
@@ -18074,10 +18100,11 @@
     spawnParticles(x, y, 3, color, 44, 106, 2, 4, { decorative: true });
   }
 
-  function showBanner(text, sub, color, dur, color2) {
+  function showBanner(text, sub, color, dur, color2, detail) {
     hideQualBanner();
     state.director.bannerText = text;
     state.director.bannerSub = sub || '';
+    state.director.bannerDetail = detail || '';
     state.director.bannerColor = color || '#FFD23C';
     state.director.bannerColor2 = color2 || null;
     state.director.bannerTimer = dur || 1.0;
@@ -18609,13 +18636,21 @@
         elCut22StartRouteBtns[sbi].classList.toggle('is-active', elCut22StartRouteBtns[sbi].dataset.route === c22.routeId);
       }
       var routeDescEl = document.getElementById('cut22-route-desc');
+      var routeGuide = document.getElementById('cut22-route-guide');
+      if (routeGuide) routeGuide.textContent = featureFlags.cut22Trifork
+        ? '点路线看效果，地图开战时用所选节点的路线。'
+        : '点选路线供本局使用，碰到对应潮相会有额外效果。';
       if (routeDescEl) {
-        var ROUTE_PLAIN_DESC = {
-          bounty: '✓猎潮急道：经验 +12%（涌潮时 +45%），精英来得更勤、怪跑得更快——升级快，压力也大。',
-          trench: '✓聚晶暗渠：怪更脆更弱（血 -5%、攻 -19%）、数量略少，暗潮时经验 +40%——最好打的一条。',
-          bastion: '✓铸垒稳道：怪更多更凶（密度 +6%、攻 +25%），但击杀常掉回血补给，沉潮时经验 +20%——靠补给续航。'
+        var routeDesc = featureFlags.cut22Trifork ? {
+          bounty: '经验 +12%。涌潮时经验 +45%、精英间隔 ×0.85、怪的移速再 ×1.08。',
+          trench: '怪密度 −6%、生命 −5%、伤害 −19%，经验 +8%，暗潮时经验 +40%。',
+          bastion: '怪密度 +6%、伤害 +25%，经验 +5%（沉潮 +20%）。击杀小怪累积 1.5% 补给进度（沉潮 5.5%），精英累积 25%，攒满掉补给。'
+        } : {
+          bounty: '怪密度 +2%、经验 +12%；涌潮时经验 +45%、精英间隔 ×0.85、怪的移速再 ×1.08。',
+          trench: '怪密度 +14%、经验 +8%；暗潮时经验 +40%、敌弹速度再 ×1.08。',
+          bastion: '怪密度 −8%、经验 +5%。小怪累计补给进度 5%（沉潮 14%），攒满掉补给。沉潮时经验 +20%、怪的生命再 ×1.10。'
         };
-        routeDescEl.textContent = ROUTE_PLAIN_DESC[c22.routeId] || '';
+        routeDescEl.textContent = routeDesc[c22.routeId] || '';
       }
       var curPre = (c22.evo.preselected && c22.evo.preselected[state.character]) || 'A';
       var heroEvos = CUT22_HERO_EVOS[state.character] || CUT22_HERO_EVOS.flame;
@@ -20045,6 +20080,7 @@
     var rng = createTriforkRng(seed);
     var branchLayers = CUT22_TRIFORK_PARAMS.branchLayers || 5;
     var layers = [];
+    var needsElite = window.__g03Chapters && window.__g03Chapters.state().current === 3;
 
     // Layer 0: Bottom Camp
     layers.push([{
@@ -20084,6 +20120,8 @@
       } else {
         chosenTypes = [combatClass(), combatClass(), rng() < 0.5 ? 'event' : 'rest'];
       }
+      if (needsElite && lyr === branchLayers && chosenTypes.indexOf('elite') < 0) chosenTypes[0] = 'elite';
+      if (chosenTypes.indexOf('elite') >= 0) needsElite = false;
       // At most one elite per layer
       var eliteSeen = false;
       for (var ei = 0; ei < chosenTypes.length; ei++) {
@@ -20170,7 +20208,7 @@
       mapSeed: seed,
       layers: layers,
       currentNodeId: 'L0_CAMP',
-      selectedNodeId: layers[1][0].id,
+      selectedNodeId: layers[1].find(function (nd) { return nd.type === 'combat'; }).id,
       clearedNodeIds: ['L0_CAMP'],
       trailEdges: [],
       promisedForecast: null,
@@ -20263,6 +20301,20 @@
     },
     spendGems: function (n) { if ((profile.totalGems || 0) < n) return false; profile.totalGems -= n; saveProfile(profile); return true; },
     addGems: function (n) { profile.totalGems = (profile.totalGems || 0) + n; saveProfile(profile); return profile.totalGems; },
+    grantRewardShard: function (wid, id) {
+      var def = WEAPON_BY_ID[wid];
+      if (!def || !def.bossWeapon || typeof id !== 'string') return '';
+      var candidate = Object.assign({}, profile, {
+        _ltApplied: profile._ltApplied.slice(),
+        codex: Object.assign({}, profile.codex, { weapons: Object.assign({}, profile.codex.weapons) })
+      });
+      var message = window.__g03ApplyLongtermShard(candidate, wid, id);
+      if (!message) return '碎片已到账';
+      if (!saveProfile(candidate)) return '';
+      Object.assign(profile, candidate);
+      updateCodexEntryBadge();
+      return message;
+    },
     grantWeapon: function (wid, stacks) { if (!state.weapons[wid]) return null;
       state.weapons[wid].stacks = (state.weapons[wid].stacks || 0) + (stacks || 1);
       recalcStats(0); state.hudDirty = true;
@@ -20271,34 +20323,6 @@
       return { id: k, name: WEAPON_BY_ID[k].name || k, family: WEAPON_BY_ID[k].family || '' }; }); },
     cleanseCurse: function () { if (state.curse) { state.curse.level = 0; state.curse.ruleId = ''; state.curse.activeBehaviorRules = []; } }
   };
-// TOWER-BRIDGE
-window.__g03TowerBridge = {
-  enemies() {
-    return enemyPool.items.slice(0, enemyPool.count);
-  },
-  spawn(type, x, y) {
-    return spawnEnemyImmediate(type, x, y, {});
-  },
-  damageIdx(i, n) {
-    return damageEnemy(i, n, false, 0, 0);
-  },
-  hurtPlayer(n) {
-    return hurtPlayer(n);
-  },
-  player() {
-    return state.player;
-  },
-  time() {
-    return state.time;
-  },
-  phase() {
-    return state.phase;
-  },
-  setBossId(id) {
-    state.bossId = id;
-  },
-  arena: { w: W, h: H }
-};
   window.__g03MapBridge = { get: function () { return getTriforkMap(); }, set: function (m) { triforkMapCache = m; saveTriforkMap(); if (typeof syncTriforkUi === 'function') syncTriforkUi(); }, reset: function (seed) { return resetTriforkMap(seed); }, refreshView: syncTriforkUi, params: function (p) { return setCut22TriforkParams(p); } };
   function resetTriforkMap(newSeed) {
     if (!featureFlags.cut22Trifork) return null;
@@ -20353,7 +20377,7 @@ window.__g03TowerBridge = {
   // =========================================================================
   // CUT22 TRIFORK RUNTIME — SEGMENT 2: NODE MECHANICS, AFFIXES, EVENTS, REST
   // =========================================================================
-  function getActiveTriforkNode() {
+  function getActiveTriforkNode(gate) {
     var m = getTriforkMap();
     if (!m) return null;
     var reachable = getTriforkReachableNextNodes(m, m.currentNodeId);
@@ -20361,11 +20385,11 @@ window.__g03TowerBridge = {
       // Already at Eye of Tide; allow replaying Eye node
       return getTriforkNode(m, m.currentNodeId);
     }
-    for (var i = 0; i < reachable.length; i++) {
-      if (reachable[i].id === m.selectedNodeId) return reachable[i];
-    }
-    m.selectedNodeId = reachable[0].id;
-    return reachable[0];
+    var selected = reachable.find(function (nd) { return nd.id === m.selectedNodeId; });
+    var available = gate ? reachable.filter(function (nd) { return !window.__g03Hp.routeBlockReason(gate, nd); }) : reachable;
+    if (!available.includes(selected)) selected = available[0] || selected || reachable[0];
+    m.selectedNodeId = selected.id;
+    return selected;
   }
 
   function initCut22TriforkRunState() {
@@ -20595,7 +20619,7 @@ window.__g03TowerBridge = {
     if (tf.forecastCommitted) return tf.runForecastPick;
     var m = getTriforkMap();
     if (!m) return null;
-    var nextNodes = getTriforkReachableNextNodes(m, tf.activeNodeId);
+    var nextNodes = getTriforkForecastNodes(m, tf);
     if (!nextNodes.length) return null;
     // Prefer a node matching current tide synergy if available, else first deterministic reachable node
     var pick = nextNodes[0];
@@ -20614,6 +20638,17 @@ window.__g03TowerBridge = {
       showBanner('下层路线保底预告 · 第' + pick.layer + '层', nt.name + ' · ' + rt.name + ' · ' + tp.name + '（0 停顿）', tp.color, 1.5);
     }
     return rec;
+  }
+
+  function getTriforkForecastNodes(m, tf) {
+    var reachable = getTriforkReachableNextNodes(m, tf.activeNodeId);
+    if (!reachable.length || !window.__g03Hp) return reachable;
+    var projected = Object.assign({}, m, {
+      currentNodeId: tf.activeNodeId,
+      trailEdges: (m.trailEdges || []).concat({ type: tf.activeNodeType })
+    });
+    var gate = window.__g03Hp.routeGate(projected);
+    return reachable.filter(function (nd) { return !window.__g03Hp.routeBlockReason(gate, nd); });
   }
 
   function updateCut22Trifork(dt) {
@@ -20864,7 +20899,7 @@ window.__g03TowerBridge = {
     if (!featureFlags.cut22Trifork) return [];
     var m = getTriforkMap();
     if (!m) return [];
-    var reachable = getTriforkReachableNextNodes(m, tf.activeNodeId);
+    var reachable = getTriforkForecastNodes(m, tf);
     if (!reachable.length) return [];
     var slots = [];
     for (var slot = 0; slot < cardCount; slot++) {
@@ -21043,7 +21078,7 @@ window.__g03TowerBridge = {
     camp: '守夜人营地', eye: '章末决战',
     shop: '用晶片购买武器或遗物', treasure: '打开货舱获得遗物'
   };
-  var TRIFORK_ENTER_LABELS = { rest: '进入休整', event: '进入事件', shop: '进入小铺', treasure: '打开宝藏' };
+  var TRIFORK_ENTER_LABELS = { elite: '挑战精英', eye: '进入潮眼', rest: '进入休整', event: '进入事件', shop: '进入小铺', treasure: '打开宝藏' };
   var elTriforkMapMeta = document.getElementById('trifork-map-meta');
   var elTriforkMapSelectedBar = document.getElementById('trifork-map-selected-bar');
   var elTriforkResetBtn = document.getElementById('trifork-reset-btn');
@@ -21172,7 +21207,8 @@ window.__g03TowerBridge = {
           var reachable = getTriforkReachableNextNodes(m, m.currentNodeId);
           var reachIds = {};
           for (var ri = 0; ri < reachable.length; ri++) reachIds[reachable[ri].id] = true;
-          var activeSel = getActiveTriforkNode();
+          var gate = window.__g03Hp && window.__g03Hp.routeGate(m);
+          var activeSel = getActiveTriforkNode(gate);
           elTriforkMapPanel.dataset.current = m.currentNodeId;
           elTriforkMapPanel.dataset.selected = activeSel ? activeSel.id : '';
           elTriforkMapPanel.dataset.clears = String(m.totalClears || 0);
@@ -21204,12 +21240,18 @@ window.__g03TowerBridge = {
                 var isCurrent = (m.currentNodeId === nd.id);
                 var isSelectable = !!reachIds[nd.id];
                 var isSelected = !!(activeSel && activeSel.id === nd.id);
-                var isPromised = !!(m.promisedForecast && m.promisedForecast.nodeId === nd.id && isSelectable);
+                var blocked = isSelectable && gate && window.__g03Hp.routeBlockReason(gate, nd);
+                var isPromised = !!(m.promisedForecast && m.promisedForecast.nodeId === nd.id && isSelectable && !blocked);
                 if (isCleared) btn.classList.add('is-cleared');
                 if (isCurrent) btn.classList.add('is-current');
                 if (isSelectable) btn.classList.add('is-selectable');
                 if (isSelected) btn.classList.add('is-selected');
                 if (isPromised) btn.classList.add('is-promised');
+                if (blocked) {
+                  btn.classList.add('route-submerged');
+                  btn.setAttribute('aria-disabled', 'true');
+                  btn.title = blocked;
+                }
                 var nt2 = CUT22_TRIFORK_NODE_TYPES[nd.type] || CUT22_TRIFORK_NODE_TYPES.combat;
                 var name = TRIFORK_NODE_LABELS[nd.type] || nt2.shortName;
                 if (nd.type === 'shop' || nd.type === 'treasure') {
@@ -21236,16 +21278,19 @@ window.__g03TowerBridge = {
             }
             elTriforkMapLayers.appendChild(rowEl);
           }
+          var selectedBlock = activeSel && gate && window.__g03Hp.routeBlockReason(gate, activeSel);
           if (elTriforkMapSelectedBar) {
             var name = activeSel && (TRIFORK_NODE_LABELS[activeSel.type] || TRIFORK_NODE_LABELS.combat);
-            elTriforkMapSelectedBar.textContent = activeSel
-              ? '第' + activeSel.layer + '层 · ' + name + '　' + (TRIFORK_NODE_HINTS[activeSel.type] || '')
-              : '请选择发亮的节点';
+            var hint = activeSel && ((window.__g03Hp && window.__g03Hp.nodeHint(activeSel, gate)) || TRIFORK_NODE_HINTS[activeSel.type]);
+            var nextTip = gate && (gate.mustElite ? gate.eliteReason : gate.reason);
+            elTriforkMapSelectedBar.textContent = selectedBlock || (activeSel
+              ? '第' + activeSel.layer + '层 · ' + name + '　' + hint + (nextTip ? ' · ' + nextTip : '')
+              : '请选择发亮的节点');
           }
           var enter = document.getElementById('art-map-enter');
           if (enter) {
             enter.textContent = (activeSel && TRIFORK_ENTER_LABELS[activeSel.type]) || '进入战斗';
-            enter.disabled = !activeSel;
+            enter.disabled = !activeSel || !!selectedBlock;
           }
           if (elStartBtn) elStartBtn.textContent = '开始战斗';
           if (window.__g03Chapters) window.__g03Chapters.applyRules();
@@ -21483,6 +21528,7 @@ window.__g03TowerBridge = {
     // Keep unified director banner telemetry in sync while suppressing duplicate canvas center banner
     state.director.bannerText = fullText;
     state.director.bannerSub = '';
+    state.director.bannerDetail = '';
     state.director.bannerColor = color;
     state.director.bannerColor2 = null;
     state.director.bannerTimer = dur;
@@ -23144,7 +23190,6 @@ window.__g03TowerBridge = {
       var bossHp = Math.max(1, Math.round(bossDef.hpByTier[tier] * bossChapterCfg().hpMul));
       e.hp = bossHp;
       e.maxHp = bossHp;
-      e.shardInitMaxHp = bossHp;
       e.shard50Given = false;
       e.shard25Given = false;
       if (state.g03ShardLedgerRuntime) {
@@ -23314,6 +23359,7 @@ window.__g03TowerBridge = {
       }
     }
 
+    if (type === 'boss') e.shardInitMaxHp = e.maxHp;
     recordMonsterSeen(type === 'boss' ? BOSS_BY_ID[e.bossId].codexId : type);
     // Immediately trim live particles whenever enemy density crosses into a tighter tier (FINISH2-ORDER #3)
     enforceParticleCap();
@@ -24089,9 +24135,8 @@ window.__g03TowerBridge = {
         saveProfile(profile);
       }
       var warningName = warningBoss.name + (warningBoss.formName ? '（' + warningBoss.formName + '）' : '');
-      var bwId = BOSS_WEAPON_BY_BOSS[warningBoss.bossId];
-      if (bwId && WEAPON_BY_ID[bwId]) bossTeachSub += ' · 打死它得专属武器「' + WEAPON_BY_ID[bwId].name + '」；打残得碎片，定向落在本章未合成武器上，3块合成';
-      showBanner('警告 · ' + warningName + '即将降临', bossTeachSub, BOSS_BY_ID[warningBoss.bossId].color, 1.4);
+      showBanner('警告 · ' + warningName + '即将降临', bossTeachSub, BOSS_BY_ID[warningBoss.bossId].color, 1.4, null,
+        '50% 和 25% 各掉 1 片 · 3 片合成');
     }
 
     // Teaching encirclement at t≈35s on Run 1 (§4); ROUND 5.6b: also on
@@ -25417,7 +25462,7 @@ window.__g03TowerBridge = {
       label = '包围圈收紧'; color = '#FF9E3C';
     }
     ac.warn = { zones: zones, t: 1.3, maxT: 1.3, dmg: dmg, color: color, label: label };
-    showBanner('⚠ ' + label, '站太久了——红圈落下前挪个位置就没事', color, 1.3);
+    showBanner('⚠ ' + label, '1.3 秒后落招，走出红圈。圈内基础伤害 ' + dmg + ' 点', color, 1.3);
     AudioEngine.playSfx('bossWarn', 1);
   }
   function renderAntiCamp(c) {
@@ -26857,8 +26902,58 @@ window.__g03TowerBridge = {
     return killBudget;
   }
 
+  function awardBossShards(e) {
+    if (!(e.shardInitMaxHp > 0)) e.shardInitMaxHp = e.maxHp;
+    if (!(e.shardInitMaxHp > 0)) return;
+    var shardChapter = bossChapterCfg().chapter;
+    var shardChapterWeapons = {
+      1: ['w_boss_colossus', 'w_boss_spider'],
+      2: ['w_boss_snail', 'w_boss_owl'],
+      3: ['w_boss_lizard', 'w_boss_antelope']
+    }[shardChapter] || ['w_boss_colossus', 'w_boss_spider'];
+    var shardFlags = ['shard50Given', 'shard25Given'];
+    var shardRatios = [0.5, 0.25];
+    for (var shardIndex = 0; shardIndex < shardFlags.length; shardIndex++) {
+      var shardFlag = shardFlags[shardIndex];
+      if (!e[shardFlag] && e.hp <= e.shardInitMaxHp * shardRatios[shardIndex]) {
+        var shardClaim = state.g03ShardLedgerRuntime ?
+          state.g03ShardLedgerRuntime.claim(e, shardFlag) : null;
+        if (shardClaim !== true) continue;
+        e[shardFlag] = true;
+        var shardAvailable = shardChapterWeapons.filter(function (wid) {
+          return !(profile.codex.weapons[wid] && profile.codex.weapons[wid].got === true);
+        });
+        if (!shardAvailable.length) {
+          profile.totalGems = (profile.totalGems || 0) + 10;
+          saveProfile(profile);
+          showBanner('本章武器已集齐，碎片转为 +10 晶石', '本章两把武器都已合成，每块碎片转为10晶石', '#ffd166', 2.8);
+        } else {
+          var shardWid = shardAvailable[Math.floor(Math.random() * shardAvailable.length)];
+          if (!profile.codex.weapons[shardWid]) {
+            profile.codex.weapons[shardWid] = { got: false, picks: 0, shards: 0 };
+          }
+          var shardEntry = profile.codex.weapons[shardWid];
+          var shardDef = WEAPON_BY_ID[shardWid];
+          var shardName = (shardDef && shardDef.name) || shardWid;
+          shardEntry.shards = Math.max(0, Math.floor(Number(shardEntry.shards) || 0)) + 1;
+          if (shardEntry.shards >= 3) {
+            shardEntry.got = true;
+            profile.codex.hasNew = true;
+            shardEntry.shards = 0;
+            saveProfile(profile);
+            showBanner('集齐3块，合成整把专属武器！', shardName + ' · 碎片 3/3 · 下局起选牌能抽到', '#ffd166', 3.2);
+          } else {
+            saveProfile(profile);
+            showBanner('本章定向碎片 +1', '只落在本章还没合成的武器上：' + shardName + ' · 碎片 ' + shardEntry.shards + '/3', '#ffd166', 2.8);
+          }
+        }
+      }
+    }
+  }
+
   function defeatBoss(idx) {
     var e = enemyPool.items[idx];
+    if (state.g03ShardLedgerRuntime) state.g03ShardLedgerRuntime.finishBoss(e);
     var ex = e.x, ey = e.y;
     var defeatedBoss = BOSS_BY_ID[e.bossId];
     if (e.snail) e.snail.pulse = null;
@@ -26970,61 +27065,7 @@ window.__g03TowerBridge = {
       rem -= absorbed;
     }
     e.hp -= rem;
-    // 兼容补丁加载前已存在、尚未带初始生命字段的Boss实例。
-    if (e.type === 'boss' && !(e.shardInitMaxHp > 0)) {
-      e.shardInitMaxHp = e.maxHp;
-    }
-    // 按生成时的初始最大生命判定；致死一击跨两档时分别发放。
-    if (e.type === 'boss' && e.shardInitMaxHp > 0) {
-      var shardChapter = bossChapterCfg().chapter;
-      var shardChapterWeapons = {
-        1: ['w_boss_colossus', 'w_boss_spider'],
-        2: ['w_boss_snail', 'w_boss_owl'],
-        3: ['w_boss_lizard', 'w_boss_antelope']
-      }[shardChapter] || ['w_boss_colossus', 'w_boss_spider'];
-      var shardFlags = ['shard50Given', 'shard25Given'];
-      var shardRatios = [0.5, 0.25];
-      for (var shardIndex = 0; shardIndex < shardFlags.length; shardIndex++) {
-        var shardFlag = shardFlags[shardIndex];
-        if (!e[shardFlag] && e.hp <= e.shardInitMaxHp * shardRatios[shardIndex]) {
-          var shardClaim = state.g03ShardLedgerRuntime ?
-            state.g03ShardLedgerRuntime.claim(e, shardFlag) : null;
-          if (shardClaim !== true) continue;
-          e[shardFlag] = true;
-          var shardAvailable = shardChapterWeapons.filter(function (wid) {
-            return !(profile.codex.weapons[wid] && profile.codex.weapons[wid].got === true);
-          });
-          if (!shardAvailable.length) {
-            profile.totalGems = (profile.totalGems || 0) + 10;
-            saveProfile(profile);
-            showBanner('本章武器已集齐，碎片转为 +10 晶石', '本章两把武器都已合成，每块碎片转为10晶石', '#ffd166', 2.8);
-          } else {
-            var shardWid = shardAvailable[Math.floor(Math.random() * shardAvailable.length)];
-            if (!profile.codex.weapons[shardWid]) {
-              profile.codex.weapons[shardWid] = { got: false, picks: 0, shards: 0 };
-            }
-            var shardEntry = profile.codex.weapons[shardWid];
-            var shardDef = WEAPON_BY_ID[shardWid];
-            var shardName = (shardDef && shardDef.name) || shardWid;
-            shardEntry.shards = Math.max(0, Math.floor(Number(shardEntry.shards) || 0)) + 1;
-            if (shardEntry.shards >= 3) {
-              shardEntry.got = true;
-              profile.codex.hasNew = true;
-              shardEntry.shards = 0;
-              saveProfile(profile);
-              showBanner('集齐3块，合成整把专属武器！', shardName + ' · 碎片 3/3 · 下局起选牌能抽到', '#ffd166', 3.2);
-            } else {
-              saveProfile(profile);
-              showBanner('本章定向碎片 +1', '只落在本章还没合成的武器上：' + shardName + ' · 碎片 ' + shardEntry.shards + '/3', '#ffd166', 2.8);
-            }
-          }
-        }
-      }
-    }
-    // 必须在两档发放循环之后结算，避免致死一击漏发第二片。
-    if (e.type === 'boss' && e.hp <= 0 && state.g03ShardLedgerRuntime) {
-      state.g03ShardLedgerRuntime.finishBoss(e);
-    }
+    if (e.type === 'boss') awardBossShards(e);
     var overkill = e.hp < 0 ? (-e.hp) : 0;
 
     if (weaponId) {
@@ -27233,43 +27274,43 @@ window.__g03TowerBridge = {
           se.vx += snx * state.stats.knockback * 0.9 * se.kbRes;
           se.vy += sny * state.stats.knockback * 0.9 * se.kbRes;
           spawnDmgNum(se.x, se.y - se.radius * 0.5, splashDamage, false, se.id);
-          if (se.snail) {
+          if (se.type === 'boss') {
+            awardBossShards(se);
             if (se.hp <= 0) return defeatBoss(si);
-            if (se.bossPhase === 1 && se.hp <= se.maxHp * 0.70) enterBossPhase2(se);
+            if (se.snail && se.bossPhase === 1 && se.hp <= se.maxHp * 0.70) enterBossPhase2(se);
+            continue;
           }
           if (se.hp <= 0) {
             // Avoid deep recursive stack: drop gem & free cleanly
             var sx2 = se.x, sy2 = se.y, sc2 = se.color, sxp = se.xp, st2 = se.type;
-            if (st2 !== 'boss') {
-              enemyPool.freeAt(si);
-              state.kills++;
-              if (cut22Flags.p7Weekly && state.weekly && state.weekly.active && (st2 === 'elite' || st2 === 'runner')) {
-                state.weekly.elitesKilled = (state.weekly.elitesKilled || 0) + 1;
+            enemyPool.freeAt(si);
+            state.kills++;
+            if (cut22Flags.p7Weekly && state.weekly && state.weekly.active && (st2 === 'elite' || st2 === 'runner')) {
+              state.weekly.elitesKilled = (state.weekly.elitesKilled || 0) + 1;
+            }
+            if (cut22Flags.p5Multiplier) {
+              var isBigSplashKill = (st2 === 'elite' || st2 === 'runner');
+              multOnEvent(isBigSplashKill ? 'elite' : 'kill', isBigSplashKill ? 12 : 1, isBigSplashKill ? '破浪猎杀' : '');
+            }
+            if (cut22Flags.p6Curse && state.curse && state.curse.level > 0) {
+              if (state.curse.ruleId === 'cursed_elite' && st2 === 'elite') {
+                state.curse.bonusScore += 120;
+              } else if (state.curse.ruleId === 'blood_tide' && state.curse.surgeActive) {
+                state.curse.bonusScore += 15;
               }
-              if (cut22Flags.p5Multiplier) {
-                var isBigSplashKill = (st2 === 'elite' || st2 === 'runner');
-                multOnEvent(isBigSplashKill ? 'elite' : 'kill', isBigSplashKill ? 12 : 1, isBigSplashKill ? '破浪猎杀' : '');
-              }
-              if (cut22Flags.p6Curse && state.curse && state.curse.level > 0) {
-                if (state.curse.ruleId === 'cursed_elite' && st2 === 'elite') {
-                  state.curse.bonusScore += 120;
-                } else if (state.curse.ruleId === 'blood_tide' && state.curse.surgeActive) {
-                  state.curse.bonusScore += 15;
-                }
-              }
-              recordMonsterKill(st2);
-              onResonanceEnemyKilled();
-              spawnParticles(sx2, sy2, killBudget.killCount, sc2, 60, 160, 2.5, 5, { isKill: true });
-              if (st2 === 'elite') {
-                spawnGem(sx2, sy2, 5, 'chest', { source: 'chest_elite', guaranteed: true });
-              } else {
-                spawnGem(sx2, sy2, sxp, 'xp');
-                // P1-C10: Blast Core splash killing runner (衔宝兽) must also count runnerKilled and drop guaranteed chest
-                if (st2 === 'runner') {
-                  state.monsterFx.runnerKilled++;
-                  spawnGem(sx2, sy2, 5, 'chest', { source: 'chest_runner', guaranteed: true });
-                  spawnRingFx(sx2, sy2, 44, '#FFC93C', 0.30, 4, 'ring');
-                }
+            }
+            recordMonsterKill(st2);
+            onResonanceEnemyKilled();
+            spawnParticles(sx2, sy2, killBudget.killCount, sc2, 60, 160, 2.5, 5, { isKill: true });
+            if (st2 === 'elite') {
+              spawnGem(sx2, sy2, 5, 'chest', { source: 'chest_elite', guaranteed: true });
+            } else {
+              spawnGem(sx2, sy2, sxp, 'xp');
+              // P1-C10: Blast Core splash killing runner (衔宝兽) must also count runnerKilled and drop guaranteed chest
+              if (st2 === 'runner') {
+                state.monsterFx.runnerKilled++;
+                spawnGem(sx2, sy2, 5, 'chest', { source: 'chest_runner', guaranteed: true });
+                spawnRingFx(sx2, sy2, 44, '#FFC93C', 0.30, 4, 'ring');
               }
             }
           }
@@ -33109,7 +33150,7 @@ window.__g03TowerBridge = {
         c.strokeStyle = state.director.bannerColor;
       }
       c.lineWidth = 3;
-      roundRect(c, -155, -24, 310, state.director.bannerSub ? 52 : 40, 12);
+      roundRect(c, -155, -24, 310, state.director.bannerDetail ? 69 : (state.director.bannerSub ? 52 : 40), 12);
       c.fill();
       c.stroke();
       c.textAlign = 'center';
@@ -33117,10 +33158,11 @@ window.__g03TowerBridge = {
       c.font = "20px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
       c.fillStyle = state.director.bannerColor;
       c.fillText(state.director.bannerText, 0, state.director.bannerSub ? -6 : 0, 282);
-      if (state.director.bannerSub) {
+      if (state.director.bannerSub || state.director.bannerDetail) {
         c.font = "12px 'PingFang SC',sans-serif";
         c.fillStyle = '#FFF6E8';
         c.fillText(state.director.bannerSub, 0, 14, 282);
+        if (state.director.bannerDetail) c.fillText(state.director.bannerDetail, 0, 31, 282);
       }
       c.restore();
     } else if (!state.qualBanner.active && state.codexBanner.timer > 0 && state.codexBanner.text) {
@@ -34605,10 +34647,10 @@ window.__g03TowerBridge = {
     try {
       if (elDailyInfo && info) {
         var d = profile.daily || { bestScore: 0, streak: 0, lastRewardDate: '', hardBestScore: 0 };
-        var rewardTxt = d.lastRewardDate === info.dateStr ? '今日奖励已领' : '首局到结算领避障 +10s';
+        var rewardTxt = d.lastRewardDate === info.dateStr ? '今日首局避障已结算' : '首局结算可攒最多 ' + DAILY_REWARD_SEC + ' 秒避障（库存上限 ' + DODGE_BANK_MAX + ' 秒）';
         var boardSt = getDailyBoardState();
         var boardNote = (boardSt.bound && boardSt.degraded) ? ' ｜ 榜单配置缺失（已降级本地）' : '';
-        elDailyInfo.textContent = '每日挑战 = 每天一张固定图、一条特殊规则，打完领奖励。今日规则「' + info.ruleName + '」：' + info.ruleDesc +
+        elDailyInfo.textContent = '每日挑战每天换战斗种子和规则，路线由你选。今日规则「' + info.ruleName + '」：' + info.ruleDesc +
           ' ｜ 今日 Boss：' + describeBoss(info.bossId, info.bossFormId).label +
           ' ｜ 难度按你的进度自动匹配' +
           ' ｜ 最高分 ' + (d.bestScore || 0) +
@@ -34629,16 +34671,16 @@ window.__g03TowerBridge = {
           if (mIsDone) mDone++;
           mParts.push((mIsDone ? '✓' : '·') + mDef.name + ' ' + Math.min(mDef.target, mTasks.best[mDef.id] || 0) + '/' + mDef.target);
         }
-        elDailyTasks.textContent = '每日任务 ' + mDone + '/3（任意模式打一局就算，完成一个奖励避障 +2 秒）：' + mParts.join(' ｜ ');
+        elDailyTasks.textContent = '每日任务 ' + mDone + '/3（普通和每日结算计入；每项最多攒 ' + DAILY_TASK_REWARD_SEC + ' 秒避障，库存上限 ' + DODGE_BANK_MAX + ' 秒） ' + mParts.join(' ｜ ');
         elDailyTasks.dataset.tasksDone = '' + mDone;
       }
     } catch (e) {}
 
     try {
       if (elDailyHardBtn && info) {
-        elDailyHardBtn.textContent = dailyHardSelected
-          ? '加码已开：再加一条麻烦『' + info.hardRuleName + '』，分数 ×' + DAILY_HARD_SCORE_MUL
-          : '加码（可选）：再加一条麻烦『' + info.hardRuleName + '』换分数 ×' + DAILY_HARD_SCORE_MUL + '，新手不用开';
+        var hardRule = DAILY_RULE_BY_ID[info.hardRuleId];
+        elDailyHardBtn.textContent = (dailyHardSelected ? '加码已开' : '加码可选') + ' · ' + info.hardRuleName +
+          (hardRule ? '（' + hardRule.desc + '）' : '') + ' · 每日分数 ×' + DAILY_HARD_SCORE_MUL;
         elDailyHardBtn.classList.toggle('on', dailyHardSelected);
         elDailyHardBtn.dataset.hard = dailyHardSelected ? 'on' : 'off';
         elDailyHardBtn.dataset.hardRule = info.hardRuleId;
@@ -34728,11 +34770,12 @@ window.__g03TowerBridge = {
     ctx.fillText('三分钟兽潮', 360, 140);
     ctx.fillStyle = '#F5E9D0';
     ctx.font = '700 34px sans-serif';
-    ctx.fillText(snap.mode === 'daily' ? '每日挑战 · ' + snap.dateStr : '普通模式 · ' + snap.dateStr, 360, 200);
-    if (snap.mode === 'daily' && snap.ruleName) {
+    var modeLabel = { daily: '每日挑战', weekly: '周挑战', tower: '无限潮汐', normal: '普通模式' }[snap.mode];
+    ctx.fillText(modeLabel + ' · ' + snap.dateStr, 360, 200);
+    if (snap.ruleName) {
       ctx.fillStyle = '#3CF0B0';
       ctx.font = '700 36px sans-serif';
-      ctx.fillText('今日规则：' + snap.ruleName, 360, 258);
+      ctx.fillText((snap.mode === 'weekly' ? '计分题 · ' : '今日规则 · ') + snap.ruleName, 360, 258, 640);
     }
     // ROUND 5.7b: hard-layer marker on the share card
     if (snap.mode === 'daily' && snap.hard) {
@@ -34744,7 +34787,7 @@ window.__g03TowerBridge = {
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 44px sans-serif';
     ctx.fillText('出战核心：' + ch.name, 360, 348);
-    if (snap.mode === 'daily') {
+    if (snap.mode === 'daily' || snap.mode === 'weekly') {
       ctx.fillStyle = '#FFD23C';
       ctx.font = '900 120px "Baloo 2", sans-serif';
       ctx.fillText(String(snap.score), 360, 500);
@@ -35009,6 +35052,7 @@ window.__g03TowerBridge = {
           '<span class="codex-section-title">武器全表 · ' + summary.weaponsGot + '/' + summary.weaponsTotal + '</span>' +
           '<span>含 4 件经典武器化</span>' +
         '</div>';
+      html += '<div class="codex-card-desc">Boss 血线掉片只补本章未拥有的武器，每局最多 2 片。本章两把都已收齐时，每片换 10 晶石。</div>';
       html += '<div class="codex-grid">';
       for (var wi = 0; wi < WEAPONS.length; wi++) {
         var wDef = WEAPONS[wi];
@@ -35030,8 +35074,12 @@ window.__g03TowerBridge = {
           w_boss_lizard: 3, w_boss_antelope: 3
         })[wDef.id];
         var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) :
-          (wDef.bossWeapon ? ('第' + wBossChapter + '章 Boss 专属 · 本章Boss血量首次降至50%及以下、25%及以下时各得1块碎片；碎片只定向落在本章还没合成的武器上。集齐3块合成整把；击败Boss也能直接获得该Boss对应整把；当章两把都已拥有后，每块碎片转10晶石，击杀奖励转30晶石。' + getWeaponCodexIntro(wDef)) :
-          (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮'));
+          (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮');
+        if (wDef.bossWeapon) {
+          var directDrop = isBossId(wDef.bossId) && BOSS_WEAPON_BY_BOSS[wDef.bossId] === wDef.id;
+          var source = directDrop ? '击败' + BOSS_BY_ID[wDef.bossId].name + '直接得整把，已有则得 30 晶石。' : '';
+          wDesc = source + '第' + wBossChapter + '章打 Boss，血量到 50% 和 25% 各掉 1 片本章碎片。3 片合成，周常也能自选碎片。' + getWeaponCodexIntro(wDef);
+        }
         var wStat = wEntry.got ? ('已获次数：' + wEntry.picks) :
           (wDef.bossWeapon ? ('碎片进度：' + (wEntry.shards || 0) + '/3') : '已获次数：0');
         html +=
@@ -35242,6 +35290,7 @@ window.__g03TowerBridge = {
     for (var sci = 0; sci < spCanvases.length; sci++) {
       drawSpriteToCodexCanvas(spCanvases[sci], spCanvases[sci].dataset.codexSprite);
     }
+    if (window.__g03LT_collection) window.__g03LT_collection.render();
     elCodexBody.scrollTop = 0;
   }
 
@@ -36056,7 +36105,7 @@ window.__g03TowerBridge = {
     elCurseChip.dataset.relief = state.curse.reliefActive ? 'true' : 'false';
     elCurseChip.classList.toggle('is-relief', !!state.curse.reliefActive);
     if (state.curse.reliefActive) {
-      elCurseChip.textContent = '降敌压档 -12%（零永久战力）';
+      elCurseChip.textContent = '缓冲 · 敌血/伤 −12% · 移速 −5%';
     } else {
       var rDef = CURSE_RULE_BY_ID[state.curse.ruleId];
       elCurseChip.textContent = '诅咒Lv.' + state.curse.level + ' · ' + (rDef ? rDef.name : '') + (state.curse.surgeActive ? ' · 血潮!' : '');
@@ -36072,13 +36121,13 @@ window.__g03TowerBridge = {
     }
     if (state.curse.reliefActive) {
       elEndCurseSlot.innerHTML =
-        '<div class="cut22-settle-head"><span>连败缓冲 · 自愿降敌压档</span><span>敌压 -12%</span></div>' +
-        '<div class="cut22-settle-sub">本局仅下调敌方血/伤/速，零永久战力加成。当前连败计数：' + (profile.lossStreak || 0) + '</div>';
+        '<div class="cut22-settle-head"><span>连败缓冲</span><span>敌血/伤 −12% · 移速 −5%</span></div>' +
+        '<div class="cut22-settle-sub">只影响本局。当前连败 ' + (profile.lossStreak || 0) + ' 局。</div>';
     } else {
       var rDef = CURSE_RULE_BY_ID[state.curse.ruleId];
       elEndCurseSlot.innerHTML =
-        '<div class="cut22-settle-head"><span>诅咒 Lv.' + state.curse.level + ' · ' + (rDef ? rDef.name : '') + '</span><span>收益倍率 ×' + state.curse.mult.toFixed(2) + '</span></div>' +
-        '<div class="cut22-settle-sub">行为规则数：' + state.curse.activeBehaviorRules.length + '/1（先单条规则再叠层） · 咒印分 +' + state.curse.bonusScore + ' · 局内停顿增量 0</div>';
+        '<div class="cut22-settle-head"><span>诅咒 Lv.' + state.curse.level + ' · ' + (rDef ? rDef.name : '') + '</span><span>计分倍率 ×' + state.curse.mult.toFixed(2) + '</span></div>' +
+        '<div class="cut22-settle-sub">本局生效 1 条自选规则，外加 ' + state.curse.level + ' 层难度。</div>';
     }
     elEndCurseSlot.classList.remove('hidden');
   }
@@ -36103,11 +36152,23 @@ window.__g03TowerBridge = {
     elEndWeeklySlot.classList.remove('hidden');
     var copyBtn = document.getElementById('weekly-copy-code-btn');
     if (copyBtn) {
-      copyBtn.addEventListener('click', function () {
+      copyBtn.addEventListener('click', async function () {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(w.challengeCode).catch(function () {});
+          try {
+            await navigator.clipboard.writeText(w.challengeCode);
+            copyBtn.textContent = '已复制挑战码 ✓';
+            return;
+          } catch (err) { /* 让玩家选中后自行复制 */ }
         }
-        copyBtn.textContent = '已复制挑战码（零奖励） ✓';
+        var code = document.getElementById('weekly-settle-code');
+        var selection = window.getSelection();
+        if (code && selection) {
+          var range = document.createRange();
+          range.selectNodeContents(code);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        copyBtn.textContent = '请选中上方挑战码并复制';
       });
     }
   }
@@ -36128,7 +36189,7 @@ window.__g03TowerBridge = {
             : (curseSelectedLevel > 0 ? ('诅咒（加难换分）· 已开 ' + curseSelectedLevel + ' 层 · ' + rDef.name) : '诅咒（自愿加难换高分）· 未开');
         }
         if (elStartCurseMult) {
-          elStartCurseMult.textContent = reliefSelected ? '怪变弱 -12%' : ('收益 ×' + cLayer.mult.toFixed(2));
+          elStartCurseMult.textContent = reliefSelected ? '敌血/伤 −12% · 移速 −5%' : ('计分 ×' + cLayer.mult.toFixed(2));
         }
         if (elStartCurseDesc) {
           var hpPct = Math.round((cLayer.hpMul - 1) * 100);
@@ -36138,7 +36199,7 @@ window.__g03TowerBridge = {
             ? '当前：连败缓冲已开——本局怪的血和伤害 -12%、速度 -5%，只帮你过这一局，不送永久战力；赢了连败计数清零。'
             : (curseSelectedLevel > 0
               ? ('当前：已开 ' + curseSelectedLevel + ' 层「' + rDef.name + '」——' + rDef.desc + '。另外怪的血 +' + hpPct + '%、伤害 +' + dmgPct + '%、速度 +' + spdPct + '%；结算分数 ×' + cLayer.mult.toFixed(2) + '。想关掉选回「0 关」。')
-              : '当前：未开诅咒，正常难度，结算收益 ×1.00。想多拿分：先选一种麻烦，再选 1~3 层。');
+              : '当前为正常难度，计分 ×1.00。想多拿分，先选一种麻烦，再选 1～3 层。');
         }
         if (elCurseRuleBtns) {
           var rBtns = elCurseRuleBtns.querySelectorAll('[data-curse-rule]');
@@ -36156,7 +36217,7 @@ window.__g03TowerBridge = {
           var showRelief = (profile.lossStreak || 0) >= 2 || reliefSelected;
           elCurseReliefBtn.classList.toggle('hidden', !showRelief);
           elCurseReliefBtn.classList.toggle('selected', !!reliefSelected);
-          elCurseReliefBtn.innerHTML = '<b>连败缓冲（已连败 ' + (profile.lossStreak || 0) + ' 局）· ' + (reliefSelected ? '已开' : '关') + '</b><small>打开后本局怪变弱 12%，帮你缓一口气，不送永久战力</small>';
+          elCurseReliefBtn.innerHTML = '<b>连败缓冲（已连败 ' + (profile.lossStreak || 0) + ' 局）· ' + (reliefSelected ? '已开' : '关') + '</b><small>本局敌人生命和伤害 −12%、移速 −5%</small>';
         }
       }
     }
@@ -36168,18 +36229,27 @@ window.__g03TowerBridge = {
         var wInfo = getWeeklyInfoFor();
         if (wInfo) {
           elStartWeeklyBox.dataset.weekKey = wInfo.weekKey;
-          if (elWeeklyTitle) elWeeklyTitle.textContent = '周挑战（每周同图比分数）· ' + wInfo.rangeLabel;
+          if (elWeeklyTitle) elWeeklyTitle.textContent = '周挑战（用相同种子比分）· ' + wInfo.rangeLabel;
           if (elWeeklyThemeBadge) elWeeklyThemeBadge.textContent = wInfo.scoringTheme.shortName;
           var bestTxt = (profile.weekly && profile.weekly.weekKey === wInfo.weekKey && profile.weekly.attempts > 0)
             ? ('你本周最佳：' + profile.weekly.bestScore + ' 分（已打 ' + profile.weekly.attempts + ' 局）')
             : '你本周还没打过';
           if (elWeeklyInfo) {
-            elWeeklyInfo.textContent = '本周主题「' + wInfo.scoringTheme.name + '」：' + wInfo.comboLabel + '。地图和难度本周固定不变，反复打刷最高分。' + bestTxt + '。';
+            var weekRules = wInfo.ruleIds.map(function (id) {
+              var rule = DAILY_RULE_BY_ID[id];
+              return rule && (rule.name + '（' + (id === 'greed' ? '受到伤害 +20%' : rule.desc) + '）');
+            }).filter(Boolean);
+            elWeeklyInfo.textContent = wInfo.scoringTheme.name + ' · ' + wInfo.scoringTheme.desc + '。本周规则 ' + weekRules.join('、') + '。' + bestTxt + '。';
           }
         }
         if (elChallengeCodePreview && elChallengeCodeClearBtn) {
+          if (elWeeklyBtn && elWeeklyBtn.firstElementChild) {
+            elWeeklyBtn.firstElementChild.textContent = importedChallenge ? '开始这份周挑战' : '开始本周挑战';
+          }
           if (importedChallenge && importedChallenge.ok) {
-            elChallengeCodePreview.textContent = '已载入朋友的这一局：主题「' + importedChallenge.themeName + '」，构筑 ' + importedChallenge.buildSummary.label + '。点上面「开始本周挑战」就打这一局，比谁分高。';
+            var codeWeek = getWeeklyInfoFor(importedChallenge.weekKey);
+            elChallengeCodePreview.textContent = '已载入 ' + importedChallenge.weekKey + ' · 战斗种子 ' + importedChallenge.seed +
+              (codeWeek ? ' · ' + codeWeek.scoringTheme.name : '') + '。朋友的构筑参考 ' + importedChallenge.buildSummary.label + '。点「开始这份周挑战」选路。';
             elChallengeCodePreview.classList.remove('hidden');
             elChallengeCodeClearBtn.classList.remove('hidden');
           } else {
@@ -36259,6 +36329,7 @@ window.__g03TowerBridge = {
           updateCut22StartUi();
         } else if (elChallengeCodePreview) {
           importedChallenge = null;
+          updateCut22StartUi();
           elChallengeCodePreview.textContent = parsed.error || '挑战码无效';
           elChallengeCodePreview.classList.remove('hidden');
         }
@@ -36371,17 +36442,12 @@ window.__g03TowerBridge = {
     } else {
       pendingDailySnapshot = null;
     }
-    if (state.g03ShardLedgerRuntime) {
-      state.g03ShardLedgerRuntime.poll();
-      state.g03ShardLedgerRuntime.dispose();
-    }
     state.bossKilled = false;
 
     (function () {
       var key = 'g03_shard_ledger_v1';
       var storageOK = true;
       var raw = null;
-      var timer = null;
 
       function freshLedger() {
         return {
@@ -36478,23 +36544,6 @@ window.__g03TowerBridge = {
         persist();
       }
 
-      function poll() {
-        if (!storageOK || ledger.settled) return;
-        // Boss结束标记来自已提供的源码。
-        if (state.bossKilled === true) {
-          settle();
-          return;
-        }
-        // 待完整源码确认：玩家生命是否确实位于 state.player.hp。
-        // 仅把明确的数值生命<=0识别为阵亡，不把缺字段当作阵亡。
-        var playerForShardLedger = state.player;
-        if (playerForShardLedger &&
-            typeof playerForShardLedger.hp === 'number' &&
-            playerForShardLedger.hp <= 0) {
-          settle();
-        }
-      }
-
       var runtime = {
         bind: function (e) {
           if (!storageOK) return;
@@ -36519,13 +36568,7 @@ window.__g03TowerBridge = {
         finishBoss: function (e) {
           if (e.shardLedgerRunUid === ledger.runUid) settle();
         },
-        poll: poll,
-        dispose: function () {
-          if (timer !== null) {
-            clearInterval(timer);
-            timer = null;
-          }
-        }
+        settle: settle
       };
 
       state.g03ShardLedgerRuntime = runtime;
@@ -36536,8 +36579,6 @@ window.__g03TowerBridge = {
       };
 
       persist();
-      // 不挂每帧逻辑；每500毫秒只检查结束标记和玩家生命。
-      timer = setInterval(poll, 500);
     })();
 
     // Advance meta run count unless forced via debug.setRunIndex (difficulty tier semantics unchanged)
@@ -37051,6 +37092,7 @@ window.__g03TowerBridge = {
     state.bossEvent.phase2SlowMo = 0; // ROUND 5.11
     state.director.bannerText = '';
     state.director.bannerSub = '';
+    state.director.bannerDetail = '';
     state.director.bannerColor2 = null;
     state.director.bannerTimer = 0;
     state.director.bannerUseDom = false;
@@ -37110,6 +37152,10 @@ window.__g03TowerBridge = {
     checkFamilyAwakenings();
     // In case legacy + character start already satisfy any dual-family resonance (>=2 stacks in both families)
     checkFamilyResonances();
+    if (window.__g03Hp) window.__g03Hp.onBattleStart();
+    if (window.__g03LT) {
+      window.__g03LT.startRun(state.weekly.active ? 'weekly' : (state.daily.active ? 'daily' : 'normal'), state.weekly.weekKey);
+    }
 
     AudioEngine.resetRunCounters();
     AudioEngine.startBgm();
@@ -37157,15 +37203,13 @@ window.__g03TowerBridge = {
     maybeOpenOnboarding();
   }
 
-  // ROUND 5.7: settlement block for the daily challenge (score breakdown,
-  // actual reward seconds credited) + Codex B milestone line; also snapshots
-  // the run for the share card in BOTH modes.
-  function renderDailySettlement(newMilestones, outcome) {
-    var dRule = state.daily.active ? DAILY_RULE_BY_ID[state.daily.ruleId] : null;
-    var hRule = (state.daily.active && state.daily.hard) ? DAILY_RULE_BY_ID[state.daily.hardRuleId] : null;
+  function snapshotShareSettlement(outcome, dRule, hRule) {
+    var weekly = state.weekly.active ? state.weekly : null;
+    var mode = weekly ? 'weekly' : (state.daily.active ? 'daily' : 'normal');
+    if (window.__g03LT && window.__g03LT.mode() === 'tower') mode = 'tower';
     state.lastSettlement = {
-      mode: state.daily.active ? 'daily' : 'normal',
-      dateStr: state.daily.active ? state.daily.dateStr : localDateStr(new Date()),
+      mode: mode,
+      dateStr: weekly ? weekly.weekKey : (state.daily.active ? state.daily.dateStr : localDateStr(new Date())),
       character: state.character,
       won: outcome === 'won',
       bossKilled: !!state.bossKilled,
@@ -37174,8 +37218,8 @@ window.__g03TowerBridge = {
       kills: state.kills,
       time: Math.floor(state.time),
       level: state.level,
-      score: state.daily.active ? state.daily.score : 0,
-      ruleName: dRule ? dRule.name : '',
+      score: weekly ? weekly.score : (state.daily.active ? state.daily.score : 0),
+      ruleName: weekly && weekly.scoringTheme ? weekly.scoringTheme.name : (dRule ? dRule.name : ''),
       // ROUND 5.7b: hard-layer marker for the share card
       hard: !!(state.daily.active && state.daily.hard),
       hardRuleName: hRule ? hRule.name : '',
@@ -37183,6 +37227,13 @@ window.__g03TowerBridge = {
       draftSources: summarizeDraftSources(state.draftHistory),
       terrainP0: state.terrainP0 ? state.terrainP0.getSettlementSummary() : null
     };
+  }
+
+  // Daily score breakdown, credited dodge time and codex milestones.
+  function renderDailySettlement(newMilestones, outcome) {
+    var dRule = state.daily.active ? DAILY_RULE_BY_ID[state.daily.ruleId] : null;
+    var hRule = (state.daily.active && state.daily.hard) ? DAILY_RULE_BY_ID[state.daily.hardRuleId] : null;
+    snapshotShareSettlement(outcome, dRule, hRule);
     if (elEndTerrainP0Slot) {
       if (state.terrainP0 && state.lastSettlement.terrainP0) {
         var tpSum = state.lastSettlement.terrainP0;
@@ -37252,6 +37303,8 @@ window.__g03TowerBridge = {
     if (state.runSettled) return;
     state.runSettled = true;
     state.phase = outcome; // 'won' | 'dead'
+    // 满时存活也会结算。本局待复活或重进时，继续沿用原账本。
+    if (state.g03ShardLedgerRuntime) state.g03ShardLedgerRuntime.settle();
     state.activeReviveToken = null;
     state.settlementEpoch = (state.settlementEpoch || 0) + 1;
     state.activeSettlementToken = 'settle:' + state.runEpoch + ':' + state.settlementEpoch;
@@ -37286,7 +37339,9 @@ window.__g03TowerBridge = {
     // timestamp guards against held-finger release click-through to home.
     state.endShownAtMs = performance.now();
     if (elRestartSameCharBtn && window.__artRequestBattle) {
-      elRestartSameCharBtn.textContent = outcome === 'won' ? '继续选路' : '回选路 · 重开本章';
+      var mode = window.__g03LT && window.__g03LT.mode();
+      elRestartSameCharBtn.textContent = state.weekly.active ? '再打这份周挑战'
+        : (state.daily.active || mode === 'tower' ? '回主线选路' : (outcome === 'won' ? '继续选路' : '回选路 · 重开本章'));
     }
 
     var isWeeklyRun = !!(cut22Flags.p7Weekly && state.weekly && state.weekly.active);
@@ -37343,6 +37398,8 @@ window.__g03TowerBridge = {
       saveProfile(profile);
       renderCurseSettlement();
       renderWeeklySettlement(outcome);
+      snapshotShareSettlement(outcome);
+      g03ShareCard.imageUrl = '';
       if (elEndDailySlot) { elEndDailySlot.innerHTML = ''; elEndDailySlot.classList.add('hidden'); }
       if (elEndMutatorSlot) { elEndMutatorSlot.innerHTML = ''; elEndMutatorSlot.classList.add('hidden'); }
       if (elEndDiscoveriesSlot) { elEndDiscoveriesSlot.innerHTML = ''; elEndDiscoveriesSlot.classList.add('hidden'); }
@@ -37529,6 +37586,8 @@ window.__g03TowerBridge = {
     renderLegacySelector();
     renderLegacyTeachHint(); // ROUND 5.10d: settlement-only teaching hint
     } // end non-weekly settlement branch
+
+    if (window.__g03Hp) window.__g03Hp.onBattleEnd(outcome);
 
     elEndPanel.classList.toggle('end-win', outcome === 'won');
     elEndPanel.classList.toggle('end-dead', outcome === 'dead');
@@ -37776,21 +37835,28 @@ window.__g03TowerBridge = {
   // WeChat: the wx.onShareAppMessage handler registered at boot uses it)
   if (elEndShareBtn) {
     elEndShareBtn.addEventListener('click', function () {
+      if (performance.now() - (state.endShownAtMs || 0) < 700) return;
       var url = refreshShareCard();
       if (url && elShareImg && elShareOverlay) {
         elShareImg.src = url;
         elShareOverlay.classList.remove('hidden');
+        elEndOverlay.inert = true;
+        if (elShareCloseBtn) elShareCloseBtn.focus();
       }
     });
   }
+  function closeShareCard() {
+    if (!elShareOverlay || elShareOverlay.classList.contains('hidden')) return;
+    elShareOverlay.classList.add('hidden');
+    elEndOverlay.inert = false;
+    if (elEndShareBtn) elEndShareBtn.focus();
+  }
   if (elShareCloseBtn && elShareOverlay) {
-    elShareCloseBtn.addEventListener('click', function () {
-      elShareOverlay.classList.add('hidden');
-    });
+    elShareCloseBtn.addEventListener('click', closeShareCard);
   }
   if (elShareOverlay) {
     elShareOverlay.addEventListener('click', function (e) {
-      if (e.target === elShareOverlay) elShareOverlay.classList.add('hidden');
+      if (e.target === elShareOverlay) closeShareCard();
     });
   }
 
@@ -37846,7 +37912,7 @@ window.__g03TowerBridge = {
     closeCodexPanel();
     closeCharDetailCard();
     closeLegacyPicker();
-    if (elShareOverlay) elShareOverlay.classList.add('hidden');
+    closeShareCard();
     if (elReviveOverlay) elReviveOverlay.classList.add('hidden');
     elDraftOverlay.classList.add('hidden');
     elEndOverlay.classList.add('hidden');
@@ -40345,6 +40411,7 @@ window.__g03TowerBridge = {
     setDrawerOpen(false);
     mapOv.inert = false;
     mapOv.classList.remove('art-map-closed');
+    if (window.__g03Hp) window.__g03Hp.applyGuarantees();
     window.__g03MapBridge.refreshView();
   };
   $('art-map-enter').addEventListener('click', function () {
@@ -40630,15 +40697,14 @@ window.__g03TowerBridge = {
     setInterval(function () { checkUnlock(); applyRules(); }, 800); applyRules();
   }
 
-  var RULES = ['涨潮淹没下层，精英可绕行','迷雾仅露出相邻两层，事件与休整漂移','宝藏诅咒，部分节点隐藏，先清精英守门者'];
-  var BOSS_HINTS = ['驮山翁怕集火', '万灯婆怕走位', '归潮王怕遗物齐全'];
+  var RULES = ['走过的下层会被潮水淹没。', '雾里只看清前两层。', '宝藏带诅咒，进潮眼还要赢 1 场精英。'];
   function curLayer(m) { var mm = /L(\d+)/.exec((m && m.currentNodeId) || 'L0'); return mm ? +mm[1] : 0; }
   function applyRules() {
     var b = bridge(); if (!b) return;
     var m = b.get(); if (!m) return;
     var cl = curLayer(m), ch = st.current;
     var rule = document.getElementById('chapter-rule');
-    var ruleText = RULES[ch - 1] + ' · ' + BOSS_HINTS[ch - 1];
+    var ruleText = '每个分岔层至少 2 个战斗或精英点，最多连走 2 层非战斗。本章赢满 5 场开潮眼。' + RULES[ch - 1];
     if (rule && rule.textContent !== ruleText) rule.textContent = ruleText;
     document.querySelectorAll('.trifork-node-btn').forEach(function (btn) {
       var layer = +(btn.dataset.layer || 0), type = btn.dataset.nodeType || '';
@@ -40657,21 +40723,6 @@ window.__g03TowerBridge = {
       }
     }
   }
-  document.addEventListener('click', function (ev) {
-    if (st.current !== 3) return;
-    var btn = ev.target.closest && ev.target.closest('.trifork-node-btn, #art-map-enter');
-    if (!btn) return;
-    var b = bridge(); var m = b && b.get(); if (!m) return;
-    var isEye = btn.dataset.nodeType === 'eye' || (btn.id === 'art-map-enter' &&
-      m.layers.some(function (row) {
-        return row.some(function (node) { return node.id === m.selectedNodeId && node.type === 'eye'; });
-      }));
-    if (!isEye) return;
-    var eliteCleared = (m.clearedNodeIds || []).some(function (id) {
-      return m.layers.flat().some(function (nd) { return nd.id === id && nd.type === 'elite'; });
-    });
-    if (!eliteCleared) { ev.stopPropagation(); ev.preventDefault(); toast('双Boss门：先击败一名精英守门者'); }
-  }, true);
   window.__g03Chapters = { CHAPTERS: CHAPTERS,
     state: function () { return JSON.parse(JSON.stringify(st)); },
     switchTo: switchTo, checkUnlock: checkUnlock, applyRules: applyRules };
@@ -40748,8 +40799,14 @@ window.__g03TowerBridge = {
   function restHealFrac() { var p = pressure();
     var base = Math.max(0.14, 0.30 - 0.03 * p.current);
     return p.curses.indexOf('slow_heal') >= 0 ? base / 2 : base; }
+  function restHealPct() { return Math.round(restHealFrac() * 1000) / 10; }
   function incomeMul() { var p = pressure();
     return (1 + 0.15 * p.current) * (1 + 0.15 * p.curses.length); }
+  function nodeIncome(type, secondNonCombat) {
+    var base = { combat: 18, elite: 45, eye: 120, treasure: 20, event: 15 }[type] || 0;
+    if (secondNonCombat) base = Math.round(base / 2);
+    return base ? Math.round(base * incomeMul()) : 0;
+  }
   function applyPressureKnobs() {
     var mb = mapBridge(); if (!mb) return;
     var p = pressure(), ch = chapter();
@@ -40766,6 +40823,7 @@ window.__g03TowerBridge = {
     var pool = RELICS.filter(function (r) { return owned.indexOf(r.id) < 0; });
     if (!pool.length) {
       ctx.s.frac = Math.min(1, ctx.s.frac + 0.20);
+      persist(ctx);
       var b = bridge(); if (b) b.addGems(60);
       toast(source + '：遗物已集齐，转化为回血20% + 60晶片');
       return null;
@@ -40781,7 +40839,7 @@ window.__g03TowerBridge = {
   // non-combat; old saves get uncleared layers rebalanced in place.
   function applyGuarantees() {
     var mb = mapBridge(); if (!mb) return;
-    var m = mb.get(); if (!m || m.stsV2 || !m.layers) return;
+    var m = mb.get(); if (!m || m.stsV3 || !m.layers) return;
     var L = m.layers;
     function conv(layerIdx, fromTypes, toType, featureName) {
       var row = L[layerIdx] || [];
@@ -40793,25 +40851,30 @@ window.__g03TowerBridge = {
       }
       return null;
     }
-    (L[1] || []).forEach(function (nd) { if (nd.type === 'elite' && !nd.cleared) { nd.type = 'combat'; nd.featureName = '堤岸首战'; } });
-    conv(5, ['event', 'rest', 'combat'], 'treasure', '沉船宝藏');
-    conv(9, ['event', 'combat'], 'rest', '潮眼前哨休整');
-    if (!conv(3, ['event', 'rest'], 'shop', '守夜人小铺')) conv(2, ['event', 'rest'], 'shop', '守夜人小铺');
-    if (!conv(7, ['event', 'rest'], 'shop', '守夜人小铺')) conv(8, ['event', 'rest'], 'shop', '守夜人小铺');
+    if (!m.stsV2) {
+      (L[1] || []).forEach(function (nd) { if (nd.type === 'elite' && !nd.cleared) { nd.type = 'combat'; nd.featureName = '堤岸首战'; } });
+      conv(5, ['event', 'rest', 'combat'], 'treasure', '沉船宝藏');
+      conv(9, ['event', 'combat'], 'rest', '潮眼前哨休整');
+      if (!conv(3, ['event', 'rest'], 'shop', '守夜人小铺')) conv(2, ['event', 'rest'], 'shop', '守夜人小铺');
+      if (!conv(7, ['event', 'rest'], 'shop', '守夜人小铺')) conv(8, ['event', 'rest'], 'shop', '守夜人小铺');
+    }
     // Quota rebalance: keep at most 1 uncleared non-combat per layer
     // (priority treasure > shop > rest > event), excess becomes combat.
     var NON = ['rest', 'event', 'treasure', 'shop'];
     var PRIO = { treasure: 0, shop: 1, rest: 2, event: 3 };
     for (var li = 1; li < L.length - 1; li++) {
-      var non = (L[li] || []).filter(function (nd) { return !nd.cleared && NON.indexOf(nd.type) >= 0; });
-      if (non.length <= 1) continue;
+      var row = L[li] || [];
+      if (row.some(function (nd) { return nd.cleared; })) continue;
+      var non = row.filter(function (nd) { return NON.indexOf(nd.type) >= 0; });
+      var slots = Math.min(1, Math.max(0, row.length - 2));
       non.sort(function (a, b) { return PRIO[a.type] - PRIO[b.type]; });
-      for (var ni = 1; ni < non.length; ni++) {
+      for (var ni = slots; ni < non.length; ni++) {
         non[ni].type = 'combat'; non[ni].featureName = '潮兽巡逻';
       }
     }
     m.stsV1 = true;
     m.stsV2 = true;
+    m.stsV3 = true;
     mb.set(m);
   }
 
@@ -40829,10 +40892,9 @@ window.__g03TowerBridge = {
     if (node.nextIds && node.nextIds.length) m.selectedNodeId = node.nextIds[0];
     mb.set(m);
     var ctx = slot(); ctx.s.clears++; ctx.s.started = true; persist(ctx);
-    var income = { rest: 0, treasure: 20, shop: 0, event: 15 }[node.type] || 0;
     // Route design: consecutive non-combat income decays (2nd in a row halved)
-    if (income && routeStats(m).consecNon >= 2) income = Math.round(income / 2);
-    if (income && bridge()) bridge().addGems(Math.round(income * incomeMul()));
+    var income = nodeIncome(node.type, routeStats(m).consecNon >= 2);
+    if (income && bridge()) bridge().addGems(income);
   }
   function selectedNode() {
     var mb = mapBridge(); if (!mb) return null;
@@ -40848,13 +40910,18 @@ window.__g03TowerBridge = {
   function routeStats(m) {
     var types = (m.trailEdges || []).map(function (e) { return e.type; })
       .filter(function (t) { return t && t !== 'camp' && t !== 'eye'; });
+    if (!types.length && m.clearedNodeIds && m.clearedNodeIds.length > 1) {
+      types = m.layers.flat().filter(function (nd) {
+        return nd.type !== 'camp' && nd.type !== 'eye' && m.clearedNodeIds.indexOf(nd.id) >= 0;
+      }).map(function (nd) { return nd.type; });
+    }
     var battles = types.filter(function (t) { return t === 'combat' || t === 'elite'; }).length;
     var consecNon = 0;
     for (var i = types.length - 1; i >= 0; i--) {
       if (types[i] === 'combat' || types[i] === 'elite') break;
       consecNon++;
     }
-    return { battles: battles, consecNon: consecNon, picks: types.length };
+    return { battles: battles, consecNon: consecNon, picks: types.length, hasElite: types.includes('elite') };
   }
   function routeGate(m) {
     if (!m || !m.layers) return { locked: false, battles: 0, quota: ROUTE_BATTLE_QUOTA, consecNon: 0 };
@@ -40863,29 +40930,48 @@ window.__g03TowerBridge = {
     var cur = /L(\d+)/.exec(m.currentNodeId || 'L0');
     var curLayer = cur ? +cur[1] : 0;
     var remainingInclNext = Math.max(0, branchLayers - curLayer);
-    // Old saves that already avoided past the quota stay completable.
-    var quota = Math.min(ROUTE_BATTLE_QUOTA, stats.battles + remainingInclNext);
+    var quota = ROUTE_BATTLE_QUOTA;
     var need = quota - stats.battles;
     var remainingAfterNext = Math.max(0, remainingInclNext - 1);
     var locked = false, reason = '';
     if (curLayer < branchLayers && stats.consecNon >= ROUTE_MAX_CONSEC_NON) {
       locked = true;
-      reason = '🌊避战涨潮：已连避 ' + stats.consecNon + ' 层，非战斗节点被淹没，先打一场退潮';
+      reason = '已连走 ' + stats.consecNon + ' 层非战斗，这层要打一场';
     } else if (curLayer < branchLayers && need > remainingAfterNext) {
       locked = true;
-      reason = '⚔潮眼战绩 ' + stats.battles + '/' + quota + '：再避战就凑不够，先打一场';
+      reason = '要赶在潮眼前赢满 ' + quota + ' 场，这层要打';
     }
-    return { locked: locked, reason: reason, battles: stats.battles, quota: quota, consecNon: stats.consecNon };
-  }
-  function applyRouteGateVisual() {
-    var mb = mapBridge(); if (!mb) return;
-    var m = mb.get(); if (!m) return;
-    var gate = routeGate(m);
-    document.querySelectorAll('.trifork-node-btn').forEach(function (btn) {
-      var isNon = MODAL_NODE_TYPES.indexOf(btn.dataset.nodeType) >= 0;
-      var selectable = btn.classList.contains('is-selectable');
-      btn.classList.toggle('route-submerged', !!(gate.locked && isNon && selectable));
+    var needsElite = chapter() === 3 && !stats.hasElite;
+    var eliteNext = needsElite && (m.layers[curLayer + 1] || []).some(function (nd) { return nd.type === 'elite'; });
+    var eliteLater = needsElite && m.layers.slice(curLayer + 2, -1).some(function (row) {
+      return row.some(function (nd) { return nd.type === 'elite'; });
     });
+    var resetReason = '';
+    if (need > remainingInclNext || (needsElite && !eliteNext && !eliteLater)) {
+      resetReason = '这条路线已凑不齐潮眼条件，点「重置潮汐图」重新选路。';
+    }
+    return { locked: locked, reason: reason, battles: stats.battles, quota: quota, consecNon: stats.consecNon,
+      mustElite: eliteNext && !eliteLater, eliteReason: '这是潮眼前最后的精英机会，这层要打精英', resetReason: resetReason };
+  }
+  function routeBlockReason(gate, node) {
+    if (gate.resetReason) return gate.resetReason;
+    if (gate.mustElite && node.type !== 'elite') return gate.eliteReason;
+    if (gate.locked && MODAL_NODE_TYPES.includes(node.type)) return gate.reason;
+    return '';
+  }
+  function nodeHint(node, gate) {
+    var income = nodeIncome(node.type, gate.consecNon === ROUTE_MAX_CONSEC_NON - 1 && MODAL_NODE_TYPES.includes(node.type));
+    switch (node.type) {
+      case 'combat': return '撑满 180 秒或击败 Boss，过关另得 ' + income + ' 晶石';
+      case 'elite': return '打更强的怪，过关另得 ' + income + ' 晶石与 1 件遗物（集齐后换回血与 60 晶石）';
+      case 'eye': return '最后一战，过关另得 ' + income + ' 晶石并通章';
+      case 'camp': return '本章起点，选上一层的亮点出发';
+      case 'rest': return '回血 ' + restHealPct() + '%、下场武器 +1 层或领药，三选一';
+      case 'event': return '从回血、冒险和卖货里选一个，走完另得 ' + income + ' 晶石';
+      case 'treasure': return '选遗物或回 25% 血，走完另得 ' + income + ' 晶石' + (chapter() === 3 ? '，拿遗物会掉 10% 血' : '');
+      case 'shop': return '花晶石买武器、遗物或补给，也能直接离开';
+      default: return '';
+    }
   }
 
   // ===== 模态选择 =====
@@ -40950,12 +41036,15 @@ window.__g03TowerBridge = {
   function openNodeModal(node) {
     if (node.cleared || MODAL_NODE_TYPES.indexOf(node.type) < 0) return false;
     var ctx = slot(), b = bridge();
+    var mb = mapBridge();
+    var m = mb && mb.get();
+    var income = nodeIncome(node.type, !!m && routeStats(m).consecNon === ROUTE_MAX_CONSEC_NON - 1);
     if (node.type === 'rest') {
-      showModal('休整 · 守夜篝火', hpText(ctx) + '\n只能选一个：回血，还是变强？', [
-        { label: '🔥 烤火回血 +' + Math.round(restHealFrac() * 100) + '%', sub: '血量继承下，活着才有下一关（潮压越高回得越少）', fn: function () {
+      showModal('休整 · 守夜篝火', hpText(ctx) + '\n回血、强化、领药，选一项再出发。', [
+        { label: '🔥 烤火回血 +' + restHealPct() + '%', sub: '回复这部分生命上限，潮压越高回得越少', fn: function () {
             ctx.s.frac = Math.min(1, ctx.s.frac + restHealFrac()); persist(ctx); advanceNode(node);
             toast('回血至 ' + Math.round(ctx.s.frac * 100) + '%'); renderChip(); } },
-        { label: '🔨 锻打强化', sub: '下一关随机一件武器 +1 层', fn: function () {
+        { label: '🔨 锻打强化', sub: '下场随机一件武器 +1 层，每场开局只生效一次', fn: function () {
             ctx.s.upgradePending++; persist(ctx); advanceNode(node);
             toast('已锻打，下一关武器强化生效'); renderChip(); } },
         { label: '看广告得回潮药剂', sub: '自愿观看 · 本章余 ' + Math.max(0, 2 - (ctx.s.adPotions || 0)) + ' 次 · 回血 25%',
@@ -40963,8 +41052,8 @@ window.__g03TowerBridge = {
       ]);
     } else if (node.type === 'treasure') {
       var cursed = chapter() === 3;
-      showModal('宝藏 · 沉船货舱', hpText(ctx) + (cursed ? '\n沉船墓场的宝藏带着潮咒：拿宝 -10% 血。' : '\n中层保底宝藏，守夜人的补给。'), [
-        { label: '🎁 打开货舱', sub: cursed ? '得一件潮汐遗物，血量 -10%' : '得一件潮汐遗物', fn: function () {
+      showModal('宝藏 · 沉船货舱', hpText(ctx) + '\n遗物或药品二选一，选完另得 ' + income + ' 晶石。', [
+        { label: '🎁 打开货舱', sub: cursed ? '得 1 件遗物，扣 10% 血，最低留 5%' : '得 1 件遗物', fn: function () {
             if (cursed) ctx.s.frac = Math.max(0.05, ctx.s.frac - 0.10);
             grantRelic(ctx, '宝藏'); persist(ctx); advanceNode(node); renderChip(); } },
         { label: '🩹 只取药品', sub: '回血 +25%，不拿遗物', fn: function () {
@@ -40972,7 +41061,7 @@ window.__g03TowerBridge = {
             toast('回血至 ' + Math.round(ctx.s.frac * 100) + '%'); renderChip(); } }
       ]);
     } else if (node.type === 'event') {
-      showModal('事件 · 潮汐异象', hpText(ctx) + '\n雾里漂来一只无主的浮箱，箱盖在自己敲。', [
+      showModal('事件 · 潮汐异象', hpText(ctx) + '\n处理浮箱，任选一项，选完另得 ' + income + ' 晶石。', [
         { label: '🛟 稳妥打捞', sub: '回血 +15%', fn: function () {
             ctx.s.frac = Math.min(1, ctx.s.frac + 0.15); persist(ctx); advanceNode(node); renderChip(); } },
         { label: '🎲 赌一把开箱', sub: '50% 得遗物 / 50% 被潮虫咬 -20% 血', fn: function () {
@@ -41008,15 +41097,15 @@ window.__g03TowerBridge = {
         label: w.name, disabled: gems < w.price,
         fn: buy(w.price, function () { ctx.s.pendingWeapons.push(w.id); }) } }); });
       pool.push(
-        { kind: 'relic', weight: 3, choice: { icon: 'relic', name: '潮汐遗物', price: P(110), sub: '被动改规则 · 本章有效',
+        { kind: 'relic', weight: 3, choice: { icon: 'relic', name: '潮汐遗物', price: P(110), sub: '后续各场开局生效，战败会清空',
           label: '潮汐遗物', disabled: gems < P(110), fn: buy(P(110), function () { grantRelic(ctx, '小铺'); }) } },
-        { kind: 'forge', weight: 2, choice: { icon: 'forge', name: '锻打强化', price: P(60), sub: '随机武器 +1 层',
+        { kind: 'forge', weight: 2, choice: { icon: 'forge', name: '锻打强化', price: P(60), sub: '下场随机武器 +1 层，每场开局只生效一次',
           label: '锻打强化', disabled: gems < P(60), fn: buy(P(60), function () { ctx.s.upgradePending++; }) } },
         { kind: 'heal', weight: 2, choice: { icon: 'heal', name: '烤鱼回血', price: P(40), sub: '血量 +30%',
           label: '烤鱼回血', disabled: gems < P(40), fn: buy(P(40), function () { ctx.s.frac = Math.min(1, ctx.s.frac + 0.30); }) } },
         { kind: 'potion', weight: 2, choice: { icon: 'potion', name: '回潮药剂', price: P(30), sub: '战斗内回血 25% · 现 ' + ctx.s.potions + ' 瓶',
           label: '回潮药剂', disabled: gems < P(30), fn: buy(P(30), function () { ctx.s.potions++; }) } },
-        { kind: 'cleanse', weight: 1.5, choice: { icon: 'cleanse', name: '净潮香', price: P(45), sub: '下一关诅咒失效',
+        { kind: 'cleanse', weight: 1.5, choice: { icon: 'cleanse', name: '净潮香', price: P(45), sub: '下场开局清除计分诅咒',
           label: '净潮香', disabled: gems < P(45), fn: buy(P(45), function () { ctx.s.cleanse = true; }) } },
         { kind: 'chest', weight: 1, choice: { icon: 'chest', name: '潮汐宝匣', price: P(150), sub: '遗物 + 回血 20%',
           label: '潮汐宝匣', disabled: gems < P(150),
@@ -41047,13 +41136,13 @@ window.__g03TowerBridge = {
         fn: function () { adPotion(); } });
       shopChoices.push({ icon: 'leave', name: '离开小铺', label: '离开小铺', wide: true,
         fn: function () { advanceNode(node); renderChip(); } });
-      showModal('商人 · 守夜人小铺', hpText(ctx) + '\n晶片 ' + gems + ' · 今日货架 4 件', shopChoices);
+      showModal('商人 · 守夜人小铺', hpText(ctx) + '\n晶石 ' + gems + ' · 本次上架 ' + picked.length + ' 件', shopChoices);
     }
     return true;
   }
 
   // ===== 血量继承：战斗开始注入 / 结束回收 =====
-  var lastPhase = '', appliedRun = -1, battleNodeType = '', battleChapter = 1;
+  var battleNodeType = '', battleChapter = 1;
   function onBattleStart() {
     var b = bridge(); if (!b) return;
     var ctx = slot(); battleChapter = ctx.ch;
@@ -41088,7 +41177,7 @@ window.__g03TowerBridge = {
     if (phase === 'won') {
       s.frac = Math.max(0.01, Math.min(1, snap.hp / Math.max(1, snap.maxHp)));
       s.started = true; s.clears++;
-      b.addGems(Math.round((battleNodeType === 'elite' ? 45 : (battleNodeType === 'eye' ? 120 : 18)) * incomeMul()));
+      b.addGems(nodeIncome(battleNodeType === 'elite' || battleNodeType === 'eye' ? battleNodeType : 'combat', false));
       a[battleChapter] = s; saveAll(a);
       if (battleNodeType === 'elite') {
         var ctx = { all: a, ch: battleChapter, s: s };
@@ -41114,8 +41203,8 @@ window.__g03TowerBridge = {
     var pct = Math.round(ctx.s.frac * 100);
     var chunks = ['❤血量 ' + pct + '%', '遗物 ' + ctx.s.relics.length + ' 件', '回血药剂 ' + ctx.s.potions + ' 瓶'];
     var mb = mapBridge(); var mm = mb && mb.get();
-    if (mm) { var g = routeGate(mm); chunks.push('⚔战绩 ' + g.battles + '/' + g.quota + '（打满才能进潮眼）'); }
-    if (ctx.s.upgradePending) chunks.push('有武器待锻打（去休整点升级）');
+    if (mm) { var g = routeGate(mm); chunks.push('⚔胜场 ' + g.battles + '/' + g.quota); }
+    if (ctx.s.upgradePending) chunks.push('下场武器 +1 层');
     var status = chunks.join(' · ');
     if (chip.dataset.status === status) return;
     chip.dataset.status = status;
@@ -41167,20 +41256,20 @@ window.__g03TowerBridge = {
         ev.stopPropagation();
         var p = pressure();
         showModal('潮压 = 难度档位（当前 ' + p.current + ' 档 / 已解锁 ' + p.unlocked + ' 档）',
-          '潮压就是整趟远征的难度开关：档位越高怪越难打，但晶石掉得越多。\n' +
-          '怎么涨：每通关一章，解锁 +1 档（最高 5 档）；解锁不会自动升档，要不要升由你点下面按钮决定。\n' +
-          '每升 1 档：怪密度 +7%、精英来得更勤、休整回血 -3%、商人涨价 10%；好处：晶石产出 +15%。\n' +
+          '潮压是主线路线的难度档位。档位越高，战斗越难，路线晶石越多。\n' +
+          '每首次通关一章解锁 1 档，三章可解锁 3 档。可用档位以「已解锁」为准。\n' +
+          '每档让普通战斗刷怪密度多 7%、精英点刷精英间隔短 2 秒（最短 18 秒）、休整回血少 3 个百分点、商品贵 10%、路线晶石多 15%。\n' +
           '你现在 ' + p.current + ' 档：怪密度 +' + (7 * p.current) + '%、晶石产出 ×' + incomeMul().toFixed(2) + '。' +
           (p.current >= 5 ? '已是最高档，怪最密、晶石最多。' : '') + '\n' +
           '怎么降：点「切换档位」会一档一档往上升，升到已解锁的最高档后再点一次，就回到 0 档（最简单）。太难随时降回来，不扣任何东西。\n' +
-          '下面三个「诅咒」是额外自选的麻烦，每开一个晶石再 +15%，新手不用开。', [
-          { label: '🌊 切换潮压档位（现在 ' + p.current + ' 档）', sub: p.unlocked ? ('点一次升 1 档，升满 ' + p.unlocked + ' 档后再点回到 0 档') : '还没解锁：通关任意一章后解锁 1 档', fn: function () {
-              p.current = p.unlocked ? (p.current + 1) % (p.unlocked + 1) : 0;
-              savePressure(p); applyPressureKnobs(); renderChip();
+          '额外麻烦开 1、2、3 个时，路线晶石再乘 1.15、1.30、1.45 倍。', [
+          { label: '🌊 切换潮压档位（现在 ' + p.current + ' 档）', sub: p.unlocked ? ('点一次升 1 档，升满 ' + p.unlocked + ' 档后再点回到 0 档') : '首次通关一章后可切换', disabled: !p.unlocked, fn: function () {
+              p.current = (p.current + 1) % (p.unlocked + 1);
+              savePressure(p); applyPressureKnobs(); mapBridge().refreshView(); renderChip();
               toast(p.current === 0 ? '潮压已降回 0 档（最简单）' : '潮压升到 ' + p.current + ' 档：更难，晶石更多'); } },
-          { label: (p.curses.indexOf('slow_heal') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·伤口难愈', sub: '休整回血减半，换晶石产出 +15%（再点一次关掉）', fn: function () { toggleCurse('slow_heal'); } },
-          { label: (p.curses.indexOf('greedy_shop') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·黑心商人', sub: '商人涨价 30%，换晶石产出 +15%（再点一次关掉）', fn: function () { toggleCurse('greedy_shop'); } },
-          { label: (p.curses.indexOf('elite_frenzy') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·精英狂潮', sub: '精英怪来得更勤，换晶石产出 +15%（再点一次关掉）', fn: function () { toggleCurse('elite_frenzy'); } }
+          { label: (p.curses.indexOf('slow_heal') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·伤口难愈', sub: '休整回血减半（再点一次关掉）', fn: function () { toggleCurse('slow_heal'); } },
+          { label: (p.curses.indexOf('greedy_shop') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·黑心商人', sub: '商品价格再乘 1.30（再点一次关掉）', fn: function () { toggleCurse('greedy_shop'); } },
+          { label: (p.curses.indexOf('elite_frenzy') >= 0 ? '☑ 已开' : '☐') + ' 额外麻烦·精英狂潮', sub: '精英间隔再短 6 秒（最短 18 秒）', fn: function () { toggleCurse('elite_frenzy'); } }
         ]);
       });
       status.appendChild(pchip);
@@ -41197,34 +41286,22 @@ window.__g03TowerBridge = {
       });
       document.querySelector('#action-cluster .combat-utility').appendChild(potion);
     }
-    // 路线门禁：锁定期间非战斗节点不可选/不可进（避战涨潮/战绩门槛）
     document.addEventListener('click', function (ev) {
-      var btn = ev.target.closest && ev.target.closest('.trifork-node-btn');
-      if (!btn || MODAL_NODE_TYPES.indexOf(btn.dataset.nodeType) < 0) return;
-      if (!btn.classList.contains('is-selectable')) return;
+      var btn = ev.target.closest && ev.target.closest('.trifork-node-btn, #art-map-enter');
+      if (!btn) return;
       var mb = mapBridge(); var m = mb && mb.get(); if (!m) return;
-      var gate = routeGate(m);
-      if (gate.locked) {
+      var entering = btn.id === 'art-map-enter';
+      var node = entering ? selectedNode() : (m.layers[+btn.dataset.layer] || []).find(function (nd) { return nd.id === btn.dataset.nodeId; });
+      if (!node || (!entering && !btn.classList.contains('is-selectable'))) return;
+      var reason = routeBlockReason(routeGate(m), node);
+      if (reason || (entering && MODAL_NODE_TYPES.includes(node.type) && !node.cleared)) {
         ev.stopPropagation(); ev.preventDefault();
-        toast(gate.reason);
-      }
-    }, true);
-    // 非战斗节点拦截进入键
-    document.addEventListener('click', function (ev) {
-      var enter = ev.target.closest && ev.target.closest('#art-map-enter');
-      if (!enter) return;
-      var node = selectedNode();
-      if (node && MODAL_NODE_TYPES.indexOf(node.type) >= 0 && !node.cleared) {
-        ev.stopPropagation(); ev.preventDefault();
-        var mb = mapBridge(); var m = mb && mb.get();
-        var gate = m && routeGate(m);
-        if (gate && gate.locked) { toast(gate.reason); return; }
-        openNodeModal(node);
+        if (reason) toast(reason);
+        else openNodeModal(node);
       }
     }, true);
     setInterval(function () {
       applyGuarantees();
-      applyRouteGateVisual();
       renderChip();
       var pc = document.getElementById('pressure-chip');
       if (pc) { var pp = pressure();
@@ -41232,9 +41309,10 @@ window.__g03TowerBridge = {
         pc.title = '潮压=难度档位，点开看说明和切换'; }
       var clearedCount = (window.__g03Chapters && window.__g03Chapters.state().cleared.length) || 0;
       var p2 = pressure();
-      if (clearedCount > p2.lastCleared) {
+      if (clearedCount > p2.unlocked) {
         p2.lastCleared = clearedCount;
-        if (p2.unlocked < 5) { p2.unlocked++; toast('通关解锁潮压 ' + p2.unlocked + ' 档：更难，晶石更多'); }
+        p2.unlocked = clearedCount;
+        toast('通关解锁潮压 ' + p2.unlocked + ' 档');
         savePressure(p2);
       }
       var b = bridge(); if (!b) return;
@@ -41247,13 +41325,6 @@ window.__g03TowerBridge = {
         var potionText = '药剂 ×' + ctx.s.potions;
         if (show && potion.textContent !== potionText) potion.textContent = potionText;
       }
-      if (snap.phase === 'playing' && lastPhase !== 'playing' && snap.time < 5 && appliedRun !== snap.runIndex * 100000 + Math.floor(snap.time)) {
-        appliedRun = snap.runIndex * 100000 + Math.floor(snap.time);
-        onBattleStart();
-      }
-      if ((snap.phase === 'won' || snap.phase === 'dead') && lastPhase === 'playing') onBattleEnd(snap.phase);
-      if (snap.phase !== 'draft') lastPhase = snap.phase;
-      else if (lastPhase !== 'playing') lastPhase = snap.phase;
     }, 450);
     renderChip();
   }
@@ -41272,7 +41343,8 @@ window.__g03TowerBridge = {
   }
   window.__g03Hp = { adPotion: adPotion, pressure: pressure, slot: slot, grantRelic: grantRelic, applyGuarantees: applyGuarantees,
     openNodeModal: openNodeModal, closeNodeModal: hideModal, selectedNode: selectedNode, RELICS: RELICS,
-    routeGate: routeGate, routeStats: routeStats };
+    onBattleStart: onBattleStart, onBattleEnd: onBattleEnd,
+    routeGate: routeGate, routeStats: routeStats, routeBlockReason: routeBlockReason, nodeHint: nodeHint, applyPressureKnobs: applyPressureKnobs };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
@@ -41604,23 +41676,12 @@ window.__g03TowerBridge = {
     return BOSS_WEAPONS.map(function(b){var e=w[b[0]]||{};return{id:b[0],name:b[1],got:!!e.got,shards:Number(e.shards)||0};});}
   function shard(wid,bizId){
     var id=bizId||('lt'+Date.now()+'_'+Math.floor(Math.random()*1e6));
-    if(S.pendingShards.some(function(x){return x.id===id;}))return '碎片已到账';
-    S.pendingShards.push({id:id,wid:wid});save();
-    // 直写profile即时到账，marker防下次加载early脚本重复发放；若被内存档覆盖，early脚本按pending补发
-    try{var p=profile();p.codex=p.codex||{};p.codex.weapons=p.codex.weapons||{};
-      var e=p.codex.weapons[wid]||(p.codex.weapons[wid]={got:false,picks:0,shards:0});
-      p._ltApplied=Array.isArray(p._ltApplied)?p._ltApplied:[];
-      var msg;
-      if(e.got){p.totalGems=(p.totalGems||0)+30;msg='已拥有该武器，碎片转为30晶石';}
-      else{e.shards=(Number(e.shards)||0)+1;
-        if(e.shards>=3){e.got=true;e.shards=0;p.codex.hasNew=true;msg='集齐3块碎片，合成整把专属武器！';}
-        else msg='碎片+1（'+e.shards+'/3）';}
-      p._ltApplied.push(id);
-      window.localStorage.setItem('g03_profile_v1',JSON.stringify(p));
-      return msg;
-    }catch(err){return '碎片已存入，重新打开游戏后到账';}
+    var pending=S.pendingShards.find(function(x){return x&&x.id===id;});
+    if(!pending){pending={id:id,wid:wid};S.pendingShards.push(pending);save();}
+    var b=window.__g03HpBridge;
+    return (b&&b.grantRewardShard(pending.wid,id))||'碎片将在存档可用时补发';
   }
-  var runEndCbs=[];var pendingMode='normal';var activeMode='normal';var settledThisShow=false;var buffAppliedRun=-1;
+  var runEndCbs=[];var towerStarting=false;var activeMode='normal';var settledThisShow=false;
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function isoWeekKey(d){d=d||new Date();var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));
     var day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);var y=t.getUTCFullYear();
@@ -41654,29 +41715,30 @@ window.__g03TowerBridge = {
     endBox:function(k){var root=subBox('end-summary-content',null,'lt-end');if(!root)return null;
       return subBox('lt-end',null,'lt-end-'+(k||'x'));},
     onRunEnd:function(fn){runEndCbs.push(fn);},
-    startTower:function(L){pendingMode='tower';activeMode='tower';settledThisShow=false;
+    startTower:function(L){towerStarting=true;
       if(window.__g03MapBridge)window.__g03MapBridge.params({
         combat:{densityMul:Math.min(2.80,+(1.66*(1+0.025*(L-1))).toFixed(3))},
         elite:{repeatEliteIntervalSec:Math.max(18,42-0.5*(L-1))}});
-      if(window.__g03)window.__g03.start();applyBuff();}
+      if(window.__g03)window.__g03.start();}
   };
   function applyBuff(){
     var c=S.collection;if(!c||!c.unlockedAt||!c.buffChoice)return;
-    var snap=window.__g03HpBridge&&window.__g03HpBridge.snap();if(!snap)return;
-    if(buffAppliedRun===snap.runIndex&&snap.time>2)return;buffAppliedRun=snap.runIndex;
     if((c.buffChoice==='light_frame'||c.buffChoice==='regen_armor')&&window.__g03HpBridge)
       window.__g03HpBridge.addBuff(c.buffChoice);
   }
   function restoreParams(){if(!window.__g03MapBridge)return;var ch=(H.chapters().current)||1;
     window.__g03MapBridge.params({combat:{densityMul:[1.38,1.52,1.66][ch-1]||1.38},
       elite:{repeatEliteIntervalSec:[42,38,32][ch-1]||42}});}
-  function bindMode(id,mode){var el=document.getElementById(id);
-    if(el)el.addEventListener('click',function(){pendingMode=mode;activeMode=mode;settledThisShow=false;restoreParams();setTimeout(applyBuff,300);},true);}
+  function startRun(mode,weekKey){
+    activeMode=towerStarting?'tower':mode;
+    towerStarting=false;
+    settledThisShow=false;
+    if(activeMode==='weekly')window.__g03LT_weekly.startRun(weekKey);
+    else if(activeMode==='normal'&&window.__g03Hp)window.__g03Hp.applyPressureKnobs();
+    else if(activeMode==='daily')restoreParams();
+    applyBuff();
+  }
   function init(){
-    bindMode('weekly-btn','weekly');bindMode('daily-btn','daily');bindMode('start-btn','normal');
-    var codexBtn=document.getElementById('start-codex-btn');
-    if(codexBtn)codexBtn.addEventListener('click',function(){
-      setTimeout(function(){if(window.__g03LT_collection)window.__g03LT_collection.render();},350);});
     ltTower(S,H);ltWeeklyDaily(S,H);ltCollection(S,H);ltStats(S,H);
     // 称号/外观展示
     setInterval(function(){
@@ -41693,24 +41755,25 @@ window.__g03TowerBridge = {
     setInterval(function(){
       var snap0=window.__g03HpBridge&&window.__g03HpBridge.snap();
       var ov=document.getElementById('end-overlay');
-      if(!ov||ov.classList.contains('hidden')){settledThisShow=false;return;}
+      if(!ov||ov.classList.contains('hidden'))return;
       if(window.getComputedStyle&&getComputedStyle(ov).display==='none')return;
       var snap=snap0;if(!snap)return;
       if(settledThisShow)return;settledThisShow=true;
       var panel=document.getElementById('end-panel');
       var won=!!(panel&&panel.classList.contains('end-win'));
       var st=window.__g03?window.__g03.state():{};
-      var score=(st.kills||0)*10+Math.floor(st.time||0)*5+(st.bossKilled?500:0)+(won?400:0);
+      var score=(st.kills||0)*10+Math.floor(st.time||0)*5+(won?400:0);
       var c=S.collection||{};
       if(c.unlockedAt&&c.buffChoice==='gems5'&&st.runGemsCollected)
         H.gems(Math.max(1,Math.round(st.runGemsCollected*0.05)));
       var result={won:won,score:score,kills:st.kills||0,time:st.time||0,
-        bossKilled:!!st.bossKilled,mode:activeMode};
+        bossKilled:!!(st.daily&&st.daily.bossKilled),mode:activeMode};
       runEndCbs.forEach(function(fn){try{fn(result);}catch(e){}});
       if(window.__g03LT_collection)window.__g03LT_collection.check();
-      pendingMode='normal';activeMode='normal';
+      var total=document.getElementById('res-total-gems');
+      if(total)total.textContent='档案总晶片：'+window.__g03HpBridge.snap().gems;
     },400);
-    window.__g03LT={state:function(){return JSON.parse(JSON.stringify(S));},H:H};
+    window.__g03LT={state:function(){return JSON.parse(JSON.stringify(S));},H:H,startRun:startRun,mode:function(){return activeMode;}};
   }
 function ltTower(S,H){
   S.tower=S.tower||{};
@@ -41763,11 +41826,11 @@ function ltTower(S,H){
     const card=document.createElement('div');
     card.setAttribute('style',boxStyle);
     if(!unlocked()){
-      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">通关全部三章，开启无限潮汐。</div>';
+      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">通关三章后可逐层挑战。每到 5 的倍数层首次通关领 10 晶石。</div>';
     }else{
       const n=t.nextFloor;
       const highest=t.highestCleared>0?'第'+t.highestCleared+'层':'还没通关';
-      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">一层三分钟，输了不掉层，可以重打。</div>'+
+      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">逐层挑战，守满 180 秒或打倒 Boss 就过一层。失败可重打当前层。每到 5 的倍数层首次通关，领 10 晶石。</div>'+
         '<div style="margin-top:8px">个人最高通关：'+highest+'｜下一层：第'+n+'层｜单局最高分：'+t.bestScore+'</div>'+
         '<div style="margin-top:6px">'+lastRunText()+'</div>'+
         '<div style="margin-top:6px">'+
@@ -41824,7 +41887,7 @@ function ltTower(S,H){
       const panel=document.createElement('div');
       panel.setAttribute('style',boxStyle);
       panel.innerHTML=result.won
-        ?'<strong>第'+floor+'层守住了！下一层敌人更多。</strong>'
+        ?'<strong>第'+floor+'层守住了！已解锁下一层。</strong>'
         :'<strong>第'+floor+'层没守住，层数不掉，可以再来一次。</strong>';
       panel.innerHTML+='<div style="margin-top:6px">'+comparisonText(floor,lastFloor)+'</div>'+
         '<div style="margin-top:6px">'+recordText+'</div>'+
@@ -41929,15 +41992,15 @@ function ltWeeklyDaily(S,H){
   var boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
   var esc=H.esc||function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var RULES=[
-    {id:'gun_week',name:'枪械支援周',family:'gun',fallback:'magnet_field',text:'开局送1把枪械；没有可用枪械时改送磁力场。敌人压力不额外增加。',tips:['拿赠送枪械，配合自己熟悉的输出硬打。','不必围绕赠送武器配装，沿用熟悉流派，边走边清怪守满180秒。']},
-    {id:'melee_week',name:'近战支援周',family:'melee',fallback:'armor_plate',text:'开局送1把近战武器；没有可用近战武器时改送装甲板。敌人压力不额外增加。',tips:['围绕赠送近战武器清理身边敌人。','近战只用来防身，主打自己熟悉的远程流派，拉开距离守满180秒。']},
-    {id:'build_week',name:'阵地支援周',family:'build',fallback:'regen_armor',text:'开局送1把建造类武器；没有可用建造武器时改送再生装甲。敌人压力不额外增加。',tips:['围绕建造类武器打阵地战，清掉靠近的敌人。','不强守一个位置，用熟悉的移动流派绕场，守满180秒。']},
-    {id:'footwork_week',name:'轻装走位周',buff:'light_frame',shield:30,text:'开局获得轻盈底盘和30点护盾，帮助走位和承受失误。敌人压力不额外增加。',tips:['利用轻盈底盘拉开距离，边走边打守满180秒。','用护盾兜底，沿用高输出流派，优先清掉拦路敌人。']},
-    {id:'hold_week',name:'稳守续航周',buff:'regen_armor',shield:30,text:'开局获得再生装甲和30点护盾，增加续航与容错。敌人压力不额外增加。',tips:['搭配近战或建造类玩法，清出一块安全区域。','把续航当作失误保险，继续用远程走位守满180秒。']},
-    {id:'clean_week',name:'净化整备周',cleanse:true,heal:0.25,shield:20,text:'开局清除已有诅咒、回复25%生命并获得20点护盾；满血或没有诅咒时，相应部分不会额外叠加收益。敌人压力不额外增加。',tips:['利用净化和护盾的容错，沿用自己熟悉的输出流派。','不依赖净化收益，保持距离、优先清路，守满180秒。']},
-    {id:'horde_week',name:'怪潮突围周',density:1.2,buff:'dash_gale',shield:30,text:'本局敌人密度提高20%；开局获得疾风冲刺增益和30点护盾，帮助突围。',tips:['用范围伤害或建造类玩法集中清怪，打出安全空间。','利用冲刺与护盾穿过缺口，不贪输出，绕场守满180秒。']}
+    {id:'gun_week',name:'枪械支援周',family:'gun',fallback:'magnet_field',text:'开局送 1 层枪械；缺少枪械时给磁吸场，拾取半径 ×1.5。',tips:['拿赠送枪械，配合自己熟悉的输出硬打。','不必围绕赠送武器配装，沿用熟悉流派，边走边清怪守满180秒。']},
+    {id:'melee_week',name:'近战支援周',family:'melee',fallback:'armor_plate',text:'开局送 1 层近战武器；缺少近战武器时给装甲板，生命上限 +25。',tips:['围绕赠送近战武器清理身边敌人。','近战只用来防身，主打自己熟悉的远程流派，拉开距离守满180秒。']},
+    {id:'build_week',name:'阵地支援周',family:'build',fallback:'regen_armor',text:'开局送 1 层建造武器；缺少建造武器时给再生装甲，生命上限 +15，每秒回 0.8 生命。',tips:['围绕建造类武器打阵地战，清掉靠近的敌人。','不强守一个位置，用熟悉的移动流派绕场，守满180秒。']},
+    {id:'footwork_week',name:'轻装走位周',buff:'light_frame',shield:30,text:'开局移速 +12%，得 30 点护盾。',tips:['利用轻盈底盘拉开距离，边走边打守满180秒。','用护盾兜底，沿用高输出流派，优先清掉拦路敌人。']},
+    {id:'hold_week',name:'稳守续航周',buff:'regen_armor',shield:30,text:'开局得 30 点护盾，生命上限 +15，每秒回 0.8 生命。',tips:['搭配近战或建造类玩法，清出一块安全区域。','把续航当作失误保险，继续用远程走位守满180秒。']},
+    {id:'clean_week',name:'净化整备周',cleanse:true,heal:0.25,shield:20,text:'开局清除计分诅咒，回复生命上限的 25%，得 20 点护盾。',tips:['利用净化和护盾的容错，沿用自己熟悉的输出流派。','不依赖净化收益，保持距离、优先清路，守满180秒。']},
+    {id:'horde_week',name:'怪潮突围周',density:1.2,buff:'dash_gale',shield:30,text:'普通战斗点刷怪密度 +20%；开局冲刺冷却 −25%，得 30 点护盾。',tips:['用范围伤害或建造类玩法集中清怪，打出安全空间。','利用冲刺与护盾穿过缺口，不贪输出，绕场守满180秒。']}
   ];
-  var launch=null,launchSerial=0;
+  var runWeek='';
   function weekOrdinal(wk){
     var s=String(wk).trim(),m,stamp,year,week,jan4,monday;
     m=/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(s);
@@ -41976,14 +42039,6 @@ function ltWeeklyDaily(S,H){
     if(dirty)H.save();
     return w;
   }
-  function weeklyButton(node){
-    if(node&&node.nodeType!==1)node=node.parentElement;
-    while(node&&node!==document){
-      if(node.id==='weekly-btn')return node;
-      node=node.parentElement;
-    }
-    return null;
-  }
   function applyOpening(rule){
     var hp=window.__g03HpBridge;
     if(!hp)return false;
@@ -42017,41 +42072,25 @@ function ltWeeklyDaily(S,H){
     }
     return true;
   }
-  // 周常记录不得因普通点击失效；应由实际开局/结束生命周期管理。
-  document.addEventListener('click',function(e){
-    var btn=weeklyButton(e.target);
-    if(!btn||btn.disabled||btn.getAttribute('aria-disabled')==='true')return;
-    if(launch)return;
-    var wk=H.weekKey(),rule=ruleForWeek(wk);
-    weekRecord(wk);
-    var ticket={serial:++launchSerial,wk:wk,applied:false,startedAt:Date.now()};
-    launch=ticket;
+  function startRun(wk){
+    runWeek=wk||H.weekKey();
+    var rule=ruleForWeek(runWeek);
+    weekRecord(runWeek);
     var map=window.__g03MapBridge;
-    if(map&&typeof map.params==='function'){
-      map.params({combat:{densityMul:rule.density||1}});
-    }else{
-      H.toast('周常敌人规则接口暂不可用，请返回后重试。');
-    }
-    setTimeout(function(){
-      if(launch!==ticket||launchSerial!==ticket.serial||ticket.applied)return;
-      ticket.applied=true;
-      try{
-        if(!applyOpening(rule))H.toast('周常开局增益接口暂不可用，请返回后重试。');
-      }catch(err){
-        H.toast('周常开局增益未完整生效，请返回后重试。');
-      }
-    },300);
-  });
+    if(map)map.params({combat:{densityMul:rule.density||1}});
+    applyOpening(rule);
+  }
   function render(){
     var wk=H.weekKey(),dk=H.dateKey(),w=weekRecord(wk),d=S.daily[dk]||(S.daily[dk]={challengeWon:false,bossWon:false,challengeClaimed:false,bossClaimed:false});
     var rule=ruleForWeek(wk);
     var state=!w.completed?'未完成':(S.claims['weekly:'+wk]?'已领取':'待领取');
-    var weekly='<div style="'+boxStyle+'"><b>本周打法：'+esc(rule.name)+'</b><br>本周规则：'+esc(rule.text)+'<br>解法一：'+esc(rule.tips[0])+'<br>解法二：'+esc(rule.tips[1])+'<br>开局赠送只在本局生效；约开局0.3秒发放一次，不改永久数值。<br>本周通关一局即可领奖，不用刷分、不要求使用指定流派，也不用分享。奖励二选一：自选1枚Boss武器碎片，或限定称号＋边框。<br>状态：'+state+'。每周一0点换一条规则并开启新一周领奖机会；同一周所有人规则相同。';
+    var weekly='<div style="'+boxStyle+'"><b>周常奖励 · '+esc(rule.name)+'</b><br>'+esc(rule.text)+'赠送在入场时发一次，只影响本局。<br>打法一 '+esc(rule.tips[0])+'<br>打法二 '+esc(rule.tips[1])+'<br>打本周挑战，守满 180 秒或打倒 Boss 可领一次奖励。自选 1 片未拥有武器的碎片，或收藏本周限定称号与边框。<br>状态 '+state+'。每周一 0 点刷新。';
     if(w.completed&&!S.claims['weekly:'+wk]){
       weekly+='<div style="margin-top:8px">选择本周奖励：<button data-lt-week="shard" style="margin:3px;padding:6px">自选1枚Boss武器碎片</button><button data-lt-week="title" style="margin:3px;padding:6px">限定称号＋边框</button></div>';
     }
+    if(w.rewardChoice==='title')weekly+='<br>已收藏「本周守望者·'+esc(wk)+'」称号和本周边框。';
     weekly+='</div>';
-    var daily='<div style="'+boxStyle+'"><b>每日挑战首胜15晶石；每日Boss首胜再拿1片武器碎片。</b><br>今日挑战：'+(d.challengeClaimed?'已领取':'未领取')+'；每日Boss：'+(d.bossClaimed?'已领取':'未领取')+'。每天0点重置。</div>';
+    var daily='<div style="'+boxStyle+'"><b>每日奖励</b><br>在每日挑战首胜得 15 晶石，首杀 Boss 再随机得 1 片未拥有武器的碎片。武器都已集齐时换 30 晶石。<br>今日首胜 '+(d.challengeClaimed?'已领取':'未领取')+' · 今日首杀 '+(d.bossClaimed?'已领取':'未领取')+'。每天 0 点刷新。</div>';
     var target=H.homeBox&&H.homeBox('weekly');
     if(target){target.innerHTML=weekly+daily;Array.prototype.forEach.call(target.querySelectorAll('[data-lt-week]'),function(btn){btn.onclick=function(){claimWeekly(btn.getAttribute('data-lt-week'));};});}
   }
@@ -42072,7 +42111,7 @@ function ltWeeklyDaily(S,H){
   function finishWeekly(choice,wid){
     var wk=H.weekKey(),key='weekly:'+wk,w=S.weekly[wk];
     if(!w||!w.completed||S.claims[key])return;
-    if(choice==='shard'){S.claims[key]=true;H.save();H.shard(wid,'weekly:'+wk);w.rewardChoice='shard';H.toast('本周Boss武器碎片已到账。');}
+    if(choice==='shard'){S.claims[key]=true;H.save();H.toast(H.shard(wid,'weekly:'+wk));w.rewardChoice='shard';}
     else{S.titles=S.titles||[];var title='本周守望者·'+wk;if(S.titles.indexOf(title)<0)S.titles.push(title);S.frame=wk;w.rewardChoice='title';H.toast('限定称号和边框已到账。');}
     S.claims[key]=true;w.claimedAt=Date.now();H.save();render();
   }
@@ -42081,9 +42120,6 @@ function ltWeeklyDaily(S,H){
     target.innerHTML='<div style="'+boxStyle+'">'+lines.map(esc).join('<br>')+'</div>';
   }
   H.onRunEnd(function(result){
-    var runWeek=launch&&launch.wk;
-    launchSerial++;
-    launch=null;
     var lines=[],wk=result.mode==='weekly'&&runWeek?runWeek:H.weekKey(),dk=H.dateKey(),score=Number(result.score)||0;
     if(result.mode==='weekly'&&result.won){
       var w=weekRecord(wk);
@@ -42107,7 +42143,7 @@ function ltWeeklyDaily(S,H){
     render();
   });
   render();
-  window.__g03LT_weekly={render:render,ruleForWeek:ruleForWeek,RULES:RULES};
+  window.__g03LT_weekly={render:render,ruleForWeek:ruleForWeek,RULES:RULES,startRun:startRun};
 }
 function ltWeeklyDaily_OLD_UNUSED(S,H){
   S.claims=S.claims||{};
@@ -42413,9 +42449,9 @@ function ltCollection(S, H) {
     var missing = weapons.filter(function (w) { return !w.got; });
     var unlocked = !!C.unlockedAt;
     var options = [
-      ["light_frame", "+5%移速"],
-      ["regen_armor", "+10生命上限"],
-      ["gems5", "结算晶石+5%"]
+      ["light_frame", "移速 +12%"],
+      ["regen_armor", "生命上限 +15，每秒回 0.8 生命"],
+      ["gems5", "按本局吃到的晶石额外给 5%（有吃到则至少 1）"]
     ];
 
     box.style.cssText = "background:#16283f;border:2px solid " +
@@ -42431,13 +42467,12 @@ function ltCollection(S, H) {
           }).join("、")
         : "无，六把武器已集齐！") +
       '</div>' +
-      '<div style="margin-top:8px;"><b>集齐奖励预告：</b>称号“六兽归心”＋隐藏外观“潮汐守望者”（只换样子不加战力）＋开局弱增益三选一。</div>' +
       '<div style="margin-top:10px;">' +
       '<button data-ltc="title" ' + (unlocked ? "" : "disabled") + ' style="margin:3px;padding:6px 9px;border-radius:8px;">' +
       (C.titleOn ? "关闭称号" : "开启称号") + '</button>' +
       '<button data-ltc="form" ' + (unlocked ? "" : "disabled") + ' style="margin:3px;padding:6px 9px;border-radius:8px;">' +
       (C.formOn ? "关闭隐藏外观" : "开启隐藏外观") + '</button></div>' +
-      '<div style="margin-top:8px;"><b>开局增益三选一：</b>+5%移速；+10生命上限；结算晶石+5%。</div>' +
+      '<div style="margin-top:8px;"><b>加成三选一</b></div>' +
       '<div>' + options.map(function (o) {
         var selected = C.buffChoice === o[0];
         return '<button data-buff="' + o[0] + '" ' + (unlocked ? "" : "disabled") +
@@ -42446,7 +42481,7 @@ function ltCollection(S, H) {
           (selected ? "已选：" : "选择：") + o[1] + '</button>';
       }).join("") + '</div>' +
       (!unlocked ? '<div style="margin-top:6px;">集齐六把才能启用称号、外观和增益；还差 ' + (6 - n) + ' 把。</div>' :
-        '<div style="margin-top:6px;">奖励已永久解锁，可随时切换；增益开局生效。</div>');
+        '<div style="margin-top:6px;">选好后下局生效。移速和再生在开局生效，晶石在结算时补发。</div>');
 
     if (!box.__ltCollectionBound) {
       box.__ltCollectionBound = true;
@@ -42482,914 +42517,6 @@ function ltCollection(S, H) {
   else init();
 })();
 
-</script>
-<script id="tower-rework-20261218">
-(() => {
-  'use strict';
-  if (window.__g03TowerRework) return;
-  const ORDER = ['flood','gale','shield','poison','elite','rock','charge','echo'];
-  const NEED = [0,5,15,20,25,30,30,30];
-  const NAMES = ['涨潮淹区','疾风怪群','护盾怪','毒雾缩圈','精英潮','裂地追击','结伴冲锋','回声猎手'];
-  const DESC = [
-    '每40秒涨潮12秒，四边15%区域内每秒掉2血。',
-    '每30秒起风8秒，期间新出现的敌人速度提高25%。',
-    '每10秒一波，额外出现1只青环护盾怪；首波在10秒。',
-    '每50秒出现半径90毒区，持续10秒，圈内每秒掉5血。',
-    '每45秒在场地边缘额外出现1只精英怪。',
-    '每25秒在普通怪脚下预警1.5秒；半径70内敌人受20伤、玩家受20伤。',
-    '每35秒选3只普通怪，加速40%持续4秒，橙色标记。',
-    '每45秒出现1只回声冲锋怪；直线预警2秒后突进，线旁36内受15伤。'
-  ];
-  const BOSSES = [
-    ['colossus','虚空巨像','每12秒预警1.5秒，半径110余震：玩家受10伤，敌人受20伤。'],
-    ['loom_spider','织隙蛛','每14秒铺一块半径80丝区，持续4秒，圈内每秒掉3血，绕开单块丝区。'],
-    ['furnace_snail','锁炉螺','每14秒预警1.8秒，半径100至140火环造成12伤；背后±60度安全。'],
-    ['step_owl','听步鸮','每12秒锁定脚下半径60，预警1.5秒后圈内受15伤。'],
-    ['shade_lizard','照壁蜥','每14秒预警1.8秒，半径150内纵向前后受12伤，站左右侧面安全。'],
-    ['wind_antelope','折风羚','每12秒直线预警1.5秒，宽44，线上受15伤，随后前冲120。']
-  ];
-  const GIFTS = {
-    5:'疾风怪群 · 称号「初涉浪头」',
-    10:'首个Boss变体 · 挑战记录',
-    15:'护盾怪 · 称号「破潮者」',
-    20:'毒雾缩圈 · 潮纹头像框',
-    25:'精英潮',
-    30:'裂地追击／结伴冲锋／回声猎手 · 称号「深潮行者」',
-    50:'称号「潮汐征服者」 · 征服者头像框 · 最高层展示'
-  };
-  const KEY = 'g03_tower_rework_v1', TAU = Math.PI * 2;
-  let save = {unlocks:{},titles:[]};
-  try {
-    const x = JSON.parse(localStorage.getItem(KEY) || '{}');
-    save.unlocks = x.unlocks && typeof x.unlocks === 'object' ? x.unlocks : {};
-    save.titles = Array.isArray(x.titles) ? x.titles : [];
-  } catch (_) {}
-  let floor = 0, highest = 0, rule = 'flood', boss = null, entered = false;
-  let last = 0, prevPhase = '', running = false, settled = false, serial = 0;
-  let seen = new Set(), shields = new Set(), boosts = new Map(), pending = [], zones = [];
-  let due = 0, damage = 0, bossRef = null, bossDue = 0, toastUntil = Infinity;
-  let canvas = null, ctx = null, homeText = '', hooked = null, endLine = '';
-  let ids = new WeakMap(), uid = 0;
-  const B = () => window.__g03TowerBridge;
-  const G = () => window.__g03;
-  const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
-  const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
-  const eid = e => {
-    if (e.id != null) return 'i:' + e.id;
-    if (!ids.has(e)) ids.set(e, ++uid);
-    return 'w:' + ids.get(e);
-  };
-  function lt() {
-    try {
-      const x = window.__g03LT && window.__g03LT.state();
-      if (x && x.tower) return x.tower;
-    } catch (_) {}
-    try { return (JSON.parse(localStorage.getItem('g03_longterm_v1') || '{}').tower || {}); }
-    catch (_) { return {}; }
-  }
-  function ruleForFloor(f,h) {
-    f = Math.max(1,Math.floor(+f || 1));
-    h = h == null ? (+lt().highestCleared || 0) : (+h || 0);
-    if (f % 10 === 0) return ruleForFloor(f-1,h);
-    let i = Math.floor((f-1)/5) % 8;
-    while (i > 0 && NEED[i] > h) i--;
-    return ORDER[i];
-  }
-  function bossForFloor(f) {
-    f = Math.floor(+f || 0);
-    if (f < 10 || f % 10) return null;
-    const k = f/10-1, a = BOSSES[k%6];
-    return {id:a[0],name:a[1],mul:Math.min(1.6,+(1.15+.05*(k%6)+.05*Math.floor(k/6)).toFixed(2)),mech:a[2]};
-  }
-  function toast(s,t) {
-    const e = document.getElementById('chapter-toast');
-    if (!e) return;
-    e.textContent = s;
-    e.classList.add('show');
-    toastUntil = Number.isFinite(t) ? t+8 : Infinity;
-  }
-  function enemies() {
-    try { return B() ? B().enemies() || [] : []; } catch (_) { return []; }
-  }
-  function normal(e) { return e.type !== 'boss' && e.type !== 'elite' && !e.bossId; }
-  function edge() {
-    const k = Math.floor(Math.random()*4);
-    return k === 0 ? {x:12,y:Math.random()*936+12} :
-      k === 1 ? {x:528,y:Math.random()*936+12} :
-      k === 2 ? {x:Math.random()*516+12,y:12} : {x:Math.random()*516+12,y:948};
-  }
-  function spawn(type) {
-    const p = edge(), before = new Set(enemies().map(eid));
-    const r = B().spawn(type,p.x,p.y);
-    return enemies().find(e => !before.has(eid(e))) ||
-      (r && typeof r === 'object' && r.hp > 0 ? r : null);
-  }
-  function hurt(n) { if (n > 0) B().hurtPlayer(n); }
-  function hitArea(x,y,r,n) {
-    enemies().slice().forEach(e => {
-      if (Math.hypot(e.x-x,e.y-y) > r) return;
-      const i = enemies().indexOf(e);
-      if (i >= 0) B().damageIdx(i,n);
-    });
-  }
-  function segmentDistance(p,a,b) {
-    const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy;
-    const q=d ? clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/d,0,1) : 0;
-    return Math.hypot(p.x-a.x-q*dx,p.y-a.y-q*dy);
-  }
-  function restore() {
-    boosts.forEach(v => { if (v.e.hp > 0) v.e.speed=v.speed; });
-    boosts.clear();
-  }
-  function prepare(f) {
-    restore();
-    floor = f;
-    highest = +lt().highestCleared || 0;
-    rule = ruleForFloor(f,highest);
-    boss = bossForFloor(f);
-    entered = false; running = false; settled = false; endLine = '';
-    last = 0; due = 0; damage = 0; bossRef = null; bossDue = 0;
-    seen = new Set(); shields = new Set(); pending = []; zones = [];
-    ids = new WeakMap(); uid = 0; serial++;
-    if (boss && B()) B().setBossId(boss.id);
-  }
-  function home() {
-    const host=document.getElementById('lt-home');
-    if (!host) return;
-    let node=document.getElementById('tw-home');
-    if (!node) {
-      node=document.createElement('div'); node.id='tw-home';
-      node.style.cssText='white-space:pre-line;padding:10px 0;line-height:1.65';
-    }
-    if (node.parentNode !== host) host.appendChild(node);
-    const t=lt(), h=+t.highestCleared||0, f=+t.activeFloor||+t.nextFloor||h+1;
-    const r=ORDER.indexOf(ruleForFloor(f,h)), bf=Math.ceil(f/10)*10, b=bossForFloor(bf);
-    const count=NEED.filter(n=>n<=h).length;
-    const milestone=Object.keys(GIFTS).map(Number).find(n=>h<n);
-    const progress=milestone ? `里程碑 ${h}/${milestone}：${GIFTS[milestone]}` : '全部里程碑已达成';
-    const text=`第${f}层 · ${NAMES[r]}\n${DESC[r]}\n下一Boss：第${bf}层 ${b.name}（生命×${b.mul.toFixed(2)}）\n已解锁规则 ${count}/8\n${progress}`+
-      (save.unlocks[50] ? `\n最高通关：${h}层` : '');
-    if (text!==homeText || node.textContent!==text) node.textContent=homeText=text;
-  }
-  function finish(phase) {
-    if (settled || !floor) return;
-    settled=true; running=false; restore();
-    pending=[]; zones=[];
-    if (phase !== 'won') return;
-    let s=`爬塔第${floor}层通关 · ${NAMES[ORDER.indexOf(rule)]}`;
-    if (boss) s+=` · ${boss.name}（生命×${boss.mul.toFixed(2)}）`;
-    if (GIFTS[floor] && !save.unlocks[floor]) {
-      save.unlocks[floor]=true;
-      const title={5:'初涉浪头',15:'破潮者',30:'深潮行者',50:'潮汐征服者'}[floor];
-      if (title && !save.titles.includes(title)) save.titles.push(title);
-      try { localStorage.setItem(KEY,JSON.stringify(save)); } catch (_) {}
-      s+=` · 首通解锁：${GIFTS[floor]}`;
-      toast(`第${floor}层首通！${GIFTS[floor]}`);
-    }
-    endLine=s;
-  }
-  function renderEnd() {
-    if (!endLine) return;
-    const host=document.getElementById('end-summary-content');
-    if (!host) return;
-    let e=document.getElementById('tw-end');
-    if (!e) { e=document.createElement('div'); e.id='tw-end'; }
-    if (e.parentNode!==host) host.appendChild(e);
-    e.style.cssText='padding:8px 0;color:#91e7ee;line-height:1.6';
-    e.textContent=endLine;
-  }
-  function enter(t) {
-    entered=true; running=true; last=t;
-    due=0; seen=new Set(enemies().map(eid));
-    const i=ORDER.indexOf(rule);
-    let s=`第${floor}层 · ${NAMES[i]}：${DESC[i]}`;
-    if (floor%10===9) {
-      const b=bossForFloor(floor+1);
-      s+=`\n下一层 ${b.name}：${b.mech}`;
-    }
-    toast(s,t);
-  }
-  const periods={flood:40,gale:30,shield:10,poison:50,elite:45,rock:25,charge:35,echo:45};
-  function event(t,p,es) {
-    if (rule==='shield') { const e=spawn('shieldbearer'); if(e) shields.add(eid(e)); }
-    if (rule==='elite') spawn('elite');
-    if (rule==='poison') {
-      let q={x:90,y:90}, tries=0;
-      do { q={x:90+Math.random()*360,y:90+Math.random()*780}; }
-      while (dist(q,p)<120 && ++tries<40);
-      if (dist(q,p)<120) {
-        q=[{x:90,y:90},{x:450,y:90},{x:90,y:870},{x:450,y:870}]
-          .sort((a,b)=>dist(b,p)-dist(a,p))[0];
-      }
-      zones.push({kind:'poison',...q,r:90,start:t,end:t+10,dps:5});
-    }
-    if (rule==='rock') {
-      const a=es.filter(normal), e=a[Math.floor(Math.random()*a.length)];
-      if(e) pending.push({kind:'rock',x:e.x,y:e.y,r:70,start:t,end:t+1.5});
-    }
-    if (rule==='charge') {
-      const a=es.filter(e=>normal(e)&&!boosts.has(eid(e)));
-      for(let n=0;n<3&&a.length;n++) {
-        const e=a.splice(Math.floor(Math.random()*a.length),1)[0];
-        boosts.set(eid(e),{e,speed:e.speed,end:t+4}); e.speed*=1.4;
-      }
-    }
-    if (rule==='echo') {
-      const e=spawn('charger');
-      if(e) {
-        const a={x:e.x,y:e.y}, dx=p.x-a.x,dy=p.y-a.y,d=Math.hypot(dx,dy)||1;
-        pending.push({kind:'echo',e,a,b:{x:p.x,y:p.y},
-          target:{x:p.x+dx/d*60,y:p.y+dy/d*60},start:t,end:t+2});
-      }
-    }
-  }
-  function bossTick(t,p,es) {
-    if(!boss) return;
-    if(!bossRef) {
-      const e=es.find(e=>e.type==='boss'||e.bossId===boss.id);
-      if(!e) return;
-      bossRef=e;
-      e.maxHp=Math.round(e.maxHp*boss.mul); e.hp=e.maxHp; if(e.shardInitMaxHp)e.shardInitMaxHp=e.maxHp;
-      bossDue=t+(boss.id==='colossus'||boss.id==='step_owl'||boss.id==='wind_antelope'?12:14);
-      toast(`${boss.name} · 生命×${boss.mul.toFixed(2)}\n${boss.mech}`,t);
-    }
-    if(bossRef.hp<=0 || !es.includes(bossRef) || t<bossDue) return;
-    const e=bossRef,k=boss.id, dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
-    bossDue=t+(k==='colossus'||k==='step_owl'||k==='wind_antelope'?12:14);
-    if(k==='loom_spider') {
-      zones.push({kind:'web',x:(p.x+e.x)/2,y:(p.y+e.y)/2,r:80,start:t,end:t+4,dps:3});
-      return;
-    }
-    const a={x:e.x,y:e.y}, b={x:p.x,y:p.y};
-    if(k==='colossus') pending.push({kind:k,...a,r:110,start:t,end:t+1.5});
-    if(k==='step_owl') pending.push({kind:k,...b,r:60,start:t,end:t+1.5});
-    if(k==='furnace_snail') pending.push({kind:k,...a,angle:Math.atan2(dy,dx),start:t,end:t+1.8});
-    if(k==='shade_lizard') pending.push({kind:k,...a,r:150,start:t,end:t+1.8});
-    if(k==='wind_antelope') {
-      const reach=Math.hypot(540,960);
-      pending.push({kind:k,e,a,b:{x:a.x+dx/d*reach,y:a.y+dy/d*reach},
-        target:{x:a.x+dx/d*120,y:a.y+dy/d*120},start:t,end:t+1.5});
-    }
-  }
-  function resolve(q,p) {
-    const k=q.kind;
-    if(k==='rock'||k==='colossus') {
-      hitArea(q.x,q.y,q.r,20);
-      if(dist(p,q)<=q.r) hurt(k==='rock'?20:10);
-    } else if(k==='step_owl') {
-      if(dist(p,q)<=q.r) hurt(15);
-    } else if(k==='furnace_snail') {
-      const d=dist(p,q), a=Math.atan2(p.y-q.y,p.x-q.x);
-      const delta=Math.atan2(Math.sin(a-q.angle-Math.PI),Math.cos(a-q.angle-Math.PI));
-      if(d>=100&&d<=140&&Math.abs(delta)>Math.PI/3) hurt(12);
-    } else if(k==='shade_lizard') {
-      if(dist(p,q)<150&&Math.abs(p.y-q.y)>=Math.abs(p.x-q.x)) hurt(12);
-    } else if(k==='echo'||k==='wind_antelope') {
-      if(!q.e || q.e.hp<=0 || !enemies().includes(q.e)) return;
-      const end=k==='echo'?q.target:q.b;
-      if(segmentDistance(p,q.a,end)<(k==='echo'?36:22)) hurt(15);
-      q.e.x=clamp(q.target.x, q.e.radius||0,540-(q.e.radius||0));
-      q.e.y=clamp(q.target.y, q.e.radius||0,960-(q.e.radius||0));
-    }
-  }
-  function tick(t) {
-    const p=B().player(), es=enemies(), dt=Math.max(0,t-last), from=last;
-    last=t;
-    const period=periods[rule], index=Math.floor(t/period);
-    if(index>due) {
-      due=index;
-      event(t,p,es);
-    }
-    const flood=rule==='flood'&&t>=40&&t%40<12;
-    let amount=0;
-    if(rule==='flood'&&(p.x<81||p.x>459||p.y<144||p.y>816)) {
-      const integral=x=>{
-        if(x<40) return 0;
-        const y=x-40;
-        return Math.floor(y/40)*12+Math.min(12,y%40);
-      };
-      amount+=2*(integral(t)-integral(from));
-    }
-    es.forEach(e=>{
-      const id=eid(e);
-      if(!seen.has(id)) {
-        seen.add(id);
-        if(rule==='gale'&&t>=30&&t%30<8) e.speed*=1.25;
-      }
-    });
-    boosts.forEach((v,id)=>{
-      if(t>=v.end||v.e.hp<=0) {
-        if(v.e.hp>0) v.e.speed=v.speed;
-        boosts.delete(id);
-      }
-    });
-    zones.forEach(z=>{
-      if(dist(p,z)<=z.r) amount+=z.dps*Math.max(0,Math.min(t,z.end)-Math.max(from,z.start));
-    });
-    damage+=amount;
-    const n=Math.floor(damage+1e-8);
-    if(n) { damage-=n; hurt(n); }
-    zones=zones.filter(z=>t<z.end);
-    bossTick(t,p,enemies());
-    const ready=pending.filter(q=>t>=q.end);
-    pending=pending.filter(q=>t<q.end);
-    ready.forEach(q=>resolve(q,B().player()));
-    if(t>=toastUntil) {
-      const e=document.getElementById('chapter-toast');
-      if(e) e.classList.remove('show');
-      toastUntil=Infinity;
-    }
-    draw(t,flood);
-  }
-  function overlay() {
-    const base=document.getElementById('game-canvas');
-    if(!base) return false;
-    if(!canvas) {
-      canvas=document.createElement('canvas'); canvas.id='tw-overlay';
-      canvas.setAttribute('aria-hidden','true');
-      canvas.style.cssText='position:absolute;pointer-events:none;z-index:20';
-      document.body.appendChild(canvas); ctx=canvas.getContext('2d');
-    }
-    if(!ctx) return false;
-    const r=base.getBoundingClientRect(), d=window.devicePixelRatio||1;
-    canvas.style.left=(r.left+window.scrollX)+'px';
-    canvas.style.top=(r.top+window.scrollY)+'px';
-    canvas.style.width=r.width+'px'; canvas.style.height=r.height+'px';
-    const w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));
-    if(canvas.width!==w||canvas.height!==h) { canvas.width=w;canvas.height=h; }
-    ctx.setTransform(w/540,0,0,h/960,0,0);
-    ctx.clearRect(0,0,540,960);
-    canvas.style.display='block';
-    return true;
-  }
-  function circle(x,y,r,color,fill) {
-    ctx.beginPath();ctx.arc(x,y,r,0,TAU);
-    if(fill) {ctx.fillStyle=fill;ctx.fill();}
-    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
-  }
-  function line(a,b,width,color) {
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
-    ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
-  }
-  function wedge(x,y,r,a,b,color) {
-    ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,r,a,b);ctx.closePath();
-    ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
-  }
-  function draw(t,flood) {
-    if(!overlay()) return;
-    if(flood) {
-      ctx.fillStyle='rgba(35,137,255,.25)';
-      ctx.fillRect(0,0,540,144);ctx.fillRect(0,816,540,144);
-      ctx.fillRect(0,144,81,672);ctx.fillRect(459,144,81,672);
-    }
-    if(rule==='gale'&&t>=30&&t%30<8) {
-      ctx.strokeStyle='rgba(150,230,255,.45)';ctx.lineWidth=2;
-      for(let y=70;y<960;y+=110) {
-        ctx.beginPath();ctx.moveTo(15,y);ctx.lineTo(75,y-20);ctx.stroke();
-      }
-    }
-    enemies().forEach(e=>{
-      if(shields.has(eid(e))) circle(e.x,e.y,(e.radius||18)+7,'#53f5ff');
-      if(boosts.has(eid(e))) circle(e.x,e.y,(e.radius||18)+6,'#ffa239');
-    });
-    zones.forEach(z=>{
-      const web=z.kind==='web', c=web?'#e7f7ff':'#83f46b';
-      circle(z.x,z.y,z.r,c,web?'rgba(220,240,255,.13)':'rgba(70,220,70,.18)');
-      ctx.beginPath();ctx.arc(z.x,z.y,z.r+5,-Math.PI/2,-Math.PI/2+TAU*(z.end-t)/(z.end-z.start));
-      ctx.strokeStyle=c;ctx.lineWidth=4;ctx.stroke();
-      if(web) {
-        for(let i=0;i<8;i++) {
-          const a=i*TAU/8;
-          line(z,{x:z.x+Math.cos(a)*z.r,y:z.y+Math.sin(a)*z.r},1,'rgba(240,250,255,.55)');
-        }
-        circle(z.x,z.y,40,'rgba(240,250,255,.5)');
-      }
-    });
-    pending.forEach(q=>{
-      const k=q.kind, ratio=clamp((t-q.start)/(q.end-q.start),0,1);
-      const fill=`rgba(255,60,55,${.10+.18*ratio})`;
-      if(k==='echo'||k==='wind_antelope') {
-        line(q.a,k==='echo'?q.target:q.b,k==='echo'?72:44,'rgba(255,100,45,.22)');
-        line(q.a,k==='echo'?q.target:q.b,3,'#ffb35a');
-      } else if(k==='furnace_snail') {
-        ctx.beginPath();
-        ctx.arc(q.x,q.y,140,0,TAU);ctx.arc(q.x,q.y,100,0,TAU,true);
-        ctx.fillStyle=fill;ctx.fill('evenodd');
-        circle(q.x,q.y,100,'#ff9751');circle(q.x,q.y,140,'#ff9751');
-        wedge(q.x,q.y,142,q.angle+Math.PI-Math.PI/3,q.angle+Math.PI+Math.PI/3,'rgba(70,245,180,.25)');
-      } else if(k==='shade_lizard') {
-        wedge(q.x,q.y,150,Math.PI/4,Math.PI*3/4,fill);
-        wedge(q.x,q.y,150,Math.PI*5/4,Math.PI*7/4,fill);
-      } else {
-        circle(q.x,q.y,q.r,'#ff655d',fill);
-        ctx.beginPath();ctx.arc(q.x,q.y,q.r+5,-Math.PI/2,-Math.PI/2+TAU*ratio);
-        ctx.strokeStyle='#ffcb85';ctx.lineWidth=3;ctx.stroke();
-      }
-    });
-  }
-  function hook() {
-    const g=G();
-    if(!g||typeof g.start!=='function'||g.start===hooked) return;
-    const original=g.start;
-    hooked=function(...args) {
-      const f=+lt().activeFloor||0;
-      prepare(f);
-      const result=original.apply(this,args);
-      if(floor&&boss&&B()) B().setBossId(boss.id);
-      return result;
-    };
-    g.start=hooked;
-  }
-  window.__g03TowerRework={
-    ruleForFloor,bossForFloor,
-    state:()=>({
-      activeFloor:floor,highestCleared:highest,rule:floor?rule:null,
-      boss:boss?{...boss}:null,entered,running,settled,run:serial,
-      effects:pending.length+zones.length,
-      unlocks:{...save.unlocks},titles:save.titles.slice()
-    })
-  };
-  setInterval(()=>{
-    try {
-      hook(); home(); renderEnd();
-      const b=B();
-      if(!b) { if(canvas) canvas.style.display='none'; return; }
-      const phase=b.phase(), t=+b.time()||0, active=+lt().activeFloor||0;
-      if(active && active!==floor) prepare(active);
-      if(!active && floor && !entered && phase==='ready') prepare(0);
-      if(phase==='ready'&&floor&&boss) b.setBossId(boss.id);
-      if(phase==='playing') {
-        if(floor&&!settled) {
-          if(!entered) enter(t);
-          else if(t<last) { const f=active||floor; prepare(f); enter(t); }
-          tick(t);
-        } else if(canvas) canvas.style.display='none';
-      } else {
-        if(entered&&!settled&&phase!=='paused'&&phase!=='pause'&&
-          (phase==='won'||phase==='lost'||phase==='dead'||phase==='gameover'||phase==='ended'||phase==='end')) {
-          finish(phase);
-        }
-        if(canvas) canvas.style.display='none';
-        if(phase==='ready'&&prevPhase!=='ready'&&!active) prepare(0);
-      }
-      prevPhase=phase;
-    } catch (_) {
-      if(canvas) canvas.style.display='none';
-    }
-  },100);
-})();
-</script>
-<script id="tower-story-20261218">
-(() => {
-  "use strict";
-  if (window.__g03TowerStory) return;
-
-  const KEY = "g03_tower_story_v1";
-  const OPENING = "三章兽潮只是出口，真正的兽群还在塔底。";
-  const lines = Object.freeze({
-    5:  "地面的出口关上了，我们得守住塔底，别让兽潮再冲出去。",
-    10: "塔不是向上长的，它在把我们带回潮眼。",
-    15: "墙上画着六只守门兽，它们就是我们打过的六只Boss。",
-    20: "我们手里的六种武器，原来是封住潮眼的六根钉子。",
-    25: "每守住一层，封住潮眼的钉子就能再撑一会儿。",
-    30: "六只Boss曾守住这里，如今它们守的是自己。",
-    35: "守门兽怕被兽潮吞掉，才把后来的人全挡在门外。",
-    40: "六根钉子还在发烫，塔底的兽群一直没有停。",
-    45: "最后一道门就在下面，门后还有整片兽潮。",
-    50: "六条路都走过了，真正的潮眼还在更下面。"
-  });
-  const repeatLines = [
-    "门后的兽群又撞了一夜，我们还得继续守。",
-    "六根钉子还撑得住，别让兽潮找到地面的路。"
-  ];
-  const baseFloors = Object.keys(lines).map(Number);
-  const signatures = new WeakMap();
-  let seen = Object.create(null);
-  let runFloor = 0, hasRun = false, settled = false, wasPlaying = false;
-  let result = null, rendering = false;
-
-  function lineAt(floor) {
-    if (lines[floor]) return lines[floor];
-    if (floor > 50 && floor % 10 === 0)
-      return repeatLines[((floor - 60) / 10) % 2];
-    return "";
-  }
-
-  function readJSON(key) {
-    try { return JSON.parse(localStorage.getItem(key) || "null"); }
-    catch (_) { return null; }
-  }
-
-  function loadSeen() {
-    const saved = readJSON(KEY);
-    const next = Object.create(null);
-    if (saved && saved.seen && typeof saved.seen === "object") {
-      Object.keys(saved.seen).forEach(key => {
-        const floor = Number(key);
-        if (Number.isSafeInteger(floor) && lineAt(floor) &&
-            typeof saved.seen[key] === "string") {
-          next[floor] = lineAt(floor);
-        }
-      });
-    }
-    seen = next;
-  }
-
-  function saveSeen() {
-    try { localStorage.setItem(KEY, JSON.stringify({ seen: { ...seen } })); }
-    catch (_) {}
-  }
-
-  function gameState() {
-    try { return window.__g03?.state?.() || {}; }
-    catch (_) { return {}; }
-  }
-
-  function activeFloor() {
-    let state;
-    try { state = window.__g03LT?.state?.(); } catch (_) {}
-    const tower = state?.tower || readJSON("g03_longterm_v1")?.tower;
-    const floor = Number(tower?.activeFloor);
-    return Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
-  }
-
-  function visible(element) {
-    if (!element || element.hidden || !element.getClientRects().length) return false;
-    for (let node = element; node instanceof Element; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      if (style.display === "none" || style.visibility === "hidden" ||
-          style.visibility === "collapse" || Number(style.opacity) === 0) return false;
-    }
-    return true;
-  }
-
-  function progress() {
-    const count = baseFloors.filter(floor => seen[floor]).length;
-    let nextFloor = baseFloors.find(floor => !seen[floor]);
-    if (!nextFloor) {
-      nextFloor = 60;
-      while (seen[nextFloor]) nextFloor += 10;
-    }
-    return { count, total: 10, nextFloor };
-  }
-
-  function element(tag, text, className) {
-    const node = document.createElement(tag);
-    if (text !== undefined) node.textContent = text;
-    if (className) node.className = className;
-    return node;
-  }
-
-  function slot(parentId, id) {
-    const parent = document.getElementById(parentId);
-    if (!parent) return null;
-    let node = document.getElementById(id);
-    if (!node) {
-      node = element("div");
-      node.id = id;
-    }
-    if (node.parentElement !== parent) parent.appendChild(node);
-    return node;
-  }
-
-  function update(node, signature, build) {
-    if (!node || (signatures.get(node) === signature && node.childNodes.length)) return;
-    node.replaceChildren();
-    build(node);
-    signatures.set(node, signature);
-  }
-
-  function renderHome() {
-    const node = slot("lt-home", "tw-story-home");
-    const p = progress();
-    update(node, `${p.count}/${p.nextFloor}`, root => {
-      root.appendChild(element("div", OPENING, "tw-story-opening"));
-      root.appendChild(element(
-        "small",
-        `潮汐剧情：已收录${p.count}/10，下一句在第${p.nextFloor}层。`
-      ));
-    });
-  }
-
-  function renderCodex(force = false) {
-    const node = slot("codex-body", "tw-story-codex");
-    if (!node) return;
-    if (force) signatures.delete(node);
-    const extraFloors = Object.keys(seen).map(Number)
-      .filter(floor => floor > 50).sort((a, b) => a - b);
-    const signature = Object.keys(seen).sort((a, b) => Number(a) - Number(b)).join(",");
-    update(node, signature, root => {
-      root.appendChild(element("h3", "潮汐剧情"));
-      root.appendChild(element("p", OPENING, "tw-story-opening"));
-      const list = element("div", undefined, "tw-story-list");
-      [...baseFloors, ...extraFloors].forEach(floor => {
-        list.appendChild(element(
-          "p",
-          seen[floor] ? `第${floor}层 · ${seen[floor]}` : `第${floor}层解锁`,
-          seen[floor] ? "tw-story-entry" : "tw-story-locked"
-        ));
-      });
-      root.appendChild(list);
-      if (seen[50]) {
-        root.appendChild(element(
-          "p",
-          "第四章预告 · 塔底的门：门还没打开，守住潮眼的人不能走。",
-          "tw-story-preview"
-        ));
-      }
-    });
-  }
-
-  function renderEnd() {
-    const old = document.getElementById("tw-story-end");
-    if (!result) {
-      if (old) old.hidden = true;
-      return;
-    }
-    const node = slot("end-summary-content", "tw-story-end");
-    if (!node) return;
-    node.hidden = false;
-    update(node, `${result.floor}:${result.win}`, root => {
-      root.appendChild(element("h3", `潮汐剧情 · 第${result.floor}层`));
-      root.appendChild(element(
-        "p",
-        `${result.win ? "守住" : "没守住"}：${result.line}`
-      ));
-      root.appendChild(element("small", "已收录至图鉴 · 潮汐剧情"));
-      if (result.floor === 50) {
-        root.appendChild(element(
-          "p",
-          "第四章预告 · 塔底的门：门还没打开，守住潮眼的人不能走。",
-          "tw-story-preview"
-        ));
-      }
-    });
-  }
-
-  function renderAll() {
-    if (rendering) return;
-    rendering = true;
-    try {
-      renderHome();
-      renderCodex();
-      renderEnd();
-    } finally {
-      rendering = false;
-    }
-  }
-
-  function tick() {
-    const playing = gameState().phase === "playing";
-    const atEnd = visible(document.getElementById("end-overlay"));
-
-    // 每局重新记录，不能拿上一局的塔层冒充普通模式。
-    if (playing && (!wasPlaying || (settled && !atEnd))) {
-      hasRun = true;
-      runFloor = 0;
-      settled = false;
-      result = null;
-    }
-
-    // 持续保存本局层数，结算时不依赖已被清零的 activeFloor。
-    if (playing && !settled) {
-      const floor = activeFloor();
-      if (floor) runFloor = floor;
-    }
-
-    if (atEnd && !settled) {
-      // 兼容模块恰好在结算出现时载入，但绝不猜测历史通关层数。
-      if (!runFloor && !hasRun) runFloor = activeFloor();
-      if (!runFloor && hasRun) runFloor = activeFloor();
-
-      const line = lineAt(runFloor);
-      if (runFloor && runFloor % 5 === 0 && line) {
-        seen[runFloor] = line;
-        saveSeen();
-        result = {
-          floor: runFloor,
-          line,
-          win: !!document.getElementById("end-panel")?.classList.contains("end-win")
-        };
-      } else {
-        result = null;
-      }
-      settled = true;
-    }
-
-    if (!atEnd && result) result = null;
-    wasPlaying = playing;
-    renderAll();
-  }
-
-  loadSeen();
-
-  window.__g03TowerStory = {
-    lines,
-    state() {
-      return {
-        seen: { ...seen },
-        ...progress(),
-        capturedFloor: runFloor,
-        isTowerRun: runFloor > 0,
-        settled,
-        result: result ? { ...result } : null
-      };
-    }
-  };
-
-  const style = element("style");
-  style.textContent = `
-    #tw-story-home,#tw-story-end,#tw-story-codex{
-      margin-top:12px;padding-top:10px;border-top:1px solid rgba(150,185,210,.22);
-      line-height:1.65;text-align:left;overflow-wrap:anywhere
-    }
-    #tw-story-home{font-size:12px}
-    #tw-story-home small,#tw-story-end small{opacity:.72}
-    #tw-story-end h3,#tw-story-codex h3{font-size:15px;margin:0 0 7px}
-    #tw-story-end p,#tw-story-codex p{margin:7px 0}
-    .tw-story-opening{opacity:.85}
-    .tw-story-locked{opacity:.45}
-    .tw-story-preview{font-size:12px;opacity:.8}
-  `;
-  (document.head || document.documentElement).appendChild(style);
-
-  document.addEventListener("click", event => {
-    if (event.target instanceof Element &&
-        event.target.closest("#start-codex-btn")) {
-      setTimeout(() => renderCodex(true), 350);
-    }
-  }, true);
-
-  window.addEventListener("storage", event => {
-    if (event.key === KEY || event.key === null) {
-      loadSeen();
-      renderAll();
-    }
-  });
-  document.addEventListener("visibilitychange", tick);
-  window.addEventListener("pageshow", tick);
-  window.addEventListener("focus", tick);
-
-  // 快于现有的400ms结算清零轮询；战斗期间只采样，不弹窗、不暂停。
-  setInterval(tick, 80);
-  tick();
-})();
-</script>
-<script id="tower-bg-20261218">
-(function () {
-  'use strict';
-
-  var TOWER_BG = 'data:image/webp;base64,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';
-  var FILTERS = [
-    '',
-    'sepia(.25) saturate(.8) brightness(1.02)',
-    'saturate(.9) hue-rotate(-8deg)',
-    'hue-rotate(28deg) saturate(.85) brightness(.88)'
-  ];
-  var NOTE = '塔内背景随层数变深:1-10石灰/11-30冷灰蓝/31+暗紫灰,中央留白不挡怪。';
-  var motion = window.matchMedia
-    ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-
-  var bg = document.createElement('img');
-  bg.id = 'tw-bg';
-  bg.alt = '';
-  bg.draggable = false;
-  bg.setAttribute('aria-hidden', 'true');
-  bg.style.cssText =
-    'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;' +
-    'image-rendering:pixelated;pointer-events:none;z-index:1;display:none;' +
-    'transition:filter 1.2s;';
-  bg.src = TOWER_BG;
-
-  var glow = document.createElement('div');
-  glow.id = 'tw-bg-glow';
-  glow.setAttribute('aria-hidden', 'true');
-  glow.style.cssText =
-    'position:absolute;inset:0 0 auto;height:18%;pointer-events:none;' +
-    'z-index:1;display:none;opacity:.16;' +
-    'background:radial-gradient(ellipse at 50% 0%,' +
-    'rgba(83,193,188,.55),rgba(59,141,146,.18) 42%,transparent 74%);';
-
-  var canvas = null;
-  var arena = null;
-  var current = { active: false, phase: null, time: null, activeFloor: 0, tier: 0 };
-
-  function floorNumber(value) {
-    var n = Number(value);
-    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 0;
-  }
-
-  function tierForFloor(value) {
-    var floor = floorNumber(value);
-    return !floor ? 0 : floor <= 10 ? 1 : floor <= 30 ? 2 : 3;
-  }
-
-  function readState(bridge) {
-    try {
-      return bridge && typeof bridge.state === 'function' ? bridge.state() : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function readFloor() {
-    var lt = readState(window.__g03LT);
-    if (lt && lt.tower && lt.tower.activeFloor != null) {
-      return floorNumber(lt.tower.activeFloor);
-    }
-    try {
-      var saved = JSON.parse(window.localStorage.getItem('g03_longterm_v1'));
-      return floorNumber(saved && saved.tower && saved.tower.activeFloor);
-    } catch (_) {
-      return 0;
-    }
-  }
-
-  function repairLayers() {
-    if (!arena || !canvas || canvas.parentNode !== arena) return;
-    // 同一 z-index 按 DOM 顺序绘制：背景 → 微光 → canvas。
-    if (glow.parentNode !== arena || glow.nextSibling !== canvas) {
-      arena.insertBefore(glow, canvas);
-    }
-    if (bg.parentNode !== arena || bg.nextSibling !== glow) {
-      arena.insertBefore(bg, glow);
-    }
-  }
-
-  // 核心换图若在本帧稍后删掉 img，也在绘制前补回。
-  var observer = typeof MutationObserver === 'function'
-    ? new MutationObserver(repairLayers) : null;
-
-  function syncArena() {
-    canvas = document.getElementById('game-canvas');
-    var parent = canvas && canvas.parentElement;
-    if (parent !== arena) {
-      if (observer) observer.disconnect();
-      if (bg.parentNode) bg.parentNode.removeChild(bg);
-      if (glow.parentNode) glow.parentNode.removeChild(glow);
-      arena = parent;
-      if (arena) {
-        if (window.getComputedStyle(arena).position === 'static') {
-          arena.style.position = 'relative';
-        }
-        if (observer) observer.observe(arena, { childList: true });
-      }
-    }
-    repairLayers();
-  }
-
-  function syncHome() {
-    var home = document.getElementById('lt-home') || document.querySelector('.lt-home');
-    if (!home || home.querySelector('[data-tw-bg-note]')) return;
-    var note = document.createElement('small');
-    note.setAttribute('data-tw-bg-note', '');
-    note.style.cssText = 'display:block;margin-top:.35em;font-size:.8em;';
-    note.textContent = NOTE;
-    home.appendChild(note);
-  }
-
-  function frame(now) {
-    syncArena();
-    syncHome();
-
-    var game = readState(window.__g03);
-    var phase = game && typeof game.phase === 'string' ? game.phase : null;
-    var floor = readFloor();
-    var tier = tierForFloor(floor);
-    var active = tier > 0 && phase !== null && /^playing/i.test(phase);
-    var visible = active && !!arena;
-    var display = visible ? 'block' : 'none';
-
-    if (tier !== current.tier) bg.style.filter = FILTERS[tier];
-    if (bg.style.display !== display) bg.style.display = display;
-    if (glow.style.display !== display) glow.style.display = display;
-    if (visible) {
-      glow.style.opacity = motion && motion.matches
-        ? '0.16'
-        : (0.16 + 0.06 * Math.sin(now * Math.PI * 2 / 8000)).toFixed(4);
-    }
-
-    current = {
-      active: active,
-      phase: phase,
-      time: game && game.time != null ? game.time : null,
-      activeFloor: floor,
-      tier: tier
-    };
-    window.requestAnimationFrame(frame);
-  }
-
-  window.__g03TowerBg = {
-    tierForFloor: tierForFloor,
-    state: function () {
-      return Object.assign({}, current, {
-        visible: bg.isConnected && bg.style.display !== 'none'
-      });
-    }
-  };
-
-  window.requestAnimationFrame(frame);
-})();
 </script>
 </body>
 </html>

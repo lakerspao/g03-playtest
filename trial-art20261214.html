@@ -5592,6 +5592,1021 @@ h3,
 
 .codex-title{color:#f0faf8!important;text-shadow:0 0 12px rgba(84,230,208,.45)}
 </style>
+
+<style>/* g03-art-others-20261219 non-battle pages only; battle frozen */
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay) {
+  --deep-bg: #07131c;
+  --deep-panel: #10232e;
+  --deep-inset: #0a1a24;
+  --deep-line: rgba(105, 240, 208, 0.34);
+  --deep-text: #e4f2f5;
+  --deep-muted: #9bb8c5;
+  --deep-selected: #69f0d0;
+  --deep-primary: #ff6b5e;
+
+  box-sizing: border-box;
+  padding: 20px 16px !important;
+  color: var(--deep-text) !important;
+  background: rgba(7, 19, 28, 0.94) !important;
+  color-scheme: dark;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay) *,
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay) *::before,
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay) *::after {
+  box-sizing: border-box;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is([role="dialog"], .panel, .modal-content, .overlay-content, .dialog-content, .card, [class*="-panel"], [class*="-card"]) {
+  min-width: 0;
+  padding: 18px 16px !important;
+  color: var(--deep-text) !important;
+  background: var(--deep-panel) !important;
+  border: 1.5px solid var(--deep-line) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.3) !important;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is([class*="stat"], [class*="cell"], [class*="legacy"], [class*="inherit"], [class*="detail"]) {
+  min-width: 0;
+  padding: 12px 14px !important;
+  color: var(--deep-text) !important;
+  background: var(--deep-inset) !important;
+  border: 1.5px solid var(--deep-line) !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(105, 240, 208, 0.04) !important;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is(.subtitle, .description, .hint, .muted, [class*="stat-label"], [class*="detail-label"]) {
+  color: var(--deep-muted) !important;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is([class*="stat-value"], [class*="stat-number"]) {
+  color: var(--deep-text) !important;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is(.actions, .buttons, .button-group, .btn-group, .modal-actions, .dialog-actions, [class*="button-group"], [class*="btn-group"], [class*="action-row"], [class*="button-row"]) {
+  display: flex !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  min-width: 0;
+  padding: 8px 0 0 !important;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is(button, .btn, .button, [role="button"], input[type="button"], input[type="submit"]) {
+  flex: 1 1 0 !important;
+  align-self: stretch;
+  min-width: 0 !important;
+  min-height: 44px !important;
+  height: auto !important;
+  padding: 11px 14px !important;
+  color: var(--deep-text) !important;
+  background: var(--deep-panel) !important;
+  border: 1.5px solid var(--deep-line) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is(button, .btn, .button, [role="button"], input[type="button"], input[type="submit"])
+:is(.primary, .btn-primary, .button-primary, .confirm, .cta, [data-variant="primary"]),
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is(.primary-button, .primary-btn, .confirm-button, .confirm-btn) {
+  color: #07131c !important;
+  background: var(--deep-primary) !important;
+  border: 1.5px solid var(--deep-primary) !important;
+  border-radius: 10px !important;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is(.selected, .is-selected, [aria-selected="true"], [aria-pressed="true"], [data-selected="true"]) {
+  color: var(--deep-selected) !important;
+  background: #10342f !important;
+  border: 1.5px solid var(--deep-selected) !important;
+  box-shadow: inset 0 0 0 1px rgba(105, 240, 208, 0.12) !important;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is(button, .btn, .button, [role="button"], a, input):focus-visible {
+  outline: 2px solid var(--deep-selected) !important;
+  outline-offset: 3px;
+}
+
+
+:is(#end-overlay, #draft-overlay, .share-overlay, .revive-overlay, .legacy-overlay, .inherit-overlay, .guide-overlay, .tutorial-overlay)
+:is(button:disabled, input:disabled, [aria-disabled="true"]) {
+  opacity: 0.48 !important;
+  cursor: not-allowed;
+  box-shadow: none !important;
+}
+:where(#start-overlay, #art-map-overlay, #trifork-map-panel) {
+  --tide-base: #07131c;
+  --tide-panel: #10232e;
+  --tide-glass: rgb(16 35 46 / 78%);
+  --tide-line: rgb(117 207 216 / 46%);
+  --tide-ice: #eaf9ff;
+  --tide-selected: #69f0d0;
+  --tide-primary: #ff6b5e;
+  --tide-rare: #f2cf7c;
+  --tide-stroke: 1.5px;
+  --tide-radius: 12px;
+  --tide-radius-sm: 10px;
+  --tide-gap: 10px;
+  --tide-inset: 12px;
+}
+
+
+#start-overlay :is(
+  .role-chip, .character-type, .type-chip, [data-character-type],
+  :is(.character-card, .role-card, .character-types) :is(span, button, [role="button"])[class*="type" i]
+) {
+  box-sizing: border-box;
+  background: var(--tide-glass);
+  border: var(--tide-stroke) solid var(--tide-line);
+  border-radius: var(--tide-radius-sm);
+  color: var(--character-color, var(--role-color, var(--type-color, var(--tide-ice))));
+}
+
+
+#start-overlay :is(.loadout-fold, .loadout-details, [data-section="loadout"]) {
+  box-sizing: border-box;
+  margin-inline: 0;
+  padding-inline: var(--tide-inset);
+}
+
+
+#start-overlay :is(.loadout-fold-row, .loadout-toggle, .loadout-details > summary, details[data-section="loadout"] > summary) {
+  box-sizing: border-box;
+  margin-inline: 0;
+  min-block-size: 44px;
+  padding: 8px var(--tide-inset);
+  align-items: center;
+  gap: var(--tide-gap);
+  background: var(--tide-panel);
+  border: var(--tide-stroke) solid var(--tide-line);
+  border-radius: var(--tide-radius);
+}
+
+
+#start-overlay :is(.start-actions, .bottom-actions, .loadout-actions, [data-layout="bottom-actions"]) {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tide-gap);
+  margin-inline: 0;
+  padding-inline: var(--tide-inset);
+}
+
+
+#start-overlay :is(.loadout-fold, .loadout-details, [data-section="loadout"])
+  :is(.start-actions, .bottom-actions, .loadout-actions, [data-layout="bottom-actions"]) {
+  padding-inline: 0;
+}
+
+
+#start-overlay :is(.loadout-fold, .loadout-details, [data-section="loadout"])
+  + :is(.start-actions, .bottom-actions, .loadout-actions, [data-layout="bottom-actions"]) {
+  margin-block-start: var(--tide-gap);
+}
+
+
+#start-overlay :is(.start-actions, .bottom-actions, .loadout-actions, [data-layout="bottom-actions"])
+  > :is(button, a, [role="button"]) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 8px;
+  border: var(--tide-stroke) solid var(--tide-line);
+  border-radius: var(--tide-radius-sm);
+  background: var(--tide-panel);
+  color: var(--tide-ice);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+
+#start-overlay :is(.start-actions, .bottom-actions, .loadout-actions, [data-layout="bottom-actions"])
+  > :is(.primary, .btn-primary, [data-variant="primary"]) {
+  background: var(--tide-primary);
+  border-color: var(--tide-primary);
+  color: var(--tide-base);
+}
+
+
+:is(#art-map-overlay, #trifork-map-panel)
+  :is(.route-title, .path-title, .map-title, .route-heading, [data-part="route-title"]) {
+  color: var(--tide-ice);
+  text-shadow: none;
+}
+
+
+:is(#art-map-overlay, #trifork-map-panel)
+  :is(.node-grid, .route-nodes, .path-nodes, [data-layout="node-grid"]) {
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  gap: var(--tide-gap);
+}
+
+
+:is(#art-map-overlay, #trifork-map-panel) :is(
+  .node-card, .map-node, .route-node, [data-node-type],
+  :is(.node-grid, .route-nodes, .path-nodes, [data-layout="node-grid"]) > [class*="node" i]
+) {
+  box-sizing: border-box;
+  align-self: stretch;
+  min-inline-size: 0;
+  min-block-size: 64px;
+  margin-block: 0;
+  padding: 10px var(--tide-inset);
+  background: var(--tide-panel);
+  border: var(--tide-stroke) solid var(--tide-line);
+  border-radius: var(--tide-radius);
+  color: var(--tide-ice);
+  overflow-wrap: anywhere;
+}
+
+
+:is(#art-map-overlay, #trifork-map-panel) :is(
+  [data-node-type="merchant" i], [data-node-type="shop" i], [data-node-type="treasure" i],
+  :is(.node-card, .map-node, .route-node, [class*="node" i]):is(
+    .merchant, .shop, .treasure, [data-type="merchant" i], [data-type="shop" i], [data-type="treasure" i],
+    [class*="node-merchant" i], [class*="merchant-node" i],
+    [class*="node-shop" i], [class*="shop-node" i],
+    [class*="node-treasure" i], [class*="treasure-node" i]
+  )
+) {
+  background: var(--tide-panel);
+  border-color: var(--tide-line);
+  color: var(--tide-rare);
+}
+
+
+:is(#art-map-overlay, #trifork-map-panel)
+  :is(.node-info-bar, .route-info-bar, .map-info-bar, .info-strip, .info-bar, [data-part="info-bar"]) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding-block: 8px;
+  padding-inline: var(--tide-inset);
+  background: var(--tide-glass);
+  border: var(--tide-stroke) solid var(--tide-line);
+  border-radius: var(--tide-radius-sm);
+  color: var(--tide-ice);
+  overflow-wrap: anywhere;
+}
+
+
+:is(#start-overlay, #art-map-overlay, #trifork-map-panel)
+  :is(.chapter-chips, .chapter-list, .chapter-tabs, [data-layout="chapter-chips"], :has(> .chapter-chip ~ .chapter-chip)) {
+  display: flex;
+  align-items: stretch;
+  gap: var(--tide-gap);
+}
+
+
+.chapter-chip {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin-inline: 0;
+  padding: 6px 8px;
+  background: var(--tide-glass, rgb(16 35 46 / 78%));
+  border: var(--tide-stroke, 1.5px) solid var(--tide-line, rgb(117 207 216 / 46%));
+  border-radius: var(--tide-radius-sm, 10px);
+  color: var(--tide-ice, #eaf9ff);
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+
+.chapter-chip:is(.selected, .is-selected, [aria-selected="true"], [aria-pressed="true"], [aria-current="step"]),
+#start-overlay :is(.role-chip, .character-type, .type-chip, [data-character-type], button[class*="type" i])
+  :is(:focus-visible),
+#start-overlay :is(.role-chip, .character-type, .type-chip, [data-character-type], button[class*="type" i])
+  :is([aria-selected="true"], [aria-pressed="true"]),
+#start-overlay :is(.role-chip, .character-type, .type-chip, [data-character-type], button[class*="type" i]):is(
+  .selected, .is-selected, [aria-selected="true"], [aria-pressed="true"]
+),
+:is(#art-map-overlay, #trifork-map-panel)
+  :is(.node-card, .map-node, .route-node, [data-node-type], [class*="node" i]):is(
+    .selected, .is-selected, [aria-selected="true"], [aria-pressed="true"], [aria-current="step"]
+  ) {
+  border-color: var(--tide-selected, #69f0d0);
+}
+
+
+.chapter-chip:is(.selected, .is-selected, [aria-selected="true"], [aria-pressed="true"], [aria-current="step"]) {
+  color: var(--tide-selected, #69f0d0);
+}
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) {
+  --deep-bg: #07131c;
+  --deep-panel: #10232e;
+  --deep-line: rgba(105, 240, 208, 0.38);
+  --deep-selected: #69f0d0;
+  --deep-primary: #ff6b5e;
+  --deep-gap: 12px;
+  --deep-bottom-space: calc(32px + env(safe-area-inset-bottom, 0px));
+  color: #e5f4f6;
+  color-scheme: dark;
+}
+
+
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+),
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) * {
+  box-sizing: border-box;
+}
+
+
+:where(#codex-overlay, #char-detail-overlay) :is(
+  .modal-content,
+  .overlay-content,
+  .dialog-content
+) {
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  background: var(--deep-bg);
+  border: 1.5px solid var(--deep-line);
+  border-radius: 12px;
+}
+
+
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(.panel, .detail-panel, .section-panel, .loadout-panel, .equipment-panel) {
+  min-width: 0;
+  padding: 12px;
+  background: var(--deep-panel);
+  border: 1.5px solid var(--deep-line);
+  border-radius: 12px;
+}
+
+
+:where(
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) {
+  min-width: 0;
+  padding: 12px;
+  background: var(--deep-panel);
+  border: 1.5px solid var(--deep-line);
+  border-radius: 12px;
+}
+
+
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(button, .button, .btn, [role="button"]) {
+  min-width: 0;
+  border: 1.5px solid var(--deep-line);
+  border-radius: 10px;
+  font: inherit;
+  line-height: 1.35;
+  touch-action: manipulation;
+}
+
+
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(
+  button.is-selected,
+  button.selected,
+  .btn.is-selected,
+  [aria-selected="true"],
+  [aria-pressed="true"]
+) {
+  color: var(--deep-selected);
+  background: rgba(105, 240, 208, 0.12);
+  border-color: var(--deep-selected);
+}
+
+
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(.btn-primary, .button-primary, button.primary, [data-variant="primary"]) {
+  color: #07131c;
+  background: var(--deep-primary);
+  border-color: var(--deep-primary);
+  font-weight: 700;
+}
+
+
+/* 图鉴里程碑：任意数量等宽。 */
+#codex-overlay :is(
+  .milestone-chips,
+  .milestone-list,
+  .milestone-row,
+  .codex-milestones,
+  [data-layout="milestones"]
+) {
+  display: grid;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+
+#codex-overlay :is(
+  .milestone-chips,
+  .milestone-list,
+  .milestone-row,
+  .codex-milestones,
+  [data-layout="milestones"]
+) > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 6px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+}
+
+
+/* 开启称号、隐藏外观：同排等宽。 */
+:where(#codex-overlay, #char-detail-overlay) :is(
+  .title-actions,
+  .appearance-actions,
+  .cosmetic-actions,
+  .codex-detail-actions,
+  .title-appearance-actions,
+  [data-layout="title-appearance-actions"]
+) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
+}
+
+
+:where(#codex-overlay, #char-detail-overlay) :is(
+  .title-actions,
+  .appearance-actions,
+  .cosmetic-actions,
+  .codex-detail-actions,
+  .title-appearance-actions,
+  [data-layout="title-appearance-actions"]
+) > :is(button, .button, .btn, [role="button"]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+}
+
+
+/* 四页签固定四等分。 */
+:where(#codex-overlay, #char-detail-overlay) :is(
+  .tabs,
+  .tab-bar,
+  .codex-tabs,
+  .detail-tabs,
+  [role="tablist"]
+) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+
+:where(#codex-overlay, #char-detail-overlay) :is(
+  .tabs,
+  .tab-bar,
+  .codex-tabs,
+  .detail-tabs,
+  [role="tablist"]
+) > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 6px;
+  text-align: center;
+}
+
+
+/* 角色详情：按钮统一 44px，面板间距统一。 */
+#char-detail-overlay :is(button, .button, .btn, [role="button"]) {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+
+#char-detail-overlay :is(
+  .detail-panels,
+  .panel-stack,
+  .detail-sections,
+  .character-sections,
+  .char-detail-body
+) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--deep-gap);
+  min-width: 0;
+}
+
+
+#char-detail-overlay :is(
+  .detail-panels,
+  .panel-stack,
+  .detail-sections,
+  .character-sections,
+  .char-detail-body
+) > * {
+  margin-block: 0;
+}
+
+
+#char-detail-overlay :is(.panel, .detail-panel, .section-panel)
+  + :is(.panel, .detail-panel, .section-panel) {
+  margin-block-start: var(--deep-gap);
+}
+
+
+#char-detail-overlay :is(
+  .detail-panels,
+  .panel-stack,
+  .detail-sections,
+  .character-sections,
+  .char-detail-body
+) > :is(.panel, .detail-panel, .section-panel) {
+  margin-block: 0;
+}
+
+
+/* 加成三选一：纵排全宽、等高、文字左对齐。 */
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(
+  .bonus-options,
+  .bonus-choices,
+  .bonus-select,
+  .bonus-choice-list,
+  [data-layout="bonus-options"]
+) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(
+  .bonus-options,
+  .bonus-choices,
+  .bonus-select,
+  .bonus-choice-list,
+  [data-layout="bonus-options"]
+) > :is(button, .button, .btn, label, [role="button"]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: 14px 16px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(.bonus-options, .bonus-choices, .bonus-select, .bonus-choice-list)
+  :is(.label, .text, .description, .bonus-content) {
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+
+/* 实际滚动容器保留底部安全空间。 */
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(
+  .scroll-area,
+  .scroll-content,
+  .scroll-body,
+  .modal-body,
+  .overlay-body,
+  .codex-body,
+  .detail-body,
+  .char-detail-body,
+  .loadout-body,
+  .equipment-body,
+  [data-scroll]
+) {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: var(--deep-bottom-space);
+  scroll-padding-bottom: var(--deep-bottom-space);
+}
+
+
+:where(
+  #codex-overlay,
+  #char-detail-overlay,
+  #loadout-expanded,
+  #equipment-expanded,
+  .loadout-expanded,
+  .equipment-expanded,
+  [data-loadout-expanded="true"]
+) :is(button, .button, .btn, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--deep-selected);
+  outline-offset: 2px;
+}
+</style>
+
+<style>/* g03-art-others fix round */
+#end-overlay .result-grid > .result-item {
+  background: #0a1a24 !important;
+  background-image: none !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+
+#end-overlay .result-grid > .result-item .result-label {
+  color: #b8d9e3 !important;
+}
+
+
+#end-overlay .result-grid > .result-item .result-val {
+  color: #eaf9ff !important;
+}
+
+
+details.art-end-details {
+  background: #10232e !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+}
+
+
+details.art-end-details > summary {
+  background: #0a1a24 !important;
+  background-image: none !important;
+  color: #eaf9ff !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+
+.legacy-section {
+  background: #10232e !important;
+  background-image: none !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  border-radius: 12px !important;
+  color: #eaf9ff !important;
+}
+
+
+.legacy-section .legacy-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: nowrap !important;
+  gap: 12px !important;
+  min-width: 0 !important;
+}
+
+
+.legacy-section .legacy-header .legacy-title {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  width: auto !important;
+  color: #eaf9ff !important;
+}
+
+
+#legacy-skip-btn,
+#legacy-change-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: none !important;
+  width: auto !important;
+  min-width: max-content !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: 44px !important;
+  padding: 8px 14px !important;
+  white-space: nowrap !important;
+  word-break: normal !important;
+  overflow-wrap: normal !important;
+  writing-mode: horizontal-tb !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  background: #0a1a24 !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  border-radius: 10px !important;
+  color: #eaf9ff !important;
+  box-sizing: border-box !important;
+}
+
+
+.legacy-section .legacy-current-row {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  background: #0a1a24 !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  border-radius: 10px !important;
+}
+
+
+.legacy-section .legacy-current-row .legacy-status {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  color: #b8d9e3 !important;
+}
+
+
+#codex-milestones {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  grid-template-columns: none !important;
+  grid-template-rows: none !important;
+  grid-auto-flow: row !important;
+  min-width: 0 !important;
+}
+
+
+#codex-milestones span.chip {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  padding: 6px 10px !important;
+  white-space: nowrap !important;
+  word-break: normal !important;
+  overflow-wrap: normal !important;
+  writing-mode: horizontal-tb !important;
+  border-radius: 999px !important;
+  background: #0a1a24 !important;
+  background-image: none !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  color: #eaf9ff !important;
+  box-sizing: border-box !important;
+}
+
+
+#lt-codex {
+  background: #10232e !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  border-radius: 12px !important;
+  color: #eaf9ff !important;
+}
+
+
+#lt-codex :is(button, .btn) {
+  min-height: 44px !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  background: #0a1a24 !important;
+  background-image: none !important;
+  border: 1px solid rgba(117, 207, 216, .46) !important;
+  border-radius: 10px !important;
+  color: #eaf9ff !important;
+}
+
+
+:is(#lt-codex, #lt-codex *)
+  :where(*) {
+  --deep-sea-selected: #69f0d0 !important;
+}
+
+
+:is(#lt-codex, #lt-codex *):has(> :is(button, .btn) ~ :is(button, .btn)):not(:has(> :is(button, .btn) ~ :is(button, .btn) ~ :is(button, .btn))) {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+}
+
+
+:is(#lt-codex, #lt-codex *):has(> :is(button, .btn) ~ :is(button, .btn)):not(:has(> :is(button, .btn) ~ :is(button, .btn) ~ :is(button, .btn))) > :is(button, .btn) {
+  display: inline-flex !important;
+  flex: 1 1 0% !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 0 !important;
+  max-width: none !important;
+  white-space: nowrap !important;
+}
+
+
+:is(#lt-codex, #lt-codex *):has(> :is(button, .btn) ~ :is(button, .btn) ~ :is(button, .btn)) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+}
+
+
+:is(#lt-codex, #lt-codex *):has(> :is(button, .btn) ~ :is(button, .btn) ~ :is(button, .btn)) > :is(button, .btn) {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 44px !important;
+  text-align: left !important;
+  white-space: normal !important;
+}
+
+
+#lt-codex :is(button, .btn):is(.selected, .active, [aria-pressed="true"], [aria-selected="true"]),
+#codex-milestones span.chip:is(.selected, .active, [aria-selected="true"]) {
+  border-color: #69f0d0 !important;
+  color: #69f0d0 !important;
+  box-shadow: inset 0 0 0 1px #69f0d0 !important;
+}
+
+
+#art-map-overlay h1,
+#art-map-overlay h2,
+#art-map-overlay [class*="title"],
+#art-map-overlay :is(h1, h2, [class*="title"]) * {
+  color: #eaf9ff !important;
+  -webkit-text-fill-color: #eaf9ff !important;
+  text-shadow: none !important;
+}
+</style>
+
+<style>/* g03-art-others fix2 */
+#codex-milestones {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+
+#codex-milestones > * {
+  width: auto !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  padding: 6px 10px !important;
+  border-radius: 999px !important;
+  background: #0a1a24 !important;
+  border: 1px solid rgba(117, 207, 216, .4) !important;
+  color: #cfeef2 !important;
+}
+
+#codex-milestones > :is(h1, h2, h3, h4, h5, h6, [role="heading"]) {
+  flex-basis: 100% !important;
+}
+</style>
 </head>
 <body>
   <div id="stage-wrap">

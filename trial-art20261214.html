@@ -23116,8 +23116,12 @@
       var bossHp = Math.max(1, Math.round(bossDef.hpByTier[tier] * bossChapterCfg().hpMul));
       e.hp = bossHp;
       e.maxHp = bossHp;
+      e.shardInitMaxHp = bossHp;
       e.shard50Given = false;
       e.shard25Given = false;
+      if (state.g03ShardLedgerRuntime) {
+        state.g03ShardLedgerRuntime.bind(e);
+      }
       e.speed = def.speed;
       e.dmg = def.dmg;
       e.radius = def.radius;
@@ -26938,8 +26942,12 @@
       rem -= absorbed;
     }
     e.hp -= rem;
-    // 2026-12-18 Boss分档+碎片：先结算血量阈值，致死一击跨过两档时分别发放。
-    if (e.type === 'boss' && e.maxHp > 0) {
+    // 兼容补丁加载前已存在、尚未带初始生命字段的Boss实例。
+    if (e.type === 'boss' && !(e.shardInitMaxHp > 0)) {
+      e.shardInitMaxHp = e.maxHp;
+    }
+    // 按生成时的初始最大生命判定；致死一击跨两档时分别发放。
+    if (e.type === 'boss' && e.shardInitMaxHp > 0) {
       var shardWid = BOSS_WEAPON_BY_BOSS[e.bossId];
       if (shardWid) {
         if (!profile.codex.weapons[shardWid]) {
@@ -26952,7 +26960,10 @@
         var shardRatios = [0.5, 0.25];
         for (var shardIndex = 0; shardIndex < shardFlags.length; shardIndex++) {
           var shardFlag = shardFlags[shardIndex];
-          if (!e[shardFlag] && e.hp <= e.maxHp * shardRatios[shardIndex]) {
+          if (!e[shardFlag] && e.hp <= e.shardInitMaxHp * shardRatios[shardIndex]) {
+            var shardClaim = state.g03ShardLedgerRuntime ?
+              state.g03ShardLedgerRuntime.claim(e, shardFlag) : null;
+            if (shardClaim !== true) continue;
             e[shardFlag] = true;
             if (shardEntry.got) {
               profile.totalGems = (profile.totalGems || 0) + 10;
@@ -26974,6 +26985,10 @@
           }
         }
       }
+    }
+    // 必须在两档发放循环之后结算，避免致死一击漏发第二片。
+    if (e.type === 'boss' && e.hp <= 0 && state.g03ShardLedgerRuntime) {
+      state.g03ShardLedgerRuntime.finishBoss(e);
     }
     var overkill = e.hp < 0 ? (-e.hp) : 0;
 
@@ -36316,7 +36331,174 @@
     } else {
       pendingDailySnapshot = null;
     }
+    if (state.g03ShardLedgerRuntime) {
+      state.g03ShardLedgerRuntime.poll();
+      state.g03ShardLedgerRuntime.dispose();
+    }
     state.bossKilled = false;
+
+    (function () {
+      var key = 'g03_shard_ledger_v1';
+      var storageOK = true;
+      var raw = null;
+      var timer = null;
+
+      function freshLedger() {
+        return {
+          runUid: 'g03-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
+          bossId: null,
+          bosses: Object.create(null),
+          settled: false
+        };
+      }
+
+      try {
+        var text = localStorage.getItem(key);
+        if (text) {
+          try {
+            raw = JSON.parse(text);
+          } catch (parseError) {
+            raw = null;
+          }
+        }
+      } catch (readError) {
+        storageOK = false;
+      }
+
+      var ledger = freshLedger();
+      var hasIssued = false;
+      if (raw && typeof raw === 'object' &&
+          typeof raw.runUid === 'string' && raw.runUid &&
+          raw.settled !== true &&
+          raw.bosses && typeof raw.bosses === 'object') {
+        var restored = Object.create(null);
+        Object.keys(raw.bosses).forEach(function (id) {
+          var old = raw.bosses[id];
+          if (!old || typeof old !== 'object') return;
+          var given50 = old.shard50Given === true;
+          var given25 = old.shard25Given === true;
+          var issued = Math.min(2, Math.max(
+            (given50 ? 1 : 0) + (given25 ? 1 : 0),
+            Math.floor(Number(old.issued) || 0)
+          ));
+          if (issued >= 2) {
+            given50 = true;
+            given25 = true;
+          } else if (issued === 1 && !given50 && !given25) {
+            given50 = true;
+          }
+          restored[id] = {
+            bossId: id,
+            shard50Given: given50,
+            shard25Given: given25,
+            issued: issued
+          };
+          if (issued > 0) hasIssued = true;
+        });
+        if (hasIssued) {
+          ledger.runUid = raw.runUid;
+          ledger.bossId = typeof raw.bossId === 'string' ? raw.bossId : null;
+          ledger.bosses = restored;
+        }
+      }
+
+      function persist() {
+        if (!storageOK) return false;
+        try {
+          localStorage.setItem(key, JSON.stringify(ledger));
+          return true;
+        } catch (writeError) {
+          storageOK = false;
+          return false;
+        }
+      }
+
+      function bossRecord(bossId) {
+        var id = String(bossId);
+        ledger.bossId = id;
+        if (!Object.prototype.hasOwnProperty.call(ledger.bosses, id)) {
+          ledger.bosses[id] = {
+            bossId: id,
+            shard50Given: false,
+            shard25Given: false,
+            issued: 0
+          };
+        }
+        return ledger.bosses[id];
+      }
+
+      function syncFlags(e, record) {
+        e.shard50Given = e.shard50Given || record.shard50Given;
+        e.shard25Given = e.shard25Given || record.shard25Given;
+      }
+
+      function settle() {
+        if (!storageOK || ledger.settled) return;
+        ledger.settled = true;
+        persist();
+      }
+
+      function poll() {
+        if (!storageOK || ledger.settled) return;
+        // Boss结束标记来自已提供的源码。
+        if (state.bossKilled === true) {
+          settle();
+          return;
+        }
+        // 待完整源码确认：玩家生命是否确实位于 state.player.hp。
+        // 仅把明确的数值生命<=0识别为阵亡，不把缺字段当作阵亡。
+        var playerForShardLedger = state.player;
+        if (playerForShardLedger &&
+            typeof playerForShardLedger.hp === 'number' &&
+            playerForShardLedger.hp <= 0) {
+          settle();
+        }
+      }
+
+      var runtime = {
+        bind: function (e) {
+          if (!storageOK) return;
+          var record = bossRecord(e.bossId);
+          e.shardLedgerRunUid = ledger.runUid;
+          syncFlags(e, record);
+          persist();
+        },
+        claim: function (e, flag) {
+          // 存储不可用时禁止发奖，不能退回仅实例标记的防重。
+          if (!storageOK) return null;
+          if (ledger.settled || e.shardLedgerRunUid !== ledger.runUid) return false;
+          var record = bossRecord(e.bossId);
+          syncFlags(e, record);
+          const issued = Object.values(ledger.bosses).reduce((total, boss) => total + boss.issued, 0);
+          if (record[flag] || issued >= 2) return false;
+          record[flag] = true;
+          record.issued += 1;
+          if (!persist()) return null;
+          return true;
+        },
+        finishBoss: function (e) {
+          if (e.shardLedgerRunUid === ledger.runUid) settle();
+        },
+        poll: poll,
+        dispose: function () {
+          if (timer !== null) {
+            clearInterval(timer);
+            timer = null;
+          }
+        }
+      };
+
+      state.g03ShardLedgerRuntime = runtime;
+      window.__g03ShardLedger = {
+        state: function () {
+          return JSON.parse(JSON.stringify(ledger));
+        }
+      };
+
+      persist();
+      // 不挂每帧逻辑；每500毫秒只检查结束标记和玩家生命。
+      timer = setInterval(poll, 500);
+    })();
 
     // Advance meta run count unless forced via debug.setRunIndex (difficulty tier semantics unchanged)
     if (state.forcedRunIndex !== null) {
@@ -41455,7 +41637,7 @@
     var codexBtn=document.getElementById('start-codex-btn');
     if(codexBtn)codexBtn.addEventListener('click',function(){
       setTimeout(function(){if(window.__g03LT_collection)window.__g03LT_collection.render();},350);});
-    ltTower(S,H);ltWeeklyDaily(S,H);ltCollection(S,H);
+    ltTower(S,H);ltWeeklyDaily(S,H);ltCollection(S,H);ltStats(S,H);
     // 称号/外观展示
     setInterval(function(){
       var c=S.collection||{};
@@ -41491,6 +41673,136 @@
     window.__g03LT={state:function(){return JSON.parse(JSON.stringify(S));},H:H};
   }
 function ltTower(S,H){
+  S.tower=S.tower||{};
+  const t=S.tower;
+  if(!Number.isFinite(t.nextFloor)||t.nextFloor<1)t.nextFloor=1;
+  if(!Number.isFinite(t.highestCleared)||t.highestCleared<0)t.highestCleared=0;
+  if(!Number.isFinite(t.bestScore)||t.bestScore<0)t.bestScore=0;
+  if(!t.bestByFloor||typeof t.bestByFloor!=='object')t.bestByFloor={};
+  if(!Array.isArray(t.milestoneClaims))t.milestoneClaims=[];
+  if(!S.claims||typeof S.claims!=='object')S.claims={};
+  if(!Number.isFinite(t.activeFloor))t.activeFloor=0;
+  if(!Number.isInteger(t.lastFloor)||t.lastFloor<1)t.lastFloor=null;
+  if(!Number.isInteger(t.lastDelta))t.lastDelta=null;
+  if(t.lastFloor===null||(t.lastResult!=='won'&&t.lastResult!=='lost'))t.lastResult=null;
+  if(!Number.isFinite(t.prevHighest)||t.prevHighest<0)t.prevHighest=t.highestCleared;
+
+  const boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
+  function unlocked(){
+    const c=H.chapters();
+    return !!(c&&Array.isArray(c.cleared)&&[1,2,3].every(x=>c.cleared.includes(x)));
+  }
+  function milestoneClaimed(layer){
+    return !!S.claims['tower:'+layer]||t.milestoneClaims.includes(layer);
+  }
+  function nextMilestone(){
+    let layer=(Math.floor(t.highestCleared/5)+1)*5;
+    while(milestoneClaimed(layer))layer+=5;
+    return {layer:layer,remain:layer-t.highestCleared,reward:10};
+  }
+  function milestoneText(){
+    const m=nextMilestone();
+    return '下一里程碑：第'+m.layer+'层，还差'+m.remain+'层。首次通关得'+m.reward+'晶石。';
+  }
+  function lastRunText(){
+    if(t.lastFloor===null)return '上次挑战：还没打过';
+    const outcome=t.lastResult==='won'?'通关':t.lastResult==='lost'?'没守住':'结果未记录';
+    return '上次打到第'+t.lastFloor+'层：'+outcome;
+  }
+  function comparisonText(floor,lastFloor){
+    if(lastFloor===null)return '第一次爬塔，纪录从这里开始';
+    const delta=floor-lastFloor;
+    if(delta>0)return '比上次多走'+delta+'层';
+    if(delta<0)return '比上次少走'+(-delta)+'层';
+    return '和上次一样，打到第'+floor+'层';
+  }
+  function render(){
+    const box=H.homeBox('tower');
+    if(!box)return;
+    box.innerHTML='';
+    const card=document.createElement('div');
+    card.setAttribute('style',boxStyle);
+    if(!unlocked()){
+      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">通关全部三章，开启无限潮汐。</div>';
+    }else{
+      const n=t.nextFloor;
+      const highest=t.highestCleared>0?'第'+t.highestCleared+'层':'还没通关';
+      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">一层三分钟，输了不掉层，可以重打。</div>'+
+        '<div style="margin-top:8px">个人最高通关：'+highest+'｜下一层：第'+n+'层｜单局最高分：'+t.bestScore+'</div>'+
+        '<div style="margin-top:6px">'+lastRunText()+'</div>'+
+        '<div style="margin-top:6px">'+
+          (t.lastDelta===null?'暂无两次挑战的对比记录':
+           t.lastDelta>0?'比上次多走'+t.lastDelta+'层':
+           t.lastDelta<0?'比上次少走'+(-t.lastDelta)+'层':
+           '和上次走到相同层数')+'</div>'+
+        '<div style="margin-top:6px">'+milestoneText()+'</div>'+
+        '<button type="button" style="margin-top:9px;padding:7px 12px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#16283f;font-weight:bold;cursor:pointer">挑战第'+n+'层</button>';
+      card.querySelector('button').addEventListener('click',function(){
+        if(!unlocked())return;
+        const floor=t.nextFloor;
+        t.activeFloor=floor;
+        H.save();
+        H.startTower(floor);
+      });
+    }
+    box.appendChild(card);
+  }
+  H.onRunEnd(function(result){
+    if(!result||result.mode!=='tower')return;
+    const floor=t.activeFloor;
+    if(!Number.isFinite(floor)||floor<1)return;
+    const lastFloor=t.lastFloor;
+    t.prevHighest=t.highestCleared;
+    const score=Number(result.score)||0;
+    const prev=Number(t.bestByFloor[floor])||0;
+    if(score>prev)t.bestByFloor[floor]=score;
+    if(score>t.bestScore)t.bestScore=score;
+    let reward=0;
+    if(result.won){
+      t.highestCleared=Math.max(t.highestCleared,floor);
+      t.nextFloor=t.highestCleared+1;
+      if(floor%5===0&&!milestoneClaimed(floor)){
+        S.claims['tower:'+floor]=true;
+        t.milestoneClaims.push(floor);
+        reward=10;
+      }
+    }
+    const recordText=t.highestCleared>t.prevHighest
+      ?'个人最高通关纪录刷新：第'+t.highestCleared+'层！'
+      :t.highestCleared>0
+        ?'个人最高通关纪录没变：第'+t.highestCleared+'层。'
+        :'还没刷新个人最高通关纪录：守住一层就能立下纪录。';
+    t.lastDelta=lastFloor===null?null:floor-lastFloor;
+    t.lastFloor=floor;
+    t.lastResult=result.won?'won':'lost';
+    t.activeFloor=0;
+    H.save();
+    if(reward)H.gems(reward);
+    const end=H.endBox('tower');
+    if(end){
+      end.innerHTML='';
+      const panel=document.createElement('div');
+      panel.setAttribute('style',boxStyle);
+      panel.innerHTML=result.won
+        ?'<strong>第'+floor+'层守住了！下一层敌人更多。</strong>'
+        :'<strong>第'+floor+'层没守住，层数不掉，可以再来一次。</strong>';
+      panel.innerHTML+='<div style="margin-top:6px">'+comparisonText(floor,lastFloor)+'</div>'+
+        '<div style="margin-top:6px">'+recordText+'</div>'+
+        '<div style="margin-top:6px">本层分数：'+score+'｜本层最高分：'+(Number(t.bestByFloor[floor])||0)+'</div>';
+      if(reward)panel.innerHTML+='<div style="margin-top:6px">奖励：首次通关第'+floor+'层，获得10晶石。</div>';
+      panel.innerHTML+='<div style="margin-top:6px">'+milestoneText()+'</div>';
+      end.appendChild(panel);
+    }
+    render();
+  });
+  render();
+  window.__g03LT_tower={
+    render:render,
+    state:function(){return JSON.parse(JSON.stringify(t));},
+    nextMilestone:nextMilestone
+  };
+}
+function ltTower_OLD_UNUSED(S,H){
   S.tower=S.tower||{};
   const t=S.tower;
   if(!Number.isFinite(t.nextFloor)||t.nextFloor<1)t.nextFloor=1;
@@ -41576,6 +41888,193 @@ function ltWeeklyDaily(S,H){
   S.daily=S.daily||{};
   var boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
   var esc=H.esc||function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var RULES=[
+    {id:'gun_week',name:'枪械支援周',family:'gun',fallback:'magnet_field',text:'开局送1把枪械；没有可用枪械时改送磁力场。敌人压力不额外增加。',tips:['拿赠送枪械，配合自己熟悉的输出硬打。','不必围绕赠送武器配装，沿用熟悉流派，边走边清怪守满180秒。']},
+    {id:'melee_week',name:'近战支援周',family:'melee',fallback:'armor_plate',text:'开局送1把近战武器；没有可用近战武器时改送装甲板。敌人压力不额外增加。',tips:['围绕赠送近战武器清理身边敌人。','近战只用来防身，主打自己熟悉的远程流派，拉开距离守满180秒。']},
+    {id:'build_week',name:'阵地支援周',family:'build',fallback:'regen_armor',text:'开局送1把建造类武器；没有可用建造武器时改送再生装甲。敌人压力不额外增加。',tips:['围绕建造类武器打阵地战，清掉靠近的敌人。','不强守一个位置，用熟悉的移动流派绕场，守满180秒。']},
+    {id:'footwork_week',name:'轻装走位周',buff:'light_frame',shield:30,text:'开局获得轻盈底盘和30点护盾，帮助走位和承受失误。敌人压力不额外增加。',tips:['利用轻盈底盘拉开距离，边走边打守满180秒。','用护盾兜底，沿用高输出流派，优先清掉拦路敌人。']},
+    {id:'hold_week',name:'稳守续航周',buff:'regen_armor',shield:30,text:'开局获得再生装甲和30点护盾，增加续航与容错。敌人压力不额外增加。',tips:['搭配近战或建造类玩法，清出一块安全区域。','把续航当作失误保险，继续用远程走位守满180秒。']},
+    {id:'clean_week',name:'净化整备周',cleanse:true,heal:0.25,shield:20,text:'开局清除已有诅咒、回复25%生命并获得20点护盾；满血或没有诅咒时，相应部分不会额外叠加收益。敌人压力不额外增加。',tips:['利用净化和护盾的容错，沿用自己熟悉的输出流派。','不依赖净化收益，保持距离、优先清路，守满180秒。']},
+    {id:'horde_week',name:'怪潮突围周',density:1.2,buff:'dash_gale',shield:30,text:'本局敌人密度提高20%；开局获得疾风冲刺增益和30点护盾，帮助突围。',tips:['用范围伤害或建造类玩法集中清怪，打出安全空间。','利用冲刺与护盾穿过缺口，不贪输出，绕场守满180秒。']}
+  ];
+  var launch=null,launchSerial=0;
+  function weekOrdinal(wk){
+    var s=String(wk).trim(),m,stamp,year,week,jan4,monday;
+    m=/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(s);
+    if(m){
+      stamp=Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]));
+      return Math.floor((stamp-Date.UTC(1970,0,5))/604800000);
+    }
+    m=/^(\d{4})[-_]?W[-_]?(\d{1,2})$/i.exec(s)||/^(\d{4})[-_](\d{1,2})$/.exec(s);
+    if(m){
+      year=Number(m[1]);week=Number(m[2]);
+      jan4=Date.UTC(year,0,4);
+      monday=jan4-((new Date(jan4).getUTCDay()+6)%7)*86400000;
+      return Math.floor((monday-Date.UTC(1970,0,5))/604800000)+week-1;
+    }
+    if(/^-?\d+$/.test(s))return Number(s);
+    return 0;
+  }
+  function ruleForWeek(wk){
+    var n=weekOrdinal(wk);
+    if(!isFinite(n))n=0;
+    return RULES[((Math.floor(n)%RULES.length)+RULES.length)%RULES.length];
+  }
+  function weekRecord(wk){
+    var w=S.weekly[wk],dirty=false;
+    if(!w||typeof w!=='object'){
+      w=S.weekly[wk]={completed:false,bestScore:0,rewardChoice:null,claimedAt:null};
+      dirty=true;
+    }
+    var rule=ruleForWeek(wk);
+    if((w.rewardChoice==='shard'||w.rewardChoice==='title'||w.claimedAt)&&
+       !S.claims['weekly:'+wk]){
+      S.claims['weekly:'+wk]=true;
+      dirty=true;
+    }
+    if(w.ruleId!==rule.id){w.ruleId=rule.id;dirty=true;}
+    if(dirty)H.save();
+    return w;
+  }
+  function weeklyButton(node){
+    if(node&&node.nodeType!==1)node=node.parentElement;
+    while(node&&node!==document){
+      if(node.id==='weekly-btn')return node;
+      node=node.parentElement;
+    }
+    return null;
+  }
+  function applyOpening(rule){
+    var hp=window.__g03HpBridge;
+    if(!hp)return false;
+    var weapon=null,list,i;
+    if(rule.family){
+      if(typeof hp.listWeapons==='function'&&typeof hp.grantWeapon==='function'){
+        list=hp.listWeapons()||[];
+        list=list.filter(function(x){return x&&x.id&&x.family===rule.family;});
+        list.sort(function(a,b){var x=String(a.id),y=String(b.id);return x<y?-1:(x>y?1:0);});
+        if(list.length)weapon=list[0];
+      }
+      if(weapon)hp.grantWeapon(weapon.id,1);
+      else if(typeof hp.addBuff==='function')hp.addBuff(rule.fallback);
+      else return false;
+    }
+    if(rule.buff){
+      if(typeof hp.addBuff!=='function')return false;
+      hp.addBuff(rule.buff);
+    }
+    if(rule.cleanse){
+      if(typeof hp.cleanseCurse!=='function')return false;
+      hp.cleanseCurse();
+    }
+    if(rule.heal){
+      if(typeof hp.healFrac!=='function')return false;
+      hp.healFrac(rule.heal);
+    }
+    if(rule.shield){
+      if(typeof hp.addShield!=='function')return false;
+      hp.addShield(rule.shield);
+    }
+    return true;
+  }
+  // 周常记录不得因普通点击失效；应由实际开局/结束生命周期管理。
+  document.addEventListener('click',function(e){
+    var btn=weeklyButton(e.target);
+    if(!btn||btn.disabled||btn.getAttribute('aria-disabled')==='true')return;
+    if(launch)return;
+    var wk=H.weekKey(),rule=ruleForWeek(wk);
+    weekRecord(wk);
+    var ticket={serial:++launchSerial,wk:wk,applied:false,startedAt:Date.now()};
+    launch=ticket;
+    var map=window.__g03MapBridge;
+    if(map&&typeof map.params==='function'){
+      map.params({combat:{densityMul:rule.density||1}});
+    }else{
+      H.toast('周常敌人规则接口暂不可用，请返回后重试。');
+    }
+    setTimeout(function(){
+      if(launch!==ticket||launchSerial!==ticket.serial||ticket.applied)return;
+      ticket.applied=true;
+      try{
+        if(!applyOpening(rule))H.toast('周常开局增益接口暂不可用，请返回后重试。');
+      }catch(err){
+        H.toast('周常开局增益未完整生效，请返回后重试。');
+      }
+    },300);
+  });
+  function render(){
+    var wk=H.weekKey(),dk=H.dateKey(),w=weekRecord(wk),d=S.daily[dk]||(S.daily[dk]={challengeWon:false,bossWon:false,challengeClaimed:false,bossClaimed:false});
+    var rule=ruleForWeek(wk);
+    var state=!w.completed?'未完成':(S.claims['weekly:'+wk]?'已领取':'待领取');
+    var weekly='<div style="'+boxStyle+'"><b>本周打法：'+esc(rule.name)+'</b><br>本周规则：'+esc(rule.text)+'<br>解法一：'+esc(rule.tips[0])+'<br>解法二：'+esc(rule.tips[1])+'<br>开局赠送只在本局生效；约开局0.3秒发放一次，不改永久数值。<br>本周通关一局即可领奖，不用刷分、不要求使用指定流派，也不用分享。奖励二选一：自选1枚Boss武器碎片，或限定称号＋边框。<br>状态：'+state+'。每周一0点换一条规则并开启新一周领奖机会；同一周所有人规则相同。';
+    if(w.completed&&!S.claims['weekly:'+wk]){
+      weekly+='<div style="margin-top:8px">选择本周奖励：<button data-lt-week="shard" style="margin:3px;padding:6px">自选1枚Boss武器碎片</button><button data-lt-week="title" style="margin:3px;padding:6px">限定称号＋边框</button></div>';
+    }
+    weekly+='</div>';
+    var daily='<div style="'+boxStyle+'"><b>每日挑战首胜15晶石；每日Boss首胜再拿1片武器碎片。</b><br>今日挑战：'+(d.challengeClaimed?'已领取':'未领取')+'；每日Boss：'+(d.bossClaimed?'已领取':'未领取')+'。每天0点重置。</div>';
+    var target=H.homeBox&&H.homeBox('weekly');
+    if(target){target.innerHTML=weekly+daily;Array.prototype.forEach.call(target.querySelectorAll('[data-lt-week]'),function(btn){btn.onclick=function(){claimWeekly(btn.getAttribute('data-lt-week'));};});}
+  }
+  function claimWeekly(choice){
+    var wk=H.weekKey(),key='weekly:'+wk,w=S.weekly[wk];
+    if(!w||!w.completed||S.claims[key])return;
+    if(choice==='shard'){
+      var weapons=H.weapons()||[],available=weapons.filter(function(x){return !x.got;});
+      if(!available.length){H.toast('所有武器都已拥有，请选择限定外观。');return;}
+      var html='<div style="'+boxStyle+'">选择一把未拥有的Boss武器领取碎片：';
+      available.forEach(function(x){html+='<button data-lt-wid="'+esc(x.id)+'" style="margin:4px;padding:6px">'+esc(x.name)+'</button>';});
+      html+='</div>';
+      var target=H.homeBox&&H.homeBox('weekly');if(target){target.insertAdjacentHTML('afterbegin',html);Array.prototype.forEach.call(target.querySelectorAll('[data-lt-wid]'),function(btn){btn.onclick=function(){finishWeekly('shard',btn.getAttribute('data-lt-wid'));};});}
+      return;
+    }
+    if(choice==='title')finishWeekly('title');
+  }
+  function finishWeekly(choice,wid){
+    var wk=H.weekKey(),key='weekly:'+wk,w=S.weekly[wk];
+    if(!w||!w.completed||S.claims[key])return;
+    if(choice==='shard'){S.claims[key]=true;H.save();H.shard(wid,'weekly:'+wk);w.rewardChoice='shard';H.toast('本周Boss武器碎片已到账。');}
+    else{S.titles=S.titles||[];var title='本周守望者·'+wk;if(S.titles.indexOf(title)<0)S.titles.push(title);S.frame=wk;w.rewardChoice='title';H.toast('限定称号和边框已到账。');}
+    S.claims[key]=true;w.claimedAt=Date.now();H.save();render();
+  }
+  function showEnd(lines){
+    var target=H.endBox&&H.endBox('weekly');if(!target)return;
+    target.innerHTML='<div style="'+boxStyle+'">'+lines.map(esc).join('<br>')+'</div>';
+  }
+  H.onRunEnd(function(result){
+    var runWeek=launch&&launch.wk;
+    launchSerial++;
+    launch=null;
+    var lines=[],wk=result.mode==='weekly'&&runWeek?runWeek:H.weekKey(),dk=H.dateKey(),score=Number(result.score)||0;
+    if(result.mode==='weekly'&&result.won){
+      var w=weekRecord(wk);
+      w.bestScore=Math.max(Number(w.bestScore)||0,score);
+      if(!w.completed){w.completed=true;lines.push('本周挑战首次通关！已解锁碎片或限定外观二选一。');}
+      else lines.push('本周挑战通关，成绩已记录；奖励已按首次通关规则处理。');
+    }
+    if(result.mode==='daily'){
+      var d=S.daily[dk]||(S.daily[dk]={challengeWon:false,bossWon:false,challengeClaimed:false,bossClaimed:false});
+      if(result.won&&!S.claims['daily:'+dk+':challenge']){
+        S.claims['daily:'+dk+':challenge']=true;d.challengeWon=true;d.challengeClaimed=true;H.gems(15);lines.push('每日挑战首胜：15晶石已到账。');
+      }else if(result.won)lines.push('每日挑战首胜奖励今天已领取。');
+      if(result.bossKilled&&!S.claims['daily:'+dk+':boss']){
+        var weapons=H.weapons()||[],available=weapons.filter(function(x){return !x.got;}),pool=available.length?available:weapons;
+        S.claims['daily:'+dk+':boss']=true;d.bossWon=true;d.bossClaimed=true;
+        if(pool.length){var picked=pool[Math.floor(Math.random()*pool.length)];H.save();var message=H.shard(picked.id,'daily:'+dk+':boss');lines.push('每日Boss奖励：'+(message||('已发放'+picked.name+'碎片'))+'。');}
+        else{H.gems(30);lines.push('每日Boss奖励：30晶石已到账。');}
+      }else if(result.bossKilled)lines.push('每日Boss首胜奖励今天已领取。');
+    }
+    if(lines.length){H.save();showEnd(lines);}
+    render();
+  });
+  render();
+  window.__g03LT_weekly={render:render,ruleForWeek:ruleForWeek,RULES:RULES};
+}
+function ltWeeklyDaily_OLD_UNUSED(S,H){
+  S.claims=S.claims||{};
+  S.weekly=S.weekly||{};
+  S.daily=S.daily||{};
+  var boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
+  var esc=H.esc||function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   function render(){
     var wk=H.weekKey(),dk=H.dateKey(),w=S.weekly[wk]||(S.weekly[wk]={completed:false,bestScore:0,rewardChoice:null,claimedAt:null}),d=S.daily[dk]||(S.daily[dk]={challengeWon:false,bossWon:false,challengeClaimed:false,bossClaimed:false});
     var state=!w.completed?'未完成':(S.claims['weekly:'+wk]?'已领取':'待领取');
@@ -41639,6 +42138,211 @@ function ltWeeklyDaily(S,H){
   render();
   window.__g03LT_weekly={render:render};
 }
+function ltStats(S,H){
+  if(window.__g03Stats)return;
+  var KEY='g03_local_stats_v1',D,R=null,E=null,leaveAt=0,lastIndex=null;
+  var names=['starts','seq','seen','tier50','tier25','boss_killed','timeout_win','dead','quit','unknown','shards'];
+  function num(x){return typeof x==='number'&&isFinite(x)&&x>=0;}
+  function copy(x){return JSON.parse(JSON.stringify(x));}
+  function fresh(){return {v:1,runs:[],totals:{},firstShardRun:null,firstWeaponRun:null,firstShardAt:null,secondShardAt:null,exitAfterSecondShardSec:null};}
+  try{
+    D=JSON.parse(localStorage.getItem(KEY));
+    if(!D||D.v!==1||!Array.isArray(D.runs)||!D.totals||typeof D.totals!=='object'||Array.isArray(D.totals))throw 0;
+    if(D.runs.some(function(r){return !r||!num(r.runSeq)||!num(r.startedAt);}))throw 0;
+    ['firstShardRun','firstWeaponRun','firstShardAt','secondShardAt','exitAfterSecondShardSec'].forEach(function(k){
+      if(D[k]==null)D[k]=null;else if(!num(D[k]))throw 0;
+    });
+    names.forEach(function(k){if(D.totals[k]!=null&&!num(D.totals[k]))throw 0;});
+    D.runs=D.runs.slice(-200);
+  }catch(e){D=fresh();}
+  names.forEach(function(k){if(!num(D.totals[k]))D.totals[k]=0;});
+  D.runs.forEach(function(r){D.totals.seq=Math.max(D.totals.seq,r.runSeq);});
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(D));}catch(e){}}
+  function profile(){
+    try{
+      var p=JSON.parse(localStorage.getItem('g03_profile_v1'));
+      if(!p||typeof p!=='object')return null;
+      var w=p.codex&&p.codex.weapons||{},a={w:{},g:num(p.totalGems)?p.totalGems:null};
+      Object.keys(w).forEach(function(k){
+        var x=w[k]||{};a.w[k]={got:!!x.got,n:num(x.shards)?x.shards:0};
+      });
+      return a;
+    }catch(e){return null;}
+  }
+  var prev=profile(),base=null,pos=null;
+  function gs(){try{return window.__g03&&window.__g03.state();}catch(e){return null;}}
+  // phase名称需实机核验；不调用任何游戏写接口，不更改数值。
+  function playing(s){return s&&/^(playing|play|running|run|battle|combat|game|gaming|active)$/i.test(String(s.phase));}
+  function menu(s){return s&&/^(home|menu|main|mainmenu|title|select|lobby)$/i.test(String(s.phase));}
+  function start(s,p){
+    var ch=null;try{ch=H.chapters().current;}catch(e){}
+    var f=S.tower&&S.tower.activeFloor;
+    R={runSeq:++D.totals.seq,startedAt:Date.now(),mode:'unknown',chapter:ch,
+      floor:f==null?null:f,bossSeen:false,bossId:null,bossEnterAt:null,
+      bossExitReason:'unknown',tier50At:null,tier25At:null,result:'unknown',
+      durationSec:0,kills:0,build:[],shardsGained:0,synth:false,directDrop:false,
+      dupConvert:0,moveTriggers:null};
+    D.totals.starts++;base=prev||p;pos=null;E=null;leaveAt=0;lastIndex=s.runIndex;
+    save();
+  }
+  function gains(p){
+    if(!R||!p)return;
+    if(!base){base=p;return;}
+    var added=0,newWeapon=false;
+    Object.keys(p.w).forEach(function(k){
+      var a=base.w[k]||{got:false,n:0},b=p.w[k],d=b.n-a.n;
+      /*
+       * 本地低频估算：碎片计入正净增量；新整把伴随碎片下降视为合成，
+       * 用下降量补回消耗，即本次净入账下界max(0,净增+可见消耗)。
+       * 同一采样间隔内先入账再消耗可能漏记；配方未知，不臆造消耗数。
+       */
+      var made=!a.got&&b.got,used=made?Math.max(0,-d):0;
+      added+=Math.max(0,d+used);
+      if(made){
+        newWeapon=true;
+        if(used)R.synth=true;else R.directDrop=true;
+        if(D.firstWeaponRun==null)D.firstWeaponRun=R.runSeq;
+      }
+    });
+    /*
+     * 重复转晶石只能估算候选批次：无可见新整把/碎片净入账时，
+     * 晶石正增算一次；其它晶石来源会混入，多次同批会合并。
+     */
+    if(!newWeapon&&!added&&p.g!=null&&base.g!=null&&p.g>base.g)R.dupConvert++;
+    if(added){
+      var before=D.totals.shards,now=Date.now();
+      R.shardsGained+=added;D.totals.shards+=added;
+      if(D.firstShardRun==null){D.firstShardRun=R.runSeq;D.firstShardAt=now;}
+      if(D.secondShardAt==null&&before<2&&before+added>=2){
+        D.secondShardAt=now;D.totals.secondRunSeq=R.runSeq;
+      }
+      save();
+    }
+    base=p;
+  }
+  function sample(s,p,moving){
+    if(!R||!s)return;
+    if(num(s.time))R.durationSec=s.time;
+    if(num(s.kills))R.kills=s.kills;
+    R.build=Object.keys(s.weapons||{});
+    var b=s.boss||{};
+    if(b.spawned){
+      if(!R.bossSeen){R.bossSeen=true;R.bossEnterAt=num(b.entranceAt)?b.entranceAt:R.durationSec;}
+      if(b.id!=null)R.bossId=b.id;
+      if(num(b.hp)&&num(b.maxHp)&&b.maxHp>0){
+        if(b.hp/b.maxHp<=.5&&R.tier50At==null)R.tier50At=R.durationSec;
+        if(b.hp/b.maxHp<=.25&&R.tier25At==null)R.tier25At=R.durationSec;
+      }
+    }
+    if(s.bossKilled)R.bossExitReason='killed';
+    // 每500ms至多一次位置比较；无位置接口时保留null，不假装零次。
+    var q=s.player||s;
+    if(moving&&typeof q.x==='number'&&isFinite(q.x)&&typeof q.y==='number'&&isFinite(q.y)){
+      if(R.moveTriggers==null)R.moveTriggers=0;
+      if(pos&&(q.x!==pos.x||q.y!==pos.y))R.moveTriggers++;
+      pos={x:q.x,y:q.y};
+    }
+    gains(p);
+  }
+  function finish(res,why,p){
+    if(!R)return;
+    gains(p);
+    var at=Date.now(),r=R,t=D.totals;
+    if(res){
+      if(res.mode!=null)r.mode=res.mode;
+      if(num(res.time))r.durationSec=res.time;
+      if(num(res.kills))r.kills=res.kills;
+    }
+    var killed=r.bossExitReason==='killed'||!!(res&&res.bossKilled);
+    r.result=killed?'boss_killed':
+      res&&res.won===true&&r.durationSec>=180?'timeout_win':
+      res&&res.won===false&&r.durationSec<180?'dead':
+      why==='quit'?'quit':'unknown';
+    r.bossExitReason=killed?'killed':r.result==='timeout_win'?'timeout180':
+      r.result==='dead'?'dead':r.result==='quit'?'quit':'unknown';
+    if(r.bossSeen)t.seen++;
+    if(r.tier50At!=null)t.tier50++;
+    if(r.tier25At!=null)t.tier25++;
+    t[r.result]++;
+    if(D.secondShardAt!=null&&t.secondRunSeq===r.runSeq&&D.exitAfterSecondShardSec==null)
+      D.exitAfterSecondShardSec=Math.max(0,(at-D.secondShardAt)/1000);
+    D.runs.push(r);D.runs=D.runs.slice(-200);
+    R=null;E=null;base=null;pos=null;leaveAt=0;save();render();
+  }
+  function summary(){
+    var t=D.totals,n=t.starts;
+    return {totalRuns:n,finishedRuns:t.boss_killed+t.timeout_win+t.dead+t.quit+t.unknown,
+      bossSeenRate:n?t.seen/n:0,firstShardRun:D.firstShardRun,
+      firstShardRate:n&&D.firstShardRun!=null?D.firstShardRun/n:null,
+      firstWeaponRun:D.firstWeaponRun,earlyQuitRate:n?t.quit/n:0,
+      tier50Rate:n?t.tier50/n:0,tier25Rate:n?t.tier25/n:0,
+      counts:{boss_killed:t.boss_killed,timeout_win:t.timeout_win,dead:t.dead,quit:t.quit,unknown:t.unknown},
+      firstShardAt:D.firstShardAt,secondShardAt:D.secondShardAt,
+      exitAfterSecondShardSec:D.exitAfterSecondShardSec,activeRun:R?copy(R):null};
+  }
+  function pct(x){return x==null?'未知':(x*100).toFixed(1)+'%';}
+  function text(){
+    var a=summary(),c=a.counts;
+    return '总开局 '+a.totalRuns+'；已记录结束 '+a.finishedRuns+
+      '；见Boss率 '+pct(a.bossSeenRate)+
+      '\n首片局序 '+(a.firstShardRun==null?'未知':a.firstShardRun)+
+      '；首片率 '+pct(a.firstShardRate)+'（首次观察到碎片入账的局序÷总开局数，不是掉落概率）'+
+      '\n首把局数 '+(a.firstWeaponRun==null?'未知':a.firstWeaponRun)+
+      '；早退率 '+pct(a.earlyQuitRate)+'（主动退出÷总开局）'+
+      '\nBoss半血到达率 '+pct(a.tier50Rate)+'；四分之一血到达率 '+pct(a.tier25Rate)+'（均除以总开局）'+
+      '\n击杀 '+c.boss_killed+' / 180秒完局 '+c.timeout_win+' / 阵亡 '+c.dead+' / 退出 '+c.quit+' / 未知 '+c.unknown+
+      '\n第二片到该局结束 '+(a.exitAfterSecondShardSec==null?'未知':a.exitAfterSecondShardSec.toFixed(1)+'秒')+
+      '\n只存在这台设备浏览器里，不上传。只统计启用后的观察，不追认旧进度。'+
+      '\n每500毫秒本地估算：碎片是可见净增加可见合成消耗的下界；新整把伴随碎片下降算合成，否则估为直掉。重复转晶石是晶石增加候选批次，可能混入其它收入。'+
+      '\n移动触发=相邻采样位置有变化的次数，不是移动技能次数；无位置字段记未知。阈值可能漏过，退出/结算有约1秒确认延迟；刷新或强关页面可能漏记局终。';
+  }
+  function render(){
+    var el=document.getElementById('lt-stats');
+    if(!el){
+      var box;try{box=H.codexBox();}catch(e){}
+      if(!box)return;
+      el=document.createElement('details');el.id='lt-stats';el.style.cssText='font-size:12px;margin:8px 0';
+      var title=document.createElement('summary');title.textContent='本地统计 · 看这台设备的游玩记录';
+      var body=document.createElement('div');body.style.cssText='white-space:pre-wrap;line-height:1.6';
+      el.appendChild(title);el.appendChild(body);box.appendChild(el);
+      el.addEventListener('toggle',function(){if(el.open)body.textContent=text();});
+    }
+    if(el.open&&el.lastChild)el.lastChild.textContent=text();
+  }
+  window.__g03Stats={state:function(){return copy(D);},summary:function(){return copy(summary());}};
+  H.onRunEnd(function(res){
+    var s=gs(),p=profile();
+    if(!R&&s){start(s,p);sample(s,p,false);}
+    if(!R||E)return;
+    E={res:res||{},at:Date.now()};
+  });
+  // 唯一轮询；state()每500ms最多调用一次，局终回调额外读取一次。
+  setInterval(function(){
+    var s=gs(),p=profile(),now=Date.now();
+    if(!s){prev=p;return;}
+    if(R&&E){
+      if(now-E.at>=1000)finish(E.res,'unknown',p);
+      prev=p;render();return;
+    }
+    if(R&&playing(s)&&s.runIndex!=null&&lastIndex!=null&&s.runIndex!==lastIndex){
+      finish(null,'quit',prev);
+    }
+    if(!R&&playing(s))start(s,p);
+    if(R){
+      if(playing(s)){leaveAt=0;sample(s,p,true);}
+      else{
+        gains(p);
+        if(menu(s)){
+          if(!leaveAt)leaveAt=now;
+          if(now-leaveAt>=1000)finish(null,'quit',p);
+        }else leaveAt=0;
+      }
+    }
+    prev=p;render();
+  },500);
+  save();render();
+}
+
 function ltCollection(S, H) {
   S.collection = S.collection || {};
   var C = S.collection;

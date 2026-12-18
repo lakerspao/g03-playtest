@@ -64,6 +64,26 @@
   });
 })();
 </script>
+<script id="lt-pending-apply-20261218">
+// 长线碎片pending补发：主脚本加载profile前执行，marker防重复
+(function(){try{
+  var lt=JSON.parse(window.localStorage.getItem('g03_longterm_v1')||'null');
+  if(!lt||!Array.isArray(lt.pendingShards)||!lt.pendingShards.length)return;
+  var p=JSON.parse(window.localStorage.getItem('g03_profile_v1')||'null');if(!p)return;
+  p.codex=p.codex||{};p.codex.weapons=p.codex.weapons||{};
+  p._ltApplied=Array.isArray(p._ltApplied)?p._ltApplied:[];
+  var changed=false;
+  lt.pendingShards.forEach(function(g){
+    if(p._ltApplied.indexOf(g.id)>=0)return;
+    var e=p.codex.weapons[g.wid]||(p.codex.weapons[g.wid]={got:false,picks:0,shards:0});
+    if(e.got){p.totalGems=(p.totalGems||0)+30;}
+    else{e.shards=(Number(e.shards)||0)+1;
+      if(e.shards>=3){e.got=true;e.shards=0;p.codex.hasNew=true;}}
+    p._ltApplied.push(g.id);changed=true;
+  });
+  if(changed)window.localStorage.setItem('g03_profile_v1',JSON.stringify(p));
+}catch(e){}})();
+</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>三分钟兽潮 V1.0</title>
@@ -41347,5 +41367,377 @@
   }
 }
 </style>
+<script id="longterm-20261218">
+// ===== G03 长线三件套 2026-12-18（公益API席设计+实现，Muse只调度拼装）=====
+(function(){
+  var KEY='g03_longterm_v1';
+  var BOSS_WEAPONS=[['w_boss_colossus','虚空巨像·借怪摔碑'],['w_boss_spider','织隙蛛·断丝借刀'],['w_boss_snail','锁炉螺·绕怪拧炉'],['w_boss_owl','听步鸮·抄弯猎手'],['w_boss_lizard','照壁蜥·两面夹击'],['w_boss_antelope','折风羚·掉头顶撞']];
+  function load(){try{return JSON.parse(window.localStorage.getItem(KEY)||'null')||{};}catch(e){return {};}}
+  var S=load(); if(!S||typeof S!=='object')S={};
+  if(!S.claims||typeof S.claims!=='object'||Array.isArray(S.claims))S.claims={};
+  if(!Array.isArray(S.pendingShards))S.pendingShards=[];
+  function save(){try{window.localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+  function profile(){try{return JSON.parse(window.localStorage.getItem('g03_profile_v1')||'null')||{};}catch(e){return {};}}
+  function weapons(){var p=profile();var w=(p.codex&&p.codex.weapons)||{};
+    return BOSS_WEAPONS.map(function(b){var e=w[b[0]]||{};return{id:b[0],name:b[1],got:!!e.got,shards:Number(e.shards)||0};});}
+  function shard(wid,bizId){
+    var id=bizId||('lt'+Date.now()+'_'+Math.floor(Math.random()*1e6));
+    if(S.pendingShards.some(function(x){return x.id===id;}))return '碎片已到账';
+    S.pendingShards.push({id:id,wid:wid});save();
+    // 直写profile即时到账，marker防下次加载early脚本重复发放；若被内存档覆盖，early脚本按pending补发
+    try{var p=profile();p.codex=p.codex||{};p.codex.weapons=p.codex.weapons||{};
+      var e=p.codex.weapons[wid]||(p.codex.weapons[wid]={got:false,picks:0,shards:0});
+      p._ltApplied=Array.isArray(p._ltApplied)?p._ltApplied:[];
+      var msg;
+      if(e.got){p.totalGems=(p.totalGems||0)+30;msg='已拥有该武器，碎片转为30晶石';}
+      else{e.shards=(Number(e.shards)||0)+1;
+        if(e.shards>=3){e.got=true;e.shards=0;p.codex.hasNew=true;msg='集齐3块碎片，合成整把专属武器！';}
+        else msg='碎片+1（'+e.shards+'/3）';}
+      p._ltApplied.push(id);
+      window.localStorage.setItem('g03_profile_v1',JSON.stringify(p));
+      return msg;
+    }catch(err){return '碎片已存入，重新打开游戏后到账';}
+  }
+  var runEndCbs=[];var pendingMode='normal';var activeMode='normal';var settledThisShow=false;var buffAppliedRun=-1;
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function isoWeekKey(d){d=d||new Date();var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));
+    var day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);var y=t.getUTCFullYear();
+    var w=Math.ceil((((t-Date.UTC(y,0,1))/864e5)+1)/7);return y+'-W'+(w<10?'0':'')+w;}
+  function dateKey(d){d=d||new Date();function p(n){return(n<10?'0':'')+n;}
+    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());}
+  function subBox(parentId,anchorAfterId,slotId){
+    var slot=document.getElementById(slotId);if(slot)return slot;
+    var parent=parentId?document.getElementById(parentId):null;
+    slot=document.createElement('div');slot.id=slotId;
+    if(parent){parent.appendChild(slot);return slot;}
+    var anchor=anchorAfterId?document.getElementById(anchorAfterId):null;
+    if(anchor&&anchor.parentNode){anchor.parentNode.insertBefore(slot,anchor.nextSibling);return slot;}
+    return null;
+  }
+  var H={
+    save:save,esc:esc,weapons:weapons,shard:shard,
+    toast:function(m){var t=document.getElementById('chapter-toast');
+      if(t){t.textContent=m;t.classList.add('show');clearTimeout(t._ltT);
+        t._ltT=setTimeout(function(){t.classList.remove('show');},3600);} },
+    gems:function(n){if(window.__g03HpBridge)window.__g03HpBridge.addGems(n);},
+    chapters:function(){if(window.__g03Chapters)return window.__g03Chapters.state();
+      try{return JSON.parse(window.localStorage.getItem('g03_chapters_v1')||'null')||{cleared:[]};}catch(e){return{cleared:[]};}},
+    weekKey:function(){return isoWeekKey();},dateKey:function(){return dateKey();},
+    homeBox:function(k){var root=subBox(null,'start-weekly-box','lt-home');if(!root)return null;
+      return subBox('lt-home',null,'lt-home-'+(k||'x'));},
+    codexBox:function(){var body=document.getElementById('codex-body');if(!body)return null;
+      var slot=document.getElementById('lt-codex');
+      if(!slot){slot=document.createElement('div');slot.id='lt-codex';body.insertBefore(slot,body.firstChild);}
+      return slot;},
+    endBox:function(k){var root=subBox('end-summary-content',null,'lt-end');if(!root)return null;
+      return subBox('lt-end',null,'lt-end-'+(k||'x'));},
+    onRunEnd:function(fn){runEndCbs.push(fn);},
+    startTower:function(L){pendingMode='tower';activeMode='tower';settledThisShow=false;
+      if(window.__g03MapBridge)window.__g03MapBridge.params({
+        combat:{densityMul:Math.min(2.80,+(1.66*(1+0.025*(L-1))).toFixed(3))},
+        elite:{repeatEliteIntervalSec:Math.max(18,42-0.5*(L-1))}});
+      if(window.__g03)window.__g03.start();applyBuff();}
+  };
+  function applyBuff(){
+    var c=S.collection;if(!c||!c.unlockedAt||!c.buffChoice)return;
+    var snap=window.__g03HpBridge&&window.__g03HpBridge.snap();if(!snap)return;
+    if(buffAppliedRun===snap.runIndex&&snap.time>2)return;buffAppliedRun=snap.runIndex;
+    if((c.buffChoice==='light_frame'||c.buffChoice==='regen_armor')&&window.__g03HpBridge)
+      window.__g03HpBridge.addBuff(c.buffChoice);
+  }
+  function restoreParams(){if(!window.__g03MapBridge)return;var ch=(H.chapters().current)||1;
+    window.__g03MapBridge.params({combat:{densityMul:[1.38,1.52,1.66][ch-1]||1.38},
+      elite:{repeatEliteIntervalSec:[42,38,32][ch-1]||42}});}
+  function bindMode(id,mode){var el=document.getElementById(id);
+    if(el)el.addEventListener('click',function(){pendingMode=mode;activeMode=mode;settledThisShow=false;restoreParams();setTimeout(applyBuff,300);},true);}
+  function init(){
+    bindMode('weekly-btn','weekly');bindMode('daily-btn','daily');bindMode('start-btn','normal');
+    var codexBtn=document.getElementById('start-codex-btn');
+    if(codexBtn)codexBtn.addEventListener('click',function(){
+      setTimeout(function(){if(window.__g03LT_collection)window.__g03LT_collection.render();},350);});
+    ltTower(S,H);ltWeeklyDaily(S,H);ltCollection(S,H);
+    // 称号/外观展示
+    setInterval(function(){
+      var c=S.collection||{};
+      var cv=document.querySelector('canvas');if(cv)cv.style.filter=c.formOn?'hue-rotate(18deg) saturate(1.15)':'';
+      var root=document.getElementById('lt-home');
+      if(root&&c.titleOn&&!document.getElementById('lt-title')){
+        var d=document.createElement('div');d.id='lt-title';
+        d.setAttribute('style','text-align:center;color:#FFD23C;font-weight:800;padding:4px');
+        d.textContent='★ 六兽归心 · 潮汐守望者 ★';root.insertBefore(d,root.firstChild);}
+      if(root&&!c.titleOn){var t=document.getElementById('lt-title');if(t)t.remove();}
+    },1500);
+    // 局终轮询：结算页可见即权威结果
+    setInterval(function(){
+      var snap0=window.__g03HpBridge&&window.__g03HpBridge.snap();
+      var ov=document.getElementById('end-overlay');
+      if(!ov||ov.classList.contains('hidden')){settledThisShow=false;return;}
+      if(window.getComputedStyle&&getComputedStyle(ov).display==='none')return;
+      var snap=snap0;if(!snap)return;
+      if(settledThisShow)return;settledThisShow=true;
+      var panel=document.getElementById('end-panel');
+      var won=!!(panel&&panel.classList.contains('end-win'));
+      var st=window.__g03?window.__g03.state():{};
+      var score=(st.kills||0)*10+Math.floor(st.time||0)*5+(st.bossKilled?500:0)+(won?400:0);
+      var c=S.collection||{};
+      if(c.unlockedAt&&c.buffChoice==='gems5'&&st.runGemsCollected)
+        H.gems(Math.max(1,Math.round(st.runGemsCollected*0.05)));
+      var result={won:won,score:score,kills:st.kills||0,time:st.time||0,
+        bossKilled:!!st.bossKilled,mode:activeMode};
+      runEndCbs.forEach(function(fn){try{fn(result);}catch(e){}});
+      if(window.__g03LT_collection)window.__g03LT_collection.check();
+      pendingMode='normal';activeMode='normal';
+    },400);
+    window.__g03LT={state:function(){return JSON.parse(JSON.stringify(S));},H:H};
+  }
+function ltTower(S,H){
+  S.tower=S.tower||{};
+  const t=S.tower;
+  if(!Number.isFinite(t.nextFloor)||t.nextFloor<1)t.nextFloor=1;
+  if(!Number.isFinite(t.highestCleared)||t.highestCleared<0)t.highestCleared=0;
+  if(!Number.isFinite(t.bestScore)||t.bestScore<0)t.bestScore=0;
+  if(!t.bestByFloor||typeof t.bestByFloor!=='object')t.bestByFloor={};
+  if(!Array.isArray(t.milestoneClaims))t.milestoneClaims=[];
+  if(!S.claims||typeof S.claims!=='object')S.claims={};
+  if(!Number.isFinite(t.activeFloor))t.activeFloor=0;
+
+  const boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
+  function unlocked(){
+    const c=H.chapters();
+    return !!(c&&Array.isArray(c.cleared)&&[1,2,3].every(x=>c.cleared.includes(x)));
+  }
+  function render(){
+    const box=H.homeBox('tower');
+    if(!box)return;
+    box.innerHTML='';
+    const card=document.createElement('div');
+    card.setAttribute('style',boxStyle);
+    if(!unlocked()){
+      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">通关全部三章，开启无限潮汐。</div>';
+    }else{
+      const n=t.nextFloor;
+      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">一层三分钟，输了不掉层。每过5层，首次领10晶石。</div>'+
+        '<div style="margin-top:8px">当前层：第'+n+'层｜最高通关：第'+t.highestCleared+'层｜单局最高分：'+t.bestScore+'</div>'+
+        '<button type="button" style="margin-top:9px;padding:7px 12px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#16283f;font-weight:bold;cursor:pointer">挑战第'+n+'层</button>';
+      card.querySelector('button').addEventListener('click',function(){
+        if(!unlocked())return;
+        const floor=t.nextFloor;
+        t.activeFloor=floor;
+        H.save();
+        H.startTower(floor);
+      });
+    }
+    box.appendChild(card);
+  }
+  H.onRunEnd(function(result){
+    if(!result||result.mode!=='tower')return;
+    const floor=t.activeFloor;
+    if(!Number.isFinite(floor)||floor<1)return;
+    const score=Number(result.score)||0;
+    const prev=Number(t.bestByFloor[floor])||0;
+    if(score>prev)t.bestByFloor[floor]=score;
+    if(score>t.bestScore)t.bestScore=score;
+    let reward=0;
+    if(result.won){
+      t.highestCleared=Math.max(t.highestCleared,floor);
+      t.nextFloor=t.highestCleared+1;
+      if(floor%5===0){
+        const key='tower:'+floor;
+        if(!S.claims[key]){
+          S.claims[key]=true;
+          if(!t.milestoneClaims.includes(floor))t.milestoneClaims.push(floor);
+          reward=10;
+        }
+      }
+    }
+    t.activeFloor=0;
+    H.save();
+    if(reward)H.gems(reward);
+    const end=H.endBox('tower');
+    if(end){
+      end.innerHTML='';
+      const panel=document.createElement('div');
+      panel.setAttribute('style',boxStyle);
+      panel.innerHTML=result.won
+        ?'<strong>第'+floor+'层守住了！下一层敌人更多。</strong>'
+        :'<strong>倒在第'+floor+'层，纪录还在，再来一次。</strong>';
+      panel.innerHTML+='<div style="margin-top:6px">本层分数：'+score+'｜本层最高分：'+(Number(t.bestByFloor[floor])||0)+'</div>';
+      if(reward)panel.innerHTML+='<div style="margin-top:6px">奖励：首次通关第'+floor+'层，获得10晶石。</div>';
+      end.appendChild(panel);
+    }
+    render();
+  });
+  render();
+  window.__g03LT_tower={render:render};
+}
+function ltWeeklyDaily(S,H){
+  S.claims=S.claims||{};
+  S.weekly=S.weekly||{};
+  S.daily=S.daily||{};
+  var boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
+  var esc=H.esc||function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  function render(){
+    var wk=H.weekKey(),dk=H.dateKey(),w=S.weekly[wk]||(S.weekly[wk]={completed:false,bestScore:0,rewardChoice:null,claimedAt:null}),d=S.daily[dk]||(S.daily[dk]={challengeWon:false,bossWon:false,challengeClaimed:false,bossClaimed:false});
+    var state=!w.completed?'未完成':(S.claims['weekly:'+wk]?'已领取':'待领取');
+    var weekly='<div style="'+boxStyle+'"><b>本周守住三分钟，碎片或限定外观二选一。</b><br>刷分不限次，奖励只领一次。状态：'+state+'。每周一0点重置。';
+    if(w.completed&&!S.claims['weekly:'+wk]){
+      weekly+='<div style="margin-top:8px">选择本周奖励：<button data-lt-week="shard" style="margin:3px;padding:6px">自选1枚Boss武器碎片</button><button data-lt-week="title" style="margin:3px;padding:6px">限定称号＋边框</button></div>';
+    }
+    weekly+='</div>';
+    var daily='<div style="'+boxStyle+'"><b>每日挑战首胜15晶石；每日Boss首胜再拿1片武器碎片。</b><br>今日挑战：'+(d.challengeClaimed?'已领取':'未领取')+'；每日Boss：'+(d.bossClaimed?'已领取':'未领取')+'。每天0点重置。</div>';
+    var target=H.homeBox&&H.homeBox('weekly');
+    if(target){target.innerHTML=weekly+daily;Array.prototype.forEach.call(target.querySelectorAll('[data-lt-week]'),function(btn){btn.onclick=function(){claimWeekly(btn.getAttribute('data-lt-week'));};});}
+  }
+  function claimWeekly(choice){
+    var wk=H.weekKey(),key='weekly:'+wk,w=S.weekly[wk];
+    if(!w||!w.completed||S.claims[key])return;
+    if(choice==='shard'){
+      var weapons=H.weapons()||[],available=weapons.filter(function(x){return !x.got;});
+      if(!available.length){H.toast('所有武器都已拥有，请选择限定外观。');return;}
+      var html='<div style="'+boxStyle+'">选择一把未拥有的Boss武器领取碎片：';
+      available.forEach(function(x){html+='<button data-lt-wid="'+esc(x.id)+'" style="margin:4px;padding:6px">'+esc(x.name)+'</button>';});
+      html+='</div>';
+      var target=H.homeBox&&H.homeBox('weekly');if(target){target.insertAdjacentHTML('afterbegin',html);Array.prototype.forEach.call(target.querySelectorAll('[data-lt-wid]'),function(btn){btn.onclick=function(){finishWeekly('shard',btn.getAttribute('data-lt-wid'));};});}
+      return;
+    }
+    if(choice==='title')finishWeekly('title');
+  }
+  function finishWeekly(choice,wid){
+    var wk=H.weekKey(),key='weekly:'+wk,w=S.weekly[wk];
+    if(!w||!w.completed||S.claims[key])return;
+    if(choice==='shard'){S.claims[key]=true;H.save();H.shard(wid,'weekly:'+wk);w.rewardChoice='shard';H.toast('本周Boss武器碎片已到账。');}
+    else{S.titles=S.titles||[];var title='本周守望者·'+wk;if(S.titles.indexOf(title)<0)S.titles.push(title);S.frame=wk;w.rewardChoice='title';H.toast('限定称号和边框已到账。');}
+    S.claims[key]=true;w.claimedAt=Date.now();H.save();render();
+  }
+  function showEnd(lines){
+    var target=H.endBox&&H.endBox('weekly');if(!target)return;
+    target.innerHTML='<div style="'+boxStyle+'">'+lines.map(esc).join('<br>')+'</div>';
+  }
+  H.onRunEnd(function(result){
+    var lines=[],wk=H.weekKey(),dk=H.dateKey(),score=Number(result.score)||0;
+    if(result.mode==='weekly'&&result.won){
+      var w=S.weekly[wk]||(S.weekly[wk]={completed:false,bestScore:0,rewardChoice:null,claimedAt:null});
+      w.bestScore=Math.max(Number(w.bestScore)||0,score);
+      if(!w.completed){w.completed=true;lines.push('本周挑战首次通关！已解锁碎片或限定外观二选一。');}
+      else lines.push('本周挑战通关，成绩已记录；奖励已按首次通关规则处理。');
+    }
+    if(result.mode==='daily'){
+      var d=S.daily[dk]||(S.daily[dk]={challengeWon:false,bossWon:false,challengeClaimed:false,bossClaimed:false});
+      if(result.won&&!S.claims['daily:'+dk+':challenge']){
+        S.claims['daily:'+dk+':challenge']=true;d.challengeWon=true;d.challengeClaimed=true;H.gems(15);lines.push('每日挑战首胜：15晶石已到账。');
+      }else if(result.won)lines.push('每日挑战首胜奖励今天已领取。');
+      if(result.bossKilled&&!S.claims['daily:'+dk+':boss']){
+        var weapons=H.weapons()||[],available=weapons.filter(function(x){return !x.got;}),pool=available.length?available:weapons;
+        S.claims['daily:'+dk+':boss']=true;d.bossWon=true;d.bossClaimed=true;
+        if(pool.length){var picked=pool[Math.floor(Math.random()*pool.length)];H.save();var message=H.shard(picked.id,'daily:'+dk+':boss');lines.push('每日Boss奖励：'+(message||('已发放'+picked.name+'碎片'))+'。');}
+        else{H.gems(30);lines.push('每日Boss奖励：30晶石已到账。');}
+      }else if(result.bossKilled)lines.push('每日Boss首胜奖励今天已领取。');
+    }
+    if(lines.length){H.save();showEnd(lines);}
+    render();
+  });
+  render();
+  window.__g03LT_weekly={render:render};
+}
+function ltCollection(S, H) {
+  S.collection = S.collection || {};
+  var C = S.collection;
+  
+  if (typeof C.celebrated !== "boolean") C.celebrated = false;
+
+  function check() {
+    var weapons = H.weapons() || [];
+    var n = weapons.filter(function (w) { return !!w.got; }).length;
+    if (n === 6 && !C.unlockedAt) {
+      C.unlockedAt = H.dateKey();
+      H.save();
+      if (!C.celebrated) {
+        C.celebrated = true;
+        H.save();
+        H.toast("六兽齐了！称号和隐藏形态已解锁，去图鉴换上吧。");
+      }
+    }
+    return n;
+  }
+
+  function render() {
+    var box = H.codexBox();
+    if (!box) return;
+
+    var n = check();
+    var weapons = H.weapons() || [];
+    var missing = weapons.filter(function (w) { return !w.got; });
+    var unlocked = !!C.unlockedAt;
+    var options = [
+      ["light_frame", "+5%移速"],
+      ["regen_armor", "+10生命上限"],
+      ["gems5", "结算晶石+5%"]
+    ];
+
+    box.style.cssText = "background:#16283f;border:2px solid " +
+      (unlocked && C.celebrated ? "#c9973f" : "#40536b") +
+      ";color:#f2e4c0;border-radius:12px;padding:14px;margin:10px 0;font-size:14px;line-height:1.55;";
+    box.innerHTML =
+      '<div style="font-size:15px;font-weight:bold;margin-bottom:6px;">六兽收藏 ' + n + '/6</div>' +
+      '<div>集齐六把指定Boss武器，解锁称号“六兽归心”和隐藏外观“潮汐守望者”。外观只换样子，不加战力。</div>' +
+      '<div style="margin-top:8px;"><b>还缺：</b>' +
+      (missing.length
+        ? missing.map(function (w) {
+            return H.esc(w.name) + '（碎片 ' + (Number(w.shards) || 0) + '/3）';
+          }).join("、")
+        : "无，六把武器已集齐！") +
+      '</div>' +
+      '<div style="margin-top:8px;"><b>集齐奖励预告：</b>称号“六兽归心”＋隐藏外观“潮汐守望者”（只换样子不加战力）＋开局弱增益三选一。</div>' +
+      '<div style="margin-top:10px;">' +
+      '<button data-ltc="title" ' + (unlocked ? "" : "disabled") + ' style="margin:3px;padding:6px 9px;border-radius:8px;">' +
+      (C.titleOn ? "关闭称号" : "开启称号") + '</button>' +
+      '<button data-ltc="form" ' + (unlocked ? "" : "disabled") + ' style="margin:3px;padding:6px 9px;border-radius:8px;">' +
+      (C.formOn ? "关闭隐藏外观" : "开启隐藏外观") + '</button></div>' +
+      '<div style="margin-top:8px;"><b>开局增益三选一：</b>+5%移速；+10生命上限；结算晶石+5%。</div>' +
+      '<div>' + options.map(function (o) {
+        var selected = C.buffChoice === o[0];
+        return '<button data-buff="' + o[0] + '" ' + (unlocked ? "" : "disabled") +
+          ' style="margin:3px;padding:6px 9px;border-radius:8px;' +
+          (selected ? "background:#c9973f;color:#16283f;" : "") + '">' +
+          (selected ? "已选：" : "选择：") + o[1] + '</button>';
+      }).join("") + '</div>' +
+      (!unlocked ? '<div style="margin-top:6px;">集齐六把才能启用称号、外观和增益；还差 ' + (6 - n) + ' 把。</div>' :
+        '<div style="margin-top:6px;">奖励已永久解锁，可随时切换；增益开局生效。</div>');
+
+    if (!box.__ltCollectionBound) {
+      box.__ltCollectionBound = true;
+      box.addEventListener("click", function (e) {
+        var target = e.target;
+        if (!target || !target.getAttribute) return;
+        if (target.disabled) return;
+        var action = target.getAttribute("data-ltc");
+        if (action === "title" && C.unlockedAt) {
+          C.titleOn = !C.titleOn;
+          H.save();
+          render();
+        } else if (action === "form" && C.unlockedAt) {
+          C.formOn = !C.formOn;
+          H.save();
+          render();
+        } else {
+          var choice = target.getAttribute("data-buff");
+          if (choice && C.unlockedAt) {
+            C.buffChoice = choice;
+            H.save();
+            render();
+          }
+        }
+      });
+    }
+  }
+
+  window.__g03LT_collection = { render: render, check: check };
+  render();
+}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
+  else init();
+})();
+
+</script>
 </body>
 </html>

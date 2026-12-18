@@ -27093,6 +27093,7 @@ window.__g03TowerBridge = {
       rem -= absorbed;
     }
     e.hp -= rem;
+    try{if(window.__g03Reaction&&window.__g03Reaction.onHit)window.__g03Reaction.onHit(e,weaponId,finalAmt,meta);}catch(_rxErr){}
     if (e.type === 'boss') awardBossShards(e);
     var overkill = e.hp < 0 ? (-e.hp) : 0;
 
@@ -43454,5 +43455,1374 @@ function ltCollection(S, H) {
   window.requestAnimationFrame(frame);
 })();
 </script>
+<script id="reaction-core-20261218">
+(function () {
+  'use strict';
+
+  var ATK = 26; // needs_validation
+  var MARKS = {
+    w_boss_colossus: { id: '重', color: '#C9A227', shape: 'square' },
+    w_boss_spider: { id: '缚', color: '#2FA37C', shape: 'wave' },
+    w_boss_snail: { id: '燃', color: '#E85D26', shape: 'flame' },
+    w_boss_owl: { id: '风', color: '#3E9BD6', shape: 'spiral' },
+    w_boss_lizard: { id: '影', color: '#7B5EA7', shape: 'moon' },
+    w_boss_antelope: { id: '冲', color: '#D64570', shape: 'arrow' }
+  };
+  var REACTIONS = ['镇压', '燎原', '夹杀', '绞索', '聚怪', '处决'];
+  var PAIRS = [
+    ['重', '缚'], ['燃', '风'], ['影', '冲'],
+    ['缚', '冲'], ['重', '风'], ['燃', '冲']
+  ];
+  var DAMAGE = [2.5, 1.5, 3.5, 2, 2, 3];
+  var bridge, marks, dots, ledger, particles, floats, bursts, countsRun, countsTotal;
+  var overlay, ctx, lastFrame = 0, lastTime = null, lastPhase = null;
+  var cooldownUntil = 0, observed = 0, reactionDmg = 0, bossLedgerOk = true;
+  var playerPrev = null, gestureLock = null, lastBigBurst = -10;
+  var selfDamage = false, rafId = null;
+
+  function now() {
+    try { return bridge && bridge.time ? bridge.time() : Date.now() / 1000; }
+    catch (e) { return Date.now() / 1000; }
+  }
+  function phase() {
+    try { return bridge && bridge.phase ? bridge.phase() : ''; }
+    catch (e) { return ''; }
+  }
+  function enemies() {
+    try {
+      var a = bridge && bridge.enemies ? bridge.enemies() : [];
+      return Object.prototype.toString.call(a) === '[object Array]' ? a : [];
+    } catch (e) { return []; }
+  }
+  function player() {
+    try { return bridge && bridge.player ? bridge.player() : null; }
+    catch (e) { return null; }
+  }
+  function finite(n) { return typeof n === 'number' && isFinite(n); }
+  function dist(a, b) {
+    var x = a.x - b.x, y = a.y - b.y;
+    return Math.sqrt(x * x + y * y);
+  }
+  function key(e, i) { return e && e.id !== undefined && e.id !== null ? String(e.id) : 'idx:' + i; }
+  function getMarks(e, i) {
+    var k = key(e, i), v = marks[k];
+    if (!v || v.ref !== e) {
+      if (v) delete marks[k];
+      return null;
+    }
+    return v.items;
+  }
+  function addMark(e, i, m, t) {
+    if (!e) return;
+    var k = key(e, i), v = marks[k];
+    if (!v || v.ref !== e) v = marks[k] = { ref: e, items: [] };
+    var a = v.items, found = false, j;
+    for (j = a.length - 1; j >= 0; j--) {
+      if (a[j].until <= t) a.splice(j, 1);
+      else if (a[j].id === m.id) { a[j].until = t + 4; found = true; }
+    }
+    if (!found) {
+      if (a.length >= 2) {
+        a.sort(function (x, y) { return x.at - y.at; });
+        a.shift();
+      }
+      a.push({ id: m.id, color: m.color, shape: m.shape, at: t, until: t + 4 });
+    }
+  }
+  function hasPair(e, i, t) {
+    var a = getMarks(e, i), j, k;
+    if (!a) return -1;
+    for (j = a.length - 1; j >= 0; j--) if (a[j].until <= t) a.splice(j, 1);
+    if (a.length < 2) return -1;
+    for (j = 0; j < PAIRS.length; j++) {
+      var x = false, y = false;
+      for (k = 0; k < a.length; k++) {
+        if (a[k].id === PAIRS[j][0]) x = true;
+        if (a[k].id === PAIRS[j][1]) y = true;
+      }
+      if (x && y) return j;
+    }
+    return -1;
+  }
+  function damageIndex(i, amount) {
+    if (!(amount > 0)) return;
+    try {
+      selfDamage = true;
+      bridge.damageIdx(i, amount);
+    } catch (e) {
+    } finally { selfDamage = false; }
+  }
+  function findIndex(e, a) {
+    var i;
+    for (i = 0; i < a.length; i++) if (a[i] === e) return i;
+    return -1;
+  }
+  function boss(e) { return !!(e && e.type === 'boss'); }
+  function bossAllowance(e, t, requested) {
+    if (!boss(e)) return requested;
+    var k = key(e, 0), a = ledger[k] || (ledger[k] = { ref: e, list: [] });
+    if (a.ref !== e) a = ledger[k] = { ref: e, list: [] };
+    var kept = [], sum = 0, j;
+    for (j = 0; j < a.list.length; j++) {
+      if (t - a.list[j].t < 10) { kept.push(a.list[j]); sum += a.list[j].amt; }
+    }
+    a.list = kept;
+    var hp = Math.max(1, Number(e.maxHp) || Number(e.hp) || 1);
+    var cap = Math.min(hp * 0.02, Math.max(0, hp * 0.05 - sum));
+    var amount = Math.min(requested, cap);
+    if (amount + 0.0001 < requested) bossLedgerOk = false;
+    if (amount > 0) a.list.push({ t: t, amt: amount });
+    return amount;
+  }
+  function spawnFloat(e, text, color) {
+    floats.push({ x: Number(e.x) || 0, y: (Number(e.y) || 0) - 24, text: text, color: color, t: now(), life: 0.9 });
+  }
+  function burst(name, e, color, big) {
+    var t = now(), i, count = big ? 40 : 8;
+    if (big && t - lastBigBurst < 0.55) big = false;
+    if (big) lastBigBurst = t;
+    bursts.push({ x: e.x, y: e.y, name: name, color: color, t: t, life: big ? 0.55 : 0.45, big: big });
+    for (i = 0; i < count && particles.length < 120; i++) {
+      var ang = Math.random() * Math.PI * 2, sp = big ? 25 + Math.random() * 100 : 15 + Math.random() * 40;
+      particles.push({ x: e.x, y: e.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t: t, life: 0.35 + Math.random() * 0.35, color: color });
+    }
+  }
+  function queueDot(e, kind, total, duration, t) {
+    if (total > 0) dots.push({ ref: e, id: key(e, 0), kind: kind, left: total, next: t + 1, end: t + duration, interval: 1 });
+  }
+  function applyReaction(name, e, index, t) {
+    var a = enemies(), radius = name === '镇压' ? 100 : name === '燎原' ? 120 : name === '聚怪' ? 140 : 0;
+    var requestedTotal = 0, immediate = [], dotTotal = 0, j, target, d, amt, base;
+    base = DAMAGE[REACTIONS.indexOf(name)] * ATK;
+    if (name === '燎原') {
+      immediate.push({ i: index, e: e, n: base });
+      dotTotal = ATK * 0.6 * 3;
+    } else if (name === '绞索') {
+      immediate.push({ i: index, e: e, n: base });
+      dotTotal = ATK * 0.5 * 2;
+    } else if (name === '镇压' || name === '聚怪') {
+      for (j = 0; j < a.length; j++) {
+        target = a[j];
+        if (!target || !finite(target.x) || !finite(target.y) || dist(target, e) > radius) continue;
+        immediate.push({ i: j, e: target, n: base });
+        if (name === '镇压' && !boss(target) && !target.isElite) {
+          try { target.stunTimer = Math.max(Number(target.stunTimer) || 0, 1); } catch (ex) {}
+        }
+        if (name === '聚怪' && !boss(target)) {
+          d = dist(target, e);
+          var limit = target.isElite ? 20 : 60;
+          if (d > 0) {
+            var move = Math.min(limit, d);
+            target.x += (e.x - target.x) / d * move;
+            target.y += (e.y - target.y) / d * move;
+          }
+        }
+      }
+    } else if (name === '处决' && !boss(e) && !e.isElite &&
+      Number(e.maxHp) > 0 && Number(e.hp) <= Number(e.maxHp) * 0.18) {
+      immediate.push({ i: index, e: e, n: Math.max(1, Number(e.hp) + 1) });
+    } else {
+      immediate.push({ i: index, e: e, n: base });
+    }
+
+    for (j = 0; j < immediate.length; j++) {
+      target = immediate[j].e;
+      amt = immediate[j].n;
+      var extraDot = target === e ? dotTotal : 0;
+      var allowed = bossAllowance(target, t, amt + extraDot);
+      var instant = Math.min(amt, allowed);
+      var remain = Math.max(0, allowed - instant);
+      if (instant > 0) {
+        var idxNow = findIndex(target, enemies()); if (idxNow >= 0) damageIndex(idxNow, instant);
+        reactionDmg += instant;
+        spawnFloat(target, '-' + Math.round(instant), '#fff1a8');
+      }
+      if (extraDot > 0 && remain > 0) {
+        queueDot(target, name === '燎原' ? 'burn' : 'bleed', remain, name === '燎原' ? 3 : 2, t);
+      }
+      requestedTotal += instant + remain;
+    }
+    if (name === '燎原' || name === '绞索') {
+      var got = false;
+      for (j = 0; j < dots.length; j++) if (dots[j].ref === e && dots[j].end > t) got = true;
+      if (!got && !boss(e)) queueDot(e, name === '燎原' ? 'burn' : 'bleed', dotTotal, name === '燎原' ? 3 : 2, t);
+    }
+    var col = name === '镇压' || name === '聚怪' ? '#C9A227' :
+      name === '燎原' ? '#E85D26' : name === '绞索' ? '#2FA37C' :
+      name === '处决' ? '#D64570' : '#7B5EA7';
+    burst(name, e, col, true);
+    countsRun[name] = (countsRun[name] || 0) + 1;
+    countsTotal[name] = (countsTotal[name] || 0) + 1;
+    return requestedTotal;
+  }
+  function consume(e, i) {
+    var v = marks[key(e, i)];
+    if (v && v.ref === e) delete marks[key(e, i)];
+  }
+  function trigger(name, e, i, t, force) {
+    if (phase() !== 'playing' || (!force && t < cooldownUntil)) return false;
+    var pair = hasPair(e, i, t);
+    if (pair < 0) return false;
+    consume(e, i);
+    applyReaction(name, e, i, t);
+    cooldownUntil = t + 3;
+    gestureLock = { t: t, dx: playerPrev ? playerPrev.vx : 0, dy: playerPrev ? playerPrev.vy : 0 };
+    return true;
+  }
+  function classify(p, e, prev, dt) {
+    if (!prev || !dt || dt <= 0) return -1;
+    var rx = p.x - e.x, ry = p.y - e.y, prx = prev.x - e.x, pry = prev.y - e.y;
+    var r = Math.sqrt(rx * rx + ry * ry), oldr = Math.sqrt(prx * prx + pry * pry);
+    var vx = (p.x - prev.x) / dt, vy = (p.y - prev.y) / dt;
+    var speed = Math.sqrt(vx * vx + vy * vy);
+    if (speed < 20) return -1;
+    var radial = r > 0 ? (vx * rx + vy * ry) / r : 0;
+    var tangent = r > 0 ? Math.abs(vx * -ry + vy * rx) / r : 0;
+    var cross = (prx * rx + pry * ry) < 0;
+    if (r < 220 && radial < -45) return 0;
+    if (r < 240 && tangent > 55 && Math.abs(radial) < speed * 0.75) return 1;
+    if (oldr < 70 && r > oldr + 8 && cross) return 2;
+    if (r < 240 && radial > 50) return 3;
+    if (r < 240 && tangent > 70 && Math.abs(radial) < 25) return 4;
+    if (r < 70 && speed > 100 && Math.abs(radial) > 70) return 5;
+    return -1;
+  }
+  function gestureReady(p, t) {
+    if (!gestureLock) return true;
+    if (t - gestureLock.t > 2.5) return true;
+    var dx = p.vx || 0, dy = p.vy || 0;
+    var dot = dx * gestureLock.dx + dy * gestureLock.dy;
+    var a = Math.sqrt(dx * dx + dy * dy), b = Math.sqrt(gestureLock.dx * gestureLock.dx + gestureLock.dy * gestureLock.dy);
+    return a < 18 || b < 18 || dot < a * b * 0.5;
+  }
+  function tickDots(t, a) {
+    var i, d, idx, n;
+    for (i = dots.length - 1; i >= 0; i--) {
+      d = dots[i];
+      if (!d.ref || d.end <= t || d.left <= 0) { dots.splice(i, 1); continue; }
+      if (t >= d.next && phase() === 'playing') {
+        idx = findIndex(d.ref, a);
+        if (idx < 0) { dots.splice(i, 1); continue; }
+        n = Math.min(d.left, d.left / Math.max(1, Math.ceil((d.end - t) / d.interval)));
+        n = Math.min(n, d.kind === 'burn' ? ATK * 0.6 : ATK * 0.5);
+        n = bossAllowance(d.ref, t, n);
+        if (n > 0) {
+          damageIndex(idx, n);
+          reactionDmg += n;
+          d.left -= n;
+          spawnFloat(d.ref, '-' + Math.round(n), d.kind === 'burn' ? '#ff8050' : '#9cdbb5');
+        }
+        d.next = t + d.interval;
+      }
+    }
+  }
+  function countMarks(t, a) {
+    var n = 0, i, v;
+    for (i = 0; i < a.length; i++) {
+      v = getMarks(a[i], i);
+      if (v && v.length) n++;
+    }
+    return n;
+  }
+  function resetRun() {
+    marks = {};
+    dots = [];
+    ledger = {};
+    observed = 0;
+    reactionDmg = 0;
+    cooldownUntil = 0;
+    playerPrev = null;
+    gestureLock = null;
+    bossLedgerOk = true;
+    countsRun = {};
+  }
+  function ensureOverlay() {
+    try {
+      var base = document.getElementById('game-canvas');
+      if (!base || !base.parentNode) return;
+      if (!overlay) {
+        overlay = document.createElement('canvas');
+        overlay.width = 540;
+        overlay.height = 960;
+        overlay.style.position = 'fixed';
+        overlay.style.pointerEvents = 'none';
+        overlay.style.zIndex = '5';
+        overlay.style.left = '0';
+        overlay.style.top = '0';
+        document.body.appendChild(overlay);
+        ctx = overlay.getContext('2d');
+      }
+      var r = base.getBoundingClientRect();
+      overlay.style.left = r.left + 'px';
+      overlay.style.top = r.top + 'px';
+      overlay.style.width = r.width + 'px';
+      overlay.style.height = r.height + 'px';
+    } catch (e) {}
+  }
+  function draw(t, a) {
+    if (!ctx || !overlay) return;
+    try {
+      ctx.clearRect(0, 0, 540, 960);
+      var i, j, e, ms, v, x, y;
+      for (i = 0; i < a.length; i++) {
+        e = a[i];
+        if (!e || !finite(e.x) || !finite(e.y)) continue;
+        ms = getMarks(e, i);
+        if (ms && ms.length) {
+          for (j = 0; j < ms.length; j++) {
+            x = e.x + (j - (ms.length - 1) / 2) * 20;
+            y = e.y - (Number(e.radius) || 15) - 19;
+            ctx.fillStyle = ms[j].color;
+            ctx.globalAlpha = 0.9;
+            ctx.fillRect(x - 8, y - 8, 16, 16);
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(ms[j].id, x, y + 4);
+          }
+        }
+        if (hasPair(e, i, t) >= 0) {
+          ctx.globalAlpha = 0.55;
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y + (Number(e.radius) || 15) + 7, (Number(e.radius) || 15) + 5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+      for (i = bursts.length - 1; i >= 0; i--) {
+        v = bursts[i];
+        var age = t - v.t;
+        if (age >= v.life) { bursts.splice(i, 1); continue; }
+        ctx.globalAlpha = v.big ? 0.55 * (1 - age / v.life) : 0.7;
+        ctx.strokeStyle = v.color;
+        ctx.lineWidth = v.big ? 5 : 2;
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, 20 + age * (v.big ? 180 : 55), 0, Math.PI * 2);
+        ctx.stroke();
+        if (v.big) {
+          ctx.globalAlpha = 0.85 * (1 - age / v.life);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 30px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(v.name, v.x, v.y - 45 - age * 25);
+        } else {
+          ctx.globalAlpha = 0.8;
+          ctx.fillStyle = v.color;
+          ctx.font = 'bold 14px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(v.name, v.x, v.y - 22);
+        }
+      }
+      for (i = particles.length - 1; i >= 0; i--) {
+        v = particles[i];
+        var pa = t - v.t;
+        if (pa > v.life) { particles.splice(i, 1); continue; }
+        v.x += v.vx * 0.03;
+        v.y += v.vy * 0.03;
+        ctx.globalAlpha = 1 - pa / v.life;
+        ctx.fillStyle = v.color;
+        ctx.fillRect(v.x - 2, v.y - 2, 4, 4);
+      }
+      for (i = floats.length - 1; i >= 0; i--) {
+        v = floats[i];
+        var fa = t - v.t;
+        if (fa > v.life) { floats.splice(i, 1); continue; }
+        ctx.globalAlpha = 1 - fa / v.life;
+        ctx.fillStyle = v.color;
+        ctx.font = 'bold 15px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(v.text, v.x, v.y - fa * 28);
+      }
+      ctx.globalAlpha = 1;
+    } catch (e) { try { ctx.globalAlpha = 1; } catch (ex) {} }
+  }
+  function frame(ts) {
+    try {
+      rafId = window.requestAnimationFrame(frame);
+      if (ts - lastFrame < 90) return;
+      lastFrame = ts;
+      var t = now(), ph = phase(), a = enemies(), p = player(), dt;
+      ensureOverlay();
+      if (lastTime !== null && (t < lastTime || ph !== lastPhase)) resetRun();
+      lastTime = t;
+      lastPhase = ph;
+      if (ph !== 'playing') { draw(t, a); return; }
+      tickDots(t, a);
+      if (p && finite(p.x) && finite(p.y)) {
+        dt = playerPrev ? Math.max(0.01, Math.min(0.5, t - playerPrev.t)) : 0;
+        if (!playerPrev) playerPrev = { x: p.x, y: p.y, t: t, vx: 0, vy: 0 };
+        else {
+          var vx = (p.x - playerPrev.x) / dt, vy = (p.y - playerPrev.y) / dt;
+          if (gestureReady({ vx: vx, vy: vy }, t)) {
+            var best = -1, bestIdx = -1, i, r;
+            for (i = 0; i < a.length; i++) {
+              if (!a[i]) continue;
+              r = classify(p, a[i], playerPrev, dt);
+              if (r >= 0 && hasPair(a[i], i, t) >= 0 && (best < 0 || r < best)) {
+                best = r; bestIdx = i;
+              }
+            }
+            if (best >= 0 && t >= cooldownUntil) trigger(REACTIONS[best], a[bestIdx], bestIdx, t, false);
+          }
+          playerPrev = { x: p.x, y: p.y, t: t, vx: vx, vy: vy };
+        }
+      }
+      draw(t, a);
+    } catch (e) {}
+  }
+
+  function onHit(enemy, weaponId, finalAmt, meta) {
+    try {
+      if (finite(finalAmt)) observed += Math.max(0, finalAmt);
+      if (selfDamage || !enemy || !MARKS[weaponId]) return;
+      meta = meta || {};
+      if (meta.isOverflow || meta.isEcho || meta.isChainExec || meta.isChainBlast ||
+          meta.isStatusTick || meta.isTerrainDamage) return;
+      var a = enemies(), i = findIndex(enemy, a);
+      addMark(enemy, i, MARKS[weaponId], now());
+    } catch (e) {}
+  }
+  function state() {
+    try {
+      var a = enemies(), t = now(), eligible = 0, i, tr = {}, name;
+      for (i = 0; i < a.length; i++) if (hasPair(a[i], i, t) >= 0) eligible++;
+      for (i = 0; i < REACTIONS.length; i++) {
+        name = REACTIONS[i];
+        tr[name] = { run: countsRun[name] || 0, total: countsTotal[name] || 0 };
+      }
+      return {
+        cooldownLeft: Math.max(0, cooldownUntil - t),
+        marks: countMarks(t, a),
+        eligible: eligible,
+        triggered: tr,
+        reactionDmg: reactionDmg,
+        totalObservedDmg: observed,
+        share: observed > 0 ? reactionDmg / observed : 0,
+        bossLedgerOk: bossLedgerOk
+      };
+    } catch (e) {
+      return { cooldownLeft: 0, marks: 0, eligible: 0, triggered: {}, reactionDmg: 0, totalObservedDmg: 0, share: 0, bossLedgerOk: false };
+    }
+  }
+  function debugGrant(enemyIdxOrObj, markA, markB) {
+    try {
+      var a = enemies(), e = typeof enemyIdxOrObj === 'number' ? a[enemyIdxOrObj] : enemyIdxOrObj;
+      var i = findIndex(e, a), names = [markA, markB], j, m;
+      for (j = 0; j < names.length; j++) {
+        m = MARKS[names[j]] || null;
+        if (!m) {
+          for (var k in MARKS) if (MARKS.hasOwnProperty(k) && MARKS[k].id === names[j]) m = MARKS[k];
+        }
+        if (m) addMark(e, i, m, now());
+      }
+      return !!e;
+    } catch (e) { return false; }
+  }
+  function debugTrigger(name, force) {
+    try {
+      var a = enemies(), p = player(), t = now(), best = null, bi = -1, bd = Infinity, i, d;
+      if (REACTIONS.indexOf(name) < 0 || !p) return false;
+      for (i = 0; i < a.length; i++) {
+        if (hasPair(a[i], i, t) < 0) continue;
+        d = dist(p, a[i]);
+        if (d < bd) { bd = d; best = a[i]; bi = i; }
+      }
+      if (!best) return false;
+      return trigger(name, best, bi, t, !!force);
+    } catch (e) { return false; }
+  }
+  function reset() {
+    try {
+      resetRun();
+      particles = [];
+      floats = [];
+      bursts = [];
+      lastTime = null;
+      lastPhase = null;
+    } catch (e) {}
+  }
+
+  try {
+    bridge = window.__g03TowerBridge;
+    marks = {};
+    dots = [];
+    ledger = {};
+    particles = [];
+    floats = [];
+    bursts = [];
+    countsRun = {};
+    countsTotal = {};
+    for (var ri = 0; ri < REACTIONS.length; ri++) {
+      countsRun[REACTIONS[ri]] = 0;
+      countsTotal[REACTIONS[ri]] = 0;
+    }
+    window.__g03Reaction = {
+      onHit: onHit,
+      state: state,
+      debugGrant: debugGrant,
+      debugTrigger: debugTrigger,
+      reset: reset
+    };
+    rafId = window.requestAnimationFrame(frame);
+  } catch (e) {}
+}());
+
+</script>
+<script>window.__g03ReactionCore=window.__g03Reaction;</script>
+<script id="loadout-20261218">
+(function () {
+  'use strict';
+
+  var KEY = 'g03_loadout_v1';
+  var PROFILE_KEY = 'g03_profile_v1';
+  var LT_KEY = 'g03_longterm_v1';
+  var ATK = 26; // needs_validation：与同级武器单发伤害量级对齐的估算基准
+  var bossWeapons = [
+    { id: 'w_boss_colossus', name: '重', color: '#C9A227', icon: '▰' },
+    { id: 'w_boss_spider', name: '缚', color: '#2FA37C', icon: '〰' },
+    { id: 'w_boss_snail', name: '燃', color: '#E85D26', icon: '♨' },
+    { id: 'w_boss_owl', name: '风', color: '#3E9BD6', icon: '🌀' },
+    { id: 'w_boss_lizard', name: '影', color: '#7B5EA7', icon: '☾' },
+    { id: 'w_boss_antelope', name: '冲', color: '#D64570', icon: '➜' }
+  ];
+  var shop = [
+    { id: 'night_charm', name: '守夜护符', slots: 1, price: 10, desc: '开局获得15护盾。' },
+    { id: 'tide_pack', name: '回潮药包', slots: 1, price: 10, desc: '开局治疗25%。' },
+    { id: 'gem_magnet', name: '晶石磁石', slots: 1, price: 10, desc: '开局获得20晶石。' },
+    { id: 'tide_armor', name: '潮汐重甲', slots: 2, price: 16, desc: '开局获得35护盾并治疗25%。' },
+    { id: 'hunter_contract', name: '猎手契约', slots: 2, price: 16, desc: '随机已拥有专属武器+1层；没有则获得40晶石。' }
+  ];
+  var reactions = [
+    { pair: ['重', '缚'], name: '镇压', action: '朝挂着重+缚的怪冲近贴身。', effect: '半径100砸250%伤害，普通怪眩晕1秒。' },
+    { pair: ['燃', '风'], name: '燎原', action: '绕着挂燃+风的怪弧线变线离开。', effect: '半径120立即150%伤害+3秒余烧。' },
+    { pair: ['影', '冲'], name: '夹杀', action: '从挂影+冲的怪侧后方穿过去。', effect: '单体350%伤害。' },
+    { pair: ['缚', '冲'], name: '绞索', action: '贴着挂缚+冲的怪后撤脱离。', effect: '200%伤害+2秒流血，不把怪拉到身前。' },
+    { pair: ['重', '风'], name: '聚怪（原名坠风）', action: '横向切入挂重+风的怪身边转向。', effect: '半径140造成200%伤害并把普通怪聚到一起。' },
+    { pair: ['燃', '冲'], name: '处决（原名火径）', action: '直线穿过挂燃+冲的残血怪。', effect: '普通怪18%血以下直接处决，否则300%伤害。' }
+  ];
+  var lockedPairs = [
+    ['重', '燃', '熔碑'], ['重', '影', '镇魂'], ['重', '冲', '撞碑'],
+    ['缚', '燃', '火线'], ['缚', '风', '兜网'], ['缚', '影', '影缚'],
+    ['燃', '影', '鬼火'], ['风', '影', '影随风'], ['风', '冲', '顺风']
+  ];
+  var data = { ownedShop: [], selected: [], preset: null };
+  var weekBought = 0;
+  var panelOpen = false;
+  var lastPhase = '';
+  var runApplied = false;
+  var lastPoll = 0;
+  var toastNode = null;
+  var cardNode = null;
+  var codexNode = null;
+  var reactionOn = false;
+
+  function safe(fn, fallback) {
+    try { return fn(); } catch (e) { return fallback; }
+  }
+  function readJSON(key, fallback) {
+    try {
+      var v = localStorage.getItem(key);
+      return v ? JSON.parse(v) : fallback;
+    } catch (e) { return fallback; }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+  }
+  function weekKey() {
+    var d = new Date();
+    var jan = new Date(d.getFullYear(), 0, 1);
+    var day = Math.floor((d - jan) / 86400000);
+    return d.getFullYear() + '-W' + Math.ceil((day + jan.getDay() + 1) / 7);
+  }
+  function readWeek() {
+    var x = readJSON('g03_loadout_week_v1', {});
+    return x.key === weekKey() ? (Number(x.count) || 0) : 0;
+  }
+  function writeWeek() {
+    try { localStorage.setItem('g03_loadout_week_v1', JSON.stringify({ key: weekKey(), count: weekBought })); } catch (e) {}
+  }
+  function bridge() { return window.__g03HpBridge || {}; }
+  function profile() { return readJSON(PROFILE_KEY, {}); }
+  function got(id) {
+    var p = profile();
+    return !!(p.codex && p.codex.weapons && p.codex.weapons[id] && p.codex.weapons[id].got);
+  }
+  function ownedBoss() {
+    var a = [];
+    for (var i = 0; i < bossWeapons.length; i++) if (got(bossWeapons[i].id)) a.push(bossWeapons[i].id);
+    return a;
+  }
+  function findBoss(id) {
+    for (var i = 0; i < bossWeapons.length; i++) if (bossWeapons[i].id === id) return bossWeapons[i];
+    return null;
+  }
+  function findShop(id) {
+    for (var i = 0; i < shop.length; i++) if (shop[i].id === id) return shop[i];
+    return null;
+  }
+  function isSelected(kind, id, arr) {
+    arr = arr || data.selected;
+    for (var i = 0; i < arr.length; i++) if (arr[i].kind === kind && arr[i].id === id) return true;
+    return false;
+  }
+  function slots(arr) {
+    var n = 0;
+    arr = arr || data.selected;
+    for (var i = 0; i < arr.length; i++) {
+      var s = arr[i], b = s.kind === 'boss' ? findBoss(s.id) : findShop(s.id);
+      n += s.kind === 'boss' ? 1 : (b ? b.slots : 0);
+    }
+    return n;
+  }
+  function bossCount(arr) {
+    var n = 0, a = arr || data.selected;
+    for (var i = 0; i < a.length; i++) if (a[i].kind === 'boss') n++;
+    return n;
+  }
+  function validate(sel) {
+    var arr = Array.isArray(sel) ? sel : [];
+    var used = slots(arr), bosses = bossCount(arr);
+    if (used > 4) return { ok: false, slots: used, boss: bosses, msg: '超出' + (used - 4) + '格，先移除一件配装。' };
+    if (bosses > 3) return { ok: false, slots: used, boss: bosses, msg: '专属武器超出' + (bosses - 3) + '把，先移除一把专属武器。' };
+    return { ok: true, slots: used, boss: bosses, msg: '配装可以使用。' };
+  }
+  function notify(msg) {
+    try {
+      if (!toastNode) {
+        toastNode = document.createElement('div');
+        toastNode.style.cssText = 'position:fixed;z-index:99999;left:50%;bottom:24px;transform:translateX(-50%);background:#18212b;color:#fff;padding:12px 16px;border-radius:12px;max-width:90vw;font:16px sans-serif;display:none;box-shadow:0 4px 18px #0006';
+        document.body.appendChild(toastNode);
+      }
+      toastNode.textContent = String(msg || '');
+      toastNode.style.display = 'block';
+      clearTimeout(toastNode._timer);
+      toastNode._timer = setTimeout(function () { if (toastNode) toastNode.style.display = 'none'; }, 2600);
+    } catch (e) {}
+  }
+  function state() {
+    return {
+      slotsUsed: slots(),
+      bossCount: bossCount(),
+      selected: data.selected.slice(),
+      ownedShop: data.ownedShop.slice(),
+      weekBought: weekBought
+    };
+  }
+  function deselect(kind, id) {
+    for (var i = data.selected.length - 1; i >= 0; i--) {
+      if (data.selected[i].kind === kind && data.selected[i].id === id) data.selected.splice(i, 1);
+    }
+    save();
+    render();
+  }
+  function select(kind, id) {
+    if (isSelected(kind, id)) return { ok: true, msg: '这件已经选上了。' };
+    if (kind === 'boss' && (!findBoss(id) || !got(id))) return { ok: false, msg: '这把专属武器还没有解锁。' };
+    if (kind === 'shop' && (!findShop(id) || data.ownedShop.indexOf(id) < 0)) return { ok: false, msg: '先购买解锁这件商店配装。' };
+    var next = data.selected.slice();
+    next.push({ kind: kind, id: id });
+    var v = validate(next);
+    if (!v.ok) { notify(v.msg); return v; }
+    data.selected = next;
+    save();
+    render();
+    return { ok: true, msg: '已加入配装。' };
+  }
+  function purchase(id) {
+    var item = findShop(id), hp = bridge();
+    if (!item) return;
+    if (data.ownedShop.indexOf(id) >= 0) { notify('这件已经永久解锁了。'); return; }
+    if (weekBought >= 16) { notify('本周购买次数已到16件上限，下周再来。'); return; }
+    if (typeof hp.spendGems !== 'function' || !safe(function () { return hp.spendGems(item.price); }, false)) {
+      notify('晶石不够，攒够' + item.price + '晶石再来。');
+      return;
+    }
+    data.ownedShop.push(id);
+    weekBought++;
+    writeWeek();
+    save();
+    notify('已用' + item.price + '晶石永久解锁' + item.name + '。');
+    render();
+  }
+  function applyNow() {
+    var hp = bridge(), msgs = [], ws = safe(function () { return window.__g03.state(); }, null);
+    if (!hp) return false;
+    for (var i = 0; i < data.selected.length; i++) {
+      var s = data.selected[i], item;
+      try {
+        if (s.kind === 'boss') {
+          var weapons = ws && ws.weapons || {};
+          if (!weapons[s.id] || !(Number(weapons[s.id].stacks) > 0)) {
+            if (typeof hp.grantWeapon === 'function') hp.grantWeapon(s.id, 1);
+            msgs.push((findBoss(s.id) || {}).name + '专属武器');
+          }
+        } else {
+          item = findShop(s.id);
+          if (!item) continue;
+          if (s.id === 'night_charm' && hp.addShield) hp.addShield(15);
+          if (s.id === 'tide_pack' && hp.healFrac) hp.healFrac(0.25);
+          if (s.id === 'gem_magnet' && hp.addGems) hp.addGems(20);
+          if (s.id === 'tide_armor') {
+            if (hp.addShield) hp.addShield(35);
+            if (hp.healFrac) hp.healFrac(0.25);
+          }
+          if (s.id === 'hunter_contract') {
+            var have = ownedBoss(), chosen = have.length ? have[Math.floor(Math.random() * have.length)] : null;
+            if (chosen && hp.grantWeapon) hp.grantWeapon(chosen, 1);
+            else if (hp.addGems) hp.addGems(40);
+          }
+          msgs.push(item.name);
+        }
+      } catch (e) {}
+    }
+    notify(msgs.length ? '本局带上了：' + msgs.join('、') + '。' : '本局没有选择配装。');
+    return true;
+  }
+  function chapterInfo() {
+    var chap = safe(function () { return window.__g03Chapters.state().current; }, 1) || 1;
+    var lt = window.__g03LT, mode = safe(function () { return lt.mode(); }, 'normal');
+    var tower = safe(function () { return lt.towerState(); }, null);
+    var stored = readJSON(LT_KEY, {});
+    var floor = tower && (tower.floor || tower.current) || stored.tower && (stored.tower.last || stored.tower.best) || 1;
+    var threat = chap === 1 ? '兽潮很多，留意首个Boss。' : chap === 2 ? '精英和远程敌人会更难缠。' : '双线压力加大，留意潮眼。';
+    var title = '第' + chap + '章';
+    if (mode === 'tower') {
+      title = '爬塔第' + floor + '层';
+      threat = floor >= 31 ? '双Boss会错峰出现，别急着一起硬扛。' :
+        floor >= 10 ? '护盾与冲锋联动还在灰测，留意冲锋时机。' : '观察敌人组合，先处理最危险的目标。';
+    }
+    return { title: title, threat: threat };
+  }
+  function ownedMarks() {
+    var a = [];
+    for (var i = 0; i < bossWeapons.length; i++) if (got(bossWeapons[i].id)) a.push(bossWeapons[i].name);
+    return a;
+  }
+  function reactionsText() {
+    var marks = ownedMarks(), out = [];
+    for (var i = 0; i < reactions.length; i++) {
+      var r = reactions[i], haveA = marks.indexOf(r.pair[0]) >= 0, haveB = marks.indexOf(r.pair[1]) >= 0;
+      out.push((haveA && haveB ? '可尝试：' : '还缺' + (!haveA ? r.pair[0] : '') + (!haveA && !haveB ? '和' : '') + (!haveB ? r.pair[1] : '') + '：') + r.name);
+    }
+    return out.join('；');
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+  function button(text, action, disabled) {
+    return '<button type="button" data-act="' + action + '"' + (disabled ? ' disabled' : '') + ' style="min-height:42px;padding:8px 12px;border:1px solid #52616e;border-radius:10px;background:' + (disabled ? '#333b42' : '#263746') + ';color:#fff;font-size:15px;margin:4px;cursor:pointer">' + text + '</button>';
+  }
+  function render() {
+    try {
+      if (cardNode) {
+        var info = chapterInfo(), html = '<div style="font-weight:bold;margin-bottom:6px">本层情报 · ' + esc(info.title) + '</div><div>' + esc(info.threat) + '</div><div style="margin-top:6px"><b>可尝试反应：</b>' + esc(reactionsText()) + '</div>';
+        html += '<div style="border-top:1px solid #52616e;margin-top:10px;padding-top:8px"><b>配装（' + slots() + '/4格 · 专属 ' + bossCount() + '/3）</b> ' + button(panelOpen ? '收起' : '展开/选择', 'toggle') + '</div>';
+        if (panelOpen) {
+          html += '<div style="margin:6px 0">专属武器（未解锁的武器显示碎片进度）：</div>';
+          for (var i = 0; i < bossWeapons.length; i++) {
+            var w = bossWeapons[i], p = profile(), rec = p.codex && p.codex.weapons && p.codex.weapons[w.id], shard = rec && Number(rec.shards) || 0;
+            html += '<div style="display:flex;align-items:center;flex-wrap:wrap;color:' + (got(w.id) ? '#fff' : '#9aa2a8') + '"><span style="color:' + w.color + ';font-weight:bold">' + w.icon + ' ' + w.name + '</span> ' + (got(w.id) ? button(isSelected('boss', w.id) ? '移除' : '选择', (isSelected('boss', w.id) ? 'remove-boss:' : 'add-boss:') + w.id) : '<span style="margin-left:8px">未解锁，碎片 ' + shard + '/3</span>') + '</div>';
+          }
+          html += '<div style="margin:8px 0 4px">商店配装（价格为晶石，购买后永久持有；每周最多购买16件）：</div>';
+          for (i = 0; i < shop.length; i++) {
+            var it = shop[i], own = data.ownedShop.indexOf(it.id) >= 0;
+            html += '<div style="display:flex;align-items:center;flex-wrap:wrap"><span>' + esc(it.name) + '（' + it.slots + '格）：' + esc(it.desc) + '</span> ' + (own ? button(isSelected('shop', it.id) ? '移除' : '选择', (isSelected('shop', it.id) ? 'remove-shop:' : 'add-shop:') + it.id) : button('购买 ' + it.price + '晶石', 'buy:' + it.id)) + '</div>';
+          }
+          html += '<div>本周已购买：' + weekBought + '/16件。</div>';
+          if (ownedBoss().length === 6) {
+            html += '<div style="margin-top:8px">集齐六把专属武器，可保存或载入配装预设。纪念外观徽记仅表现，无额外伤害。</div>' + button('保存预设', 'preset-save') + button('载入预设', 'preset-load', !data.preset);
+          } else {
+            html += '<div style="margin-top:8px">集齐六把专属武器解锁配装预设与纪念外观徽记：' + ownedBoss().length + '/6。</div>';
+          }
+          html += '<div style="font-size:13px;opacity:.8">商店解锁价格按设计稿以晶石等值落地。</div>';
+        }
+        cardNode.innerHTML = html;
+      }
+      renderCodex();
+    } catch (e) {}
+  }
+  function renderCodex() {
+    if (!codexNode) return;
+    try {
+      var html = '<h3 style="margin:4px 0 8px">反应图鉴</h3>';
+      for (var i = 0; i < reactions.length; i++) {
+        var r = reactions[i];
+        html += '<div style="padding:10px;margin:6px 0;border:1px solid #52616e;border-radius:10px"><b>' + esc(r.pair.join(' + ')) + ' · ' + esc(r.name) + '</b><div>走位：' + esc(r.action) + '</div><div>效果：' + esc(r.effect) + '</div></div>';
+      }
+      html += '<div style="font-weight:bold;margin-top:12px">未开放的反应</div>';
+      for (i = 0; i < lockedPairs.length; i++) html += '<div style="padding:8px;border-bottom:1px solid #52616e">' + esc(lockedPairs[i][0] + '（' + lockedPairs[i][1] + '）+' + lockedPairs[i][1] + '：未开放，' + lockedPairs[i][2] + '效果尚未开放。') + '</div>';
+      html += '<div style="margin-top:10px">集齐六把专属武器解锁配装预设：' + ownedBoss().length + '/6。纪念外观徽记仅表现，无额外伤害。</div>';
+      codexNode.innerHTML = html;
+    } catch (e) {}
+  }
+  function inject() {
+    try {
+      var start = document.getElementById('start-btn') || document.getElementById('start-weekly-box');
+      if (start && !cardNode) {
+        cardNode = document.createElement('div');
+        cardNode.id = 'g03-loadout-card';
+        cardNode.style.cssText = 'box-sizing:border-box;width:100%;max-width:520px;margin:10px auto;padding:14px;background:#192630;color:#f1f5f7;border:1px solid #52616e;border-radius:14px;font:15px/1.45 sans-serif;text-align:left';
+        if (start.id === 'start-btn') start.parentNode.insertBefore(cardNode, start);
+        else start.parentNode.insertBefore(cardNode, start.nextSibling);
+      }
+      var codex = document.getElementById('codex-body');
+      if (codex && !codexNode) {
+        codexNode = document.createElement('section');
+        codexNode.id = 'g03-reaction-codex';
+        codexNode.style.cssText = 'padding:10px;color:inherit;font:15px/1.45 sans-serif';
+        codex.insertBefore(codexNode, codex.firstChild);
+      }
+      render();
+    } catch (e) {}
+  }
+  function clickHandler(e) {
+    try {
+      var t = e.target;
+      while (t && t !== document && !t.getAttribute('data-act')) t = t.parentNode;
+      if (!t || t === document) return;
+      var act = t.getAttribute('data-act'), id;
+      if (act === 'toggle') panelOpen = !panelOpen;
+      else if (act.indexOf('add-boss:') === 0) { id = act.substr(9); var r = select('boss', id); if (!r.ok) notify(r.msg); }
+      else if (act.indexOf('remove-boss:') === 0) deselect('boss', act.substr(12));
+      else if (act.indexOf('add-shop:') === 0) { id = act.substr(9); var r2 = select('shop', id); if (!r2.ok) notify(r2.msg); }
+      else if (act.indexOf('remove-shop:') === 0) deselect('shop', act.substr(12));
+      else if (act.indexOf('buy:') === 0) purchase(act.substr(4));
+      else if (act === 'preset-save') {
+        if (ownedBoss().length === 6) { data.preset = data.selected.slice(); save(); notify('预设已保存。'); }
+      } else if (act === 'preset-load') {
+        if (ownedBoss().length === 6 && data.preset) {
+          var v = validate(data.preset);
+          if (v.ok) { data.selected = data.preset.slice(); save(); } else notify(v.msg);
+        }
+      }
+      render();
+    } catch (err) {}
+  }
+  function poll(now) {
+    try {
+      if (now - lastPoll < 300) return;
+      lastPoll = now;
+      var g = window.__g03, s = g && typeof g.state === 'function' ? g.state() : null;
+      if (s && s.phase) {
+        if (s.phase === 'playing' && lastPhase !== 'playing') {
+          runApplied = false;
+          if (!runApplied) { runApplied = true; applyNow(); }
+        }
+        lastPhase = s.phase;
+      }
+      inject();
+    } catch (e) {}
+  }
+  function init() {
+    try {
+      var saved = readJSON(KEY, {});
+      if (saved && Array.isArray(saved.ownedShop)) data.ownedShop = saved.ownedShop;
+      if (saved && Array.isArray(saved.selected)) data.selected = saved.selected;
+      if (saved && Array.isArray(saved.preset)) data.preset = saved.preset;
+      weekBought = readWeek();
+      document.addEventListener('click', clickHandler, false);
+      inject();
+      var last = 0;
+      function frame(ts) {
+        try {
+          if (!ts || ts - last >= 300) { last = ts || Date.now(); poll(last); }
+        } catch (e) {}
+        try { window.requestAnimationFrame(frame); } catch (e2) {}
+      }
+      if (window.requestAnimationFrame) window.requestAnimationFrame(frame);
+      else setInterval(function () { poll(Date.now()); }, 300);
+    } catch (e) {}
+  }
+
+  window.__g03Loadout = {
+    state: state,
+    select: select,
+    deselect: deselect,
+    validate: validate,
+    applyNow: applyNow
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, false);
+  else init();
+}());
+
+</script>
+<script id="linkage-20261218">
+(function () {
+  'use strict';
+
+  var B = window.__g03TowerBridge;
+  var LT = window.__g03LT;
+  var root = window.__g03Linkage || {};
+  var ATK = 26; /* needs_validation */
+  var stats = { attempts: 0, dodged: 0, shieldGranted: 0, shieldAbsorbedEstimate: 0 };
+  var layerOverride = null;
+  var active = null;
+  var lastPhase = null;
+  var lastTime = -1;
+  var lastFrame = 0;
+  var lastDraw = 0;
+  var toast = '';
+  var toastUntil = 0;
+  var oldReaction = window.__g03Reaction;
+  var canvas = null;
+  var ctx = null;
+
+  function safe(fn, fallback) {
+    try { return fn(); } catch (e) { return fallback; }
+  }
+
+  function now() {
+    return new Date().getTime();
+  }
+
+  function getEnemies() {
+    return safe(function () {
+      return B && typeof B.enemies === 'function' ? (B.enemies() || []) : [];
+    }, []);
+  }
+
+  function getPlayer() {
+    return safe(function () {
+      return B && typeof B.player === 'function' ? B.player() : null;
+    }, null);
+  }
+
+  function getPhase() {
+    return safe(function () {
+      return B && typeof B.phase === 'function' ? B.phase() : 'stopped';
+    }, 'stopped');
+  }
+
+  function getTime() {
+    return safe(function () {
+      return B && typeof B.time === 'function' ? Number(B.time()) || 0 : 0;
+    }, 0);
+  }
+
+  function getLayer() {
+    var n = 0;
+    if (layerOverride !== null) return layerOverride;
+    try {
+      if (LT && typeof LT.mode === 'function' && LT.mode() !== 'tower') return 0;
+    } catch (e1) {
+      return 0;
+    }
+    try {
+      if (LT && LT.towerState) {
+        n = Number(LT.towerState.current || LT.towerState.layer ||
+          LT.towerState.lastLayer || 0);
+      }
+    } catch (e2) {}
+    if (!n) {
+      try {
+        var v = JSON.parse(localStorage.getItem('g03_longterm_v1') || '{}');
+        var t = v.tower || {};
+        n = Number(t.current || t.layer || t.lastLayer || 0);
+      } catch (e3) {}
+    }
+    return isFinite(n) ? n : 0;
+  }
+
+  function isEnabled() {
+    return safe(function () {
+      return LT && typeof LT.mode === 'function' &&
+        LT.mode() === 'tower' && getLayer() >= 10;
+    }, false);
+  }
+
+  function makeCanvas() {
+    if (canvas && canvas.parentNode) return;
+    try {
+      canvas = document.createElement('canvas');
+      canvas.width = 540;
+      canvas.height = 960;
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.style.position = 'fixed';
+      canvas.style.left = '0';
+      canvas.style.top = '0';
+      canvas.style.width = '540px';
+      canvas.style.height = '960px';
+      canvas.style.zIndex = '4';
+      canvas.style.pointerEvents = 'none';
+      document.body.appendChild(canvas);
+      ctx = canvas.getContext('2d');
+    } catch (e) {
+      canvas = null;
+      ctx = null;
+    }
+  }
+
+  function syncCanvas() {
+    if (!canvas) return;
+    try {
+      var base = document.getElementById('game-canvas');
+      if (!base) return;
+      var r = base.getBoundingClientRect();
+      canvas.style.left = r.left + 'px';
+      canvas.style.top = r.top + 'px';
+      canvas.style.width = r.width + 'px';
+      canvas.style.height = r.height + 'px';
+    } catch (e) {}
+  }
+
+  function say(s) {
+    toast = s;
+    toastUntil = now() + 1300;
+  }
+
+  function distPointSegment(px, py, ax, ay, bx, by) {
+    var dx = bx - ax;
+    var dy = by - ay;
+    var den = dx * dx + dy * dy;
+    var t = den ? ((px - ax) * dx + (py - ay) * dy) / den : 0;
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    var x = ax + dx * t;
+    var y = ay + dy * t;
+    var ox = px - x;
+    var oy = py - y;
+    return Math.sqrt(ox * ox + oy * oy);
+  }
+
+  function nearestCharger(shield, enemies) {
+    var best = null;
+    var bd = Infinity;
+    var i, e, dx, dy, d;
+    for (i = 0; i < enemies.length; i++) {
+      e = enemies[i];
+      if (!e || e.type !== 'charger' || e.hp <= 0) continue;
+      dx = (e.x || 0) - (shield.x || 0);
+      dy = (e.y || 0) - (shield.y || 0);
+      d = dx * dx + dy * dy;
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  function beginLink(force) {
+    var es, shields, s, c, p, dx, dy, len, ux, uy, amount;
+    if (!force && !isEnabled()) return false;
+    if (getPhase() !== 'playing') return false;
+    if (active && active.chainUntil > now()) return false;
+    es = getEnemies();
+    shields = [];
+    var i;
+    for (i = 0; i < es.length; i++) {
+      if (es[i] && es[i].type === 'shieldbearer' && es[i].hp > 0) shields.push(es[i]);
+    }
+    if (!shields.length) return false;
+    s = shields[0];
+    c = nearestCharger(s, es);
+    if (!c) return false;
+    p = getPlayer() || { x: 270, y: 480 };
+    dx = (p.x || 0) - (c.x || 0);
+    dy = (p.y || 0) - (c.y || 0);
+    len = Math.sqrt(dx * dx + dy * dy) || 1;
+    ux = dx / len;
+    uy = dy / len;
+    amount = Math.max(0, Number(c.maxHp) || Number(c.hp) || 0) * 0.25;
+    if (!amount) return false;
+
+    try { c.shieldHp = Math.max(0, Number(c.shieldHp) || 0) + amount; } catch (e) {
+      return false;
+    }
+    stats.attempts++;
+    stats.shieldGranted++;
+    active = {
+      shield: s,
+      charger: c,
+      granted: amount,
+      consumed: 0,
+      started: now(),
+      expires: now() + 1000,
+      windowEnd: now() + 900,
+      chainUntil: now() + 1000,
+      lane: {
+        ax: Number(c.x) || 0,
+        ay: Number(c.y) || 0,
+        bx: (Number(c.x) || 0) + ux * 220,
+        by: (Number(c.y) || 0) + uy * 220
+      },
+      dodged: false,
+      warned: false
+    };
+    return true;
+  }
+
+  function removeOwnShield() {
+    if (!active || !active.charger) return;
+    var left = Math.max(0, active.granted - active.consumed);
+    if (!left) return;
+    try {
+      active.charger.shieldHp = Math.max(0, Number(active.charger.shieldHp) - left);
+    } catch (e) {}
+    active.consumed += left;
+  }
+
+  function updateLink(t) {
+    if (!active) return;
+    var p, d;
+    if (active.charger && Number(active.charger.hp) <= 0) {
+      removeOwnShield();
+      active = null;
+      return;
+    }
+    p = getPlayer();
+    if (!active.dodged && p && t <= active.windowEnd) {
+      d = distPointSegment(Number(p.x) || 0, Number(p.y) || 0,
+        active.lane.ax, active.lane.ay, active.lane.bx, active.lane.by);
+      if (d > 40) {
+        active.dodged = true;
+        stats.dodged++;
+        removeOwnShield();
+        say('躲开冲锋道！');
+      }
+    }
+    if (!active.warned && t > active.windowEnd && !active.dodged) {
+      active.warned = true;
+      say('下次侧移躲开红道');
+    }
+    if (t >= active.expires) {
+      removeOwnShield();
+      active = null;
+    }
+  }
+
+  function draw() {
+    if (!ctx || !canvas) return;
+    try {
+      var t = now();
+      ctx.clearRect(0, 0, 540, 960);
+      if (active) {
+        var s = active.shield;
+        var c = active.charger;
+        var sx = Number(s.x) || 0;
+        var sy = Number(s.y) || 0;
+        var cx = Number(c.x) || 0;
+        var cy = Number(c.y) || 0;
+        var l = active.lane;
+        ctx.save();
+
+        ctx.strokeStyle = 'rgba(47,163,124,0.9)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([9, 7]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(47,163,124,0.92)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('盾', sx, sy);
+
+        ctx.strokeStyle = 'rgba(214,69,80,0.22)';
+        ctx.lineWidth = 56;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(l.ax, l.ay);
+        ctx.lineTo(l.bx, l.by);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(214,69,80,0.7)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(l.ax, l.ay);
+        ctx.lineTo(l.bx, l.by);
+        ctx.stroke();
+
+        var vx = l.bx - l.ax;
+        var vy = l.by - l.ay;
+        var vl = Math.sqrt(vx * vx + vy * vy) || 1;
+        var nx = vx / vl;
+        var ny = vy / vl;
+        var px = -ny;
+        var py = nx;
+        var tx = l.bx - nx * 26;
+        var ty = l.by - ny * 26;
+        ctx.fillStyle = 'rgba(214,69,80,0.78)';
+        ctx.beginPath();
+        ctx.moveTo(l.bx, l.by);
+        ctx.lineTo(tx + px * 16, ty + py * 16);
+        ctx.lineTo(tx - px * 16, ty - py * 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      if (toast && t < toastUntil) {
+        var p = getPlayer() || { x: 270, y: 450 };
+        ctx.save();
+        ctx.font = 'bold 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(0,0,0,0.72)';
+        ctx.fillText(toast, Number(p.x) || 270, (Number(p.y) || 450) - 38);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(toast, Number(p.x) || 270, (Number(p.y) || 450) - 40);
+        ctx.restore();
+      }
+    } catch (e) {}
+  }
+
+  function resetRun() {
+    stats = { attempts: 0, dodged: 0, shieldGranted: 0, shieldAbsorbedEstimate: 0 };
+    active = null;
+    toast = '';
+    toastUntil = 0;
+  }
+
+  function hitHook(enemy, weaponId, finalAmt, meta) {
+    try {
+      if (oldReaction && oldReaction !== window.__g03Reaction &&
+          typeof oldReaction.onHit === 'function') {
+        oldReaction.onHit(enemy, weaponId, finalAmt, meta);
+      }
+    } catch (e1) {}
+    try {
+      if (!active || !enemy || enemy !== active.charger) return;
+      if (meta && (meta.isStatusTick || meta.isEcho || meta.isChainExec ||
+        meta.isChainBlast || meta.isTerrainDamage)) return;
+      var n = Math.max(0, Number(finalAmt) || 0);
+      var left = Math.max(0, active.granted - active.consumed);
+      if (n > 0 && left > 0) {
+        var absorbed = Math.min(n, left);
+        active.consumed += absorbed;
+        stats.shieldAbsorbedEstimate += absorbed;
+        try {
+          enemy.shieldHp = Math.max(0, Number(enemy.shieldHp) - absorbed);
+        } catch (e2) {}
+      }
+    } catch (e3) {}
+  }
+
+  window.__g03Reaction = { onHit: hitHook };
+
+  function frame() {
+    try {
+      var t = now();
+      if (t - lastFrame < 50) {
+        window.requestAnimationFrame(frame);
+        return;
+      }
+      lastFrame = t;
+      var ph = getPhase();
+      var gt = getTime();
+      if (ph === 'playing' && lastPhase !== 'playing') resetRun();
+      if (ph === 'playing' && lastTime >= 0 && gt + 1 < lastTime) resetRun();
+      lastPhase = ph;
+      lastTime = gt;
+      if (ph === 'playing') {
+        if (isEnabled() && !active && gt - (root._lastAttempt || -999) >= 3) {
+          if (beginLink(false)) root._lastAttempt = gt;
+        }
+        updateLink(t);
+      }
+      if (t - lastDraw >= 50) {
+        syncCanvas();
+        draw();
+        lastDraw = t;
+      }
+    } catch (e) {}
+    window.requestAnimationFrame(frame);
+  }
+
+  function seeded(seed) {
+    var x = (Number(seed) || 1) >>> 0;
+    return function () {
+      x = (1664525 * x + 1013904223) >>> 0;
+      return x / 4294967296;
+    };
+  }
+
+  function simShare(opts) {
+    opts = opts || {};
+    var runs = Math.max(1, Math.floor(Number(opts.runs) || 2000));
+    var rng = seeded(opts.seed === undefined ? 20261218 : opts.seed);
+    var values = [], triggerTotal = 0, i, sec, weapons, cd, rd, base;
+    var mult = [1.15, 1.25, 1.35, 1.45, 1.60, 1.75];
+    var avg = 0, j, sum = 0, share, p10, p90;
+    var assumptions = {
+      runSeconds: 180,
+      exclusiveWeapons: '每局随机带2-3把专属武器',
+      markEligibilityPerWeaponSecond: 0.16,
+      positioningSuccess: 0.62,
+      sharedCooldownSeconds: 3,
+      reactionMultipliers: mult,
+      atk: ATK,
+      rangeHitMean: 0.75,
+      nonReactionDps: 32,
+      note: '资格事件按秒独立抽样；成功走位才计入反应；反应伤害=倍率×ATK×范围命中均值'
+    };
+    for (i = 0; i < runs; i++) {
+      weapons = 2 + (rng() < 0.5 ? 0 : 1);
+      cd = -99;
+      rd = 0;
+      for (sec = 0; sec < 180; sec++) {
+        if (sec < cd) continue;
+        var eligible = false;
+        for (j = 0; j < weapons; j++) {
+          if (rng() < 0.16) { eligible = true; break; }
+        }
+        if (eligible && rng() < 0.62) {
+          cd = sec + 3;
+          triggerTotal++;
+          rd += mult[Math.floor(rng() * mult.length)] * ATK * 0.75;
+        }
+      }
+      base = 32 * 180;
+      values.push(rd / (rd + base));
+      sum += rd / (rd + base);
+    }
+    values.sort(function (a, b) { return a - b; });
+    share = sum / runs;
+    p10 = values[Math.floor((runs - 1) * 0.10)];
+    p90 = values[Math.floor((runs - 1) * 0.90)];
+    return {
+      shareMean: share,
+      shareP10: p10,
+      shareP90: p90,
+      triggersPerRun: triggerTotal / runs,
+      suggestScale: Math.max(0.5, Math.min(2, 0.19 / Math.max(0.000001, share))),
+      assumptions: assumptions
+    };
+  }
+
+  root.state = function () {
+    return {
+      enabled: isEnabled(),
+      layer: getLayer(),
+      active: !!active,
+      stats: {
+        attempts: stats.attempts,
+        dodged: stats.dodged,
+        shieldGranted: stats.shieldGranted,
+        shieldAbsorbedEstimate: stats.shieldAbsorbedEstimate
+      }
+    };
+  };
+  root.debugSetLayer = function (n) {
+    layerOverride = Math.max(0, Math.floor(Number(n) || 0));
+    return layerOverride;
+  };
+  root.debugForce = function () {
+    return beginLink(true);
+  };
+  root.simShare = simShare;
+  window.__g03Linkage = root;
+
+  makeCanvas();
+  if (window.requestAnimationFrame) window.requestAnimationFrame(frame);
+})();
+
+</script>
+<script>(function(){var c=window.__g03ReactionCore,l=window.__g03Reaction;if(c&&l&&c!==l){var m={};for(var k in c)m[k]=c[k];m.onHit=l.onHit;window.__g03Reaction=m;}})();</script>
 </body>
 </html>

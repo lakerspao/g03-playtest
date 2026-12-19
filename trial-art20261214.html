@@ -32729,9 +32729,19 @@ window.__g03TowerBridge = {
       // as wide as the body + marching chevrons, not just a dashed line)
       if ((e.type === 'charger' || e.baseType === 'charger' || e.type === 'boss') && e.aiState === 1) {
         c.save();
-        var __laneLen = e.type === 'boss' ? 280 : 230;
-        var __laneW = Math.max(26, e.radius * 2);
+        // True dash travel only (charger 460x0.42, boss 390x0.48); the old
+        // fixed 230/280 lane overshot the arena edge as a stuck orange band.
+        var __laneLen = e.type === 'boss' ? 187 : 193;
+        // Stop at the wall the dash actually hits (enemy centre bounds),
+        // so the lane never paints past the arena as a stuck edge band.
+        if (e.dashDirX > 0.01) __laneLen = Math.min(__laneLen, (W - e.radius - e.x) / e.dashDirX);
+        else if (e.dashDirX < -0.01) __laneLen = Math.min(__laneLen, (e.radius - e.x) / e.dashDirX);
+        if (e.dashDirY > 0.01) __laneLen = Math.min(__laneLen, (H - e.radius - e.y) / e.dashDirY);
+        else if (e.dashDirY < -0.01) __laneLen = Math.min(__laneLen, (e.radius - e.y) / e.dashDirY);
+        __laneLen = Math.max(24, __laneLen);
+        var __laneW = Math.max(24, e.radius * 1.8);
         var __ang = Math.atan2(e.dashDirY, e.dashDirX);
+        c.beginPath(); c.rect(4, 4, W - 8, H - 8); c.clip();
         c.translate(e.x, e.y);
         c.rotate(__ang);
         var __pulse = 0.20 + Math.sin(state.time * 18) * 0.07;
@@ -32740,9 +32750,9 @@ window.__g03TowerBridge = {
         c.strokeStyle = e.type === 'boss' ? '#FF2EF5' : '#FF8C24';
         c.lineWidth = 3;
         c.strokeRect(0, -__laneW / 2, __laneLen, __laneW);
-        c.fillStyle = 'rgba(255, 240, 210, 0.95)';
-        for (var __ci = 0; __ci < 5; __ci++) {
-          var __cx = ((__ci * 52 + state.time * 190) % __laneLen);
+        c.fillStyle = 'rgba(255, 240, 210, 0.75)';
+        for (var __ci = 0; __ci < 4; __ci++) {
+          var __cx = ((__ci * 52 + state.time * 190) % (__laneLen - 16));
           c.beginPath();
           c.moveTo(__cx, -__laneW * 0.32);
           c.lineTo(__cx + 14, 0);
@@ -52832,7 +52842,9 @@ function tickMechanics(dt, t) {
       return;
     }
     c.save();
-    c.lineWidth = qkind === "lane" ? 56 : 3;
+    c.beginPath(); c.rect(4, 4, 532, 952); c.clip();
+    c.lineCap = "butt";
+    c.lineWidth = qkind === "lane" ? Math.min(44, Math.max(28, (q.r || 18) * 2)) : 3;
     c.strokeStyle = mhColor(q.color, qkind === "lane" ? .22 : .7);
     c.fillStyle = mhColor(q.color, qkind === "lane" ? .12 : .16);
     if (q.dashed && c.setLineDash) {

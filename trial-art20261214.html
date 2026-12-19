@@ -43434,6 +43434,9 @@ function ltCollection(S, H) {
   if (window.__g03TowerRework) return;
   const ORDER = ['flood','gale','shield','poison','elite','rock','charge','echo'];
   const NEED = [0,5,15,20,25,30,30,30];
+  // NEED single source of truth: tower-map reads this, no second copy to drift.
+  window.__g03TowerRules = { ORDER: ORDER.slice(), NEED: NEED.slice(),
+    NAMES: ['涨潮淹区','疾风怪群','护盾怪','毒雾缩圈','精英潮','裂地追击','结伴冲锋','回声猎手'] };
   const NAMES = ['涨潮淹区','疾风怪群','护盾怪','毒雾缩圈','精英潮','裂地追击','结伴冲锋','回声猎手'];
   const DESC = [
     '每40秒涨潮12秒，四边15%区域内每秒掉2血。',
@@ -43499,6 +43502,27 @@ function ltCollection(S, H) {
     let i = Math.floor((f-1)/5) % 8;
     while (i > 0 && NEED[i] > h) i--;
     return ORDER[i];
+  }
+  function segInfo(f,h) {
+    f = Math.max(1,Math.floor(+f || 1));
+    h = h == null ? (+lt().highestCleared || 0) : (+h || 0);
+    const start = Math.floor((f-1)/5)*5+1, end = start+4;
+    const rawIdx = Math.floor((start-1)/5) % 8;
+    let effIdx = rawIdx; while (effIdx > 0 && NEED[effIdx] > h) effIdx--;
+    const nextStart = end+1, nextRawIdx = Math.floor((nextStart-1)/5) % 8;
+    return { start, end, pos: f-start+1, rawIdx, effIdx,
+      locked: NEED[rawIdx] > h, need: NEED[rawIdx],
+      nextStart, nextEnd: nextStart+4, nextRawIdx,
+      nextLocked: NEED[nextRawIdx] > h, nextNeed: NEED[nextRawIdx] };
+  }
+  function segLine(f,h) {
+    const g = segInfo(f,h);
+    let t = `${g.start}-${g.end}层段 · 本段第${g.pos}/5层`;
+    if (g.locked) t += ` · 本段「${NAMES[g.rawIdx]}」通关${g.need}层解锁（还差${g.need-h}层），暂用「${NAMES[g.effIdx]}」`;
+    t += g.nextLocked
+      ? ` · 下段${g.nextStart}-${g.nextEnd}层「${NAMES[g.nextRawIdx]}」通关${g.nextNeed}层解锁（还差${g.nextNeed-h}层）`
+      : ` · 下段${g.nextStart}-${g.nextEnd}层「${NAMES[g.nextRawIdx]}」`;
+    return t;
   }
   function bossForFloor(f) {
     f = Math.floor(+f || 0);
@@ -43572,7 +43596,7 @@ function ltCollection(S, H) {
     const count=NEED.filter(n=>n<=h).length;
     const milestone=Object.keys(GIFTS).map(Number).find(n=>h<n);
     const progress=milestone ? `里程碑 ${h}/${milestone}：${GIFTS[milestone]}` : '全部里程碑已达成';
-    const text=`第${f}层 · ${NAMES[r]}\n${DESC[r]}\n下一Boss：第${bf}层 ${b.name}（生命×${b.mul.toFixed(2)}）\n已解锁规则 ${count}/8\n${progress}`+
+    const text=`第${f}层 · ${NAMES[r]}\n${segLine(f,h)}\n${DESC[r]}\n下一Boss：第${bf}层 ${b.name}（生命×${b.mul.toFixed(2)}）\n已解锁规则 ${count}/8\n${progress}`+
       (save.unlocks[50] ? `\n最高通关：${h}层` : '');
     if (text!==homeText || node.textContent!==text) node.textContent=homeText=text;
   }
@@ -43607,7 +43631,7 @@ function ltCollection(S, H) {
     entered=true; running=true; last=t;
     due=0; seen=new Set(enemies().map(eid));
     const i=ORDER.indexOf(rule);
-    let s=`第${floor}层 · ${NAMES[i]}：${DESC[i]}`;
+    let s=`第${floor}层 · ${NAMES[i]}：${DESC[i]}\n${segLine(floor,highest)}`;
     if (floor%10===9) {
       const b=bossForFloor(floor+1);
       s+=`\n下一层 ${b.name}：${b.mech}`;
@@ -43890,7 +43914,7 @@ function ltCollection(S, H) {
     g.start=hooked;
   }
   window.__g03TowerRework={
-    ruleForFloor,bossForFloor,
+    ruleForFloor,bossForFloor,segInfo,segLine,NEED:NEED.slice(),ORDER:ORDER.slice(),NAMES:NAMES.slice(),
     state:()=>({
       activeFloor:floor,highestCleared:highest,rule:floor?rule:null,
       boss:boss?{...boss}:null,entered,running,settled,run:serial,
@@ -54760,9 +54784,10 @@ function tickMechanics(dt, t) {
   var ENDLESS_KEY = 'g03_tower_endless_v1';
   var LAST_SEEN_KEY = 'g03_tm_last_seen_cleared';
 
-  var RULE_ORDER = ['flood', 'gale', 'shield', 'poison', 'elite', 'rock', 'charge', 'echo'];
-  var RULE_NEED = [0, 5, 15, 20, 25, 30, 30, 30];
-  var RULE_NAMES = ['涨潮淹区', '疾风怪群', '护盾怪', '毒雾缩圈', '精英潮', '裂地追击', '结伴冲锋', '回声猎手'];
+  var RULE_SRC = window.__g03TowerRules || null;
+  var RULE_ORDER = RULE_SRC ? RULE_SRC.ORDER.slice() : ['flood', 'gale', 'shield', 'poison', 'elite', 'rock', 'charge', 'echo'];
+  var RULE_NEED = RULE_SRC ? RULE_SRC.NEED.slice() : [0, 5, 15, 20, 25, 30, 30, 30];
+  var RULE_NAMES = RULE_SRC ? RULE_SRC.NAMES.slice() : ['涨潮淹区', '疾风怪群', '护盾怪', '毒雾缩圈', '精英潮', '裂地追击', '结伴冲锋', '回声猎手'];
   var BOSSES = [
     ['colossus', '虚空巨像'],
     ['loom_spider', '织隙蛛'],
@@ -54820,6 +54845,20 @@ function tickMechanics(dt, t) {
     return RULE_NAMES[idx] || RULE_NAMES[0];
   }
 
+  function segInfo(f, highest) {
+    var fl = Math.max(1, Math.floor(Number(f) || 1));
+    var hi = Math.max(0, Math.floor(Number(highest) || 0));
+    var start = Math.floor((fl - 1) / 5) * 5 + 1, end = start + 4;
+    var rawIdx = Math.floor((start - 1) / 5) % RULE_ORDER.length;
+    var effIdx = rawIdx;
+    while (effIdx > 0 && RULE_NEED[effIdx] > hi) effIdx--;
+    var nextStart = end + 1;
+    var nextRawIdx = Math.floor((nextStart - 1) / 5) % RULE_ORDER.length;
+    return { start: start, end: end, pos: fl - start + 1, rawIdx: rawIdx, effIdx: effIdx,
+      locked: RULE_NEED[rawIdx] > hi, need: RULE_NEED[rawIdx],
+      nextStart: nextStart, nextEnd: nextStart + 4, nextRawIdx: nextRawIdx,
+      nextLocked: RULE_NEED[nextRawIdx] > hi, nextNeed: RULE_NEED[nextRawIdx], highest: hi };
+  }
   function bossForFloor(f) {
     var fl = Math.floor(Number(f) || 0);
     if (fl < 10 || fl % 10 !== 0) return null;
@@ -55168,6 +55207,11 @@ function tickMechanics(dt, t) {
       '}',
       '#' + PAGE_ID + ' .tm-crystal-box strong { color: #f4d284; font-size: 13px; font-weight: 800; }',
       '#' + PAGE_ID + ' .tm-chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }',
+      '#' + PAGE_ID + ' .tm-seg-row { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 8px; font-size: 11.5px; color: #e8d5a8; line-height: 1.45; }',
+      '#' + PAGE_ID + ' .tm-seg-dots { display: inline-flex; gap: 4px; flex: none; margin-top: 4px; }',
+      '#' + PAGE_ID + ' .tm-seg-dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(244,199,107,0.75); background: transparent; }',
+      '#' + PAGE_ID + ' .tm-seg-dot.done { background: #c9973f; }',
+      '#' + PAGE_ID + ' .tm-seg-dot.cur { background: #ffd23c; box-shadow: 0 0 7px rgba(255,210,60,0.85); }',
       '#' + PAGE_ID + ' .tm-info-chip {',
       '  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 8px;',
       '  background: linear-gradient(180deg, rgba(66, 40, 20, 0.72), rgba(40, 23, 11, 0.85));',
@@ -56026,6 +56070,17 @@ function tickMechanics(dt, t) {
     var nextTypeCls = nextKind === 'boss' ? 'tm-type-boss' : (nextKind === 'elite' ? 'tm-type-elite' : '');
     var nextIconId = nextKind === 'boss' ? '#tm2-icon-boss' : (nextKind === 'elite' ? '#tm2-icon-elite' : '#tm2-icon-paw');
     var ruleName = ruleNameForFloor(nextF, highest);
+    var seg = segInfo(nextF, highest);
+    var segDots = '';
+    for (var di = 1; di <= 5; di++) {
+      segDots += '<span class="tm-seg-dot' + (di < seg.pos ? ' done' : (di === seg.pos ? ' cur' : '')) + '"></span>';
+    }
+    var segText = seg.start + '-' + seg.end + '层段 · 本段第' + seg.pos + '/5层';
+    if (seg.locked) segText += ' · 本段「' + RULE_NAMES[seg.rawIdx] + '」通关' + seg.need + '层解锁（还差' + (seg.need - highest) + '层），暂用「' + RULE_NAMES[seg.effIdx] + '」';
+    segText += seg.nextLocked
+      ? ' · 下段' + seg.nextStart + '-' + seg.nextEnd + '层「' + RULE_NAMES[seg.nextRawIdx] + '」通关' + seg.nextNeed + '层解锁（还差' + (seg.nextNeed - highest) + '层）'
+      : ' · 下段' + seg.nextStart + '-' + seg.nextEnd + '层「' + RULE_NAMES[seg.nextRawIdx] + '」';
+    var segHtml = '<div class="tm-seg-row" aria-label="层段进度"><span class="tm-seg-dots">' + segDots + '</span><span>' + esc(segText) + '</span></div>';
     var bossInfo = bossForFloor(nextF);
 
     var hpPct = run.active ? Math.round(run.hpFrac * 100) : 100;
@@ -56104,6 +56159,7 @@ function tickMechanics(dt, t) {
                 '<strong>' + gems + '</strong>' +
               '</div>' +
             '</div>' +
+            segHtml +
             '<div class="tm-chips-row">' +
               '<div class="tm-info-chip">' +
                 '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
@@ -56303,7 +56359,10 @@ function tickMechanics(dt, t) {
     close: closeMap,
     isOpen: function () { return mapOpen; },
     render: function () { renderMap(true); },
-    calcScale: calcScale
+    calcScale: calcScale,
+    segInfo: segInfo,
+    ruleNameForFloor: ruleNameForFloor,
+    RULE_NEED: RULE_NEED.slice()
   };
 })();
 </script>

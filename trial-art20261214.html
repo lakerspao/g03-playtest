@@ -45069,5 +45069,99 @@ setInterval(()=>safe(sync),400);safe(sync);
 }catch(_){}
 })();
 </script>
+<script>
+(() => {
+  try {
+    const flag = '__g03LT_towerEndNextPatch';
+    if (window[flag]) return;
+    window[flag] = true;
+
+    let overlay = null;
+    let visibleSince = null;
+
+    function syncOverlay() {
+      const current = document.getElementById('end-overlay');
+      if (current !== overlay) {
+        overlay = current;
+        visibleSince = null;
+        if (observer) {
+          observer.disconnect();
+          if (overlay) {
+            observer.observe(overlay, {
+              attributes: true,
+              attributeFilter: ['class']
+            });
+          }
+        }
+      }
+
+      if (!overlay || overlay.classList.contains('hidden')) {
+        visibleSince = null;
+        return false;
+      }
+      if (visibleSince === null) visibleSince = performance.now();
+      return true;
+    }
+
+    function nextFloor() {
+      const n = Number(window.__g03LT_tower.state().nextFloor);
+      return Number.isSafeInteger(n) && n > 0 ? n : null;
+    }
+
+    function refresh() {
+      try {
+        if (!syncOverlay() || window.__g03LT?.mode() !== 'tower') return;
+        const button = document.getElementById('restart-same-char-btn');
+        const n = nextFloor();
+        if (!button || n === null) return;
+
+        const label = `挑战第${n}层`;
+        if (button.textContent !== label) button.textContent = label;
+      } catch (_) {}
+    }
+
+    let observer = null;
+    try {
+      observer = new MutationObserver(refresh);
+    } catch (_) {}
+
+    document.addEventListener('click', (event) => {
+      try {
+        const button = document.getElementById('restart-same-char-btn');
+        if (!button || !button.contains(event.target)) return;
+        if (!syncOverlay() || window.__g03LT?.mode() !== 'tower') return;
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (performance.now() - visibleSince < 700) return;
+
+        const n = nextFloor();
+        if (n === null) return;
+
+        const label = `挑战第${n}层`;
+        const card = document.getElementById('lt-home-tower');
+        const entry = card && Array.from(card.querySelectorAll('button'))
+          .find((candidate) =>
+            !candidate.matches(':disabled') &&
+            candidate.textContent.trim() === label
+          );
+        const handlers = window.__g03LT.H;
+        if (!entry && typeof handlers?.startTower !== 'function') return;
+
+        overlay.classList.add('hidden');
+        visibleSince = null;
+        if (entry) {
+          entry.click();
+        } else {
+          handlers.startTower(n);
+        }
+      } catch (_) {}
+    }, true);
+
+    refresh();
+    window.setInterval(refresh, 300);
+  } catch (_) {}
+})();
+</script>
 </body>
 </html>

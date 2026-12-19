@@ -40769,7 +40769,7 @@ window.__g03TowerBridge = {
     { n:2, name:'沉城雾港', boss:'万灯婆', seed:20261216, frag:'第十三盏灯，是给没有名字的乘客留的。',
       knobs:{ combat:{densityMul:1.62}, elite:{earlyEliteAtSec:15,repeatEliteIntervalSec:34}, event:{anomalyRepeatSec:40} } },
     { n:3, name:'潮母深渊', boss:'归潮王', seed:20261219, frag:'名单之外，还有第十三位。',
-      knobs:{ combat:{densityMul:1.78}, elite:{earlyEliteAtSec:12,repeatEliteIntervalSec:28}, event:{anomalyRepeatSec:34} } }
+      knobs:{ combat:{densityMul:1.70}, elite:{earlyEliteAtSec:12,repeatEliteIntervalSec:28}, event:{anomalyRepeatSec:34} } }
   ];
   var KEY = 'g03_chapters_v1';
   function loadState() {
@@ -43614,12 +43614,16 @@ function ltCollection(S, H) {
     w_boss_lizard: { id: '影', color: '#7B5EA7', shape: 'moon' },
     w_boss_antelope: { id: '冲', color: '#D64570', shape: 'arrow' }
   };
-  var REACTIONS = ['镇压', '燎原', '夹杀', '绞索', '聚怪', '处决'];
+  var REACTIONS = ['镇压', '燎原', '夹杀', '绞索', '聚怪', '处决',
+    '熔碑', '镇魂', '撞碑', '火线', '兜网', '影缚', '鬼火', '影随风', '顺风'];
   var PAIRS = [
     ['重', '缚'], ['燃', '风'], ['影', '冲'],
-    ['缚', '冲'], ['重', '风'], ['燃', '冲']
+    ['缚', '冲'], ['重', '风'], ['燃', '冲'],
+    ['重', '燃'], ['重', '影'], ['重', '冲'], ['缚', '燃'],
+    ['缚', '风'], ['缚', '影'], ['燃', '影'], ['风', '影'], ['风', '冲']
   ];
-  var DAMAGE = [2.5, 1.5, 3.5, 2, 2, 3];
+  var DAMAGE = [2.5, 1.5, 3.5, 2, 2, 3,
+    2.2, 2.6, 1.8, 2.9, 3.1, 2.4, 2.8, 3.2, 2.1]; // needs_validation 新9倍率
   var bridge, marks, dots, ledger, particles, floats, bursts, countsRun, countsTotal;
   var overlay, ctx, lastFrame = 0, lastTime = null, lastPhase = null;
   var cooldownUntil = 0, observed = 0, reactionDmg = 0, bossLedgerOk = true;
@@ -43737,7 +43741,7 @@ function ltCollection(S, H) {
     if (total > 0) dots.push({ ref: e, id: key(e, 0), kind: kind, left: total, next: t + 1, end: t + duration, interval: 1 });
   }
   function applyReaction(name, e, index, t) {
-    var a = enemies(), radius = name === '镇压' ? 100 : name === '燎原' ? 120 : name === '聚怪' ? 140 : 0;
+    var a = enemies(), radius = name === '镇压' ? 100 : name === '燎原' ? 120 : name === '聚怪' ? 140 : name === '熔碑' ? 110 : name === '兜网' ? 130 : 0;
     var requestedTotal = 0, immediate = [], dotTotal = 0, j, target, d, amt, base;
     base = DAMAGE[REACTIONS.indexOf(name)] * ATK;
     if (name === '燎原') {
@@ -43764,6 +43768,72 @@ function ltCollection(S, H) {
           }
         }
       }
+    } else if (name === '熔碑') {
+      for (j = 0; j < a.length; j++) {
+        target = a[j];
+        if (target && finite(target.x) && dist(target, e) <= radius) immediate.push({ i: j, e: target, n: base });
+      }
+      dotTotal = ATK * 0.6 * 3;
+    } else if (name === '镇魂') {
+      immediate.push({ i: index, e: e, n: base });
+      if (!boss(e)) e.unbalanceTimer = Math.max(Number(e.unbalanceTimer) || 0, e.isElite ? 0.8 : 1.5);
+    } else if (name === '撞碑') {
+      immediate.push({ i: index, e: e, n: base });
+      if (!boss(e) && !e.isElite && player()) {
+        var kdx = e.x - player().x, kdy = e.y - player().y, klen = Math.sqrt(kdx * kdx + kdy * kdy) || 1;
+        e.x += kdx / klen * 70; e.y += kdy / klen * 70;
+      }
+    } else if (name === '火线') {
+      immediate.push({ i: index, e: e, n: base });
+      dotTotal = ATK * 0.5 * 2;
+      for (j = 0; j < a.length; j++) {
+        target = a[j];
+        if (j !== index && target && finite(target.x) && dist(target, e) <= 60) immediate.push({ i: j, e: target, n: base * 0.5 });
+      }
+    } else if (name === '兜网') {
+      for (j = 0; j < a.length; j++) {
+        target = a[j];
+        if (!target || !finite(target.x) || dist(target, e) > radius) continue;
+        immediate.push({ i: j, e: target, n: base });
+        if (!boss(target)) {
+          d = dist(target, e);
+          var nlimit = target.isElite ? 20 : 60;
+          if (d > 0) {
+            var nmove = Math.min(nlimit, d);
+            target.x += (e.x - target.x) / d * nmove;
+            target.y += (e.y - target.y) / d * nmove;
+          }
+          target.cut22SlowTimer = Math.max(Number(target.cut22SlowTimer) || 0, 1.5);
+        }
+      }
+    } else if (name === '影缚') {
+      immediate.push({ i: index, e: e, n: base });
+      if (!boss(e)) e.unbalanceTimer = Math.max(Number(e.unbalanceTimer) || 0, e.isElite ? 1 : 2);
+    } else if (name === '鬼火') {
+      immediate.push({ i: index, e: e, n: base });
+      dotTotal = ATK * 0.6 * 4;
+      var nearIdx = -1, nearD = Infinity;
+      for (j = 0; j < a.length; j++) {
+        target = a[j];
+        if (j !== index && target && finite(target.x)) {
+          var nd = dist(target, e);
+          if (nd < nearD) { nearD = nd; nearIdx = j; }
+        }
+      }
+      if (nearIdx >= 0) immediate.push({ i: nearIdx, e: a[nearIdx], n: base * 0.5 });
+    } else if (name === '影随风') {
+      immediate.push({ i: index, e: e, n: base });
+      var pushed = 0;
+      for (j = 0; j < a.length && pushed < 3; j++) {
+        target = a[j];
+        if (j !== index && target && finite(target.x) && dist(target, e) <= 80) {
+          immediate.push({ i: j, e: target, n: base * 0.6 });
+          pushed++;
+        }
+      }
+    } else if (name === '顺风') {
+      immediate.push({ i: index, e: e, n: base });
+      if (player()) player().__g03TailwindUntil = now() + 3;
     } else if (name === '处决' && !boss(e) && !e.isElite &&
       Number(e.maxHp) > 0 && Number(e.hp) <= Number(e.maxHp) * 0.18) {
       immediate.push({ i: index, e: e, n: Math.max(1, Number(e.hp) + 1) });
@@ -43784,18 +43854,20 @@ function ltCollection(S, H) {
         spawnFloat(target, '-' + Math.round(instant), '#fff1a8');
       }
       if (extraDot > 0 && remain > 0) {
-        queueDot(target, name === '燎原' ? 'burn' : 'bleed', remain, name === '燎原' ? 3 : 2, t);
+        queueDot(target, (name === '燎原' || name === '熔碑' || name === '鬼火') ? 'burn' : 'bleed', remain, name === '鬼火' ? 4 : (name === '燎原' || name === '熔碑') ? 3 : 2, t);
       }
       requestedTotal += instant + remain;
     }
-    if (name === '燎原' || name === '绞索') {
+    if (name === '燎原' || name === '绞索' || name === '熔碑' || name === '火线' || name === '鬼火') {
       var got = false;
       for (j = 0; j < dots.length; j++) if (dots[j].ref === e && dots[j].end > t) got = true;
-      if (!got && !boss(e)) queueDot(e, name === '燎原' ? 'burn' : 'bleed', dotTotal, name === '燎原' ? 3 : 2, t);
+      if (!got && !boss(e)) queueDot(e, (name === '燎原' || name === '熔碑' || name === '鬼火') ? 'burn' : 'bleed', dotTotal, name === '鬼火' ? 4 : (name === '燎原' || name === '熔碑') ? 3 : 2, t);
     }
     var col = name === '镇压' || name === '聚怪' ? '#C9A227' :
-      name === '燎原' ? '#E85D26' : name === '绞索' ? '#2FA37C' :
-      name === '处决' ? '#D64570' : '#7B5EA7';
+      name === '燎原' || name === '熔碑' ? '#E85D26' : name === '绞索' || name === '兜网' ? '#2FA37C' :
+      name === '处决' || name === '火线' ? '#D64570' : name === '镇魂' || name === '影缚' ? '#6D597A' :
+      name === '撞碑' ? '#BC6C25' : name === '鬼火' ? '#F4A261' :
+      name === '影随风' ? '#588157' : name === '顺风' ? '#43AA8B' : '#7B5EA7';
     burst(name, e, col, true);
     countsRun[name] = (countsRun[name] || 0) + 1;
     countsTotal[name] = (countsTotal[name] || 0) + 1;
@@ -44006,7 +44078,10 @@ function ltCollection(S, H) {
             for (i = 0; i < a.length; i++) {
               if (!a[i]) continue;
               r = classify(p, a[i], playerPrev, dt);
-              if (r >= 0 && hasPair(a[i], i, t) >= 0 && (best < 0 || r < best)) {
+              var pairIdx = hasPair(a[i], i, t);
+              if (pairIdx >= 6 && r >= 0 && (best < 0 || pairIdx < best)) {
+                best = pairIdx; bestIdx = i;
+              } else if (pairIdx >= 0 && pairIdx < 6 && r >= 0 && r < 6 && (best < 0 || r < best)) {
                 best = r; bestIdx = i;
               }
             }
@@ -44219,13 +44294,18 @@ function ltCollection(S, H) {
     { pair: ['影', '冲'], name: '夹杀', action: '从挂影+冲的怪侧后方穿过去。', effect: '单体350%伤害。' },
     { pair: ['缚', '冲'], name: '绞索', action: '贴着挂缚+冲的怪后撤脱离。', effect: '200%伤害+2秒流血，不把怪拉到身前。' },
     { pair: ['重', '风'], name: '聚怪（原名坠风）', action: '横向切入挂重+风的怪身边转向。', effect: '半径140造成200%伤害并把普通怪聚到一起。' },
-    { pair: ['燃', '冲'], name: '处决（原名火径）', action: '直线穿过挂燃+冲的残血怪。', effect: '普通怪18%血以下直接处决，否则300%伤害。' }
+    { pair: ['燃', '冲'], name: '处决（原名火径）', action: '直线穿过挂燃+冲的残血怪。', effect: '普通怪18%血以下直接处决，否则300%伤害。' },
+    { pair: ['重', '燃'], name: '熔碑', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '半径110范围220%伤害+3秒余烧。' },
+    { pair: ['重', '影'], name: '镇魂', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体260%伤害，普通怪定身1.5秒、精英0.8秒。' },
+    { pair: ['重', '冲'], name: '撞碑', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体180%伤害，普通怪被撞退70px。' },
+    { pair: ['缚', '燃'], name: '火线', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体290%伤害+2秒流血，60px内其他怪吃半伤。' },
+    { pair: ['缚', '风'], name: '兜网', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '半径130造成310%伤害并把怪兜到一起、减速1.5秒。' },
+    { pair: ['缚', '影'], name: '影缚', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体240%伤害，普通怪定身2秒、精英1秒。' },
+    { pair: ['燃', '影'], name: '鬼火', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体280%伤害+4秒余烧，最近的另一只怪吃半伤。' },
+    { pair: ['风', '影'], name: '影随风', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体320%伤害，80px内最多3只怪各吃60%伤害。' },
+    { pair: ['风', '冲'], name: '顺风', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体210%伤害，并给自己3秒顺风加速标记。' }
   ];
-  var lockedPairs = [
-    ['重', '燃', '熔碑'], ['重', '影', '镇魂'], ['重', '冲', '撞碑'],
-    ['缚', '燃', '火线'], ['缚', '风', '兜网'], ['缚', '影', '影缚'],
-    ['燃', '影', '鬼火'], ['风', '影', '影随风'], ['风', '冲', '顺风']
-  ];
+  var lockedPairs = [];
   var data = { ownedShop: [], selected: [], preset: null };
   var weekBought = 0;
   var panelOpen = false;
@@ -44574,7 +44654,7 @@ function ltCollection(S, H) {
         var r = reactions[i];
         html += '<div style="padding:10px;margin:6px 0;border:1px solid #52616e;border-radius:10px"><b>' + esc(r.pair.join(' + ')) + ' · ' + esc(r.name) + '</b><div>走位：' + esc(r.action) + '</div><div>效果：' + esc(r.effect) + '</div></div>';
       }
-      html += '<div style="font-weight:bold;margin-top:12px">未开放的反应</div>';
+      if (lockedPairs.length) html += '<div style="font-weight:bold;margin-top:12px">未开放的反应</div>';
       for (i = 0; i < lockedPairs.length; i++) html += '<div style="padding:8px;border-bottom:1px solid #52616e">' + esc(lockedPairs[i][0] + '（' + lockedPairs[i][1] + '）+' + lockedPairs[i][1] + '：未开放，' + lockedPairs[i][2] + '效果尚未开放。') + '</div>';
       html += '<div style="margin-top:10px">集齐六把专属武器解锁配装预设：' + ownedBoss().length + '/6。纪念外观徽记仅表现，无额外伤害。</div>';
       codexNode.innerHTML = html;
@@ -44591,7 +44671,7 @@ function ltCollection(S, H) {
         else start.parentNode.insertBefore(cardNode, start.nextSibling);
       }
       var codex = document.getElementById('codex-body');
-      if (codex && !codexNode) {
+      if (codex && (!codexNode || !document.contains(codexNode))) {
         codexNode = document.createElement('section');
         codexNode.id = 'g03-reaction-codex';
         codexNode.style.cssText = 'padding:10px;color:inherit;font:15px/1.45 sans-serif';
@@ -45347,6 +45427,3153 @@ setInterval(()=>safe(sync),400);safe(sync);
     window.setInterval(refresh, 300);
   } catch (_) {}
 })();
+</script>
+<script id="mh-sts-20261219">
+/* G03 怪猎x尖塔多样化 2026-12-19（公益API席分段开发+Muse集成验收）：怪物机制14/负面15双向/联动10/反应15，战斗画面只加预警图标连线蓄积条 */
+/* G03 怪猎×尖塔模块 A：目录、上下文、状态与界面注入 */
+(function(){ 'use strict'; if(window.__g03MH) return;
+window.__g03MH = true;
+
+var B = window.__g03TowerBridge || {};
+function safe(fn, fb){ try { return fn(); } catch(e) { return fb; } }
+function clamp(v, a, b){ return safe(function(){ return Math.max(a, Math.min(b, v)); }, a); }
+function dist(a, b, c, d){ return safe(function(){ var x1=(c===undefined?a.x:a), y1=(c===undefined?a.y:b), x2=(c===undefined?b.x:c), y2=(c===undefined?b.y:d); var dx=x1-x2, dy=y1-y2; return Math.sqrt(dx*dx+dy*dy); }, 0); }
+function esc(s){ return safe(function(){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }, ''); }
+var _eidMap = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+var _eidSeq = 0;
+function eid(e){
+    return safe(function(){
+        if(e && e.id != null) return 'i:'+e.id;
+        if(!e || (typeof e !== 'object' && typeof e !== 'function')) return 'i:0';
+        if(_eidMap){
+            if(!_eidMap.has(e)) _eidMap.set(e, ++_eidSeq);
+            return 'w:'+_eidMap.get(e);
+        }
+        if(!e.__g03MhEid) e.__g03MhEid = ++_eidSeq;
+        return 'w:'+e.__g03MhEid;
+    }, 'i:0');
+}
+function now(){ return safe(function(){ return B.time ? B.time() : Date.now()/1000; }, 0); }
+function phase(){ return safe(function(){ return B.phase ? B.phase() : ''; }, ''); }
+function enemies(){ return safe(function(){ var a=B.enemies ? B.enemies() : []; return a && a.length != null ? a : []; }, []); }
+function player(){ return safe(function(){ return B.player ? B.player() : null; }, null); }
+
+var S = {
+    runKey:'', lastT:0, lastPhase:'', stats:{}, runStats:{}, seen:{},
+    pBuild:{}, pTol:{}, pActive:{}, blight:null, stsNeg:null,
+    hardImmuneUntil:0, hardUntil:0, hardPos:null, blastMark:null,
+    shield:{last:0,at:0}, eStatus:{}, roles:{}, chains:[],
+    telegraphs:[], projectiles:[], floats:[],
+    maxHp:{base:0,floorCut:0,runCut:0},
+    tower:{lastSpawn:0,lastElite:0,lastFloor:0},
+    debug:null, roleSeq:0, lastRoleAt:0, lastComboAt:{}
+};
+
+function ctx(){
+    return safe(function(){
+        var out={mode:'chapter',chapter:1,floor:1};
+        if(S.debug){
+            out.mode=S.debug.mode || 'chapter';
+            out.chapter=Number(S.debug.chapter) || 1;
+            out.floor=Number(S.debug.floor) || 1;
+            return out;
+        }
+        try {
+            var lt=window.__g03LT;
+            out.mode=lt && lt.mode && lt.mode()==='tower' ? 'tower' : 'chapter';
+        } catch(e){}
+        try {
+            var ch=window.__g03Chapters;
+            var st=ch && ch.state ? ch.state() : null;
+            out.chapter=st && Number(st.current) || 1;
+        } catch(e){}
+        try {
+            var raw=window.localStorage && localStorage.getItem('g03_longterm_v1');
+            var data=raw ? JSON.parse(raw) : {};
+            var tw=data && data.tower || {};
+            out.floor=Number(tw.activeFloor || tw.nextFloor || 1) || 1;
+        } catch(e){}
+        return out;
+    }, {mode:'chapter',chapter:1,floor:1});
+}
+function bump(name){
+    return safe(function(){
+        name=String(name);
+        S.stats[name]=(Number(S.stats[name])||0)+1;
+        S.runStats[name]=(Number(S.runStats[name])||0)+1;
+        return S.stats[name];
+    }, 0);
+}
+var _toastTimers={};
+function toastOnce(key, text){
+    return safe(function(){
+        key=String(key);
+        if(S.seen[key]) return false;
+        S.seen[key]=1;
+        var el=document.getElementById('chapter-toast');
+        if(!el) return true;
+        el.textContent=String(text || '');
+        el.classList.add('show');
+        if(_toastTimers[key]) window.clearTimeout(_toastTimers[key]);
+        _toastTimers[key]=window.setTimeout(function(){
+            safe(function(){ el.classList.remove('show'); }, null);
+            delete _toastTimers[key];
+        }, 3200);
+        return true;
+    }, false);
+}
+function addFloat(x, y, text, color){
+    return safe(function(){
+        S.floats.push({x:Number(x)||0,y:Number(y)||0,text:String(text||''),color:color||'#fff',t:now()});
+        if(S.floats.length>40) S.floats.splice(0,S.floats.length-40);
+    }, null);
+}
+
+function item(id,name,where,desc){
+    return {id:id,name:name,where:where,desc:desc};
+}
+var CATALOG = {
+    mechanics:[
+        item('pair','联动怪对','第一章与爬塔前段','两只怪互相掩护会让战斗更难，先打断连线或解决提供联动的源头。'),
+        item('anger','愤怒','第二章与爬塔中段','愤怒会让敌人出手更凶，躲开它的攻击并趁状态结束后反击。'),
+        item('fatigue','疲劳','第二章与爬塔中段','疲劳会拖慢敌人并削弱招式，先活过它的攻势再集中输出。'),
+        item('break','部位破坏','第三章与爬塔后段','打坏指定部位能削弱或打断敌招，观察目标并持续攻击同一部位。'),
+        item('armor','叠甲','第三章精英与爬塔','敌人会一层层攒防护，趁它准备叠甲时打断或改集火其同伴。'),
+        item('summon','召唤','第三章与爬塔','召唤会不断添小怪，优先处理召唤者或在它起手时打断。'),
+        item('heal','治疗','第二章与爬塔','治疗者会给同伴续命，优先压制治疗者并趁施法间隙输出。'),
+        item('surround','包围','第二章与爬塔','多只敌人从侧面围住你，移动拉开距离并先清掉贴身的小怪。'),
+        item('feint','佯攻','爬塔5层起','佯攻会诱你提前交招，等它露出真正攻击方向再闪避反打。'),
+        item('focus','集火','爬塔5层起','敌群会同时盯上你并集中出手，别站桩，拉开后逐个解决。'),
+        item('retreat','撤退回血','爬塔10层起','敌人会后撤并恢复生命，贴近压迫或用远程招式阻止它脱战。'),
+        item('rage','狂暴','第二章精英与爬塔10层起','狂暴会提高敌人压迫力，先躲过强化招式并趁结束后的空档攻击。'),
+        item('hpdown','减上限','爬塔15层起/精英20层起','敌招会暂时压低生命上限，及时避开预警区域并尽快结束战斗。'),
+        item('intent','意图预警','各章与爬塔','预警会提示敌人下一步动作，按提示躲开危险位置或打断起手。')
+    ],
+    statuses:[
+        item('poison','毒','一章起/爬塔','蓄积满后5秒每秒扣2血；打怪时你的武器也能给怪叠毒，怪每秒掉最大生命1.5%。'),
+        item('paralyze','麻痹','三章起/爬塔','蓄积满硬控0.8秒，之后5秒免疫硬控；蛛网武器也能麻怪2秒，精英减半。'),
+        item('sleep','睡眠','爬塔10层起','先犯困减速2秒，再蓄积满硬控0.8秒；怪睡着3秒，被打醒那一下多吃50%伤害。'),
+        item('blast','爆破','三章起/爬塔','印记3秒后爆6点，持续移动2秒可抖掉；怪叠满会原地爆炸并伤到周围同伴。'),
+        item('stun','眩晕','一章起/爬塔','蓄积满硬控0.8秒，之后5秒免疫；重锤武器也能晕怪2.5秒，精英减半。'),
+        item('blight-fire','火blight','二章起/爬塔','6秒内每秒烧2点，先烧护盾，且期间新护盾不刷新衰减计时；烧烤武器也能点燃怪。'),
+        item('blight-water','水blight','爬塔10层起','6秒内新获得的护盾少25%；怪中水异常时叠甲收益减半。'),
+        item('blight-thunder','雷blight','爬塔10层起','6秒内眩晕/麻痹蓄积翻倍；怪中雷异常时更容易被控。'),
+        item('blight-ice','冰blight','三章起/爬塔','6秒内移动被拖慢，并持续攒冻结蓄积；怪中冰异常移速降低。'),
+        item('blight-dragon','龙blight','爬塔15层起','6秒内印记蓄积减半且半数蓄积失效；怪中龙异常攻击降低。'),
+        item('weak','虚弱','一章起/爬塔','4秒内你打出的伤害会被怪回掉25%；怪虚弱时攻击降低25%。'),
+        item('vulnerable','易伤','三章起/爬塔','4秒内你受到的伤害额外+25%；怪易伤时多吃30%伤害。'),
+        item('fragile','脆弱','爬塔10层起','6秒内新获得的护盾少25%；怪脆弱时叠甲收益减半。'),
+        item('unbalance','破防','爬塔10层起','4秒内新获得的护盾减半；冲锋武器给怪叠破防，每层怪攻击-8%，最多3层。'),
+        item('freeze','冻结','三章起/爬塔','蓄积满硬控0.8秒，之后5秒免疫硬控；怪被冻结1.5秒，精英减半。')
+    ],
+    combos:[
+        item('combo-shield-charge','盾链冲锋','一章起/爬塔','盾怪连着冲锋怪会替冲锋挡伤害，先拆盾链或侧移躲冲锋。'),
+        item('combo-heal-elite','治疗保精英','二章起/爬塔','治疗者会让精英更难击倒，优先击杀治疗者或打断它的施法。'),
+        item('combo-summon-minion','召唤拉小怪','三章起/爬塔','召唤者会用小怪拖住你，压制召唤者并快速清理新出现的敌人。'),
+        item('combo-ranged-cover','远程掩护近战','三章起/爬塔','远程怪会掩护近战逼近，先躲弹道再处理远程威胁。'),
+        item('combo-surround','包围合围','二章起/爬塔','敌群会从多侧合围，沿空隙移动并优先清掉速度最快的敌人。'),
+        item('combo-feint','佯攻','爬塔5层起','一只冲锋怪走虚线假冲（零伤害），另一只走实线真冲，看实线躲。'),
+        item('combo-focus','集火','爬塔5层起','3只远程怪锁定你现在的位置齐射，读条时打中任意一只可打断，离开锁定点也能躲。'),
+        item('combo-retreat','撤退回血','爬塔10层起','敌人撤退时会找机会回血，追击压迫或用远程攻击阻止它。'),
+        item('combo-rage','狂暴联动','爬塔10层起','狂暴敌人互相配合会放大压力，先脱离危险区域再逐个击破。'),
+        item('combo-ice-heavy','冰冻+重击','爬塔10层起','冰冻后接重击很危险，先离开攻击线并避免被冻在原地。')
+    ],
+    reactions:[
+        item('rx-suppress-bind','镇压重+缚','双印记','怪挂重+缚时朝它冲近贴身，半径100砸250%伤害并眩晕普通怪1秒。'),
+        item('rx-wildfire-wind','燎原燃+风','双印记','怪挂燃+风时绕它弧线变线离开，半径120立即150%伤害加3秒余烧。'),
+        item('rx-pincer-shadow-charge','夹杀影+冲','双印记','怪挂影+冲时从它侧后方穿过去，单体350%伤害。'),
+        item('rx-noose-bind-charge','绞索缚+冲','双印记','怪挂缚+冲时贴着它后撤脱离，200%伤害加2秒流血。'),
+        item('rx-gather-heavy-wind','聚怪重+风','双印记','怪挂重+风时横向切入它身边转向，半径140造成200%伤害并聚怪。'),
+        item('rx-execute-fire-charge','处决燃+冲','双印记','怪挂燃+冲时直线穿过残血怪，18%血以下直接处决，否则300%伤害。'),
+        item('rx-熔碑','熔碑 重+燃','双印记','怪挂重+燃时任意走位变线，半径90砸220%伤害并留下3秒火区持续烧。'),
+        item('rx-镇魂','镇魂 重+影','双印记','怪挂重+影时任意走位变线，单体260%伤害并让普通怪睡眠2秒。'),
+        item('rx-撞碑','撞碑 重+冲','双印记','怪挂重+冲时任意走位变线，半径110造成180%伤害并击退普通怪。'),
+        item('rx-火线','火线 缚+燃','双印记','怪挂缚+燃时任意走位变线，半径130造成290%伤害并点燃。'),
+        item('rx-兜网','兜网 缚+风','双印记','怪挂缚+风时任意走位变线，半径150造成310%伤害并把普通怪聚到一起。'),
+        item('rx-影缚','影缚 影缚缚+影','双印记','怪挂缚+影时任意走位变线，单体240%伤害并麻痹普通怪1.5秒。'),
+        item('rx-鬼火','鬼火 燃+影','双印记','怪挂燃+影时任意走位变线，半径120造成280%伤害并留下鬼火持续烧。'),
+        item('rx-影随风','影随风 风+影','双印记','怪挂风+影时任意走位变线，单体320%伤害。'),
+        item('rx-顺风','顺风 风+冲','双印记','怪挂风+冲时任意走位变线，半径100造成210%伤害并击退普通怪。')
+    ]
+};
+
+var overlay=null, octx=null;
+function ensureOverlay(){
+    return safe(function(){
+        if(!document || !document.body) return null;
+        if(!overlay){
+            overlay=document.createElement('canvas');
+            overlay.id='g03-mh-overlay';
+            overlay.width=540;
+            overlay.height=960;
+            overlay.style.position='fixed';
+            overlay.style.left='0px';
+            overlay.style.top='0px';
+            overlay.style.width='540px';
+            overlay.style.height='960px';
+            overlay.style.zIndex='6';
+            overlay.style.pointerEvents='none';
+            document.body.appendChild(overlay);
+            octx=overlay.getContext('2d');
+        }
+        syncOverlay();
+        return overlay;
+    }, null);
+}
+function syncOverlay(){
+    return safe(function(){
+        if(!overlay) return;
+        var base=document.getElementById('game-canvas');
+        if(!base || !base.getBoundingClientRect) return;
+        var r=base.getBoundingClientRect();
+        overlay.style.left=r.left+'px';
+        overlay.style.top=r.top+'px';
+        overlay.style.width=r.width+'px';
+        overlay.style.height=r.height+'px';
+        overlay.width=540;
+        overlay.height=960;
+    }, null);
+}
+function injectCodex(){
+    return safe(function(){
+        var host=document.getElementById('codex-body');
+        if(!host || document.getElementById('g03-mh-codex')) return false;
+        var groups=[
+            {title:'机制',items:CATALOG.mechanics},
+            {title:'状态',items:CATALOG.statuses},
+            {title:'组合',items:CATALOG.combos},
+            {title:'反应',items:CATALOG.reactions}
+        ];
+        var html='<section id="g03-mh-codex" style="margin:14px 0;padding:14px;border:1px solid #9a7047;border-radius:10px;background:#2a1d12;color:#f6e5ca;font-family:inherit;line-height:1.55">';
+        html+='<h3 style="margin:0 0 10px;color:#f6e5ca">怪猎×尖塔机制图鉴</h3>';
+        for(var g=0;g<groups.length;g++){
+            html+='<h4 style="margin:12px 0 6px;color:#e8bb81">'+esc(groups[g].title)+'</h4><ul style="margin:0;padding-left:20px">';
+            for(var i=0;i<groups[g].items.length;i++){
+                var it=groups[g].items[i];
+                html+='<li style="margin:3px 0"><b>'+esc(it.name)+'</b>·'+esc(it.where)+'：'+esc(it.desc)+'</li>';
+            }
+            html+='</ul>';
+        }
+        html+='</section>';
+        var section=document.createElement('div');
+        section.innerHTML=html;
+        host.appendChild(section.firstChild);
+        return true;
+    }, false);
+}
+function injectIntel(){
+    return safe(function(){
+        var host=document.getElementById('g03-loadout-card');
+        if(!host) return false;
+        var line=document.getElementById('g03-mh-intel');
+        if(!line){
+            line=document.createElement('div');
+            line.id='g03-mh-intel';
+            line.style.cssText='margin-top:8px;padding:7px 10px;border-left:3px solid #c58b4b;background:#2a1d12;color:#f6e5ca;font-size:13px;line-height:1.45';
+            if (host.parentNode) host.parentNode.insertBefore(line, host.nextSibling); else host.appendChild(line);
+        }
+        var c=ctx(), text='';
+        if(c.mode==='tower'){
+            if(c.floor<=5) text='爬塔情报：前段留意佯攻与集火，观察预警后再出手。';
+            else if(c.floor<=10) text='爬塔情报：中段留意双链组合，优先拆掉互相支援的敌人。';
+            else text='爬塔情报：高层留意减上限，躲开预警并尽快结束战斗。';
+        } else if(c.chapter<=1){
+            text='本章情报：先打连线源头，拆开联动后再处理其他敌人。';
+        } else if(c.chapter===2){
+            text='本章情报：躲开愤怒攻击并利用疲劳空档，别攒满毒条。';
+        } else {
+            text='本章情报：观察并拆掉敌人部位，能断招就别让它完成攻击。';
+        }
+        line.textContent=text;
+        return true;
+    }, false);
+}
+function resetRun(){
+    return safe(function(){
+        S.runKey='';
+        S.lastT=0;
+        S.lastPhase='';
+        S.runStats={};
+        S.hardImmuneUntil=0;
+        S.hardUntil=0;
+        S.hardPos=null;
+        S.shield={last:0,at:0};
+        S.eStatus={};
+        S.roles={};
+        S.chains=[];
+        S.telegraphs=[];
+        S.projectiles=[];
+        S.floats=[];
+        S.pBuild={};
+        S.pTol={};
+        S.pActive={};
+        S.blight=null;
+        S.stsNeg=null;
+        S.blastMark=null;
+        S.roleSeq=0;
+        S.lastRoleAt=0;
+        S.lastComboAt={};
+        if(S.maxHp.base>0){
+            var p=player();
+            if(p) p.maxHp=S.maxHp.base;
+        }
+        S.maxHp.floorCut=0; /* runCut 跨层保留，离开爬塔时由 frame 清 */
+        return true;
+    }, false);
+}
+
+var STATUS_DEFS = {
+  poison: { name: '中毒', color: '#8ee36f', icon: '毒' },
+  paralysis: { name: '麻痹', color: '#ffe45e', icon: '麻' },
+  sleep: { name: '睡眠', color: '#bca8ff', icon: '眠' },
+  blast: { name: '爆破', color: '#ff925e', icon: '爆' },
+  stun: { name: '眩晕', color: '#ffd36b', icon: '晕' },
+  freeze: { name: '冻结', color: '#8deaff', icon: '冻' },
+  fire: { name: '火异常', color: '#ff795e', icon: '火' },
+  water: { name: '水异常', color: '#70caff', icon: '水' },
+  thunder: { name: '雷异常', color: '#fff16e', icon: '雷' },
+  ice: { name: '冰异常', color: '#8deaff', icon: '冰' },
+  dragon: { name: '龙异常', color: '#d38cff', icon: '龙' },
+  weak: { name: '虚弱', color: '#c4e28c', icon: '弱' },
+  vuln: { name: '易伤', color: '#ff7373', icon: '伤' },
+  frail: { name: '脆弱', color: '#8dd7e2', icon: '脆' },
+  breakdef: { name: '破防', color: '#e8a0ff', icon: '破' }
+};
+
+function addPlayerBuild(kind, amount, srcName) {
+  try {
+    if (!kind || !isFinite(amount) || amount <= 0) return false;
+    if (!S.pBuild) S.pBuild = {};
+    if (!S.pTol) S.pTol = {};
+    if (!S.pActive) S.pActive = {};
+    var n = now();
+    var rec = S.pBuild[kind];
+    if (!rec) rec = S.pBuild[kind] = { v: 0, last: n };
+    var gain = amount;
+    if (S.blight && S.blight.kind === 'thunder' && (kind === 'stun' || kind === 'paralysis')) gain *= 2;
+    if (S.blight && S.blight.kind === 'dragon' && Math.random() < 0.5) return false;
+    rec.v = clamp((Number(rec.v) || 0) + gain, 0, 300);
+    rec.last = n;
+    var tol = Number(S.pTol[kind]) || 0;
+    var threshold = Math.min(300, 100 * Math.pow(1.5, tol));
+    if (rec.v >= threshold) {
+      rec.v = 0;
+      S.pTol[kind] = tol + 1;
+      triggerPlayerStatus(kind);
+      return true;
+    }
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
+function triggerPlayerStatus(kind) {
+  try {
+    if (!S.pActive) S.pActive = {};
+    var n = now();
+    var p = player();
+    if (!p) return false;
+    var hard = kind === 'paralysis' || kind === 'stun' || kind === 'sleep' || kind === 'freeze';
+    if (hard && n < (Number(S.hardImmuneUntil) || 0)) {
+      addFloat(p.x, p.y, '免疫', '#bdefff');
+      return false;
+    }
+    if (kind === 'sleep' && !S.pActive.drowsy) {
+      S.pActive.drowsy = { until: n + 2, x: p.x, y: p.y };
+      toastOnce('status_sleep_drowsy', '睡意袭来，移速降低');
+      bump('status_' + kind);
+      return true;
+    }
+    if (hard) {
+      S.hardUntil = n + 0.8;
+      S.hardPos = { x: p.x, y: p.y };
+      S.hardImmuneUntil = n + 5.8;
+      toastOnce('status_' + kind, kind === 'freeze' ? '被冻结！' : '陷入硬直！');
+    } else if (kind === 'poison') {
+      S.pActive.poison = { until: n + 5, next: n + 1 };
+      toastOnce('status_poison', '中毒了');
+    } else if (kind === 'blast') {
+      S.blastMark = { at: n + 3, moveAcc: 0, lastPos: { x: p.x, y: p.y }, last: n };
+      toastOnce('status_blast', '爆破印记附着');
+    }
+    bump('status_' + kind);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function applyBlight(kind) {
+  try {
+    if (!STATUS_DEFS[kind] || !/^(fire|water|thunder|ice|dragon)$/.test(kind)) return false;
+    if (S.blight && S.blight.kind === kind) return false;
+    S.blight = { kind: kind, until: now() + 6, next: now() + 1 };
+    toastOnce('blight_' + kind, STATUS_DEFS[kind].name + '附着');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function applyStsNeg(kind) {
+  try {
+    if (!STATUS_DEFS[kind] || !/^(weak|vuln|frail|breakdef)$/.test(kind)) return false;
+    S.stsNeg = { kind: kind, until: now() + (kind === 'frail' ? 6 : 4) };
+    toastOnce('stsneg_' + kind, STATUS_DEFS[kind].name + '生效');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function dragonActive() {
+  try {
+    return !!(S.blight && S.blight.kind === 'dragon' && now() < S.blight.until);
+  } catch (e) {
+    return false;
+  }
+}
+
+function tickPlayerStatus(dt) {
+  try {
+    var n = now();
+    var p = player();
+    if (!p) return;
+    if (!S.pBuild) S.pBuild = {};
+    if (!S.pActive) S.pActive = {};
+    var delta = Number(dt);
+    if (!isFinite(delta) || delta < 0) delta = S.lastT ? Math.max(0, n - S.lastT) : 0;
+    delta = clamp(delta, 0, 0.25);
+
+    var k;
+    for (k in S.pBuild) {
+      if (Object.prototype.hasOwnProperty.call(S.pBuild, k)) {
+        var b = S.pBuild[k];
+        if (b && n - (Number(b.last) || 0) >= 3 && (Number(b.v) || 0) > 0) {
+          b.v = Math.max(0, b.v - 10 * delta);
+        }
+      }
+    }
+
+    if (S.blight && n >= S.blight.until) S.blight = null;
+    if (S.stsNeg && n >= S.stsNeg.until) S.stsNeg = null;
+
+    if (S.blight && S.blight.kind === 'fire') {
+      if (!S.blight.next || n >= S.blight.next) {
+        if ((Number(p.shield) || 0) > 0) p.shield = Math.max(0, p.shield - 2);
+        else p.hp = Math.max(0, (Number(p.hp) || 0) - 2);
+        S.blight.next = n + 1;
+        if (p.hp <= 0) {
+          p.invuln = 0;
+          B.hurtPlayer(999);
+        }
+      }
+    }
+
+    var poison = S.pActive.poison;
+    if (poison) {
+      if (n >= poison.until) {
+        delete S.pActive.poison;
+      } else if (n >= poison.next) {
+        poison.next = n + 1;
+        p.hp = Math.max(0, (Number(p.hp) || 0) - 2);
+        if (p.hp <= 0) {
+          p.invuln = 0;
+          B.hurtPlayer(999);
+        }
+      }
+    }
+
+    var drowsy = S.pActive.drowsy;
+    if (drowsy) {
+      if (n >= drowsy.until) {
+        delete S.pActive.drowsy;
+      } else {
+        var drag = Math.min(1, delta * 3);
+        p.x += (drowsy.x - p.x) * drag * 0.4;
+        p.y += (drowsy.y - p.y) * drag * 0.4;
+        drowsy.x = p.x;
+        drowsy.y = p.y;
+      }
+    }
+
+    var iceOn = S.blight && S.blight.kind === 'ice';
+    if (iceOn) {
+      var iceDrag = Math.min(1, delta * 2);
+      p.x -= (Number(p.vx) || 0) * delta * 0.2 * iceDrag;
+      p.y -= (Number(p.vy) || 0) * delta * 0.2 * iceDrag;
+    }
+
+    if (S.hardUntil && n < S.hardUntil && S.hardPos) {
+      p.x = S.hardPos.x;
+      p.y = S.hardPos.y;
+      p.vx = 0;
+      p.vy = 0;
+    } else if (S.hardUntil && n >= S.hardUntil) {
+      S.hardUntil = 0;
+      S.hardPos = null;
+    }
+
+    if (S.blastMark) {
+      var mark = S.blastMark;
+      var dx = p.x - mark.lastPos.x;
+      var dy = p.y - mark.lastPos.y;
+      var moved = Math.sqrt(dx * dx + dy * dy);
+      if (moved > 0.5) mark.moveAcc = (Number(mark.moveAcc) || 0) + delta;
+      else mark.moveAcc = Math.max(0, (Number(mark.moveAcc) || 0) - delta * 0.5);
+      mark.lastPos = { x: p.x, y: p.y };
+      mark.last = n;
+      if (mark.moveAcc >= 2) {
+        S.blastMark = null;
+        addFloat(p.x, p.y, '抖掉了', '#ffd080');
+      } else if (n >= mark.at) {
+        S.blastMark = null;
+        if ((Number(p.shield) || 0) > 0) p.shield = Math.max(0, p.shield - 6);
+        else p.hp = Math.max(0, (Number(p.hp) || 0) - 6);
+        B.hurtPlayer(6);
+      }
+    }
+
+    var waterFrail = (S.blight && S.blight.kind === 'water') ||
+      (S.stsNeg && S.stsNeg.kind === 'frail');
+    if (waterFrail && S.shield) {
+      var currentShield = Number(p.shield) || 0;
+      var priorShield = Number(S.shield.waterLast);
+      if (isFinite(priorShield) && currentShield > priorShield) {
+        p.shield = priorShield + (currentShield - priorShield) * 0.75;
+      }
+      S.shield.waterLast = Number(p.shield) || 0;
+    } else if (S.shield) {
+      S.shield.waterLast = Number(p.shield) || 0;
+    }
+
+    if (S.stsNeg && S.stsNeg.kind === 'vuln') {
+      var hpNow = Number(p.hp) || 0;
+      if (typeof S.stsNeg.hpLast === 'number' && hpNow < S.stsNeg.hpLast && !S.stsNeg.adjusting) {
+        var loss = S.stsNeg.hpLast - hpNow;
+        S.stsNeg.adjusting = true;
+        p.hp = Math.max(0, hpNow - loss * 0.25);
+        S.stsNeg.adjusting = false;
+      }
+      S.stsNeg.hpLast = Number(p.hp) || 0;
+    }
+
+  } catch (e) {
+    return;
+  }
+}
+
+function queueDamage(enemy, amt) {
+    if (!enemy || !(amt > 0)) return;
+    if (!S._deferredDamage) S._deferredDamage = [];
+    S._deferredDamage.push({ enemy: enemy, amt: amt });
+}
+function processDeferredDamage() {
+    if (!S._deferredDamage || !S._deferredDamage.length) return;
+    var q = S._deferredDamage.splice(0, S._deferredDamage.length);
+    var es = B.enemies();
+    for (var i = 0; i < q.length; i++) {
+        var idx = es.indexOf(q[i].enemy);
+        if (idx >= 0 && q[i].enemy.hp > 0) B.damageIdx(idx, q[i].amt);
+    }
+}
+function addEnemyBuild(e, kind, amount) {
+    try {
+        if (!e || !kind || !isFinite(amount) || amount <= 0) return false;
+        var id = eid(e);
+        if (!S.eStatus[id] || S.eStatus[id].ref !== e) {
+            S.eStatus[id] = {
+                ref: e,
+                build: {},
+                tol: {},
+                active: {},
+                origSpeed: isFinite(e.speed) ? e.speed : 0,
+                origDmg: isFinite(e.dmg) ? e.dmg : 0
+            };
+        }
+        var st = S.eStatus[id];
+        if (!st.build) st.build = {};
+        if (!st.tol) st.tol = {};
+        if (!st.active) st.active = {};
+        var tol = isFinite(st.tol[kind]) ? st.tol[kind] : 0;
+        var threshold = (kind === 'weak' || kind === 'vuln' || kind === 'frail' || kind === 'breakdef')
+            ? 1 : Math.min(300, 100 * Math.pow(1.5, tol));
+        st.build[kind] = Math.max(0, isFinite(st.build[kind]) ? st.build[kind] : 0) + amount;
+        if (st.build[kind] + 0.0001 < threshold) return false;
+        st.build[kind] = 0;
+        var elite = !!e.isElite;
+        var boss = !!(e.isBoss || e.boss || e.type === 'boss' || e.baseType === 'boss');
+        var a = st.active;
+        var t = now();
+        if (kind === 'poison') {
+            a.poisonUntil = Math.max(a.poisonUntil || 0, t + 5);
+            a.poisonNext = Math.min(a.poisonNext || t, t);
+        } else if (kind === 'paralysis') {
+            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, boss ? 0.5 : (elite ? 1 : 2));
+            a.paralysisUntil = Math.max(a.paralysisUntil || 0, t + (boss ? 0.5 : (elite ? 1 : 2)));
+        } else if (kind === 'sleep') {
+            if (boss) {
+                e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, 0.5);
+            } else {
+                a.sleepUntil = Math.max(a.sleepUntil || 0, t + (elite ? 1.5 : 3));
+                e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, elite ? 1.5 : 3);
+                a.sleepWakeBonus = true;
+            }
+        } else if (kind === 'blast') {
+            var es = B.enemies();
+            var centerX = e.x;
+            var centerY = e.y;
+            var sourceIndex = -1;
+            var i;
+            for (i = 0; i < es.length; i++) {
+                if (es[i] === e || eid(es[i]) === id) {
+                    sourceIndex = i;
+                    break;
+                }
+            }
+            if (sourceIndex >= 0) queueDamage(e, 26 * 1.5);
+            for (i = 0; i < es.length; i++) {
+                var other = es[i];
+                if (!other || other === e || dist(centerX, centerY, other.x, other.y) > 90) continue;
+                queueDamage(other, 26 * 1.5);
+                if (!other.isElite && other.type !== 'boss' && other.baseType !== 'boss') {
+                    var dx = other.x - centerX;
+                    var dy = other.y - centerY;
+                    var d = Math.sqrt(dx * dx + dy * dy) || 1;
+                    other.x += dx / d * 24;
+                    other.y += dy / d * 24;
+                }
+            }
+            a.blastUntil = Math.max(a.blastUntil || 0, t + 0.5);
+        } else if (kind === 'stun') {
+            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, boss ? 0.6 : (elite ? 1.2 : 2.5));
+            a.stunUntil = Math.max(a.stunUntil || 0, t + (boss ? 0.6 : (elite ? 1.2 : 2.5)));
+        } else if (kind === 'weak') {
+            a.weakUntil = Math.max(a.weakUntil || 0, t + 4);
+            a.weakFactor = boss ? 0.85 : (elite ? 0.85 : 0.75);
+            e.dmg = st.origDmg * a.weakFactor;
+        } else if (kind === 'vuln') {
+            a.vulnUntil = Math.max(a.vulnUntil || 0, t + 4);
+            a.vulnFactor = boss ? 0.15 : 0.30;
+        } else if (kind === 'frail') {
+            a.frailUntil = Math.max(a.frailUntil || 0, t + 4);
+        } else if (kind === 'freeze') {
+            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, boss ? 0.4 : (elite ? 0.75 : 1.5));
+            a.freezeUntil = Math.max(a.freezeUntil || 0, t + (boss ? 0.4 : (elite ? 0.75 : 1.5)));
+        } else if (kind === 'fire') {
+            a.fireUntil = Math.max(a.fireUntil || 0, t + 5);
+            a.fireNext = Math.min(a.fireNext || t, t);
+        } else if (kind === 'water') {
+            a.waterUntil = Math.max(a.waterUntil || 0, t + 6);
+        } else if (kind === 'thunder') {
+            a.thunderUntil = Math.max(a.thunderUntil || 0, t + 6);
+        } else if (kind === 'ice') {
+            a.iceUntil = Math.max(a.iceUntil || 0, t + 6);
+            if (!isFinite(a.iceBaseSpeedMul)) a.iceBaseSpeedMul = isFinite(e.speedMul) ? e.speedMul : 1;
+            e.speedMul = a.iceBaseSpeedMul * 0.8;
+        } else if (kind === 'dragon') {
+            a.dragonUntil = Math.max(a.dragonUntil || 0, t + 6);
+            e.dmg = st.origDmg * 0.85;
+        } else if (kind === 'breakdef') {
+            a.breakdefStacks = Math.min(3, (a.breakdefStacks || 0) + 1);
+            a.breakdefUntil = t + 10;
+            if (!isFinite(a.breakdefOrigDmg)) a.breakdefOrigDmg = st.origDmg;
+            e.dmg = a.breakdefOrigDmg * (1 - 0.08 * a.breakdefStacks);
+        }
+        st.tol[kind] = tol + 1; bump('estatus_' + kind);
+        return true;
+    } catch (err) {
+        return false;
+    }
+}
+
+function onPlayerHit(enemy, weaponId, finalAmt, meta) {
+    try {
+        if (!enemy || !isFinite(finalAmt) || finalAmt <= 0) return;
+        meta = meta || {};
+        var id = eid(enemy);
+        var st = S.eStatus[id];
+        if (!st || st.ref !== enemy) {
+            addEnemyBuild(enemy, '_init', 0.0001);
+            st = S.eStatus[id];
+        }
+        if (!st) return;
+        if (!st.active) st.active = {};
+        var a = st.active;
+        var t = now();
+        var es = B.enemies();
+        var index = -1;
+        var i;
+        for (i = 0; i < es.length; i++) {
+            if (es[i] === enemy || eid(es[i]) === id) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) return;
+        if (!meta.isStatusTick) {
+            if (weaponId === 'w_boss_snail') {
+                addEnemyBuild(enemy, 'blast', 34);
+                addEnemyBuild(enemy, 'poison', 20);
+            } else if (weaponId === 'w_boss_spider') {
+                addEnemyBuild(enemy, 'paralysis', 34);
+            } else if (weaponId === 'w_boss_colossus') {
+                addEnemyBuild(enemy, 'stun', 40);
+            } else if (weaponId === 'w_boss_owl') {
+                a.weakUntil = t + 4;
+                a.weakFactor = (enemy.isElite || enemy.type === 'boss' || enemy.baseType === 'boss') ? 0.85 : 0.75;
+                enemy.dmg = st.origDmg * a.weakFactor;
+            } else if (weaponId === 'w_boss_lizard') {
+                a.vulnUntil = t + 4;
+                a.vulnFactor = (enemy.type === 'boss' || enemy.baseType === 'boss') ? 0.15 : 0.30;
+            } else if (weaponId === 'w_boss_antelope') {
+                addEnemyBuild(enemy, 'breakdef', 1);
+            } else if (weaponId === 'w_bbq') {
+                addEnemyBuild(enemy, 'fire', 25);
+            } else if (weaponId === 'w_tesla' || weaponId === 'w_jumpvolt') {
+                addEnemyBuild(enemy, 'thunder', 25);
+                addEnemyBuild(enemy, 'paralysis', 15);
+            } else if (weaponId === 'w_cloudline') {
+                addEnemyBuild(enemy, 'water', 25);
+            } else if (weaponId === 'w_halfmoon') {
+                addEnemyBuild(enemy, 'ice', 25);
+                addEnemyBuild(enemy, 'freeze', 15);
+            } else if (weaponId === 'w_mortar' || weaponId === 'w_bombtower' || weaponId === 'w_mines') {
+                addEnemyBuild(enemy, 'blast', 20);
+            } else if (weaponId === 'w_bee') {
+                addEnemyBuild(enemy, 'poison', 20);
+            } else if (weaponId === 'w_reaper') {
+                addEnemyBuild(enemy, 'sleep', 15);
+            } else if (weaponId === 'w_vacuum') {
+                addEnemyBuild(enemy, 'frail', 1);
+            } else if (weaponId === 'w_wall') {
+                addEnemyBuild(enemy, 'breakdef', 1);
+            } else if (weaponId === 'w_spring') {
+                addEnemyBuild(enemy, 'stun', 20);
+            } else if (a.weakUntil > t && a.vulnUntil > t) {
+                addEnemyBuild(enemy, 'dragon', 25);
+            } else if (weaponId) {
+                S._enemyHitCount = (S._enemyHitCount || 0) + 1;
+                if (S._enemyHitCount % 5 === 0) addEnemyBuild(enemy, 'poison', 8);
+            }
+        }
+        var extra = 0;
+        if (S.stsNeg && S.stsNeg.kind === 'weak' && S.stsNeg.until > t) {
+            enemy.hp = Math.min(enemy.maxHp || enemy.hp, enemy.hp + finalAmt * 0.25);
+        }
+        if (a.vulnUntil > t) extra += finalAmt * (a.vulnFactor || 0.30);
+        if (a.sleepWakeBonus) {
+            extra += finalAmt * 0.5;
+            a.sleepWakeBonus = false;
+            a.sleepUntil = 0;
+        }
+        if (a.fatigueUntil > t) extra += finalAmt * 0.2;
+        var role = S.roles && S.roles[id];
+        if (role && role.fatigueUntil > t) extra += finalAmt * 0.2;
+        if (extra !== 0) queueDamage(enemy, extra);
+    } catch (err) {
+    }
+}
+
+function tickShield(dt, t) {
+    try {
+        var p = player();
+        if (!p) return;
+        if (!S.shield) S.shield = { last: 0, at: t };
+        var shield = Math.max(0, isFinite(p.shield) ? p.shield : 0);
+        var last = isFinite(S.shield.last) ? S.shield.last : shield;
+        var gain = shield - last;
+        if (gain > 0) {
+            var blight = S.blight;
+            var fireBlight = blight && (blight.kind === 'fire' || blight.type === 'fire' || blight.fire);
+            var water = blight && (blight.kind === 'water' || blight.type === 'water' || blight.water);
+            var frail = !!(S.stsNeg && S.stsNeg.kind === 'frail' && S.stsNeg.until > t);
+            if (!fireBlight) S.shield.at = t;
+            var breakdef = !!(S.stsNeg && S.stsNeg.kind === 'breakdef' && S.stsNeg.until > t);
+            if (frail || water || breakdef) {
+                var kept = gain * (breakdef ? 0.5 : 0.75);
+                var excess = gain - kept;
+                try {
+                    p.shield = Math.max(0, shield - excess);
+                    shield = p.shield;
+                } catch (ignore) {
+                    shield = shield - excess;
+                }
+            }
+        }
+        if (S.shield.at && t - S.shield.at > 6 && shield > 0) {
+            var decay = Math.max(0, 3 * Math.max(0, dt || 0));
+            try {
+                p.shield = Math.max(0, shield - decay);
+                shield = p.shield;
+            } catch (ignore2) {
+                shield = Math.max(0, shield - decay);
+            }
+        }
+        S.shield.last = shield;
+    } catch (err) {
+    }
+}
+
+function tickStatus(dt, t) {
+    try {
+        t = isFinite(t) ? t : now();
+        dt = clamp(isFinite(dt) ? dt : 0, 0, 0.25);
+        processDeferredDamage();
+        tickPlayerStatus(dt);
+        var p = player();
+        if (!p) return;
+        S.prevPlayerPos = { x: p.x, y: p.y };
+        var es = B.enemies();
+        var alive = {};
+        var i;
+        for (i = 0; i < es.length; i++) {
+            var e = es[i];
+            if (!e) continue;
+            var id = eid(e);
+            alive[id] = true;
+            var st = S.eStatus[id];
+            if (st && st.ref !== e) {
+                delete S.eStatus[id];
+                st = null;
+            }
+            if (st) {
+                if (!st.active) st.active = {};
+                var a = st.active;
+                if (a.poisonUntil > t && (!a.poisonNext || t >= a.poisonNext)) {
+                    var cap = (e.isElite || e.type === 'boss' || e.baseType === 'boss') ? 0.008 : 0.015;
+                    var maxHp = isFinite(e.maxHp) ? e.maxHp : (isFinite(e.hp) ? e.hp : 0);
+                    var dmg = maxHp * cap;
+                    if (dmg > 0) B.damageIdx(i, dmg);
+                    a.poisonNext = t + 1;
+                }
+                if (a.weakUntil && t >= a.weakUntil) {
+                    e.dmg = st.origDmg;
+                    a.weakUntil = 0;
+                    a.weakFactor = 0;
+                }
+                if (a.vulnUntil && t >= a.vulnUntil) {
+                    a.vulnUntil = 0;
+                    a.vulnFactor = 0;
+                }
+                if (a.sleepUntil && t >= a.sleepUntil) {
+                    a.sleepUntil = 0;
+                }
+                if (a.breakdefUntil && t >= a.breakdefUntil) {
+                    a.breakdefStacks = Math.max(0, (a.breakdefStacks || 0) - 1);
+                    if (a.breakdefStacks > 0) a.breakdefUntil = t + 10;
+                    else {
+                        a.breakdefUntil = 0;
+                        e.dmg = isFinite(a.breakdefOrigDmg) ? a.breakdefOrigDmg : st.origDmg;
+                    }
+                }
+                if (a.fireUntil > t && (!a.fireNext || t >= a.fireNext)) {
+                    var fcap = (e.isElite || e.type === 'boss' || e.baseType === 'boss') ? 0.005 : 0.01;
+                    var fmh = isFinite(e.maxHp) ? e.maxHp : (isFinite(e.hp) ? e.hp : 0);
+                    if (fmh * fcap > 0) B.damageIdx(i, fmh * fcap);
+                    a.fireNext = t + 1;
+                }
+                if (a.iceUntil && t >= a.iceUntil) {
+                    a.iceUntil = 0;
+                    if (isFinite(a.iceBaseSpeedMul)) e.speedMul = a.iceBaseSpeedMul;
+                }
+                if (a.dragonUntil && t >= a.dragonUntil) {
+                    a.dragonUntil = 0;
+                    if (!(a.weakUntil > t) && !(a.breakdefUntil > t)) e.dmg = st.origDmg;
+                }
+                if (a.paralysisUntil && t >= a.paralysisUntil) a.paralysisUntil = 0;
+                if (a.stunUntil && t >= a.stunUntil) a.stunUntil = 0;
+            }
+        }
+        for (var key in S.eStatus) {
+            if (Object.prototype.hasOwnProperty.call(S.eStatus, key) && !alive[key]) delete S.eStatus[key];
+        }
+        if (S.roles) {
+            for (var rid in S.roles) {
+                if (!Object.prototype.hasOwnProperty.call(S.roles, rid)) continue;
+                var role = S.roles[rid];
+                if (!role || !role.ref) continue;
+                var re = role.ref;
+                var distance = dist(p.x, p.y, re.x, re.y);
+                if (distance > 90) continue;
+                if (role.statusKind && (!role.statusCd || t >= role.statusCd)) {
+                    var add = distance < 45 ? 30 : 15;
+                    if (typeof addPlayerBuild === 'function') addPlayerBuild(role.statusKind, add);
+                    role.statusCd = t + 1.2;
+                }
+                if (role.blightKind && (!role.blightCd || t >= role.blightCd)) {
+                    if (typeof applyBlight === 'function') applyBlight(role.blightKind);
+                    role.blightCd = t + 2;
+                }
+                if (role.stsKind && (!role.stsCd || t >= role.stsCd)) {
+                    if (typeof applyStsNeg === 'function') applyStsNeg(role.stsKind);
+                    role.stsCd = t + 2;
+                }
+            }
+        }
+        tickShield(dt, t);
+    } catch (err) {
+    }
+}
+
+function playerStatusView() {
+    try {
+        var builds = [];
+        var defs = typeof STATUS_DEFS !== 'undefined' && STATUS_DEFS ? STATUS_DEFS : {};
+        var kind;
+        for (kind in S.pBuild) {
+            if (!Object.prototype.hasOwnProperty.call(S.pBuild, kind)) continue;
+            var rec = S.pBuild[kind];
+            var value = rec && isFinite(rec.v) ? rec.v : 0;
+            var def = defs[kind] || {};
+            var threshold = Math.min(300, 100 * Math.pow(1.5, Number(S.pTol && S.pTol[kind]) || 0));
+            var frac = threshold > 0 ? value / threshold : 0;
+            if (frac <= 0.5) continue;
+            builds.push({
+                kind: kind,
+                name: def.name || kind,
+                color: def.color || '#ffffff',
+                frac: clamp(frac, 0, 1)
+            });
+        }
+        builds.sort(function (a, b) {
+            return b.frac - a.frac;
+        });
+        if (builds.length > 2) builds.length = 2;
+        var t = now();
+        return {
+            builds: builds,
+            blight: S.blight || null,
+            stsNeg: S.stsNeg || null,
+            hardLeft: Math.max(0, (S.hardUntil || 0) - t),
+            blastLeft: Math.max(0, ((S.blastMark && S.blastMark.at) || 0) - t)
+        };
+    } catch (err) {
+        return { builds: [], blight: null, stsNeg: null, hardLeft: 0, blastLeft: 0 };
+    }
+}
+
+function g03RoleToast(role) {
+  var m = {
+    shieldlink: '盾链冲锋：盾卫将为冲锋者提供护盾。',
+    statusCarrier: '毒雾投手会施加中毒。',
+    weakCarrier: '祭司会施加虚弱。',
+    stunCarrier: '冲锋者的攻击可能造成眩晕。',
+    healer: '治疗者会为精英恢复生命。',
+    enrageEligible: '精英濒危时会愤怒，随后进入疲劳。',
+    fireCarrier: '爆破者会施加火焰枯萎。',
+    summoner: '母巢会召唤追猎者。',
+    rangedCover: '远程怪会掩护近战并发射追踪弹。',
+    paralysisCarrier: '闪烁者会施加麻痹。',
+    iceCarrier: '锚卫会施加寒冰并积累冻结。',
+    blastCarrier: '爆破者拥有爆炸攻击。',
+    vulnCarrier: '祭司会施加易伤。',
+    partEligible: '精英具有可破坏部位。',
+    platingEligible: '部分精英会周期性叠甲。',
+    feint: '冲锋者会使用佯攻。',
+    focusGroup: '投手会集火玩家。',
+    sleepCarrier: '祭司会施加睡眠。',
+    waterCarrier: '投手会施加水枯萎。',
+    thunderCarrier: '闪烁者会施加雷电枯萎。',
+    retreatEligible: '部分精英会撤退。',
+    iceHeavy: '锚卫与冲锋者可施展冰冻重击。',
+    siphon: '本层的强敌会削减生命上限。',
+    dragonCarrier: '祭司会施加龙枯萎。',
+    siphonElite: '精英会削减本局生命上限。'
+  };
+  toastOnce('g03-role-' + role, m[role] || '敌人获得了特殊机制。');
+}
+
+function g03RoleLimit(role) {
+  var limits = {
+    shieldlink: 1, statusCarrier: 2, weakCarrier: 1, stunCarrier: 2,
+    healer: 1, enrageEligible: 3, fireCarrier: 2, summoner: 1,
+    rangedCover: 3, paralysisCarrier: 2, iceCarrier: 2, blastCarrier: 2,
+    vulnCarrier: 1, partEligible: 3, platingEligible: 2, feint: 2,
+    focusGroup: 2, sleepCarrier: 1, waterCarrier: 2, thunderCarrier: 2,
+    retreatEligible: 2, iceHeavy: 2, siphon: 2, dragonCarrier: 1, breakdefCarrier: 1,
+    siphonElite: 1
+  };
+  return limits[role] || 2;
+}
+
+function g03RoleCount(role) {
+  var n = 0, k;
+  for (k in S.roles) {
+    if (Object.prototype.hasOwnProperty.call(S.roles, k) && S.roles[k].role === role) n++;
+  }
+  return n;
+}
+
+function g03IsElite(e) {
+  return !!(e && (e.isElite || e.type === 'boss' || e.baseType === 'boss'));
+}
+
+function g03RoleAdd(e, role, data) {
+  var id = eid(e), r, k;
+  if (!id || S.roles[id]) return false;
+  if (g03RoleCount(role) >= g03RoleLimit(role)) return false;
+  r = {
+    ref: e, role: role, statusKind: null, blightKind: null, stsKind: null,
+    statusCd: 0, origSpeed: e.speed, origDmg: e.dmg, state: {}
+  };
+  if (data) for (k in data) if (Object.prototype.hasOwnProperty.call(data, k)) r[k] = data[k];
+  S.roles[id] = r;
+  g03RoleToast(role);
+  return true;
+}
+
+function assignRoles(t) {
+  var list, c, i, e, bt, tower, counts = {}, id, roles;
+  t = t == null ? now() : t;
+  if (S._roleScanAt != null && t - S._roleScanAt < 2) return;
+  S._roleScanAt = t;
+  list = enemies();
+  c = ctx();
+  tower = c.mode === 'tower';
+  for (i = 0; i < list.length; i++) {
+    e = list[i];
+    if (!e || e.hp <= 0) continue;
+    bt = e.baseType || e.type;
+    id = eid(e);
+    if (!id || S.roles[id]) continue;
+    roles = [];
+    if ((tower || c.chapter >= 1) && bt === 'shieldbearer') roles.push(['shieldlink']);
+    if ((tower || c.chapter >= 1) && bt === 'spitter') roles.push(['statusCarrier', {statusKind:'poison'}]);
+    if ((tower || c.chapter >= 1) && bt === 'priest') roles.push(['weakCarrier', {stsKind:'weak'}]);
+    if ((tower || c.chapter >= 1) && bt === 'charger') roles.push(['stunCarrier', {statusKind:'stun'}]);
+    if (tower || c.chapter >= 2) {
+      if (bt === 'priest') roles.push(['healer']);
+      if (g03IsElite(e)) roles.push(['enrageEligible']);
+      if (bt === 'bomber') roles.push(['fireCarrier', {blightKind:'fire'}]);
+    }
+    if (tower || c.chapter >= 3) {
+      if (bt === 'broodmother') roles.push(['summoner']);
+      if (bt === 'kiter' || bt === 'spitter') roles.push(['rangedCover']);
+      if (bt === 'blinker') roles.push(['paralysisCarrier', {statusKind:'paralysis'}]);
+      if (bt === 'anchor') roles.push(['iceCarrier', {blightKind:'ice', statusKind:'freeze'}]);
+      if (bt === 'bomber') roles.push(['blastCarrier', {statusKind:'blast'}]);
+      if (bt === 'priest') roles.push(['vulnCarrier', {stsKind:'vuln'}]);
+      if (g03IsElite(e)) roles.push(['partEligible']);
+      if (g03IsElite(e)) roles.push(['platingEligible']);
+    }
+    if (tower && c.floor >= 5) {
+      if (bt === 'charger') roles.push(['feint']);
+      if (bt === 'spitter') roles.push(['focusGroup']);
+    }
+    if (tower && c.floor >= 10) {
+      if (bt === 'miner') roles.push(['frailCarrier', {stsKind:'frail'}]);
+      if (bt === 'miner') roles.push(['breakdefCarrier', {stsKind:'breakdef'}]);
+      if (bt === 'priest') roles.push(['sleepCarrier', {statusKind:'sleep'}]);
+      if (bt === 'spitter') roles.push(['waterCarrier', {blightKind:'water'}]);
+      if (bt === 'blinker') roles.push(['thunderCarrier', {blightKind:'thunder'}]);
+      if (g03IsElite(e)) roles.push(['retreatEligible']);
+      if (bt === 'anchor' || bt === 'charger') roles.push(['iceHeavy']);
+    }
+    if (tower && c.floor >= 15) {
+      if ((bt === 'anchor' || bt === 'miner') && g03RoleCount('siphon') < 2)
+        roles.push(['siphon', {state:{siphonKind:'floor'}}]);
+      if (bt === 'priest' && g03RoleCount('siphon') === 0)
+        roles.push(['dragonCarrier', {blightKind:'dragon'}]);
+    }
+    if (tower && c.floor >= 20 && g03IsElite(e) &&
+        S.tower.siphonEliteFloor !== c.floor && g03RoleCount('siphonElite') < 1) {
+      roles.push(['siphonElite', {state:{siphonKind:'run'}}]);
+    }
+    var _prio = {siphonElite:100,siphon:95,dragonCarrier:90,healer:85,summoner:85,shieldlink:80,retreatEligible:75,iceHeavy:70,feint:65,focusGroup:65,rangedCover:60,sleepCarrier:55,waterCarrier:55,thunderCarrier:55,frailCarrier:55,breakdefCarrier:54,blastCarrier:52,paralysisCarrier:50,iceCarrier:50,fireCarrier:50,statusCarrier:42,weakCarrier:42,stunCarrier:42,vulnCarrier:38,enrageEligible:12,partEligible:11,platingEligible:10};
+    roles.sort(function(a,b){ return (_prio[b[0]]||0) - (_prio[a[0]]||0); });
+    for (var j = 0; j < roles.length; j++) {
+      if (g03RoleAdd(e, roles[j][0], roles[j][1])) {
+        counts[roles[j][0]] = (counts[roles[j][0]] || 0) + 1;
+        if (roles[j][0] === 'siphonElite') S.tower.siphonEliteFloor = c.floor;
+        break;
+      }
+    }
+    if (g03IsElite(e) && S.roles[id]) {
+      if (tower || c.chapter >= 2) S.roles[id].state.enrageOk = true;
+      if (tower || c.chapter >= 3) { S.roles[id].state.partOk = true; S.roles[id].state.platingOk = true; }
+    }
+  }
+}
+
+function g03Telegraph(o) {
+  if (!S.telegraphs) S.telegraphs = [];
+  S.telegraphs.push(o);
+}
+
+function g03ApplyTimedPower(e, speedMul, dmgMul, until, fatigue) {
+  var id = eid(e), r = S.roles[id];
+  if (!r) {
+    r = S.roles[id] = {ref:e, role:'_power', statusCd:0, state:{}, origSpeed:e.speed, origDmg:e.dmg};
+  }
+  r.state.powerUntil = until;
+  r.state.fatigueDuration = fatigue || 4;
+  e.speed = (r.origSpeed || e.speed || 0) * speedMul;
+  e.dmg = (r.origDmg || e.dmg || 0) * dmgMul;
+}
+
+function g03StartRage(e, t, duration, speedMul, dmgMul, fatigue) {
+  var id = eid(e), r = S.roles[id];
+  if (!r) r = S.roles[id] = {ref:e, role:'_power', statusCd:0, state:{}, origSpeed:e.speed, origDmg:e.dmg};
+  if (r.state.powerUntil > t) return;
+  r.state.rageUntil = t + duration;
+  r.state.powerUntil = t + duration;
+  r.state.fatigueDuration = fatigue || 4;
+  e.speed = (r.origSpeed || e.speed || 0) * speedMul;
+  e.dmg = (r.origDmg || e.dmg || 0) * dmgMul;
+  addFloat(e.x, e.y, '愤怒!', '#ff4545');
+  bump('rage');
+}
+
+function g03Fatigue(e, t, duration) {
+  var id = eid(e), r = S.roles[id];
+  if (!r) r = S.roles[id] = {ref:e, role:'_power', statusCd:0, state:{}, origSpeed:e.speed, origDmg:e.dmg};
+  e.speed = (r.origSpeed || e.speed || 0) * 0.6;
+  e.dmg = r.origDmg || e.dmg;
+  e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, 0.5);
+  r.state.fatigueUntil = t + duration;
+  r.state.powerUntil = t + duration;
+  var es = S.eStatus[eid(e)];
+  if (es) {
+    if (!es.active) es.active = {};
+    es.active.fatigueUntil = t + duration;
+  }
+  addFloat(e.x, e.y, '疲劳', '#b8c9d8');
+}
+
+function g03NearbyElite(list, source, range) {
+  var best = null, bd = range || 999999, i, e, d;
+  for (i = 0; i < list.length; i++) {
+    e = list[i];
+    if (!e || e.hp <= 0 || !g03IsElite(e) || e === source) continue;
+    d = dist(source.x, source.y, e.x, e.y);
+    if (d < bd) { best = e; bd = d; }
+  }
+  return best;
+}
+
+function g03ComboReady(key, t, gap) {
+  if (!S.lastComboAt) S.lastComboAt = {};
+  if (S.lastComboAt[key] != null && t - S.lastComboAt[key] < gap) return false;
+  S.lastComboAt[key] = t;
+  return true;
+}
+
+function g03ComboTick(list, t, c) {
+  var i, j, e, r, target, p = player(), key, chasers = [], pair, n, a, ang, x, y;
+  var tower = c.mode === 'tower', chapter = tower ? 99 : c.chapter;
+  if (tower || t >= 60) {
+    if (g03ComboReady('combo1', t, 4)) {
+      for (i = 0; i < list.length; i++) {
+        e = list[i];
+        r = S.roles[eid(e)];
+        if (!r || r.role !== 'shieldlink') continue;
+        target = null;
+        for (j = 0; j < list.length; j++) {
+          if ((list[j].baseType || list[j].type) === 'charger' &&
+              (!target || dist(e.x,e.y,list[j].x,list[j].y) < dist(e.x,e.y,target.x,target.y))) target = list[j];
+        }
+        if (target) {
+          target.shieldHp = (target.shieldHp || 0) + (target.maxHp || 0) * 0.3;
+          g03Telegraph({kind:'line',x:e.x,y:e.y,x2:target.x,y2:target.y,until:t+0.9,icon:'盾',color:'yellow'});
+          g03Telegraph({kind:'lane',x:target.x,y:target.y,x2:p.x,y2:p.y,until:t+0.9,icon:'剑',color:'red'});
+          S.chains=[{a:e,b:target,color:'#2FA37C',until:t+0.9}]; bump('shieldChain');
+          break;
+        }
+      }
+    }
+  }
+  if (chapter >= 3) {
+    for (i = 0; i < list.length; i++) {
+      e = list[i]; r = S.roles[eid(e)];
+      if (!r || r.role !== 'rangedCover') continue;
+      key = 'combo4-' + eid(e);
+      target = null;
+      for (j = 0; j < list.length; j++) {
+        if ((list[j].baseType === 'chaser' || list[j].baseType === 'charger') &&
+            (!target || dist(e.x,e.y,list[j].x,list[j].y) < dist(e.x,e.y,target.x,target.y))) target = list[j];
+      }
+      if (target) {
+        if (!r.state.coverLineAt || t-r.state.coverLineAt >= 2.5) {
+          r.state.coverLineAt = t;
+          var dx=p.x-e.x, dy=p.y-e.y, d=Math.sqrt(dx*dx+dy*dy)||1;
+          S.projectiles.push({x:e.x,y:e.y,vx:dx/d*188,vy:dy/d*188,r:8,dmg:8,until:t+5}); bump('rangedCover');
+          g03Telegraph({kind:'line',x:e.x,y:e.y,x2:p.x,y2:p.y,until:t+0.5,icon:'↑',color:'yellow',dashed:true});
+        }
+        if (!list.some(function(q){return q===target;})) e.speed=(r.origSpeed||e.speed)*1.3;
+      }
+    }
+  }
+  if (chapter >= 2 && t >= 35 && g03ComboReady('combo5', t, 25)) {
+    if (list.length < 120) {
+      var cx=p.x, cy=p.y, spawnedPack=[];
+      for(i=0;i<6;i++) {
+        ang=(Math.PI*2*i/6)+(Math.PI/3); /* 恒留60度缺口 */
+        x=clamp(cx+Math.cos(ang)*150,16,524); y=clamp(cy+Math.sin(ang)*150,80,944);
+        var packOne=B.spawn('chaser',x,y);
+        if(packOne){packOne.speed=(packOne.speed||56)*1.4;packOne._g03PackUntil=t+4;packOne._g03PackBase=packOne.speed/1.4;spawnedPack.push(packOne);}
+      }
+      if(spawnedPack.length>=4){
+        g03Telegraph({kind:'ring',x:cx,y:cy,r:150,until:t+1,icon:'↓',color:'red'});
+        bump('surround');
+      }
+    }
+  }
+}
+
+function g03MechanicDeath(e, r, t, list) {
+  var i, q, qr;
+  if (r.role === 'summoner' && r.state.summoned) {
+    for (i=0;i<r.state.summoned.length;i++) {
+      q=r.state.summoned[i];
+      if (q && q.hp>0) {
+        var ix=list.indexOf(q);
+        if (ix>=0) B.damageIdx(ix, 999999);
+        else q.hp=0;
+      }
+    }
+  }
+  if (r.role === 'shieldlink') {
+    for(i=0;i<list.length;i++) if ((list[i].baseType||list[i].type)==='charger') {
+      list[i].unbalanceTimer=Math.max(list[i].unbalanceTimer||0,2);
+      var es=S.eStatus[eid(list[i])]; if(es){if(!es.active)es.active={};es.active.fatigueUntil=t+2;}
+      break;
+    }
+  }
+  if (r.role === 'rangedCover') {
+    for(i=0;i<list.length;i++) {
+      qr=S.roles[eid(list[i])];
+      if(qr && qr.role==='rangedCover') list[i].speed=(qr.origSpeed||list[i].speed)*1.3;
+    }
+  }
+  if ((r.role === 'siphon' || r.role === 'siphonElite') && typeof onSiphonDeath === 'function') onSiphonDeath(r);
+  if (r.role === 'healer' || r.role === 'summoner' || r.role === 'shieldlink') {
+    for(i=0;i<list.length;i++) if(g03IsElite(list[i])) g03StartRage(list[i],t,6,1.3,1.25,3);
+  }
+}
+
+function tickMechanicsA(dt, t) {
+  var list=enemies(), c=ctx(), i,j,e,r,id,p,es,target,nowT=t==null?now():t;
+  assignRoles(nowT);
+  for(i=0;i<S.telegraphs.length;i++) if(S.telegraphs[i].until<=nowT) S.telegraphs.splice(i--,1);
+  for(i=0;i<S.projectiles.length;i++) {
+    p=S.projectiles[i];
+    if(p.until<=nowT){S.projectiles.splice(i--,1);continue;}
+    p.x+=p.vx*dt; p.y+=p.vy*dt;
+    target=player();
+    if(dist(p.x,p.y,target.x,target.y)<(p.r||8)+(target.radius||0)) {
+      B.hurtPlayer(p.dmg||8); S.projectiles.splice(i--,1);
+    }
+  }
+  for(i=0;i<list.length;i++) {
+    e=list[i]; if(!e||e.hp<=0) continue;
+    id=eid(e); r=S.roles[id]; if(!r) continue;
+    if(r.state.powerUntil && nowT>=r.state.powerUntil) {
+      if(r.state.rageUntil && nowT>=r.state.rageUntil) {
+        r.state.rageUntil=0;
+        g03Fatigue(e,nowT,r.state.fatigueDuration||4);
+      } else if(r.state.fatigueUntil && nowT>=r.state.fatigueUntil) {
+        r.state.fatigueUntil=0; r.state.powerUntil=0;
+        e.speed=r.origSpeed; e.dmg=r.origDmg;
+      } else if(!r.state.rageUntil && !r.state.fatigueUntil) {
+        e.speed=r.origSpeed; e.dmg=r.origDmg; r.state.powerUntil=0;
+      }
+    }
+    if((r.role==='enrageEligible' || r.state.enrageOk) && e.hp<e.maxHp*0.4 &&
+       (!r.state.lastRageAt || nowT-r.state.lastRageAt>=10) && !r.state.rageUntil) {
+      r.state.lastRageAt=nowT; g03StartRage(e,nowT,8,1.25,1.2,4);
+    }
+    if((r.role==='partEligible' || r.state.partOk) && !r.state.part) {
+      var bn=e.baseType||e.type;
+      r.state.part={hp:e.maxHp*0.25,max:e.maxHp*0.25,broken:false,name:bn==='shieldbearer'?'盾':(bn==='charger'?'角':'尾')};
+    }
+    if(r.role==='platingEligible' || r.state.platingOk) {
+      if(e._g03ShieldPrev!=null && e._g03ShieldPrev>0 && (e.shieldHp||0)<=0) r.state.platingLock=nowT+5;
+      if(nowT-(r.state.platingAt||0)>=3 && nowT>=(r.state.platingLock||0)) {
+        var _es=S.eStatus[id]; var _gain=(_es&&_es.active&&(_es.active.frailUntil>nowT||_es.active.waterUntil>nowT))?4:8;
+        e.shieldHp=Math.min(40,(e.shieldHp||0)+_gain);
+        r.state.platingAt=nowT;
+      }
+      e._g03ShieldPrev=e.shieldHp||0;
+    }
+    if(r.role==='healer') {
+      r.state.healCd=(r.state.healCd||0)-dt;
+      if(r.state.healCd<=0 && !r.state.healCast) {
+        r.state.healCast=nowT+1; r.state.hitDuringCast=false;
+        target=g03NearbyElite(list,e,999999);
+        r.state.healTarget=target;
+        if(target) g03Telegraph({kind:'line',x:e.x,y:e.y,x2:target.x,y2:target.y,until:nowT+1,icon:'↑',color:'yellow'});
+      }
+      if(r.state.healCast && nowT>=r.state.healCast) {
+        if(!r.state.hitDuringCast && r.state.healTarget && r.state.healTarget.hp>0)
+          r.state.healTarget.hp=Math.min(r.state.healTarget.maxHp,r.state.healTarget.hp+r.state.healTarget.maxHp*0.03);
+        if(!r.state.hitDuringCast && r.state.healTarget) bump('heal');
+        r.state.healCast=0; r.state.healCd=r.state.hitDuringCast?6:3;
+      }
+    }
+    if(r.role==='summoner') {
+      r.state.summonCd=(r.state.summonCd||0)-dt;
+      if(r.state.summonCd<=0 && !r.state.summonAt) {
+        r.state.summonAt=nowT+1;
+        g03Telegraph({kind:'circle',x:e.x,y:e.y,r:55,until:nowT+1,icon:'骷',color:'yellow'});
+      }
+      if(r.state.summonAt && nowT>=r.state.summonAt) {
+        var live=0; for(j=0;j<list.length;j++) if(list[j]._g03Summoned && list[j].hp>0) live++;
+        r.state.summoned=[];
+        for(j=0;j<4 && live<8;j++,live++) {
+          target=B.spawn('chaser',e.x+Math.cos(j*1.57)*45,e.y+Math.sin(j*1.57)*45);
+          if(target){target._g03Summoned=true;r.state.summoned.push(target);}
+        }
+        r.state.summonAt=0; r.state.summonCd=8; bump('summon');
+      }
+    }
+  }
+  for(var _rid in S.roles) {
+    r=S.roles[_rid]; if(!r || !r.ref) continue;
+    e=r.ref;
+    if(e.hp>0) {
+      r._seenAlive=true;
+      if(list.indexOf(e)<0) {
+        if(!r._missingAt) r._missingAt=nowT;
+        else if(nowT-r._missingAt>2) delete S.roles[_rid];
+      } else r._missingAt=0;
+      continue;
+    }
+    if(r._seenAlive) g03MechanicDeath(e,r,nowT,list);
+    delete S.roles[_rid];
+  }
+  for(i=0;i<list.length;i++) {
+    e=list[i];
+    if(e._g03PackUntil && nowT>=e._g03PackUntil) {
+      e._g03PackUntil=0; e.speed=e._g03PackBase||e.speed/1.4;
+    }
+  }
+  g03ComboTick(list,nowT,c);
+}
+
+function onMechanicHit(enemy, amt) {
+  var r=enemy&&S.roles[eid(enemy)], t=now();
+  if(!r) return;
+  if(r.role==='healer' && r.state.healCast) {
+    r.state.hitDuringCast=true;
+    r.state.healCast=0;
+    r.state.healCd=6;
+  }
+  if(r.state.part && !r.state.part.broken) {
+    r.state.part.hp-=Math.max(0,amt||0);
+    if(r.state.part.hp<=0) {
+      r.state.part.hp=0; r.state.part.broken=true;
+      r.state.disabled=true;
+      enemy.unbalanceTimer=Math.max(enemy.unbalanceTimer||0,1);
+      var es=S.eStatus[eid(enemy)];
+      if(es){if(!es.active)es.active={};es.active.fatigueUntil=t+3;}
+      bump('partBreak');
+      if(window.__g03HpBridge && window.__g03HpBridge.addGems) window.__g03HpBridge.addGems(5);
+      addFloat(enemy.x,enemy.y,'部位破坏!','#ffd45b');
+    }
+  }
+}
+
+function g03BState() {
+  if (!S.comboB) S.comboB = {};
+  return S.comboB;
+}
+
+function g03BType(e) {
+  return String(e && (e.baseType || e.type) || "").toLowerCase();
+}
+
+function g03BRole(e) {
+  var r = null;
+  if (!e || !S.roles) return null;
+  r = S.roles[e.id];
+  if (!r) r = S.roles[String(e.id)];
+  if (typeof r === "string") return { name: r, state: {} };
+  if (!r) return null;
+  if (!r.state) r.state = {};
+  if (!r.name) r.name = r.role;
+  return r;
+}
+
+function g03BTowerFloor(c) {
+  var n = c && Number(c.floor);
+  if (isNaN(n)) n = 0;
+  return n;
+}
+
+function g03BIsTower(c, floor) {
+  return !!(c && c.mode === "tower" && g03BTowerFloor(c) >= floor);
+}
+
+function g03BAddTelegraph(o) {
+  try {
+    if (typeof g03Telegraph === "function") g03Telegraph(o);
+    else { if (!S.telegraphs) S.telegraphs = []; S.telegraphs.push(o); }
+  } catch (e) {}
+}
+
+function g03BEnemyAlive(e) {
+  return !!(e && Number(e.hp) > 0);
+}
+
+function g03BPointDist(ax, ay, bx, by) {
+  var dx = Number(ax) - Number(bx);
+  var dy = Number(ay) - Number(by);
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function g03BMoveToward(e, x, y, step) {
+  var dx = x - Number(e.x || 0);
+  var dy = y - Number(e.y || 0);
+  var d = Math.sqrt(dx * dx + dy * dy);
+  if (d <= step || d < 0.001) {
+    e.x = x;
+    e.y = y;
+    return true;
+  }
+  e.x += dx / d * step;
+  e.y += dy / d * step;
+  return false;
+}
+
+function g03BBlightIce() {
+  var b = S && S.blight;
+  if (b && (Number(b.ice) > 0 || Number(b.iceUntil) > now())) return true;
+  if (S && Number(S.hardUntil) > now()) return true;
+  if (S && S.status && (Number(S.status.ice) > 0 || Number(S.status.hardUntil) > now())) return true;
+  return false;
+}
+
+function onMechanicHitB(enemy, amt) {
+  try {
+    if (!enemy) return;
+    var r = g03BRole(enemy);
+    if (!r) return;
+    if (r.name !== "focusGroup" && r.role !== "retreatEligible") return;
+    if (!r.state) r.state = {};
+    r.state.hitCount = (Number(r.state.hitCount) || 0) + 1;
+    r.state.lastHitAt = now();
+    if (r.name === "focusGroup") {
+      var s = g03BState();
+      if (s.focus && s.focus.members && s.focus.members.indexOf(enemy.id) >= 0) {
+        s.focus.interrupted = true;
+      }
+    }
+    if (r.name === "retreatEligible" && r.state.retreating) {
+      r.state.hitCount = Math.max(0, Number(r.state.hitCount) || 0);
+    }
+  } catch (e) {}
+}
+
+function tickCombosB(list, t, c) {
+  try {
+    list = list || enemies();
+    t = Number(t);
+    if (isNaN(t)) t = now();
+    c = c || (typeof ctx === "function" ? ctx() : {});
+    var s = g03BState();
+    var p = player();
+    var floor5 = g03BIsTower(c, 5);
+    var floor10 = g03BIsTower(c, 10);
+    var i;
+    var e;
+    var r;
+    var typ;
+    var chargers = [];
+    var ranged = [];
+    var elites = [];
+    var iceCarriers = [];
+    var heavy = [];
+
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (!g03BEnemyAlive(e)) continue;
+      typ = g03BType(e);
+      r = g03BRole(e);
+      if (typ.indexOf("charger") >= 0) chargers.push(e);
+      if (typ.indexOf("spitter") >= 0 || typ.indexOf("kiter") >= 0) ranged.push(e);
+      if (g03IsElite(e)) elites.push(e);
+      if (typ === "anchor" || (r && r.role === "iceCarrier")) iceCarriers.push(e);
+      if (typ === "charger") heavy.push(e);
+    }
+
+    /* 6. Feint and real charge. */
+    if (floor5 && t > 8 && !s.feint && chargers.length >= 2 && g03ComboReady("feint", t, 9)) {
+      var fake = chargers[0];
+      var real = chargers[1];
+      var px = Number(p.x) || 0;
+      var py = Number(p.y) || 0;
+      var dx = px - Number(real.x || 0);
+      var dy = py - Number(real.y || 0);
+      var d = Math.sqrt(dx * dx + dy * dy) || 1;
+      s.feint = {
+        start: t,
+        end: t + 0.9,
+        fakeId: fake.id,
+        realId: real.id,
+        targetX: px,
+        targetY: py,
+        sideX: px + dy / d * 90,
+        sideY: py - dx / d * 90
+      };
+      g03BAddTelegraph({ x: fake.x, y: fake.y, tx: px, ty: py, until: t + 0.9, dashed: true, color: "#ffd166", kind: "lane" });
+      g03BAddTelegraph({ x: real.x, y: real.y, tx: px, ty: py, until: t + 0.9, dashed: false, color: "#ff3b30", kind: "lane" });
+      if (typeof toastOnce === "function") toastOnce("虚线是假的", "虚线是假的");
+      bump("feint");
+    }
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (e && e._g03ChargeRestoreAt && t >= e._g03ChargeRestoreAt) {
+        e.speedMul = Math.max(0.5, (Number(e.speedMul) || 1) / 2);
+        e._g03ChargeRestoreAt = 0;
+      }
+    }
+    if (s.feint) {
+      var f = s.feint;
+      if (t >= f.end) {
+        for (i = 0; i < list.length; i++) {
+          e = list[i];
+          if (!g03BEnemyAlive(e)) continue;
+          if (e.id === f.fakeId) {
+            e.x = f.sideX;
+            e.y = f.sideY;
+          } else if (e.id === f.realId) {
+            var qx = f.targetX - Number(e.x || 0);
+            var qy = f.targetY - Number(e.y || 0);
+            var qd = Math.sqrt(qx * qx + qy * qy) || 1;
+            e.speedMul = Math.max(Number(e.speedMul) || 1, 2);
+            e.chargeUntil = t + 1; e._g03ChargeRestoreAt = t + 1;
+            e.chargeVx = qx / qd;
+            e.chargeVy = qy / qd;
+            e.chargeTargetX = f.targetX;
+            e.chargeTargetY = f.targetY;
+          }
+        }
+        s.feint = null;
+      }
+    }
+
+    /* 7. Synchronized ranged volley; any hit cancels the wind-up. */
+    if (floor5 && t > 12 && !s.focus && ranged.length >= 3 && g03ComboReady("focusGroup", t, 11)) {
+      var members = [ranged[0], ranged[1], ranged[2]];
+      var memberIds = [];
+      var counts = [];
+      var tx = Number(p.x) || 0;
+      var ty = Number(p.y) || 0;
+      for (i = 0; i < members.length; i++) {
+        memberIds.push(members[i].id);
+        r = g03BRole(members[i]);
+        counts.push(r ? (Number(r.state.hitCount) || 0) : 0);
+        if (r) r.state.focusCharge = true;
+        g03BAddTelegraph({ x: members[i].x, y: members[i].y, tx: tx, ty: ty, until: t + 1, dashed: true, color: "#ffb347", kind: "focus" });
+      }
+      s.focus = { start: t, end: t + 1, x: tx, y: ty, members: memberIds, counts: counts, interrupted: false };
+      bump("focus");
+    }
+    if (s.focus) {
+      var fs = s.focus;
+      var canceled = !!fs.interrupted;
+      for (i = 0; i < fs.members.length; i++) {
+        for (var j = 0; j < list.length; j++) {
+          e = list[j];
+          if (e.id !== fs.members[i]) continue;
+          r = g03BRole(e);
+          if (r && (Number(r.state.hitCount) || 0) > fs.counts[i]) canceled = true;
+          break;
+        }
+      }
+      if (canceled) {
+        for (i = 0; i < list.length; i++) {
+          r = g03BRole(list[i]);
+          if (r && r.state) r.state.focusCharge = false;
+        }
+        s.focus = null;
+      } else if (t >= fs.end) {
+        if (!S.projectiles) S.projectiles = [];
+        for (i = 0; i < fs.members.length; i++) {
+          for (var fj = 0; fj < list.length; fj++) {
+            if (list[fj].id !== fs.members[i]) continue;
+            var fdx = fs.x - list[fj].x, fdy = fs.y - list[fj].y;
+            var fd = Math.sqrt(fdx * fdx + fdy * fdy) || 1;
+            S.projectiles.push({ x: list[fj].x, y: list[fj].y, vx: fdx / fd * 260, vy: fdy / fd * 260, r: 10, dmg: 8, until: t + 3, kind: "focusVolley" });
+          }
+        }
+        for (i = 0; i < list.length; i++) {
+          r = g03BRole(list[i]);
+          if (r && r.state) r.state.focusCharge = false;
+        }
+        s.focus = null;
+      }
+    }
+
+    /* 8. Elite retreat, channel, heal, then enrage. */
+    if (floor10) {
+      for (i = 0; i < elites.length; i++) {
+        e = elites[i];
+        r = g03BRole(e);
+        if (!r || r.name !== "retreatEligible" || !r.state) continue;
+        if (!r.state.retreatUsed && !r.state.retreating && Number(e.hp) < Number(e.maxHp) * 0.3) {
+          var edges = [
+            { x: 24, y: 24 },
+            { x: 516, y: 24 },
+            { x: 24, y: 936 },
+            { x: 516, y: 936 }
+          ];
+          var best = edges[0];
+          var bd = g03BPointDist(e.x, e.y, best.x, best.y);
+          for (var k = 1; k < edges.length; k++) {
+            var ed = g03BPointDist(e.x, e.y, edges[k].x, edges[k].y);
+            if (ed < bd) {
+              bd = ed;
+              best = edges[k];
+            }
+          }
+          r.state.retreatUsed = true;
+          r.state.retreating = true;
+          r.state.retreatX = best.x;
+          r.state.retreatY = best.y;
+          r.state.hitCount = 0;
+          r.state.lastHitAt = t;
+          bump("retreat");
+        }
+        if (r.state.retreating) {
+          var moved = g03BMoveToward(e, r.state.retreatX, r.state.retreatY, Math.max(0.5, Number(e.speed) * 1.2 * 0.016));
+          e.unbalanceTimer = Math.max(Number(e.unbalanceTimer) || 0, 0.05);
+          if (moved && !r.state.channelUntil) {
+            r.state.channelUntil = t + 3;
+            r.state.channelHits = Number(r.state.hitCount) || 0;
+            g03BAddTelegraph({ x: e.x, y: e.y, r: 54, until: t + 3, color: "#9b59b6", kind: "retreat" });
+          }
+          if (r.state.channelUntil) {
+            if ((Number(r.state.hitCount) || 0) - (Number(r.state.channelHits) || 0) >= 3) {
+              r.state.retreating = false;
+              r.state.channelUntil = 0;
+            } else if (t >= r.state.channelUntil) {
+              e.hp = Math.min(Number(e.maxHp) || Number(e.hp), Number(e.hp) + Number(e.maxHp) * 0.15);
+              r.state.retreating = false;
+              r.state.channelUntil = 0;
+              if (typeof g03StartRage === "function") g03StartRage(e, t, 5, 1.5, 1.35, 3);
+            }
+          }
+        }
+      }
+    }
+
+    /* 9. Linked rage for nearby elites and allies on tower floors. */
+    if (floor10 && !s.rageLink && elites.length && g03ComboReady("rageLink", t, 14)) {
+      var rageTarget = elites[0];
+      if (Number(rageTarget.hp) < Number(rageTarget.maxHp) * 0.5) {
+        if (typeof g03StartRage === "function") g03StartRage(rageTarget, t, 5, 1.35, 1.25, 3);
+        for (i = 0; i < list.length; i++) {
+          e = list[i];
+          if (e !== rageTarget && g03BEnemyAlive(e) && g03BPointDist(e.x, e.y, rageTarget.x, rageTarget.y) < 180) {
+            if (typeof g03StartRage === "function") g03StartRage(e, t, 3.5, 1.2, 1.15, 2.5);
+          }
+        }
+        s.rageLink = true;
+        bump("rageLink");
+      }
+    }
+
+    /* 10. Ice carrier links a heavy attacker to a frozen-player strike. */
+    if (floor10 && iceCarriers.length && heavy.length && g03BBlightIce()) {
+      var carrier = iceCarriers[0];
+      var attacker = heavy[0];
+      var ar = g03BRole(attacker);
+      if (attacker) {
+        if (!s.iceHeavy || s.iceHeavy.enemyId !== attacker.id) {
+          s.iceHeavy = { enemyId: attacker.id, carrierId: carrier.id, start: t, end: t + 1, strikeX: p.x, strikeY: p.y };
+          g03BAddTelegraph({ x: carrier.x, y: carrier.y, tx: attacker.x, ty: attacker.y, until: t + 1, color: "#55c7ff", kind: "iceLink" });
+          g03BAddTelegraph({ x: p.x, y: p.y, r: 80, until: t + 1, color: "#ff4040", kind: "circle" });
+          bump("iceHeavy");
+        }
+      }
+      if (s.iceHeavy && t >= s.iceHeavy.end) {
+        var hit = g03BPointDist(p.x, p.y, s.iceHeavy.strikeX, s.iceHeavy.strikeY) <= 80;
+        if (hit && typeof B !== "undefined" && B && typeof B.hurtPlayer === "function") B.hurtPlayer(16);
+        s.iceHeavy = null;
+      }
+    } else if (s.iceHeavy) {
+      s.iceHeavy = null;
+    }
+  } catch (e) {}
+}
+
+function tickCombosBWrap(dt) {
+  try {
+    var t = now();
+    var c = typeof ctx === "function" ? ctx() : {};
+    var list = enemies();
+    if (typeof tickRoles === "function") tickRoles(list, t, c, dt);
+    if (typeof tickCombosA === "function") tickCombosA(list, t, c);
+    tickCombosB(list, t, c);
+    var ps = S.projectiles || [];
+    var i;
+    var p;
+    var pl = player();
+    for (i = ps.length - 1; i >= 0; i--) {
+      p = ps[i];
+      if (!p || (p.until && t >= p.until)) {
+        ps.splice(i, 1);
+        continue;
+      }
+      p.x = Number(p.x || 0) + Number(p.vx || 0) * (Number(dt) || 0);
+      p.y = Number(p.y || 0) + Number(p.vy || 0) * (Number(dt) || 0);
+      if (p.kind === "focusVolley" && g03BPointDist(p.x, p.y, pl.x, pl.y) <= (Number(p.r) || 10) + (Number(pl.radius) || 0)) {
+        if (typeof B !== "undefined" && B && typeof B.hurtPlayer === "function") B.hurtPlayer(Number(p.dmg) || 8);
+        ps.splice(i, 1);
+      }
+    }
+    S.projectiles = ps;
+  } catch (e) {}
+}
+
+function applyMaxHpCut(layers, isElite, role) {
+    try {
+        var p = player();
+        var m = S.maxHp || (S.maxHp = {});
+        var n = Math.max(0, Math.floor(Number(layers) || 0));
+        var cut;
+        var floorCut;
+        var runCut;
+        if (!p || !n) {
+            return 0;
+        }
+        if (!m.base || m.base <= 0) {
+            m.base = Math.max(1, Number(p.maxHp) || 1);
+        }
+        if (typeof m.floorCut !== 'number') {
+            m.floorCut = 0;
+        }
+        if (typeof m.runCut !== 'number') {
+            m.runCut = 0;
+        }
+        var room = Math.floor((m.base * 0.4 - (m.floorCut + m.runCut)) / 5);
+        if (room <= 0) return 0;
+        n = Math.min(n, room);
+        cut = n * 5;
+        if (isElite) {
+            floorCut = 0;
+            runCut = cut;
+        } else {
+            floorCut = cut;
+            runCut = 0;
+        }
+        m.floorCut += floorCut;
+        m.runCut += runCut;
+        if (role) {
+            role.state = role.state || {};
+            role.state.stolen = (Number(role.state.stolen) || 0) + n;
+            role.state.stolenLayers = (Number(role.state.stolenLayers) || 0) + n;
+        }
+        p.maxHp = Math.max(m.base * 0.6, m.base - m.floorCut - m.runCut);
+        if (p.hp > p.maxHp) {
+            p.hp = p.maxHp;
+        }
+        bump('siphon_hit');
+        toastOnce('siphon_maxhp', '紫骷髅会偷取生命上限');
+        return n;
+    } catch (e) {
+        return 0;
+    }
+}
+
+function onSiphonDeath(role) {
+    try {
+        var p = player();
+        var m = S.maxHp || (S.maxHp = {});
+        var st;
+        var layers;
+        var restore;
+        var remain;
+        if (!role || !p) {
+            return 0;
+        }
+        role.state = role.state || {};
+        if (role.state.deathPaid) {
+            return 0;
+        }
+        role.state.deathPaid = true;
+        st = role.state;
+        layers = Math.max(0, Math.floor(Number(st.stolen) || 0));
+        if (!layers) {
+            return 0;
+        }
+        if (!m.base || m.base <= 0) {
+            m.base = Math.max(1, Number(p.maxHp) || 1);
+        }
+        if (typeof m.floorCut !== 'number') {
+            m.floorCut = 0;
+        }
+        if (typeof m.runCut !== 'number') {
+            m.runCut = 0;
+        }
+        if (role.isElite || role.elite || role.kind === 'siphonElite' || role.role === 'siphonElite') {
+            restore = Math.floor(layers / 2);
+            remain = layers - restore;
+            m.runCut = Math.max(0, m.runCut - restore * 5);
+        } else {
+            restore = layers;
+            remain = 0;
+            m.floorCut = Math.max(0, m.floorCut - restore * 5);
+        }
+        p.maxHp = Math.min(
+            m.base,
+            Math.max(m.base * 0.6, m.base - m.floorCut - m.runCut)
+        );
+        if (p.hp > p.maxHp) {
+            p.hp = p.maxHp;
+        }
+        st.stolen = 0;
+        st.stolenLayers = 0;
+        bump('siphon_death');
+        if (restore > 0) {
+            addFloat(role.x || 0, role.y || 0, '+' + restore + '层', '#cda7ff');
+        }
+        return restore;
+    } catch (e) {
+        return 0;
+    }
+}
+
+function tickSiphonTower(dt, t, list, c) {
+    try {
+        var p = player();
+        var roles = S.roles || {};
+        var ts = S.tower || (S.tower = {});
+        var m = S.maxHp || (S.maxHp = {});
+        var floor = c && c.floor ? Math.max(1, Number(c.floor) || 1) : 1;
+        var key;
+        var r;
+        var e;
+        var st;
+        var lane;
+        var dx;
+        var dy;
+        var len;
+        var ux;
+        var uy;
+        var endX;
+        var endY;
+        var fireAt;
+        var q;
+        var i;
+        var d;
+        var minD;
+        var oldFloor;
+        var nowFloor;
+        var towerMode = c && c.mode === 'tower';
+        var arr = S.telegraphs || (S.telegraphs = []);
+        if (!p) {
+            return;
+        }
+        if (!m.base || m.base <= 0) {
+            m.base = Math.max(1, Number(p.maxHp) || 1);
+        }
+        if (typeof m.floorCut !== 'number') {
+            m.floorCut = 0;
+        }
+        if (typeof m.runCut !== 'number') {
+            m.runCut = 0;
+        }
+        oldFloor = Number(S._g03CutFloor);
+        nowFloor = floor;
+        if (towerMode && (!oldFloor || oldFloor !== nowFloor)) {
+            if (oldFloor && nowFloor !== oldFloor) {
+                m.floorCut = 0;
+                if (nowFloor > oldFloor &&
+                    Math.floor(nowFloor / 5) > Math.floor(oldFloor / 5)) {
+                    m.runCut = Math.max(0, m.runCut - 5);
+                }
+                p.maxHp = Math.min(
+                    m.base,
+                    Math.max(m.base * 0.6, m.base - m.floorCut - m.runCut)
+                );
+                if (p.hp > p.maxHp) {
+                    p.hp = p.maxHp;
+                }
+                bump('siphon_floor_restore');
+            }
+            S._g03CutFloor = nowFloor;
+        }
+        if (!towerMode) {
+            S._g03CutFloor = 0;
+        }
+        for (key in roles) {
+            if (!roles.hasOwnProperty(key)) {
+                continue;
+            }
+            r = roles[key];
+            if (!r) {
+                continue;
+            }
+            e = r.enemy || r.e || r.target;
+            if (!e && list) {
+                for (i = 0; i < list.length; i += 1) {
+                    if (eid(list[i]) === key) {
+                        e = list[i];
+                        break;
+                    }
+                }
+            }
+            if (!e) {
+                continue;
+            }
+            if (e.hp <= 0 || r.dead) {
+                if ((r.kind === 'siphon' ||
+                    r.role === 'siphon' ||
+                    r.kind === 'siphonElite') &&
+                    !(r.state && r.state.deathPaid)) {
+                    onSiphonDeath(r);
+                }
+                continue;
+            }
+            if (r.kind !== 'siphon' &&
+                r.role !== 'siphon' &&
+                r.kind !== 'siphonElite' &&
+                r.role !== 'siphonElite') {
+                continue;
+            }
+            r.state = r.state || {};
+            st = r.state;
+            st.nextSiphon = Number(st.nextSiphon) || 0;
+            if (!st.nextSiphon) {
+                st.nextSiphon = Number(t) + 2.5;
+            }
+            if (Number(t) >= st.nextSiphon) {
+                st.nextSiphon = Number(t) + 6;
+                dx = p.x - e.x;
+                dy = p.y - e.y;
+                len = Math.sqrt(dx * dx + dy * dy) || 1;
+                ux = dx / len;
+                uy = dy / len;
+                endX = e.x + ux * 1000;
+                endY = e.y + uy * 1000;
+                fireAt = Number(t) + 1;
+                arr.push({
+                    kind: 'siphonLane',
+                    role: r,
+                    enemy: e,
+                    x1: e.x,
+                    y1: e.y,
+                    x2: endX,
+                    y2: endY,
+                    color: '#a44cff',
+                    icon: '☠',
+                    red: true,
+                    born: Number(t),
+                    fireAt: fireAt,
+                    expires: fireAt + 0.3,
+                    hit: false
+                });
+                toastOnce('siphon_lane', '紫骷髅正在瞄准生命上限');
+                bump('siphon_telegraph');
+            }
+        }
+        for (q = arr.length - 1; q >= 0; q -= 1) {
+            lane = arr[q];
+            if (!lane || lane.kind !== 'siphonLane') {
+                continue;
+            }
+            if (!lane.hit && Number(t) >= Number(lane.fireAt)) {
+                dx = lane.x2 - lane.x1;
+                dy = lane.y2 - lane.y1;
+                len = Math.sqrt(dx * dx + dy * dy) || 1;
+                ux = dx / len;
+                uy = dy / len;
+                d = (p.x - lane.x1) * (-uy) + (p.y - lane.y1) * ux;
+                minD = Math.abs(d);
+                if (minD < 44) {
+                    applyMaxHpCut(
+                        (lane.role && lane.role.role === 'siphonElite') ? 2 : 1,
+                        lane.role &&
+                        (lane.role.isElite ||
+                         lane.role.elite ||
+                         lane.role.kind === 'siphonElite'),
+                        lane.role
+                    );
+                    lane.hit = true;
+                    if (typeof addFloat === 'function') {
+                        addFloat(p.x, p.y - 24, '-5上限', '#c78cff');
+                    }
+                }
+            }
+            if (Number(t) >= Number(lane.expires)) {
+                arr.splice(q, 1);
+            }
+        }
+        if (towerMode) {
+            ts._siphonTick = Number(t);
+        }
+    } catch (e) {
+        return;
+    }
+}
+
+function tickMechanics(dt, t) {
+    try {
+        var c = ctx();
+        var list = enemies();
+        var p = player();
+        var roles;
+        var ts;
+        var floor;
+        var spawnGap;
+        var eliteGap;
+        var nextSpawn;
+        var nextElite;
+        var count;
+        var i;
+        var j;
+        var k;
+        var e;
+        var x;
+        var y;
+        var type;
+        var spawned;
+        var role;
+        var r;
+        var key;
+        var q;
+        var pr;
+        var dx;
+        var dy;
+        var len;
+        var speed;
+        var hitR;
+        var dead;
+        var b;
+        var bossLayer;
+        var phaseNow;
+        var oldPhase;
+        var base;
+        var arr;
+        var maxEnemy = 130;
+        var mode = c && c.mode ? c.mode : 'chapter';
+        var tower = S.tower || (S.tower = {});
+        var tele = S.telegraphs || (S.telegraphs = []);
+        var projectiles = S.projectiles || (S.projectiles = []);
+        var nowT = Number(t) || 0;
+        var delta = Math.max(0, Number(dt) || 0);
+        var floorNow = c && c.floor ? Math.max(1, Number(c.floor) || 1) : 1;
+        var playing = false;
+        if (typeof tickMechanicsA === 'function') {
+            try {
+                tickMechanicsA(dt, t);
+            } catch (e1) {
+            }
+        }
+        if (typeof tickCombosB === 'function') {
+            try {
+                tickCombosB(enemies(), t, c);
+            } catch (e2) {
+            }
+        }
+        if (typeof phase === 'function') {
+            try {
+                phaseNow = phase();
+            } catch (e4) {
+                phaseNow = '';
+            }
+        } else if (typeof B !== 'undefined' && B && B.phase) {
+            try {
+                phaseNow = B.phase();
+            } catch (e5) {
+                phaseNow = '';
+            }
+        }
+        oldPhase = S._g03MechanicPhase;
+        playing = phaseNow === 'playing' || phaseNow === 'battle' ||
+            phaseNow === 'combat';
+        if (playing && oldPhase !== 'playing') {
+            if (p) {
+                S.maxHp = S.maxHp || {};
+                base = S.maxHp.base > 0 ? S.maxHp.base : Math.max(1, Number(p.maxHp) || 1);
+                if (mode !== 'tower') S.maxHp.runCut = 0;
+                S.maxHp.base = base;
+                if ((S.maxHp.floorCut || 0) + (S.maxHp.runCut || 0) > 0) {
+                    p.maxHp = Math.max(base * 0.6, base - (S.maxHp.floorCut || 0) - (S.maxHp.runCut || 0));
+                    if (p.hp > p.maxHp) p.hp = p.maxHp;
+                }
+                S._g03CutFloor = floorNow;
+            }
+            S._g03RunStarted = true;
+        }
+        S._g03MechanicPhase = playing ? 'playing' : phaseNow;
+        if (S._g03RunStarted && p && S.maxHp) {
+            if (!S.maxHp.base || S.maxHp.base <= 0) {
+                S.maxHp.base = Math.max(1, Number(p.maxHp) || 1);
+            }
+        }
+        if (typeof tickRoles === 'function') {
+            try {
+                tickRoles(dt, t, list, c);
+            } catch (e6) {
+            }
+        }
+        if (typeof tickRoleEffects === 'function') {
+            try {
+                tickRoleEffects(dt, t, list, c);
+            } catch (e7) {
+            }
+        }
+        tickSiphonTower(dt, t, list, c);
+        if (mode === 'tower') {
+            floor = floorNow;
+            spawnGap = Math.max(3.5, 7 - floor * 0.08);
+            eliteGap = Math.max(18, 45 - floor);
+            if (floor >= 25) {
+                spawnGap = Math.max(3.5, spawnGap * 0.82);
+            }
+            count = Math.min(3, Math.ceil(1 + floor / 15));
+            if (floor >= 25) {
+                count += 1;
+            }
+            if (!tower._cFloor || tower._cFloor !== floor) {
+                tower._cFloor = floor;
+                tower._cFloorGuard = false;
+                tower._cBossSpawned = false;
+                tower._cEliteSpawned = false;
+            }
+            if (!tower.lastSpawn) {
+                tower.lastSpawn = nowT + spawnGap;
+            }
+            if (nowT >= tower.lastSpawn) {
+                tower.lastSpawn = nowT + spawnGap;
+                if (list.length < maxEnemy) {
+                    for (i = 0; i < count && enemies().length < maxEnemy; i += 1) {
+                        if (Math.random() < 0.5) {
+                            type = 'chaser';
+                        } else {
+                            type = 'dog';
+                        }
+                        x = Math.random() < 0.5 ? 18 : 522;
+                        y = 80 + Math.random() * 800;
+                        if (typeof B !== 'undefined' && B &&
+                            typeof B.spawn === 'function') {
+                            spawned = B.spawn(type, x, y);
+                        }
+                        if (spawned) {
+                            spawned.towerPressure = true;
+                            spawned.baseType = spawned.baseType || type;
+                            spawned.speedMul = (Number(spawned.speedMul) || 1) *
+                                (1 + Math.min(0.65, floor * 0.012));
+                            spawned.dmg = (Number(spawned.dmg) || 1) *
+                                (1 + Math.min(0.75, floor * 0.01));
+                        }
+                    }
+                    bump('tower_pressure_spawn');
+                }
+            }
+            if (floor >= 10) {
+                if (!tower.lastElite) {
+                    tower.lastElite = nowT + eliteGap;
+                }
+                if (nowT >= tower.lastElite) {
+                    tower.lastElite = nowT + eliteGap;
+                    if (list.length < maxEnemy &&
+                        typeof B !== 'undefined' && B &&
+                        typeof B.spawn === 'function') {
+                        x = Math.random() < 0.5 ? 24 : 516;
+                        y = 100 + Math.random() * 760;
+                        e = B.spawn('elite', x, y);
+                        if (e) {
+                            e.isElite = true;
+                            e.towerPressure = true;
+                            e.baseType = e.baseType || 'elite';
+                            e.speedMul = (Number(e.speedMul) || 1) *
+                                (1 + Math.min(0.8, floor * 0.01));
+                            e.dmg = (Number(e.dmg) || 1) *
+                                (1 + Math.min(1, floor * 0.012));
+                            e.shieldHp = (Number(e.shieldHp) || 0) + Math.floor(floor / 10) * 8;
+                        }
+                        bump('tower_pressure_elite');
+                    }
+                }
+            }
+            if (floor % 10 === 0 && !tower._cBossSpawned) {
+                for (i = 0; i < list.length; i++) {
+                    e = list[i];
+                    if (!e || e.type !== 'boss' || e.hp <= 0) continue;
+                    tower._cBossSpawned = true;
+                    e.shieldHp = (Number(e.shieldHp) || 0) + Math.max(8, Math.floor(floor / 5) * 4);
+                    var _bid = eid(e);
+                    if (!S.roles[_bid]) S.roles[_bid] = {ref:e, role:'bossVariant', statusKind:null, blightKind:null, stsKind:null, statusCd:0, origSpeed:e.speed, origDmg:e.dmg, state:{}};
+                    S.roles[_bid].state.enrageOk = true;
+                    S.roles[_bid].state.partOk = true;
+                    S.roles[_bid].state.platingOk = true;
+                    bump('tower_boss_variant');
+                    toastOnce('tower_boss_layer_' + floor, 'Boss变体：带部位、会愤怒、会叠甲，先拆部位');
+                    break;
+                }
+            }
+            if (floor >= 30 &&
+                !tower._cEliteSpawned &&
+                list.length < maxEnemy &&
+                typeof B !== 'undefined' && B &&
+                typeof B.spawn === 'function') {
+                tower._cEliteSpawned = true;
+                e = B.spawn('elite', 516, 820);
+                if (e) {
+                    e.isElite = true;
+                    e.isGuard = true;
+                    e.towerPressure = true;
+                    e.baseType = e.baseType || 'elite';
+                    e.armorStacks = (Number(e.armorStacks) || 0) +
+                        Math.floor(floor / 8);
+                    e.rage = true;
+                }
+                bump('tower_guard_spawn');
+            }
+        }
+        roles = S.roles || {};
+        arr = enemies();
+        for (i = arr.length - 1; i >= 0; i -= 1) {
+            e = arr[i];
+            if (!e) {
+                continue;
+            }
+            dead = Number(e.hp) <= 0;
+            key = eid(e);
+            r = roles[key];
+            if (!r) {
+                continue;
+            }
+            r.enemy = e;
+            r.x = e.x;
+            r.y = e.y;
+            if (dead) {
+                if ((r.kind === 'siphon' ||
+                    r.role === 'siphon' ||
+                    r.kind === 'siphonElite' ||
+                    r.role === 'siphonElite') &&
+                    !(r.state && r.state.deathPaid)) {
+                    onSiphonDeath(r);
+                }
+                if (!r.state) {
+                    r.state = {};
+                }
+                r.state.dead = true;
+            }
+        }
+        if (typeof cleanupMechanicRoles === 'function') {
+            try {
+                cleanupMechanicRoles(t, list, c);
+            } catch (e8) {
+            }
+        }
+    } catch (e) {
+        return;
+    }
+}
+
+(function () {
+  var mhLastPhase = null;
+  var mhLastTime = null;
+  var mhLastInject = 0;
+  var mhPlaying = false;
+  var mhInRun = false;
+  var mhOldMaxHp = null;
+  var mhHitCounter = 0;
+
+  function mhColor(c, alpha) {
+    var map = {
+      yellow: "255,215,70",
+      red: "255,75,75",
+      green: "80,220,130",
+      blue: "80,170,255",
+      purple: "190,105,255"
+    };
+    if (map[c]) {
+      return "rgba(" + map[c] + "," + alpha + ")";
+    }
+    return c || "rgba(255,255,255," + alpha + ")";
+  }
+
+  function mhPos(o) {
+    return o && isFinite(o.x) && isFinite(o.y);
+  }
+
+  function mhIcon(c, x, y, text, color, radius) {
+    if (!c || !isFinite(x) || !isFinite(y)) {
+      return;
+    }
+    radius = radius || 10;
+    c.save();
+    c.fillStyle = color || "rgba(25,30,45,.9)";
+    c.strokeStyle = "rgba(255,255,255,.65)";
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(x, y, radius, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#fff";
+    c.font = (radius + 3) + "px sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(text || "?", x, y + 1);
+    c.restore();
+  }
+
+  function mhRoleText(role) {
+    var s = role && (role.role || role.name || "");
+    s = String(s);
+    if (/shield|tank|chain|盾/i.test(s)) {
+      return "盾";
+    }
+    if (/heal|治疗/i.test(s)) {
+      return "+";
+    }
+    if (/summon|召/i.test(s)) {
+      return "召";
+    }
+    if (/feint|fake|佯/i.test(s)) {
+      return "虚";
+    }
+    if (/focus|集火/i.test(s)) {
+      return "集";
+    }
+    if (/siphon|cap|limit|骷/i.test(s)) {
+      return "骷";
+    }
+    if (/retreat/i.test(s)) return "退";
+    if (/plating/i.test(s)) return "甲";
+    if (/part/i.test(s)) return "部";
+    if (/dragon/i.test(s)) return "龙";
+    if (/armor|stack|甲/i.test(s)) {
+      return "甲";
+    }
+    if (/part|部位/i.test(s)) {
+      return role.state && role.state.part && role.state.part.name || "部";
+    }
+    if (/rage|enrage|愤怒/i.test(s)) {
+      return "怒";
+    }
+    if (/fatigue|疲/i.test(s)) {
+      return "疲";
+    }
+    return s ? s.charAt(0) : "?";
+  }
+
+  function mhStatusText(v) {
+    var map = {poison:"毒",paralysis:"麻",sleep:"眠",blast:"爆",stun:"晕",freeze:"冻",
+      fire:"火",water:"水",thunder:"雷",ice:"冰",dragon:"龙",weak:"弱",vuln:"伤",frail:"脆",breakdef:"破"};
+    return map[String(v || "")] || String(v || "?").charAt(0);
+  }
+
+  function mhDrawTelegraph(c, q, t) {
+    var left;
+    if (!q) return;
+    if (!isFinite(q.x) && isFinite(q.x1)) { q.x = q.x1; q.y = q.y1; }
+    if (!isFinite(q.x2) && isFinite(q.tx)) { q.x2 = q.tx; q.y2 = q.ty; }
+    if (!isFinite(q.until) && isFinite(q.expires)) q.until = q.expires;
+    var qkind = q.kind === 'siphonLane' ? 'lane'
+      : (q.kind === 'focus' || q.kind === 'iceLink' || q.kind === 'retreat') ? (q.r ? 'circle' : 'line') : q.kind;
+    if (!mhPos(q)) {
+      return;
+    }
+    left = isFinite(q.until) ? q.until - t : 1;
+    if (left <= 0) {
+      return;
+    }
+    c.save();
+    c.lineWidth = qkind === "lane" ? 56 : 3;
+    c.strokeStyle = mhColor(q.color, qkind === "lane" ? .22 : .7);
+    c.fillStyle = mhColor(q.color, qkind === "lane" ? .12 : .16);
+    if (q.dashed && c.setLineDash) {
+      c.setLineDash([10, 8]);
+    }
+    if (qkind === "lane") {
+      c.beginPath();
+      c.moveTo(q.x, q.y);
+      c.lineTo(isFinite(q.x2) ? q.x2 : q.tx, isFinite(q.y2) ? q.y2 : q.ty);
+      c.stroke();
+    } else if (qkind === "line") {
+      c.beginPath();
+      c.moveTo(q.x, q.y);
+      c.lineTo(isFinite(q.x2) ? q.x2 : q.tx, isFinite(q.y2) ? q.y2 : q.ty);
+      c.stroke();
+    } else if (qkind === "circle") {
+      c.beginPath();
+      c.arc(q.x, q.y, q.r || 24, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    } else if (qkind === "ring") {
+      c.beginPath();
+      c.arc(q.x, q.y, q.r || 24, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = mhColor(q.color, .08);
+      c.fill();
+    }
+    if (q.icon) {
+      mhIcon(c, q.x, q.y - (q.r || 24) - 14, q.icon, mhColor(q.color, .9), 9);
+    }
+    c.restore();
+  }
+
+  function mhDrawRole(c, e, r, t) {
+    var x;
+    var y;
+    var part;
+    var frac;
+    var iconX;
+    var p;
+    if (!r || !mhPos(e)) {
+      return;
+    }
+    x = e.x;
+    y = e.y - 28;
+    mhIcon(c, x, y, mhRoleText(r), "rgba(25,30,45,.92)", 10);
+    iconX = x + 15;
+    if (r.statusKind) {
+      mhIcon(c, iconX, y, mhStatusText(r.statusKind), "rgba(125,55,180,.92)", 8);
+      iconX += 17;
+    }
+    if (r.blightKind) {
+      mhIcon(c, iconX, y, mhStatusText(r.blightKind), "rgba(170,65,65,.92)", 8);
+      iconX += 17;
+    }
+    if (r.stsKind) {
+      mhIcon(c, iconX, y, mhStatusText(r.stsKind), "rgba(55,125,185,.92)", 8);
+    }
+    p = r.state && r.state.part;
+    if (p && !p.broken && isFinite(p.max) && p.max > 0) {
+      part = p.hp;
+      frac = clamp(part / p.max, 0, 1);
+      c.save();
+      c.strokeStyle = "rgba(255,190,80,.95)";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(x, e.y - 16, 15, Math.PI * .15, Math.PI * .85);
+      c.stroke();
+      c.strokeStyle = "rgba(255,220,120,.95)";
+      c.beginPath();
+      c.arc(x, e.y - 16, 15, Math.PI * .15, Math.PI * (.15 + .7 * frac));
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  function mhDrawPlayer(c, t) {
+    var p;
+    var v;
+    var builds;
+    var i;
+    var b;
+    var x;
+    var y;
+    var frac;
+    var shield;
+    var at;
+    var remain;
+    if (!c) {
+      return;
+    }
+    p = player();
+    v = playerStatusView() || {};
+    if (!p || !mhPos(p)) {
+      return;
+    }
+    x = p.x;
+    y = p.y;
+    builds = v.builds;
+    if (builds && !Array.isArray(builds)) {
+      builds = [builds];
+    }
+    if (builds && builds.length) {
+      for (i = 0; i < builds.length; i++) {
+        b = builds[i] || {};
+        frac = clamp(isFinite(b.frac) ? b.frac :
+          (isFinite(b.value) && isFinite(b.max) && b.max ? b.value / b.max : 0), 0, 1);
+        c.save();
+        c.fillStyle = "rgba(20,25,35,.8)";
+        c.fillRect(x - 22, y - 43 - i * 12, 44, 6);
+        c.fillStyle = b.color || "#f4c95d";
+        c.fillRect(x - 22, y - 43 - i * 12, 44 * frac, 6);
+        c.restore();
+        mhIcon(c, x - 30, y - 40 - i * 12, b.name || b.icon || "蓄",
+          b.color || "#a87928", 7);
+      }
+    }
+    if (v.blight && v.blight.kind) {
+      mhIcon(c, x + 23, y - 30, mhStatusText(v.blight.kind), "#9a3c59", 9);
+      c.save();
+      c.fillStyle = "#fff";
+      c.font = "10px sans-serif";
+      c.fillText(Math.ceil(Math.max(0, v.blight.until - t)), x + 34, y - 27);
+      c.restore();
+    }
+    if (v.stsNeg && v.stsNeg.kind) {
+      mhIcon(c, x + 23, y - 10, mhStatusText(v.stsNeg.kind), "#4c79a8", 9);
+      c.save();
+      c.fillStyle = "#fff";
+      c.font = "10px sans-serif";
+      c.fillText(Math.ceil(Math.max(0, v.stsNeg.until - t)), x + 34, y - 7);
+      c.restore();
+    }
+    if (v.blastLeft > 0) {
+      c.save();
+      c.strokeStyle = "rgba(255,150,50,.9)";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(x, y, 25, -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * clamp(v.blastLeft / 5, 0, 1));
+      c.stroke();
+      c.restore();
+    }
+    if (v.hardLeft > 0) {
+      c.save();
+      c.strokeStyle = "rgba(255,45,45,.75)";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(x, y + 18, 21, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
+    shield = p.shield;
+    at = S.shield && S.shield.at;
+    if (shield > 0 && isFinite(at)) {
+      remain = at - B.time();
+      if (remain < 1 && remain > 0 && Math.floor(B.time() * 8) % 2 === 0) {
+        mhIcon(c, x, y - 55, "盾", "#4f9bd1", 9);
+      }
+    }
+  }
+
+  function drawMH(t) {
+    var c = octx;
+    var es;
+    var i;
+    var e;
+    var r;
+    var q;
+    var pr;
+    var f;
+    var ch;
+    var a;
+    var b;
+    var age;
+    var alpha;
+    var cut;
+    if (!c) {
+      return;
+    }
+    try {
+      c.save();
+      c.clearRect(0, 0, 540, 960);
+      c.globalCompositeOperation = "source-over";
+      for (i = 0; S.telegraphs && i < S.telegraphs.length; i++) {
+        mhDrawTelegraph(c, S.telegraphs[i], t);
+      }
+      for (i = 0; S.chains && i < S.chains.length; i++) {
+        ch = S.chains[i];
+        a = ch && ch.a;
+        b = ch && ch.b;
+        if (a && b && mhPos(a) && mhPos(b)) {
+          c.save();
+          c.strokeStyle = ch.color || "rgba(180,210,255,.7)";
+          c.lineWidth = 2;
+          if (c.setLineDash) {
+            c.setLineDash([6, 6]);
+          }
+          c.beginPath();
+          c.moveTo(a.x, a.y);
+          c.lineTo(b.x, b.y);
+          c.stroke();
+          mhIcon(c, (a.x + b.x) / 2, (a.y + b.y) / 2, "链",
+            ch.color || "#7195c8", 8);
+          c.restore();
+        }
+      }
+      es = enemies() || [];
+      for (i = 0; i < es.length; i++) {
+        e = es[i];
+        r = S.roles && S.roles[eid(e)];
+        mhDrawRole(c, e, r, t);
+      }
+      for (i = 0; S.projectiles && i < S.projectiles.length; i++) {
+        pr = S.projectiles[i];
+        if (!pr || !mhPos(pr)) {
+          continue;
+        }
+        c.save();
+        c.strokeStyle = "rgba(255,180,100,.45)";
+        c.lineWidth = (pr.r || 5) * 1.2;
+        c.beginPath();
+        c.moveTo(pr.x - (pr.vx || 0) * .08, pr.y - (pr.vy || 0) * .08);
+        c.lineTo(pr.x, pr.y);
+        c.stroke();
+        c.fillStyle = "#ffd27a";
+        c.beginPath();
+        c.arc(pr.x, pr.y, pr.r || 5, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+      mhDrawPlayer(c, t);
+      for (i = 0; S.floats && i < S.floats.length; i++) {
+        f = S.floats[i];
+        if (!f || !mhPos(f)) {
+          continue;
+        }
+        age = isFinite(f.t) ? now() - f.t : 0;
+        if (age < 0 || age > 1) {
+          continue;
+        }
+        alpha = 1 - age;
+        c.save();
+        c.globalAlpha = alpha;
+        c.fillStyle = f.color || "#fff";
+        c.font = "bold 14px sans-serif";
+        c.textAlign = "center";
+        c.fillText(f.text || "", f.x, f.y - age * 28);
+        c.restore();
+      }
+      cut = S.maxHp && (S.maxHp.floorCut || 0) + (S.maxHp.runCut || 0);
+      if (cut > 0) {
+        c.save();
+        c.fillStyle = "#c58cff";
+        c.font = "12px sans-serif";
+        c.textAlign = "left";
+        c.fillText("上限-" + cut + "（杀紫骷髅怪抢回）", 10, 142);
+        c.restore();
+      }
+      c.restore();
+    } catch (drawErr) {
+      try {
+        c.restore();
+      } catch (ignoreDraw) {}
+    }
+  }
+
+  function frame(ts) {
+    var ph;
+    var tm;
+    var dt;
+    var entering;
+    var leaving;
+    requestAnimationFrame(frame);
+    tm = B.time();
+    ph = B.phase ? B.phase() : phase();
+    if (!isFinite(tm)) {
+      tm = ts / 1000;
+    }
+    if (mhLastTime !== null && tm < mhLastTime - 1) {
+      resetRun();
+      mhPlaying = false;
+      mhInRun = false;
+      mhLastPhase = ph;
+    }
+    dt = mhLastTime === null ? 0 : clamp(tm - mhLastTime, 0, .1);
+    entering = ph === "playing" && !mhInRun;
+    leaving = ph !== "playing" && mhInRun && ph !== "draft" && ph !== "revive" && ph !== "bossReward";
+    if (entering) {
+      resetRun();
+      if (player()) {
+        S.maxHp = S.maxHp || {};
+        if (ctx().mode !== 'tower') S.maxHp.runCut = 0;
+        S.maxHp.base = player().maxHp + (ctx().mode === 'tower' ? (S.maxHp.runCut || 0) : 0);
+        mhOldMaxHp = S.maxHp.base;
+      }
+      mhPlaying = true;
+      mhInRun = true;
+    }
+    if (leaving) {
+      if (player() && mhOldMaxHp !== null) {
+        player().maxHp = mhOldMaxHp;
+      }
+      mhPlaying = false;
+      mhInRun = false;
+    }
+    if (ph === "playing") {
+      try {
+        tickStatus(dt, tm);
+        tickMechanics(dt, tm);
+      } catch (tickErr) {}
+    }
+    try {
+      ensureOverlay();
+      syncOverlay();
+      drawMH(tm);
+    } catch (overlayErr) {}
+    if (ts - mhLastInject >= 500) {
+      mhLastInject = ts;
+      try {
+        injectCodex();
+        injectIntel();
+      } catch (injectErr) {}
+    }
+    mhLastPhase = ph;
+    mhLastTime = tm;
+  }
+
+  (function installReaction() {
+    var reaction = window.__g03Reaction;
+    var oldHit;
+    if (!reaction) {
+      reaction = {};
+      window.__g03Reaction = reaction;
+    }
+    oldHit = reaction.onHit;
+    reaction.onHit = function (enemy, weaponId, amt, meta) {
+      var r;
+      var dragon;
+      var oldAmt;
+      mhHitCounter++;
+      r = enemy && S.roles && S.roles[eid(enemy)];
+      dragon = false;
+      try {
+        dragon = !!dragonActive();
+      } catch (dragonErr) {}
+      oldAmt = amt;
+      if (dragon) {
+        oldAmt = amt * .5;
+      }
+      if (!dragon || mhHitCounter % 2 === 0) {
+        try {
+          if (typeof oldHit === "function") {
+            oldHit.call(this, enemy, weaponId, oldAmt, meta);
+          }
+        } catch (oldErr) {}
+      }
+      try {
+        onPlayerHit(enemy, weaponId, amt, meta);
+      } catch (playerHitErr) {}
+      try {
+        onMechanicHit(enemy, amt);
+      } catch (mechanicErr) {}
+      try {
+        if (typeof onMechanicHitB === "function") {
+          onMechanicHitB(enemy, amt);
+        }
+      } catch (mechanicBErr) {}
+    };
+  }());
+
+  requestAnimationFrame(frame);
+})(); 
+
+(function () {
+    function g03SafeCall(fn, fallback) {
+        try {
+            return fn();
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function g03CountList(list) {
+        try {
+            return list && typeof list.length === 'number' ? list.length : 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    function g03ObjectCount(obj) {
+        try {
+            return obj ? Object.keys(obj).length : 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    function g03ShieldDecayRemaining() {
+        try {
+            var p = player();
+            if (!p || !(p.shield > 0) || !S.shield || !S.shield.at) return 0;
+            return Math.max(0, 6 - (now() - S.shield.at));
+        } catch (e) { return 0; }
+    }
+
+    function g03State() {
+        try {
+            return {
+                ctx: typeof ctx === 'function' ? ctx() : null,
+                stats: S && S.stats ? S.stats : {},
+                roles: g03ObjectCount(S && S.roles),
+                chains: g03CountList(S && S.chains),
+                telegraphs: g03CountList(S && S.telegraphs),
+                playerStatus: typeof playerStatusView === 'function' ? playerStatusView() : {},
+                maxHpCut: {
+                    floor: S && S.maxHp ? S.maxHp.floorCut || 0 : 0,
+                    run: S && S.maxHp ? S.maxHp.runCut || 0 : 0,
+                    base: S && S.maxHp ? S.maxHp.base || 0 : 0
+                },
+                shieldDecayIn: g03ShieldDecayRemaining()
+            };
+        } catch (e) {
+            return {
+                ctx: null,
+                stats: {},
+                roles: 0,
+                chains: 0,
+                telegraphs: 0,
+                playerStatus: {},
+                maxHpCut: { floor: 0, run: 0, base: 0 },
+                shieldDecayIn: 0
+            };
+        }
+    }
+
+    function g03Counts() {
+        try {
+            return {
+                mechanics: CATALOG && CATALOG.mechanics ? CATALOG.mechanics.length : 0,
+                statuses: CATALOG && CATALOG.statuses ? CATALOG.statuses.length : 0,
+                combos: CATALOG && CATALOG.combos ? CATALOG.combos.length : 0,
+                reactions: CATALOG && CATALOG.reactions ? CATALOG.reactions.length : 0
+            };
+        } catch (e) {
+            return { mechanics: 0, statuses: 0, combos: 0, reactions: 0 };
+        }
+    }
+
+    function g03DebugSet(value) {
+        try {
+            S.debug = value === null ? null : value;
+            return typeof ctx === 'function' ? ctx() : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function g03PlayerPosition() {
+        try {
+            var p = typeof player === 'function' ? player() : null;
+            if (!p) {
+                return { x: 0, y: 0 };
+            }
+            return {
+                x: typeof p.x === 'number' ? p.x : 0,
+                y: typeof p.y === 'number' ? p.y : 0
+            };
+        } catch (e) {
+            return { x: 0, y: 0 };
+        }
+    }
+
+    function g03RoleConfig(role) {
+        var table = {
+            shieldlink: {
+                types: ['shieldbearer', 'charger'],
+                statuses: ['', '']
+            },
+            healer: {
+                types: ['priest', 'elite'],
+                statuses: ['', '']
+            },
+            summoner: {
+                types: ['broodmother'],
+                statuses: ['']
+            },
+            siphon: {
+                types: ['anchor'],
+                statuses: ['']
+            },
+            siphonElite: {
+                types: ['elite'],
+                statuses: ['']
+            },
+            feint: {
+                types: ['charger'],
+                statuses: ['']
+            },
+            focus: {
+                types: ['spitter', 'spitter', 'spitter'],
+                statuses: ['', '', '']
+            },
+            part: {
+                types: ['elite'],
+                statuses: ['']
+            },
+            plating: {
+                types: ['elite'],
+                statuses: ['']
+            },
+            poison: {
+                types: ['spitter'],
+                statuses: ['poison']
+            }
+        };
+        return table[role] || { types: [String(role || 'grunt')], statuses: [''] };
+    }
+
+    function g03SpawnOne(type, index, total) {
+        try {
+            var pos = g03PlayerPosition();
+            var angle = (Math.PI * 2 * index) / Math.max(1, total) - Math.PI / 2;
+            var x = pos.x + Math.cos(angle) * 125;
+            var y = pos.y + Math.sin(angle) * 100;
+            var before = typeof enemies === 'function' ? enemies() : [];
+            var spawned = null;
+            var after;
+            if (typeof B !== 'undefined' && B && typeof B.spawn === 'function') {
+                spawned = B.spawn(type, x, y);
+            }
+            if (!spawned) {
+                after = typeof enemies === 'function' ? enemies() : [];
+                if (after && after.length) {
+                    if (!before || after.length > before.length) {
+                        spawned = after[after.length - 1];
+                    }
+                }
+            }
+            return spawned || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function g03PartState(role) {
+        var max = role === 'plating' ? 220 : 160;
+        return {
+            hp: max,
+            max: max,
+            broken: false,
+            name: role === 'plating' ? '叠甲' : '部位'
+        };
+    }
+
+    function g03AssignRole(enemy, role, statusKind) {
+        try {
+            if (!enemy || !S) {
+                return false;
+            }
+            if (!S.roles) {
+                S.roles = {};
+            }
+            var state = {};
+            if (role === 'part' || role === 'plating') {
+                state.part = g03PartState(role);
+                state.partOk = true; state.platingOk = true; state.enrageOk = true;
+            }
+            if (role === 'siphon') {
+                state = { siphonKind: 'floor', stolen: 0 };
+            } else if (role === 'siphonElite') {
+                state = { siphonKind: 'run', stolen: 0 };
+            }
+            if (role === 'siphonElite') enemy.isElite = true;
+            S.roles[eid(enemy)] = {
+                ref: enemy,
+                role: role,
+                isElite: role === 'siphonElite' || !!enemy.isElite,
+                statusKind: statusKind || '',
+                blightKind: '',
+                stsKind: '',
+                statusCd: 0,
+                origSpeed: enemy.speed,
+                origDmg: enemy.dmg,
+                state: state
+            };
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function g03DebugSpawnRole(role) {
+        try {
+            var config = g03RoleConfig(role);
+            var spawned = 0;
+            var i;
+            for (i = 0; i < config.types.length; i++) {
+                var enemy = g03SpawnOne(config.types[i], i, config.types.length);
+                if (enemy && g03AssignRole(enemy, role, config.statuses[i])) {
+                    spawned++;
+                }
+            }
+            return spawned;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    function g03ApplyDebugStatus(kind, amount) {
+        try {
+            var value = typeof amount === 'number' && isFinite(amount) ? amount : 100;
+            var name = String(kind || '');
+            if (/^(poison|paralysis|sleep|blast|stun|freeze)$/.test(name)) addPlayerBuild(name, value);
+            else if (/^(fire|water|thunder|ice|dragon)$/.test(name)) applyBlight(name);
+            else if (/^(weak|vuln|frail|breakdef)$/.test(name)) applyStsNeg(name);
+            return playerStatusView();
+        } catch (e) {
+            return playerStatusView();
+        }
+    }
+
+    function g03DebugTriggerCombo(name) {
+        try {
+            if (!S.lastComboAt) {
+                S.lastComboAt = {};
+            }
+            S.lastComboAt[name] = 0;
+            if (typeof triggerCombo === 'function') {
+                return triggerCombo(name);
+            }
+            return {
+                ok: false,
+                reason: 'triggerCombo unavailable; combo can occur through natural gameplay'
+            };
+        } catch (e) {
+            return {
+                ok: false,
+                reason: 'triggerCombo unavailable; combo can occur through natural gameplay'
+            };
+        }
+    }
+
+    function g03Mulberry32(seed) {
+        var state = seed >>> 0;
+        return function () {
+            state += 0x6D2B79F5;
+            var t = state;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    function g03Median(values) {
+        if (!values || !values.length) {
+            return 0;
+        }
+        values.sort(function (a, b) {
+            return a - b;
+        });
+        var middle = Math.floor(values.length / 2);
+        if (values.length % 2) {
+            return values[middle];
+        }
+        return (values[middle - 1] + values[middle]) / 2;
+    }
+
+    function g03SimTowerSurvival(options) {
+        try {
+            var opts = options || {};
+            var runs = Math.max(1, Math.floor(Number(opts.runs) || 200));
+            var seed = typeof opts.seed === 'number' ? opts.seed : 314159;
+            var rng = g03Mulberry32(seed);
+            var bands = [
+                { band: '1-9', min: 1, max: 9 },
+                { band: '10-14', min: 10, max: 14 },
+                { band: '15-19', min: 15, max: 19 },
+                { band: '20-29', min: 20, max: 29 },
+                { band: '30+', min: 30, max: 40 }
+            ];
+            var results = [];
+            var b;
+            /*
+             * needs_validation: intentionally approximate balance model.
+             * Assumptions: 100 starting HP, one-second steps, 180-second cap,
+             * DPS grows mildly with tower depth, and incoming pressure combines
+             * base pressure, depth, elite cadence, linked enemies, and expected
+             * maximum-HP cuts. Random variation models imperfect dodging and
+             * encounter mix; this is a comparison tool, not gameplay simulation.
+             */
+            for (b = 0; b < bands.length; b++) {
+                var deaths = [];
+                var survived = 0;
+                var run;
+                for (run = 0; run < runs; run++) {
+                    var floor = bands[b].min +
+                        Math.floor(rng() * (bands[b].max - bands[b].min + 1));
+                    var hp = 100;
+                    var seconds = 0;
+                    var dps = 10 + floor * 0.18;
+                    var basePressure = 0.17 + floor * 0.0085;
+                    var eliteFrequency = 0.04 + Math.min(0.18, floor * 0.004);
+                    var linkedChains = Math.min(3, 0.25 + floor * 0.045);
+                    var expectedHpCut = Math.min(0.32, floor * 0.006);
+                    var enemyHp = 34 + floor * 2.2;
+                    while (seconds < 180 && hp > 0) {
+                        seconds++;
+                        var pressure = basePressure;
+                        pressure += eliteFrequency * (0.35 + rng() * 0.8);
+                        pressure += linkedChains * 0.02;
+                        pressure += expectedHpCut * 0.3;
+                        pressure *= 0.72 + rng() * 0.7;
+                        var killMitigation = Math.min(0.5, dps / enemyHp * 0.32);
+                        pressure *= 1 - killMitigation;
+                        hp -= pressure;
+                    }
+                    if (hp > 0) {
+                        survived++;
+                    } else {
+                        deaths.push(seconds);
+                    }
+                }
+                results.push({
+                    band: bands[b].band,
+                    survivalRate: survived / runs,
+                    medianDeathSec: g03Median(deaths)
+                });
+            }
+            return results;
+        } catch (e) {
+            return [];
+        }
+    }
+
+    try {
+        window.__g03MH = {
+            state: g03State,
+            counts: g03Counts,
+            catalog: CATALOG,
+            debugSet: g03DebugSet,
+            debugSpawnRole: g03DebugSpawnRole,
+            debugStatus: g03ApplyDebugStatus,
+            debugTriggerCombo: g03DebugTriggerCombo,
+            simTowerSurvival: g03SimTowerSurvival,
+            debugTick: function (dt) {
+                try { tickStatus(dt || 0.1, now()); tickMechanics(dt || 0.1, now()); } catch (e) {}
+                return g03State();
+            },
+            reset: function () {
+                try {
+                    return resetRun();
+                } catch (e) {
+                    return null;
+                }
+            }
+        };
+    } catch (e) {
+        try {
+            window.__g03MH = {};
+        } catch (ignore) {
+        }
+    }
+
+    try {
+        ensureOverlay();
+    } catch (e) {
+    }
+
+    try {
+        if (typeof requestAnimationFrame === 'function' &&
+                typeof frame === 'function') {
+            requestAnimationFrame(frame);
+        }
+    } catch (e) {
+    }
+
+    try {
+        if (typeof injectCodex === 'function') {
+            injectCodex();
+        }
+    } catch (e) {
+    }
+
+    try {
+        if (typeof injectIntel === 'function') {
+            injectIntel();
+        }
+    } catch (e) {
+    }
+})();
+
+})(); /* close mh-sts main IIFE (D1/D2 are nested) */
+
 </script>
 </body>
 </html>

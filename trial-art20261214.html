@@ -51538,6 +51538,9 @@ function tickMechanics(dt, t) {
   var END_INFO_ID = 'g03-te-end-info';
   var HOME_STATUS_ID = 'g03-te-home-status';
   var STYLE_ID = 'g03-te-style';
+  var MAX_FLOOR_BUYS = 2;
+  var MAX_FLOOR_REROLLS = 3;
+  var REROLL_BASES = [15, 30, 60];
 
   var currentFloor = 0;
   var endHandled = false;
@@ -51574,6 +51577,7 @@ function tickMechanics(dt, t) {
       r.hpFrac = clamp(Number(r.hpFrac) || 1, 0.05, 1);
       r.shield = clamp(Math.round(Number(r.shield) || 0), 0, 25);
       r.rerolls = Math.max(0, Math.floor(Number(r.rerolls) || 0));
+      r.floorBuys = Math.max(0, Math.floor(Number(r.floorBuys) || 0));
       r.kills = Math.max(0, Math.floor(Number(r.kills) || 0));
       r.gemsSpent = Math.max(0, Math.floor(Number(r.gemsSpent) || 0));
       r.gemsEarned = Math.max(0, Math.floor(Number(r.gemsEarned) || 0));
@@ -51617,7 +51621,15 @@ function tickMechanics(dt, t) {
   function calcPrice(basePrice, floor, boughtCount) {
     var f = Math.max(1, Math.floor(Number(floor) || 1));
     var c = Math.max(0, Math.floor(Number(boughtCount) || 0));
-    return Math.ceil(basePrice * (1 + 0.06 * (f - 1)) * (1 + 0.35 * c));
+    return Math.ceil(basePrice * (1 + 0.05 * (f - 1)) * (1 + 0.6 * Math.min(c, 3)));
+  }
+
+  function calcRerollCost(floor, rerolls) {
+    var f = Math.max(1, Math.floor(Number(floor) || 1));
+    var n = Math.max(0, Math.floor(Number(rerolls) || 0));
+    if (n >= MAX_FLOOR_REROLLS) return 0;
+    var base = REROLL_BASES[n] || REROLL_BASES[REROLL_BASES.length - 1];
+    return Math.round(base * (1 + 0.05 * (f - 1)));
   }
 
   function getGems() {
@@ -51678,6 +51690,7 @@ function tickMechanics(dt, t) {
       '#' + SHOP_ID + ' .te-card.is-poor .te-buy-btn:not(:disabled){background:#445468;border-color:#70839a;color:#d6e0ea;}' +
       '#' + SHOP_ID + ' .te-shop-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap;}' +
       '#' + SHOP_ID + ' .te-reroll-btn{flex:1 1 140px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid #6cb6e8;background:#1d3b5a;color:#e7f4ff;font-weight:700;font-size:13px;cursor:pointer;box-sizing:border-box;touch-action:manipulation;}' +
+      '#' + SHOP_ID + ' .te-reroll-btn:disabled{background:#34485f;border-color:#536a84;color:#a8b8c8;cursor:not-allowed;opacity:0.75;}' +
       '#' + SHOP_ID + ' .te-reroll-btn.is-poor{opacity:0.65;}' +
       '#' + SHOP_ID + ' .te-shop-msg{font-size:12px;color:#ff9b85;min-height:16px;font-weight:700;}' +
       '#' + HOME_STATUS_ID + '{margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(12,26,44,0.72);border:1px solid rgba(201,151,63,0.45);font-size:12.5px;line-height:1.45;color:#f5e7c4;}' +
@@ -51699,22 +51712,22 @@ function tickMechanics(dt, t) {
     if (kind === 'heal') {
       return {
         kind: 'heal',
-        base: 8,
+        base: 60,
         icon: '药',
         name: '回血药剂',
         desc: '立刻恢复 30% 血量，带到下一层',
-        price: calcPrice(8, floor, bought),
+        price: calcPrice(60, floor, bought),
         bought: false
       };
     }
     if (kind === 'shield') {
       return {
         kind: 'shield',
-        base: 10,
+        base: 75,
         icon: '盾',
         name: '潮汐护符',
         desc: '下一层开局获得 +15 护盾',
-        price: calcPrice(10, floor, bought),
+        price: calcPrice(75, floor, bought),
         bought: false
       };
     }
@@ -51723,23 +51736,23 @@ function tickMechanics(dt, t) {
       var buffId = pickLight ? 'light_frame' : 'regen_armor';
       return {
         kind: 'buff',
-        base: 14,
+        base: 110,
         icon: '纹',
         buffId: buffId,
         name: pickLight ? '轻盈底盘' : '再生装甲',
         desc: pickLight ? '下层移速提升，走位更稳' : '下层生命上限 +15，持续回血',
-        price: calcPrice(14, floor, bought),
+        price: calcPrice(110, floor, bought),
         bought: false
       };
     }
     if (kind === 'upgrade') {
       return {
         kind: 'upgrade',
-        base: 18,
+        base: 140,
         icon: '锻',
         name: '锻打武器',
         desc: '下一层随机一把已有武器 +1 层',
-        price: calcPrice(18, floor, bought),
+        price: calcPrice(140, floor, bought),
         bought: false
       };
     }
@@ -51747,13 +51760,13 @@ function tickMechanics(dt, t) {
     var w = pool.length ? pool[Math.floor(Math.random() * pool.length)] : { id: 'w_bee', name: '蜂刺轮炮' };
     return {
       kind: 'weapon',
-      base: 22,
+      base: 180,
       icon: '兵',
       weaponId: w.id,
       weaponName: w.name || w.id,
       name: '新兵·' + (w.name || w.id),
       desc: '下一层开局获赠「' + (w.name || w.id) + '」+1 层',
-      price: calcPrice(22, floor, bought),
+      price: calcPrice(180, floor, bought),
       bought: false
     };
   }
@@ -51852,14 +51865,19 @@ function tickMechanics(dt, t) {
       }
     }
     var totalShield = Math.min(25, shieldVal + pendingShield);
-    var rerollCost = 2 + 2 * (data.run.rerolls || 0);
+    var floorBuys = Math.max(0, Math.floor(Number(data.run.floorBuys) || 0));
+    var buyMaxed = floorBuys >= MAX_FLOOR_BUYS;
+    var rerollsUsed = Math.max(0, Math.floor(Number(data.run.rerolls) || 0));
+    var rerollMaxed = rerollsUsed >= MAX_FLOOR_REROLLS;
+    var rerollCost = calcRerollCost(shopState.floor, rerollsUsed);
 
     var cardsHtml = '';
     for (var i = 0; i < shopState.items.length; i++) {
       var it = shopState.items[i];
-      var poor = !it.bought && gems < it.price;
-      var cls = 'te-card' + (it.bought ? ' is-bought' : (poor ? ' is-poor' : ''));
-      var btnTxt = it.bought ? '已买' : ('购买 · ' + it.price + ' 晶石');
+      var disabled = it.bought || buyMaxed;
+      var poor = !disabled && gems < it.price;
+      var cls = 'te-card' + (disabled ? ' is-bought' : (poor ? ' is-poor' : ''));
+      var btnTxt = it.bought ? '已买' : (buyMaxed ? ('本层已买满' + MAX_FLOOR_BUYS + '件') : ('购买 · ' + it.price + ' 晶石'));
       cardsHtml +=
         '<div class="' + cls + '">' +
           '<div>' +
@@ -51869,11 +51887,13 @@ function tickMechanics(dt, t) {
             '</div>' +
             '<div class="te-desc">' + esc(it.desc) + '</div>' +
           '</div>' +
-          '<button type="button" class="te-buy-btn" data-te-buy="' + i + '"' + (it.bought ? ' disabled' : '') + '>' + esc(btnTxt) + '</button>' +
+          '<button type="button" class="te-buy-btn" data-te-buy="' + i + '"' + (disabled ? ' disabled' : '') + '>' + esc(btnTxt) + '</button>' +
         '</div>';
     }
 
     var eliteNote = (nextL % 5 === 0) ? '｜下层精英潮（精英更密）' : '';
+    var rerollBtnCls = 'te-reroll-btn' + (!rerollMaxed && gems < rerollCost ? ' is-poor' : '');
+    var rerollBtnTxt = rerollMaxed ? '本层刷新已用完' : ('刷新商品（' + rerollCost + ' 晶石）');
     shop.innerHTML =
       '<div class="te-shop-hd">' +
         '<span class="te-shop-title">守夜人小铺 · 塔内</span>' +
@@ -51883,10 +51903,11 @@ function tickMechanics(dt, t) {
         '<div>下一层兽潮血量+' + nextSc.hpPct + '%、伤害+' + nextSc.dmgPct + '%' + esc(eliteNote) + '</div>' +
         '<div>下层出发状态：血量 ' + hpPct + '%' + (totalShield > 0 ? (' · 护盾 ' + totalShield) : '') +
         (data.run.pending.length ? (' · 已购下层补给 ' + data.run.pending.length + ' 件') : '') + '</div>' +
+        '<div>本层限购：已购 ' + floorBuys + '/' + MAX_FLOOR_BUYS + ' · 刷新 ' + rerollsUsed + '/' + MAX_FLOOR_REROLLS + '</div>' +
       '</div>' +
       '<div class="te-shop-grid">' + cardsHtml + '</div>' +
       '<div class="te-shop-ft">' +
-        '<button type="button" class="te-reroll-btn' + (gems < rerollCost ? ' is-poor' : '') + '" data-te-reroll="1">刷新商品（' + rerollCost + ' 晶石）</button>' +
+        '<button type="button" class="' + rerollBtnCls + '" data-te-reroll="1"' + (rerollMaxed ? ' disabled' : '') + '>' + esc(rerollBtnTxt) + '</button>' +
         '<div id="g03-te-shop-msg" class="te-shop-msg"></div>' +
       '</div>';
 
@@ -51909,6 +51930,11 @@ function tickMechanics(dt, t) {
 
   function handleBuy(idx) {
     if (!shopState || !data.run || !data.run.active) return;
+    var floorBuys = Math.max(0, Math.floor(Number(data.run.floorBuys) || 0));
+    if (floorBuys >= MAX_FLOOR_BUYS) {
+      showToast('本层已买满' + MAX_FLOOR_BUYS + '件');
+      return;
+    }
     var it = shopState.items[idx];
     if (!it || it.bought) return;
     recalcUnboughtPrices();
@@ -51922,6 +51948,7 @@ function tickMechanics(dt, t) {
       return;
     }
     it.bought = true;
+    data.run.floorBuys = floorBuys + 1;
     data.run.buys[it.kind] = (data.run.buys[it.kind] || 0) + 1;
     data.run.gemsSpent = (data.run.gemsSpent || 0) + it.price;
     if (it.kind === 'heal') {
@@ -51943,13 +51970,18 @@ function tickMechanics(dt, t) {
 
   function handleReroll() {
     if (!shopState || !data.run || !data.run.active) return;
-    var cost = 2 + 2 * (data.run.rerolls || 0);
+    var rerollsUsed = Math.max(0, Math.floor(Number(data.run.rerolls) || 0));
+    if (rerollsUsed >= MAX_FLOOR_REROLLS) {
+      showToast('本层刷新已用完');
+      return;
+    }
+    var cost = calcRerollCost(shopState.floor, rerollsUsed);
     var hpB = window.__g03HpBridge;
     if (!hpB || typeof hpB.spendGems !== 'function' || !hpB.spendGems(cost)) {
       showToast('晶石不够');
       return;
     }
-    data.run.rerolls = (data.run.rerolls || 0) + 1;
+    data.run.rerolls = rerollsUsed + 1;
     data.run.gemsSpent = (data.run.gemsSpent || 0) + cost;
     saveData();
     shopState.items = rollShopItems(shopState.floor);
@@ -51990,6 +52022,7 @@ function tickMechanics(dt, t) {
     }
     data.run.pending = [];
     data.run.rerolls = 0;
+    data.run.floorBuys = 0;
     saveData();
   }
 
@@ -52018,6 +52051,7 @@ function tickMechanics(dt, t) {
             shield: 0,
             buys: {},
             rerolls: 0,
+            floorBuys: 0,
             kills: 0,
             gemsSpent: 0,
             gemsEarned: 0,
@@ -52107,6 +52141,7 @@ function tickMechanics(dt, t) {
         shield: 0,
         buys: {},
         rerolls: 0,
+        floorBuys: 0,
         kills: 0,
         gemsSpent: 0,
         gemsEarned: 0,
@@ -52122,6 +52157,7 @@ function tickMechanics(dt, t) {
       data.run.floor = L;
       data.run.active = true;
       data.run.rerolls = 0;
+      data.run.floorBuys = 0;
 
       var floorReward = 2 + Math.floor(L / 5);
       safe(function () {
@@ -52300,6 +52336,7 @@ function tickMechanics(dt, t) {
     state: function () { return JSON.parse(JSON.stringify(data)); },
     calcScale: calcScale,
     calcPrice: calcPrice,
+    calcRerollCost: calcRerollCost,
     syncHome: syncHomeStatus
   };
 })();

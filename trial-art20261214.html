@@ -48575,5 +48575,1412 @@ function tickMechanics(dt, t) {
 })(); /* close mh-sts main IIFE (D1/D2 are nested) */
 
 </script>
+<script id="g03-tower-endless">
+(function () {
+  'use strict';
+  if (window.__g03TowerEndlessLoaded) return;
+  window.__g03TowerEndlessLoaded = true;
+
+  var STORAGE_KEY = 'g03_tower_endless_v1';
+  var SHOP_ID = 'g03-te-shop';
+  var END_INFO_ID = 'g03-te-end-info';
+  var HOME_STATUS_ID = 'g03-te-home-status';
+  var STYLE_ID = 'g03-te-style';
+
+  var currentFloor = 0;
+  var endHandled = false;
+  var lastSettledWon = false;
+  var lastSettledHtml = '';
+  var shopState = null;
+  var startTowerWrapped = false;
+  var startRunWrapped = false;
+
+  function safe(fn, fb) {
+    try { return fn(); } catch (e) { return fb; }
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function loadData() {
+    var raw = safe(function () { return window.localStorage.getItem(STORAGE_KEY); }, null);
+    var parsed = raw ? safe(function () { return JSON.parse(raw); }, null) : null;
+    if (!parsed || typeof parsed !== 'object') parsed = {};
+    if (parsed.run && typeof parsed.run === 'object') {
+      var r = parsed.run;
+      if (!r.buys || typeof r.buys !== 'object') r.buys = {};
+      if (!Array.isArray(r.pending)) r.pending = [];
+      r.startFloor = Math.max(1, Math.floor(Number(r.startFloor) || 1));
+      r.floor = Math.max(0, Math.floor(Number(r.floor) || 0));
+      r.hpFrac = clamp(Number(r.hpFrac) || 1, 0.05, 1);
+      r.shield = clamp(Math.round(Number(r.shield) || 0), 0, 25);
+      r.rerolls = Math.max(0, Math.floor(Number(r.rerolls) || 0));
+      r.kills = Math.max(0, Math.floor(Number(r.kills) || 0));
+      r.gemsSpent = Math.max(0, Math.floor(Number(r.gemsSpent) || 0));
+      r.gemsEarned = Math.max(0, Math.floor(Number(r.gemsEarned) || 0));
+      r.active = !!r.active;
+    } else {
+      parsed.run = null;
+    }
+    if (parsed.bestRun && typeof parsed.bestRun === 'object') {
+      var b = parsed.bestRun;
+      b.startFloor = Math.max(1, Math.floor(Number(b.startFloor) || 1));
+      b.endFloor = Math.max(1, Math.floor(Number(b.endFloor) || 1));
+      b.floors = Math.max(0, Math.floor(Number(b.floors) || 0));
+      b.kills = Math.max(0, Math.floor(Number(b.kills) || 0));
+    } else {
+      parsed.bestRun = null;
+    }
+    return parsed;
+  }
+
+  var data = loadData();
+
+  function saveData() {
+    safe(function () {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    });
+  }
+
+  function calcScale(L) {
+    var f = Math.max(1, Math.floor(Number(L) || 1));
+    var hpMul = 1 + 0.04 * (f - 1) + (f > 20 ? 0.06 * (f - 20) : 0);
+    var dmgMul = 1 + 0.02 * (f - 1) + (f > 30 ? 0.03 * (f - 30) : 0);
+    return {
+      floor: f,
+      hpMul: hpMul,
+      dmgMul: dmgMul,
+      hpPct: Math.round((hpMul - 1) * 100),
+      dmgPct: Math.round((dmgMul - 1) * 100)
+    };
+  }
+
+  function calcPrice(basePrice, floor, boughtCount) {
+    var f = Math.max(1, Math.floor(Number(floor) || 1));
+    var c = Math.max(0, Math.floor(Number(boughtCount) || 0));
+    return Math.ceil(basePrice * (1 + 0.06 * (f - 1)) * (1 + 0.35 * c));
+  }
+
+  function getGems() {
+    var snap = safe(function () { return window.__g03HpBridge && window.__g03HpBridge.snap(); }, null);
+    return snap && Number.isFinite(Number(snap.gems)) ? Number(snap.gems) : 0;
+  }
+
+  function syncTotalGemsText() {
+    var el = document.getElementById('res-total-gems');
+    if (el) el.textContent = '档案总晶片：' + getGems();
+  }
+
+  function showToast(msg) {
+    safe(function () {
+      if (window.__g03LT && window.__g03LT.H && typeof window.__g03LT.H.toast === 'function') {
+        window.__g03LT.H.toast(msg);
+      }
+    });
+    var note = document.getElementById('g03-te-shop-msg');
+    if (note) {
+      note.textContent = msg;
+      note.classList.add('is-warn');
+      clearTimeout(note._teTimer);
+      note._teTimer = setTimeout(function () {
+        if (note) {
+          note.textContent = '';
+          note.classList.remove('is-warn');
+        }
+      }, 2400);
+    }
+  }
+
+  function injectStyles() {
+    if (document.getElementById(STYLE_ID)) return;
+    var st = document.createElement('style');
+    st.id = STYLE_ID;
+    st.textContent =
+      '#' + END_INFO_ID + '{background:#13243a;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:10px 12px;margin:8px 0;font-size:13px;line-height:1.5;text-align:left;box-sizing:border-box;width:100%;max-width:100%;}' +
+      '#' + END_INFO_ID + ' .te-title{font-weight:800;color:#ffd23c;font-size:14px;margin-bottom:4px;}' +
+      '#' + END_INFO_ID + ' .te-line{margin-top:4px;word-break:break-word;}' +
+      '#' + END_INFO_ID + ' .te-elite{color:#ffcf6e;font-weight:700;}' +
+      '#' + END_INFO_ID + ' .te-best{color:#7ef2b8;font-weight:700;}' +
+      '#' + SHOP_ID + '{background:#112035;border:1px solid #d4a44c;border-radius:12px;color:#f2e4c0;padding:10px;margin:8px 0;font-size:13px;text-align:left;box-sizing:border-box;width:100%;max-width:100%;overflow:hidden;}' +
+      '#' + SHOP_ID + ' .te-shop-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;}' +
+      '#' + SHOP_ID + ' .te-shop-title{font-weight:800;font-size:14px;color:#ffd23c;}' +
+      '#' + SHOP_ID + ' .te-shop-gems{font-weight:700;color:#3cf0b0;font-size:13px;}' +
+      '#' + SHOP_ID + ' .te-shop-intel{font-size:12px;color:#d6e6f5;background:rgba(255,255,255,0.06);border-radius:8px;padding:6px 8px;margin-bottom:8px;line-height:1.45;word-break:break-word;}' +
+      '#' + SHOP_ID + ' .te-shop-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;box-sizing:border-box;}' +
+      '#' + SHOP_ID + ' .te-card{background:#192e49;border:1px solid rgba(201,151,63,0.65);border-radius:10px;padding:8px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-width:0;box-sizing:border-box;}' +
+      '#' + SHOP_ID + ' .te-card.is-bought{opacity:0.55;border-color:rgba(160,180,200,0.35);}' +
+      '#' + SHOP_ID + ' .te-card.is-poor{opacity:0.68;}' +
+      '#' + SHOP_ID + ' .te-card-top{display:flex;align-items:center;gap:6px;min-width:0;}' +
+      '#' + SHOP_ID + ' .te-icon{flex:0 0 26px;width:26px;height:26px;border-radius:6px;background:#c9973f;color:#112035;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;}' +
+      '#' + SHOP_ID + ' .te-name{font-weight:700;font-size:13px;color:#fff4d4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}' +
+      '#' + SHOP_ID + ' .te-desc{font-size:11.5px;color:#cfe0f0;line-height:1.35;word-break:break-word;min-height:30px;}' +
+      '#' + SHOP_ID + ' .te-buy-btn{width:100%;min-height:44px;padding:6px 8px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#13243a;font-weight:800;font-size:13px;cursor:pointer;box-sizing:border-box;touch-action:manipulation;}' +
+      '#' + SHOP_ID + ' .te-buy-btn:disabled{background:#34485f;border-color:#536a84;color:#a8b8c8;cursor:not-allowed;}' +
+      '#' + SHOP_ID + ' .te-card.is-poor .te-buy-btn:not(:disabled){background:#445468;border-color:#70839a;color:#d6e0ea;}' +
+      '#' + SHOP_ID + ' .te-shop-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap;}' +
+      '#' + SHOP_ID + ' .te-reroll-btn{flex:1 1 140px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid #6cb6e8;background:#1d3b5a;color:#e7f4ff;font-weight:700;font-size:13px;cursor:pointer;box-sizing:border-box;touch-action:manipulation;}' +
+      '#' + SHOP_ID + ' .te-reroll-btn.is-poor{opacity:0.65;}' +
+      '#' + SHOP_ID + ' .te-shop-msg{font-size:12px;color:#ff9b85;min-height:16px;font-weight:700;}' +
+      '#' + HOME_STATUS_ID + '{margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(12,26,44,0.72);border:1px solid rgba(201,151,63,0.45);font-size:12.5px;line-height:1.45;color:#f5e7c4;}' +
+      '#' + HOME_STATUS_ID + ' .te-home-sub{font-size:11.5px;color:#bfd5ea;margin-top:2px;}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function listNormalWeapons() {
+    var list = safe(function () { return window.__g03HpBridge && window.__g03HpBridge.listWeapons(); }, []);
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (w) {
+      return w && w.id && !/^w_boss_/.test(String(w.id));
+    });
+  }
+
+  function makeShopItem(kind, floor) {
+    var buys = (data.run && data.run.buys) || {};
+    var bought = buys[kind] || 0;
+    if (kind === 'heal') {
+      return {
+        kind: 'heal',
+        base: 8,
+        icon: '药',
+        name: '回血药剂',
+        desc: '立刻恢复 30% 血量，带到下一层',
+        price: calcPrice(8, floor, bought),
+        bought: false
+      };
+    }
+    if (kind === 'shield') {
+      return {
+        kind: 'shield',
+        base: 10,
+        icon: '盾',
+        name: '潮汐护符',
+        desc: '下一层开局获得 +15 护盾',
+        price: calcPrice(10, floor, bought),
+        bought: false
+      };
+    }
+    if (kind === 'buff') {
+      var pickLight = Math.random() < 0.5;
+      var buffId = pickLight ? 'light_frame' : 'regen_armor';
+      return {
+        kind: 'buff',
+        base: 14,
+        icon: '纹',
+        buffId: buffId,
+        name: pickLight ? '轻盈底盘' : '再生装甲',
+        desc: pickLight ? '下层移速提升，走位更稳' : '下层生命上限 +15，持续回血',
+        price: calcPrice(14, floor, bought),
+        bought: false
+      };
+    }
+    if (kind === 'upgrade') {
+      return {
+        kind: 'upgrade',
+        base: 18,
+        icon: '锻',
+        name: '锻打武器',
+        desc: '下一层随机一把已有武器 +1 层',
+        price: calcPrice(18, floor, bought),
+        bought: false
+      };
+    }
+    var pool = listNormalWeapons();
+    var w = pool.length ? pool[Math.floor(Math.random() * pool.length)] : { id: 'w_bee', name: '蜂刺轮炮' };
+    return {
+      kind: 'weapon',
+      base: 22,
+      icon: '兵',
+      weaponId: w.id,
+      weaponName: w.name || w.id,
+      name: '新兵·' + (w.name || w.id),
+      desc: '下一层开局获赠「' + (w.name || w.id) + '」+1 层',
+      price: calcPrice(22, floor, bought),
+      bought: false
+    };
+  }
+
+  function rollShopItems(floor) {
+    var kinds = ['heal', 'shield', 'buff', 'upgrade', 'weapon'];
+    var items = [];
+    for (var i = 0; i < 4; i++) {
+      var k = kinds[Math.floor(Math.random() * kinds.length)];
+      items.push(makeShopItem(k, floor));
+    }
+    return items;
+  }
+
+  function recalcUnboughtPrices() {
+    if (!shopState || !data.run) return;
+    var buys = data.run.buys || {};
+    for (var i = 0; i < shopState.items.length; i++) {
+      var it = shopState.items[i];
+      if (!it.bought) {
+        it.price = calcPrice(it.base, shopState.floor, buys[it.kind] || 0);
+      }
+    }
+  }
+
+  function removeEndWidgets() {
+    var s = document.getElementById(SHOP_ID);
+    if (s) s.remove();
+    var info = document.getElementById(END_INFO_ID);
+    if (info) info.remove();
+  }
+
+  function findEndAnchor() {
+    var ltTower = document.getElementById('lt-end-tower');
+    if (ltTower && ltTower.parentNode) return { mode: 'after', node: ltTower };
+    var ltEnd = document.getElementById('lt-end');
+    if (ltEnd) return { mode: 'append', node: ltEnd };
+    var summary = document.getElementById('end-summary-content');
+    if (summary) return { mode: 'append', node: summary };
+    return null;
+  }
+
+  function mountAfter(el, anchor) {
+    if (!el || !anchor || !anchor.node) return;
+    if (anchor.mode === 'after' && anchor.node.parentNode) {
+      if (el.previousSibling !== anchor.node) {
+        anchor.node.parentNode.insertBefore(el, anchor.node.nextSibling);
+      }
+    } else if (anchor.mode === 'append') {
+      if (el.parentNode !== anchor.node) {
+        anchor.node.appendChild(el);
+      }
+    }
+  }
+
+  function renderEndInfo() {
+    if (!lastSettledHtml) return null;
+    var anchor = findEndAnchor();
+    if (!anchor) return null;
+    var box = document.getElementById(END_INFO_ID);
+    if (!box) {
+      box = document.createElement('div');
+      box.id = END_INFO_ID;
+    }
+    box.innerHTML = lastSettledHtml;
+    mountAfter(box, anchor);
+    return box;
+  }
+
+  function renderShop() {
+    if (!shopState || !data.run || !data.run.active) {
+      var old = document.getElementById(SHOP_ID);
+      if (old) old.remove();
+      return;
+    }
+    var infoEl = document.getElementById(END_INFO_ID);
+    var anchor = infoEl ? { mode: 'after', node: infoEl } : findEndAnchor();
+    if (!anchor) return;
+
+    var shop = document.getElementById(SHOP_ID);
+    if (!shop) {
+      shop = document.createElement('div');
+      shop.id = SHOP_ID;
+    }
+
+    recalcUnboughtPrices();
+    var gems = getGems();
+    var nextL = shopState.floor + 1;
+    var nextSc = calcScale(nextL);
+    var hpPct = Math.round((data.run.hpFrac || 1) * 100);
+    var shieldVal = data.run.shield || 0;
+    var pendingShield = 0;
+    for (var pi = 0; pi < (data.run.pending || []).length; pi++) {
+      if (data.run.pending[pi] && data.run.pending[pi].type === 'shield') {
+        pendingShield += Number(data.run.pending[pi].val) || 0;
+      }
+    }
+    var totalShield = Math.min(25, shieldVal + pendingShield);
+    var rerollCost = 2 + 2 * (data.run.rerolls || 0);
+
+    var cardsHtml = '';
+    for (var i = 0; i < shopState.items.length; i++) {
+      var it = shopState.items[i];
+      var poor = !it.bought && gems < it.price;
+      var cls = 'te-card' + (it.bought ? ' is-bought' : (poor ? ' is-poor' : ''));
+      var btnTxt = it.bought ? '已买' : ('购买 · ' + it.price + ' 晶石');
+      cardsHtml +=
+        '<div class="' + cls + '">' +
+          '<div>' +
+            '<div class="te-card-top">' +
+              '<span class="te-icon">' + esc(it.icon) + '</span>' +
+              '<span class="te-name" title="' + esc(it.name) + '">' + esc(it.name) + '</span>' +
+            '</div>' +
+            '<div class="te-desc">' + esc(it.desc) + '</div>' +
+          '</div>' +
+          '<button type="button" class="te-buy-btn" data-te-buy="' + i + '"' + (it.bought ? ' disabled' : '') + '>' + esc(btnTxt) + '</button>' +
+        '</div>';
+    }
+
+    var eliteNote = (nextL % 5 === 0) ? '｜下层精英潮（精英更密）' : '';
+    shop.innerHTML =
+      '<div class="te-shop-hd">' +
+        '<span class="te-shop-title">守夜人小铺 · 塔内</span>' +
+        '<span class="te-shop-gems">晶石余额：' + gems + '</span>' +
+      '</div>' +
+      '<div class="te-shop-intel">' +
+        '<div>下一层兽潮血量+' + nextSc.hpPct + '%、伤害+' + nextSc.dmgPct + '%' + esc(eliteNote) + '</div>' +
+        '<div>下层出发状态：血量 ' + hpPct + '%' + (totalShield > 0 ? (' · 护盾 ' + totalShield) : '') +
+        (data.run.pending.length ? (' · 已购下层补给 ' + data.run.pending.length + ' 件') : '') + '</div>' +
+      '</div>' +
+      '<div class="te-shop-grid">' + cardsHtml + '</div>' +
+      '<div class="te-shop-ft">' +
+        '<button type="button" class="te-reroll-btn' + (gems < rerollCost ? ' is-poor' : '') + '" data-te-reroll="1">刷新商品（' + rerollCost + ' 晶石）</button>' +
+        '<div id="g03-te-shop-msg" class="te-shop-msg"></div>' +
+      '</div>';
+
+    mountAfter(shop, anchor);
+
+    var buyBtns = shop.querySelectorAll('[data-te-buy]');
+    for (var bi = 0; bi < buyBtns.length; bi++) {
+      buyBtns[bi].addEventListener('click', function (ev) {
+        var idx = Number(ev.currentTarget.getAttribute('data-te-buy'));
+        handleBuy(idx);
+      });
+    }
+    var rrBtn = shop.querySelector('[data-te-reroll]');
+    if (rrBtn) {
+      rrBtn.addEventListener('click', function () {
+        handleReroll();
+      });
+    }
+  }
+
+  function handleBuy(idx) {
+    if (!shopState || !data.run || !data.run.active) return;
+    var it = shopState.items[idx];
+    if (!it || it.bought) return;
+    recalcUnboughtPrices();
+    var hpB = window.__g03HpBridge;
+    if (!hpB || typeof hpB.spendGems !== 'function') {
+      showToast('晶石不够');
+      return;
+    }
+    if (!hpB.spendGems(it.price)) {
+      showToast('晶石不够');
+      return;
+    }
+    it.bought = true;
+    data.run.buys[it.kind] = (data.run.buys[it.kind] || 0) + 1;
+    data.run.gemsSpent = (data.run.gemsSpent || 0) + it.price;
+    if (it.kind === 'heal') {
+      data.run.hpFrac = clamp((data.run.hpFrac || 0.05) + 0.30, 0.05, 1);
+    } else if (it.kind === 'shield') {
+      data.run.pending.push({ type: 'shield', val: 15 });
+    } else if (it.kind === 'buff') {
+      data.run.pending.push({ type: 'buff', id: it.buffId });
+    } else if (it.kind === 'upgrade') {
+      data.run.pending.push({ type: 'upgrade' });
+    } else if (it.kind === 'weapon') {
+      data.run.pending.push({ type: 'weapon', id: it.weaponId, name: it.weaponName });
+    }
+    saveData();
+    syncTotalGemsText();
+    renderShop();
+    syncHomeStatus();
+  }
+
+  function handleReroll() {
+    if (!shopState || !data.run || !data.run.active) return;
+    var cost = 2 + 2 * (data.run.rerolls || 0);
+    var hpB = window.__g03HpBridge;
+    if (!hpB || typeof hpB.spendGems !== 'function' || !hpB.spendGems(cost)) {
+      showToast('晶石不够');
+      return;
+    }
+    data.run.rerolls = (data.run.rerolls || 0) + 1;
+    data.run.gemsSpent = (data.run.gemsSpent || 0) + cost;
+    saveData();
+    shopState.items = rollShopItems(shopState.floor);
+    syncTotalGemsText();
+    renderShop();
+  }
+
+  function applyPendingAndCarryover() {
+    if (!data.run || !data.run.active) return;
+    var hpB = window.__g03HpBridge;
+    if (!hpB) return;
+    var pend = Array.isArray(data.run.pending) ? data.run.pending.slice() : [];
+    var extraShield = 0;
+    var extraHeals = [];
+    for (var i = 0; i < pend.length; i++) {
+      var p = pend[i];
+      if (!p || !p.type) continue;
+      if (p.type === 'heal') {
+        extraHeals.push(Number(p.val) || 0.30);
+      } else if (p.type === 'shield') {
+        extraShield += Number(p.val) || 15;
+      } else if (p.type === 'buff' && p.id) {
+        safe(function () { hpB.addBuff(p.id); });
+      } else if (p.type === 'upgrade') {
+        safe(function () { hpB.upgradeWeapon(); });
+      } else if (p.type === 'weapon' && p.id) {
+        safe(function () { hpB.grantWeapon(p.id, 1); });
+      }
+    }
+    var frac = clamp(Number(data.run.hpFrac) || 1, 0.05, 1);
+    safe(function () { hpB.setHpFrac(frac); });
+    for (var hi = 0; hi < extraHeals.length; hi++) {
+      safe(function () { hpB.healFrac(extraHeals[hi]); });
+    }
+    var totalShield = Math.max(0, Math.round((data.run.shield || 0) + extraShield));
+    if (totalShield > 0) {
+      safe(function () { hpB.addShield(totalShield); });
+    }
+    data.run.pending = [];
+    data.run.rerolls = 0;
+    saveData();
+  }
+
+  function wrapStartHooks() {
+    var lt = window.__g03LT;
+    if (!lt) return;
+    if (!startTowerWrapped && lt.H && typeof lt.H.startTower === 'function') {
+      startTowerWrapped = true;
+      var origStartTower = lt.H.startTower;
+      lt.H.startTower = function (L) {
+        var floor = Math.max(1, Math.floor(Number(L) || 1));
+        currentFloor = floor;
+        endHandled = false;
+        lastSettledWon = false;
+        lastSettledHtml = '';
+        shopState = null;
+        removeEndWidgets();
+
+        var isContinue = !!(data.run && data.run.active && data.run.floor === floor - 1);
+        if (!isContinue) {
+          data.run = {
+            active: true,
+            startFloor: floor,
+            floor: floor - 1,
+            hpFrac: 1,
+            shield: 0,
+            buys: {},
+            rerolls: 0,
+            kills: 0,
+            gemsSpent: 0,
+            gemsEarned: 0,
+            pending: []
+          };
+          saveData();
+        }
+        var ret = origStartTower.apply(this, arguments);
+        if (isContinue) {
+          applyPendingAndCarryover();
+        }
+        syncHomeStatus();
+        return ret;
+      };
+    }
+    if (!startRunWrapped && typeof lt.startRun === 'function') {
+      startRunWrapped = true;
+      var origStartRun = lt.startRun;
+      lt.startRun = function (mode, weekKey) {
+        if (mode !== 'tower') {
+          removeEndWidgets();
+        }
+        return origStartRun.apply(this, arguments);
+      };
+    }
+  }
+
+  function getActiveTowerFloor() {
+    if (currentFloor > 0) return currentFloor;
+    var ts = safe(function () { return window.__g03LT_tower && window.__g03LT_tower.state(); }, null);
+    if (ts && Number(ts.activeFloor) > 0) return Math.floor(Number(ts.activeFloor));
+    if (ts && Number(ts.lastFloor) > 0) return Math.floor(Number(ts.lastFloor));
+    if (data.run && data.run.active) return Math.max(1, (data.run.floor || 0) + 1);
+    return 1;
+  }
+
+  function handleTowerSettlement() {
+    var ov = document.getElementById('end-overlay');
+    if (!ov || ov.classList.contains('hidden')) {
+      endHandled = false;
+      return;
+    }
+    if (window.getComputedStyle && getComputedStyle(ov).display === 'none') {
+      endHandled = false;
+      return;
+    }
+    var mode = safe(function () { return window.__g03LT && window.__g03LT.mode(); }, '');
+    if (mode !== 'tower') {
+      removeEndWidgets();
+      return;
+    }
+    if (endHandled) {
+      var infoEl = document.getElementById(END_INFO_ID);
+      if (lastSettledHtml && !infoEl) {
+        infoEl = renderEndInfo();
+      } else if (infoEl) {
+        var anchorNow = findEndAnchor();
+        if (anchorNow && anchorNow.mode === 'after' && infoEl.previousSibling !== anchorNow.node) {
+          mountAfter(infoEl, anchorNow);
+        }
+      }
+      var shopEl = document.getElementById(SHOP_ID);
+      if (lastSettledWon && shopState && !shopEl) {
+        renderShop();
+      } else if (shopEl && infoEl && shopEl.previousSibling !== infoEl) {
+        mountAfter(shopEl, { mode: 'after', node: infoEl });
+      }
+      return;
+    }
+
+    var panel = document.getElementById('end-panel');
+    var won = !!(panel && panel.classList.contains('end-win'));
+    var snap = safe(function () { return window.__g03HpBridge && window.__g03HpBridge.snap(); }, null);
+    if (!snap) return;
+
+    endHandled = true;
+    lastSettledWon = won;
+
+    var gSt = safe(function () { return window.__g03 && window.__g03.state(); }, {}) || {};
+    var L = getActiveTowerFloor();
+    if (!data.run) {
+      data.run = {
+        active: true,
+        startFloor: L,
+        floor: L - 1,
+        hpFrac: 1,
+        shield: 0,
+        buys: {},
+        rerolls: 0,
+        kills: 0,
+        gemsSpent: 0,
+        gemsEarned: 0,
+        pending: []
+      };
+    }
+    data.run.kills = (data.run.kills || 0) + Math.max(0, Math.floor(Number(gSt.kills) || 0));
+
+    if (won) {
+      var hpFrac = clamp((Number(snap.hp) || 0) / Math.max(1, Number(snap.maxHp) || 1), 0.05, 1);
+      data.run.hpFrac = Number(hpFrac.toFixed(4));
+      data.run.shield = clamp(Math.round(Number(snap.shield) || 0), 0, 25);
+      data.run.floor = L;
+      data.run.active = true;
+      data.run.rerolls = 0;
+
+      var floorReward = 2 + Math.floor(L / 5);
+      safe(function () {
+        if (window.__g03HpBridge && typeof window.__g03HpBridge.addGems === 'function') {
+          window.__g03HpBridge.addGems(floorReward);
+        }
+      });
+      data.run.gemsEarned = (data.run.gemsEarned || 0) + floorReward;
+      saveData();
+      syncTotalGemsText();
+
+      var nextL = L + 1;
+      var nextSc = calcScale(nextL);
+      var eliteHtml = '';
+      if (nextL % 5 === 0) {
+        eliteHtml = '<div class="te-line te-elite">精英潮预警：下一层（第' + nextL + '层）精英更密，注意备好血量与护盾！</div>';
+      } else if (L % 5 === 0) {
+        eliteHtml = '<div class="te-line te-elite">第' + L + '层精英潮已突破！下一层精英压力继续上升。</div>';
+      }
+
+      lastSettledHtml =
+        '<div class="te-title">远征延续 · 第' + data.run.startFloor + '层起（已连过 ' + (L - data.run.startFloor + 1) + ' 层）</div>' +
+        '<div class="te-line">过层奖励 +' + floorReward + ' 晶石（层数越深越多）</div>' +
+        '<div class="te-line">血量带到下一层：结算血量 ' + Math.round(data.run.hpFrac * 100) + '%' + (data.run.shield > 0 ? (' · 护盾 ' + data.run.shield) : '') + '，死了这一轮才结束。</div>' +
+        '<div class="te-line">下一层兽潮血量+' + nextSc.hpPct + '%、伤害+' + nextSc.dmgPct + '%</div>' +
+        eliteHtml;
+
+      shopState = { floor: L, items: rollShopItems(L) };
+      renderEndInfo();
+      renderShop();
+    } else {
+      var startF = data.run.startFloor || L;
+      var endF = L;
+      var clearedFloors = Math.max(0, (data.run.floor || (startF - 1)) - startF + 1);
+      var totalKills = data.run.kills || 0;
+      var gemsSpent = data.run.gemsSpent || 0;
+
+      var prevBest = data.bestRun ? {
+        startFloor: data.bestRun.startFloor,
+        endFloor: data.bestRun.endFloor,
+        floors: data.bestRun.floors,
+        kills: data.bestRun.kills
+      } : null;
+
+      var isNewBest = !prevBest ||
+        clearedFloors > prevBest.floors ||
+        (clearedFloors === prevBest.floors && endF > prevBest.endFloor) ||
+        (clearedFloors === prevBest.floors && endF === prevBest.endFloor && totalKills > prevBest.kills);
+
+      if (isNewBest) {
+        data.bestRun = {
+          startFloor: startF,
+          endFloor: endF,
+          floors: clearedFloors,
+          kills: totalKills
+        };
+      }
+      data.run = null;
+      shopState = null;
+      saveData();
+
+      var compareLine = '';
+      if (isNewBest) {
+        compareLine = prevBest
+          ? '刷新最佳远征纪录！（此前：第' + prevBest.startFloor + '→' + prevBest.endFloor + '层，连过' + prevBest.floors + '层）'
+          : '立下首次远征纪录！';
+      } else {
+        compareLine = '历史最佳远征：第' + prevBest.startFloor + '→' + prevBest.endFloor + '层（连过 ' + prevBest.floors + ' 层，击杀 ' + prevBest.kills + '）';
+      }
+
+      lastSettledHtml =
+        '<div class="te-title">本轮远征结束</div>' +
+        '<div class="te-line">远征历程：第' + startF + '层 → 第' + endF + '层｜连过 ' + clearedFloors + ' 层</div>' +
+        '<div class="te-line">总击杀：' + totalKills + '｜商店花费：' + gemsSpent + ' 晶石</div>' +
+        '<div class="te-line' + (isNewBest ? ' te-best' : '') + '">' + esc(compareLine) + '</div>' +
+        '<div class="te-line">层数不掉，下次将满血出发开启新一轮远征。</div>';
+
+      renderEndInfo();
+      var oldShop = document.getElementById(SHOP_ID);
+      if (oldShop) oldShop.remove();
+    }
+
+    syncHomeStatus();
+  }
+
+  function scaleTowerEnemies() {
+    var mode = safe(function () { return window.__g03LT && window.__g03LT.mode(); }, '');
+    if (mode !== 'tower') return;
+    var tb = window.__g03TowerBridge;
+    if (!tb || typeof tb.enemies !== 'function') return;
+    var ph = safe(function () { return tb.phase ? tb.phase() : ''; }, '');
+    if (ph !== 'playing' && ph !== 'active' && ph !== 'draft' && ph !== 'revive') return;
+
+    var L = getActiveTowerFloor();
+    var sc = calcScale(L);
+    if (sc.hpMul <= 1 && sc.dmgMul <= 1) return;
+
+    var list = safe(function () { return tb.enemies(); }, []);
+    if (!Array.isArray(list) || !list.length) return;
+
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (!e || typeof e !== 'object') continue;
+      var token = (e.id != null ? ('id:' + e.id) : 'obj') + ':' + L;
+      if (e.__teScaled === token) continue;
+      e.__teScaled = token;
+      if (typeof e.maxHp === 'number' && Number.isFinite(e.maxHp) && e.maxHp > 0) {
+        e.maxHp = Math.max(e.maxHp, Math.round(e.maxHp * sc.hpMul));
+      }
+      if (typeof e.hp === 'number' && Number.isFinite(e.hp) && e.hp > 0) {
+        e.hp = Math.max(e.hp, Math.round(e.hp * sc.hpMul));
+      }
+      if (typeof e.dmg === 'number' && Number.isFinite(e.dmg) && e.dmg > 0) {
+        e.dmg = Math.max(e.dmg, Math.round(e.dmg * sc.dmgMul));
+      }
+    }
+  }
+
+  function syncHomeStatus() {
+    var box = document.getElementById('lt-home-tower');
+    if (!box) return;
+    var card = box.firstElementChild;
+    if (!card) return;
+    var slot = document.getElementById(HOME_STATUS_ID);
+    if (!slot) {
+      slot = document.createElement('div');
+      slot.id = HOME_STATUS_ID;
+      var btn = card.querySelector('button');
+      if (btn && btn.parentNode === card) {
+        card.insertBefore(slot, btn);
+      } else {
+        card.appendChild(slot);
+      }
+    }
+
+    var ts = safe(function () { return window.__g03LT_tower && window.__g03LT_tower.state(); }, null);
+    var nextF = ts && Number(ts.nextFloor) > 0 ? Math.floor(Number(ts.nextFloor)) : 1;
+    var sc = calcScale(nextF);
+    var mainLine = '';
+    if (data.run && data.run.active) {
+      var hpPct = Math.round((data.run.hpFrac || 1) * 100);
+      var sh = data.run.shield > 0 ? (' · 护盾 ' + data.run.shield) : '';
+      var pendN = (data.run.pending && data.run.pending.length) ? (' · 待生效补给 ' + data.run.pending.length + ' 件') : '';
+      mainLine = '本轮远征：第' + data.run.startFloor + '层起 · 当前血量 ' + hpPct + '%' + sh + pendN;
+    } else {
+      mainLine = '新一轮远征（满血出发）';
+      if (data.bestRun) {
+        mainLine += '｜最佳：第' + data.bestRun.startFloor + '→' + data.bestRun.endFloor + '层（连过' + data.bestRun.floors + '层）';
+      }
+    }
+    var subLine = '血量带到下一层，死了这一轮才结束。' +
+      (nextF > 1 ? (' 本层兽潮血量+' + sc.hpPct + '%、伤害+' + sc.dmgPct + '%。') : '');
+
+    var html = '<div>' + esc(mainLine) + '</div><div class="te-home-sub">' + esc(subLine) + '</div>';
+    if (slot.innerHTML !== html) slot.innerHTML = html;
+  }
+
+  injectStyles();
+  wrapStartHooks();
+  syncHomeStatus();
+
+  setInterval(function () {
+    wrapStartHooks();
+    handleTowerSettlement();
+  }, 400);
+
+  setInterval(function () {
+    scaleTowerEnemies();
+  }, 250);
+
+  setInterval(function () {
+    syncHomeStatus();
+  }, 600);
+
+  window.__g03TowerEndless = {
+    state: function () { return JSON.parse(JSON.stringify(data)); },
+    calcScale: calcScale,
+    calcPrice: calcPrice,
+    syncHome: syncHomeStatus
+  };
+})();
+</script>
+<script id="g03-tower-map">
+(function () {
+  'use strict';
+  if (window.__g03TowerMapLoaded) return;
+  window.__g03TowerMapLoaded = true;
+
+  var PAGE_ID = 'g03-tower-map-page';
+  var STYLE_ID = 'g03-tower-map-style';
+  var HOME_BTN_ID = 'g03-tm-home-btn';
+  var END_BTN_ID = 'g03-tm-end-btn';
+  var SHOP_ID = 'g03-te-shop';
+  var ENDLESS_KEY = 'g03_tower_endless_v1';
+
+  var RULE_ORDER = ['flood', 'gale', 'shield', 'poison', 'elite', 'rock', 'charge', 'echo'];
+  var RULE_NEED = [0, 5, 15, 20, 25, 30, 30, 30];
+  var RULE_NAMES = ['涨潮淹区', '疾风怪群', '护盾怪', '毒雾缩圈', '精英潮', '裂地追击', '结伴冲锋', '回声猎手'];
+  var BOSSES = [
+    ['colossus', '虚空巨像'],
+    ['loom_spider', '织隙蛛'],
+    ['furnace_snail', '锁炉螺'],
+    ['step_owl', '听步鸮'],
+    ['shade_lizard', '照壁蜥'],
+    ['wind_antelope', '折风羚']
+  ];
+
+  var mapOpen = false;
+  var lastRenderKey = '';
+
+  function safe(fn, fb) {
+    try { return fn(); } catch (e) { return fb; }
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function calcScale(L) {
+    var f = Math.max(1, Math.floor(Number(L) || 1));
+    var hpMul = 1 + 0.04 * (f - 1) + (f > 20 ? 0.06 * (f - 20) : 0);
+    var dmgMul = 1 + 0.02 * (f - 1) + (f > 30 ? 0.03 * (f - 30) : 0);
+    return {
+      floor: f,
+      hpMul: hpMul,
+      dmgMul: dmgMul,
+      hpPct: Math.round((hpMul - 1) * 100),
+      dmgPct: Math.round((dmgMul - 1) * 100)
+    };
+  }
+
+  function ruleNameForFloor(f, highest) {
+    var fl = Math.max(1, Math.floor(Number(f) || 1));
+    var hi = Math.max(0, Math.floor(Number(highest) || 0));
+    if (fl % 10 === 0) fl = fl - 1;
+    var idx = Math.floor((fl - 1) / 5) % RULE_ORDER.length;
+    while (idx > 0 && RULE_NEED[idx] > hi) idx--;
+    return RULE_NAMES[idx] || RULE_NAMES[0];
+  }
+
+  function bossForFloor(f) {
+    var fl = Math.floor(Number(f) || 0);
+    if (fl < 10 || fl % 10 !== 0) return null;
+    var k = Math.floor(fl / 10) - 1;
+    var a = BOSSES[k % BOSSES.length];
+    var mul = Math.min(1.6, +(1.15 + 0.05 * (k % 6) + 0.05 * Math.floor(k / 6)).toFixed(2));
+    return { id: a[0], name: a[1], mul: mul };
+  }
+
+  function floorKind(L) {
+    if (L % 10 === 0) return 'boss';
+    if (L % 5 === 0) return 'elite';
+    return 'normal';
+  }
+
+  function getTowerState() {
+    var st = safe(function () { return window.__g03LT_tower && window.__g03LT_tower.state(); }, null);
+    var hi = st && Number.isFinite(Number(st.highestCleared)) ? Math.max(0, Math.floor(Number(st.highestCleared))) : 0;
+    var nextF = st && Number.isFinite(Number(st.nextFloor)) && Number(st.nextFloor) > 0
+      ? Math.floor(Number(st.nextFloor))
+      : Math.max(1, hi + 1);
+    return { highestCleared: hi, nextFloor: nextF };
+  }
+
+  function getEndlessRun() {
+    var raw = safe(function () { return window.localStorage.getItem(ENDLESS_KEY); }, null);
+    var parsed = raw ? safe(function () { return JSON.parse(raw); }, null) : null;
+    if (parsed && parsed.run && typeof parsed.run === 'object' && parsed.run.active) {
+      return {
+        active: true,
+        hpFrac: clamp(Number(parsed.run.hpFrac) || 1, 0.05, 1),
+        shield: Math.max(0, Math.round(Number(parsed.run.shield) || 0))
+      };
+    }
+    return { active: false, hpFrac: 1, shield: 0 };
+  }
+
+  function getGems() {
+    var snap = safe(function () { return window.__g03HpBridge && window.__g03HpBridge.snap(); }, null);
+    return snap && Number.isFinite(Number(snap.gems)) ? Math.floor(Number(snap.gems)) : 0;
+  }
+
+  function isOverlayVisible(el) {
+    if (!el || el.classList.contains('hidden')) return false;
+    if (window.getComputedStyle && getComputedStyle(el).display === 'none') return false;
+    return true;
+  }
+
+  function isInTowerCombat() {
+    var mode = safe(function () { return window.__g03LT && window.__g03LT.mode(); }, '');
+    if (mode !== 'tower') return false;
+    var ov = document.getElementById('end-overlay');
+    if (isOverlayVisible(ov)) return false;
+    var tb = window.__g03TowerBridge;
+    var ph = safe(function () { return tb && typeof tb.phase === 'function' ? tb.phase() : ''; }, '');
+    if (!ph) {
+      ph = safe(function () { return window.__g03 && window.__g03.state().phase; }, '');
+    }
+    return ph === 'playing' || ph === 'active' || ph === 'draft' || ph === 'revive';
+  }
+
+  function injectStyles() {
+    if (document.getElementById(STYLE_ID)) return;
+    var st = document.createElement('style');
+    st.id = STYLE_ID;
+    st.textContent = [
+      '#' + PAGE_ID + ' {',
+      '  position: fixed; inset: 0; z-index: 200;',
+      '  display: none; flex-direction: column;',
+      '  background: radial-gradient(ellipse at 50% 10%, #4b311a 0%, #2a1d12 48%, #181008 100%);',
+      '  color: #f2e4c0; font-family: system-ui, -apple-system, sans-serif;',
+      '  box-sizing: border-box; overflow: hidden;',
+      '}',
+      '#' + PAGE_ID + '.tm-open { display: flex; }',
+      '#' + PAGE_ID + ' * { box-sizing: border-box; }',
+      '.tm-header {',
+      '  flex: 0 0 auto; position: relative; z-index: 4;',
+      '  display: flex; align-items: center; justify-content: space-between; gap: 8px;',
+      '  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;',
+      '  background: linear-gradient(180deg, #3c2716 0%, #2b1c10 100%);',
+      '  border-bottom: 1.5px solid #c9973f;',
+      '  box-shadow: 0 4px 16px rgba(10, 6, 2, 0.55);',
+      '}',
+      '.tm-header-meta { font-size: 12px; color: #d8c398; min-width: 72px; }',
+      '.tm-title-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }',
+      '.tm-title {',
+      '  font-size: 19px; font-weight: 900; letter-spacing: 2px; color: #ffe5aa;',
+      '  text-shadow: 0 2px 8px rgba(201, 151, 63, 0.45);',
+      '}',
+      '.tm-subtitle { font-size: 11px; color: #d8c398; margin-top: 1px; }',
+      '.tm-close-btn {',
+      '  min-width: 44px; min-height: 44px; padding: 0 14px;',
+      '  border-radius: 10px; border: 1.5px solid #c9973f;',
+      '  background: linear-gradient(180deg, #4b331e, #332214);',
+      '  color: #f2e4c0; font-size: 14px; font-weight: 800; cursor: pointer;',
+      '  display: inline-flex; align-items: center; justify-content: center;',
+      '}',
+      '.tm-close-btn:active { transform: scale(0.97); }',
+      '.tm-scroll {',
+      '  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;',
+      '  padding: 14px 12px 18px;',
+      '}',
+      '.tm-tower-frame {',
+      '  position: relative; max-width: 392px; margin: 0 auto;',
+      '  padding: 20px 24px 20px; border-radius: 18px;',
+      '  background: linear-gradient(180deg, rgba(66, 44, 26, 0.78) 0%, rgba(36, 24, 14, 0.9) 100%);',
+      '  border: 1.5px solid rgba(201, 151, 63, 0.58);',
+      '  box-shadow: inset 0 0 26px rgba(14, 8, 3, 0.65), 0 8px 24px rgba(0, 0, 0, 0.35);',
+      '  overflow: hidden;',
+      '}',
+      '.tm-pillar {',
+      '  position: absolute; top: 0; bottom: 0; width: 14px; pointer-events: none; z-index: 1;',
+      '  background: repeating-linear-gradient(180deg, #4d341f 0px, #4d341f 18px, #372415 18px, #372415 24px, rgba(201, 151, 63, 0.35) 24px, rgba(201, 151, 63, 0.35) 26px);',
+      '  border-color: rgba(201, 151, 63, 0.38);',
+      '}',
+      '.tm-pillar-l { left: 0; border-right: 1px solid rgba(201, 151, 63, 0.38); }',
+      '.tm-pillar-r { right: 0; border-left: 1px solid rgba(201, 151, 63, 0.38); }',
+      '.tm-tide-eye {',
+      '  position: relative; z-index: 2; width: 64px; height: 22px; margin: 0 auto 12px;',
+      '  border-radius: 999px; border: 1.5px solid #e6b85c;',
+      '  background: radial-gradient(circle, rgba(245, 198, 92, 0.52) 0%, rgba(201, 151, 63, 0.14) 70%, transparent 100%);',
+      '  box-shadow: 0 0 18px rgba(240, 178, 66, 0.45);',
+      '  display: flex; align-items: center; justify-content: center;',
+      '  font-size: 11px; font-weight: 800; color: #ffe7b0; letter-spacing: 2px;',
+      '}',
+      '.tm-nodes {',
+      '  position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px;',
+      '}',
+      '.tm-nodes::before {',
+      '  content: ""; position: absolute; left: 50%; top: 18px; bottom: 18px; width: 4px;',
+      '  transform: translateX(-50%);',
+      '  background: linear-gradient(180deg, rgba(130, 102, 72, 0.45), rgba(201, 151, 63, 0.85), rgba(201, 151, 63, 0.45));',
+      '  border-radius: 999px; z-index: 0;',
+      '}',
+      '.tm-row {',
+      '  position: relative; z-index: 1; display: grid;',
+      '  grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;',
+      '  min-height: 54px;',
+      '}',
+      '.tm-left { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }',
+      '.tm-right { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }',
+      '.tm-floor-num { font-size: 13px; font-weight: 800; color: #f2e4c0; }',
+      '.tm-row-locked .tm-floor-num { color: #9c866e; }',
+      '.tm-tag {',
+      '  display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px;',
+      '  border-radius: 999px; line-height: 1.25;',
+      '}',
+      '.tm-tag-here {',
+      '  background: linear-gradient(180deg, #f3b549, #cc7f1e); color: #241408;',
+      '  border: 1px solid #ffe2a4; box-shadow: 0 0 10px rgba(243, 181, 73, 0.45);',
+      '}',
+      '.tm-tag-cleared { background: rgba(201, 151, 63, 0.2); color: #f0ca75; border: 1px solid rgba(201, 151, 63, 0.45); }',
+      '.tm-tag-locked { background: rgba(70, 54, 40, 0.55); color: #9a856f; border: 1px solid rgba(120, 96, 74, 0.35); }',
+      '.tm-tag-elite { background: rgba(186, 58, 42, 0.25); color: #ffb3a6; border: 1px solid rgba(224, 83, 68, 0.65); }',
+      '.tm-tag-boss { background: rgba(201, 130, 38, 0.28); color: #ffe09e; border: 1px solid #e6a945; }',
+      '.tm-tag-normal { background: rgba(82, 58, 36, 0.55); color: #d8c398; border: 1px solid rgba(201, 151, 63, 0.25); }',
+      '.tm-badge {',
+      '  position: relative; width: 46px; height: 46px; border-radius: 50%;',
+      '  display: flex; align-items: center; justify-content: center;',
+      '  font-size: 18px; font-weight: 900; user-select: none;',
+      '  border: 2px solid #8a6c4b; background: #3b2a1c; color: #f2e4c0;',
+      '  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);',
+      '}',
+      '.tm-badge-boss { width: 56px; height: 56px; font-size: 21px; }',
+      '.tm-badge-elite { border-color: #e05344; box-shadow: 0 0 10px rgba(224, 83, 68, 0.35); }',
+      '.tm-badge-cleared {',
+      '  background: linear-gradient(180deg, #e7bc62 0%, #b37a22 100%);',
+      '  border-color: #ffe39f; color: #29170a;',
+      '}',
+      '.tm-badge-cleared.tm-badge-elite { border-color: #e05344; }',
+      '.tm-badge-locked {',
+      '  background: #33261b; border-color: #624e3b; color: #8c7761;',
+      '}',
+      '.tm-badge-locked.tm-badge-elite { border-color: #8a443b; color: #a87b72; }',
+      '.tm-badge-current {',
+      '  width: 56px; height: 56px; font-size: 21px; cursor: pointer;',
+      '  background: linear-gradient(180deg, #f6be56 0%, #cf7f1a 100%);',
+      '  border: 2.5px solid #fff0c2; color: #241307;',
+      '  animation: g03TmPulse 1.8s ease-in-out infinite;',
+      '}',
+      '.tm-badge-current.tm-badge-boss { width: 62px; height: 62px; font-size: 23px; }',
+      '.tm-badge-current.tm-badge-elite { border-color: #ff6e5e; }',
+      '@keyframes g03TmPulse {',
+      '  0%, 100% { box-shadow: 0 0 0 3px rgba(246, 190, 86, 0.35), 0 0 16px rgba(246, 190, 86, 0.65); transform: scale(1); }',
+      '  50% { box-shadow: 0 0 0 8px rgba(246, 190, 86, 0.12), 0 0 24px rgba(246, 190, 86, 0.9); transform: scale(1.06); }',
+      '}',
+      '.tm-check {',
+      '  position: absolute; right: -4px; top: -4px; width: 18px; height: 18px;',
+      '  border-radius: 50%; background: #3b2511; border: 1.5px solid #ffe09e;',
+      '  color: #ffd778; font-size: 11px; font-weight: 900;',
+      '  display: flex; align-items: center; justify-content: center;',
+      '}',
+      '.tm-campfire {',
+      '  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px;',
+      '  border-radius: 999px; background: rgba(224, 114, 38, 0.22);',
+      '  border: 1px solid rgba(242, 152, 66, 0.65); color: #ffd49c; font-size: 11px; font-weight: 700;',
+      '}',
+      '.tm-fire-icon {',
+      '  width: 18px; height: 18px; border-radius: 50%;',
+      '  background: linear-gradient(180deg, #ffae42, #d4511a); color: #241005;',
+      '  font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center;',
+      '}',
+      '.tm-preview {',
+      '  flex: 0 0 auto; position: relative; z-index: 4;',
+      '  background: linear-gradient(180deg, #3c2716 0%, #26180d 100%);',
+      '  border-top: 2px solid #c9973f;',
+      '  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));',
+      '  box-shadow: 0 -6px 20px rgba(8, 4, 1, 0.55);',
+      '}',
+      '.tm-preview-inner { max-width: 400px; margin: 0 auto; }',
+      '.tm-prev-top {',
+      '  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;',
+      '  margin-bottom: 6px;',
+      '}',
+      '.tm-prev-floor { font-size: 15px; font-weight: 900; color: #ffe4a8; }',
+      '.tm-prev-rule { font-size: 12px; color: #f0ca75; font-weight: 700; }',
+      '.tm-prev-line { font-size: 12px; color: #f2e4c0; line-height: 1.45; margin-top: 3px; }',
+      '.tm-prev-hint { font-size: 12px; color: #ffcf86; font-weight: 700; line-height: 1.4; margin-top: 3px; }',
+      '.tm-prev-stats {',
+      '  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;',
+      '  margin-top: 6px; padding: 6px 10px; border-radius: 10px;',
+      '  background: rgba(24, 15, 8, 0.58); border: 1px solid rgba(201, 151, 63, 0.35);',
+      '  font-size: 12px; color: #f2e4c0;',
+      '}',
+      '.tm-prev-gems { color: #ffd97a; font-weight: 800; }',
+      '.tm-start-btn {',
+      '  width: 100%; min-height: 48px; margin-top: 9px; padding: 10px 16px;',
+      '  border-radius: 12px; border: 1.5px solid #ffe2a1;',
+      '  background: linear-gradient(180deg, #f3b549 0%, #c97d1d 100%);',
+      '  color: #231307; font-size: 16px; font-weight: 900; letter-spacing: 1px;',
+      '  cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);',
+      '}',
+      '.tm-start-btn:active { transform: scale(0.985); }',
+      '#' + HOME_BTN_ID + ' {',
+      '  min-height: 44px; margin-top: 9px; margin-left: 8px; padding: 8px 14px;',
+      '  border-radius: 8px; border: 1.5px solid #c9973f;',
+      '  background: linear-gradient(180deg, #4b321d, #322113);',
+      '  color: #f2e4c0; font-size: 14px; font-weight: 800; cursor: pointer;',
+      '  vertical-align: middle;',
+      '}',
+      '#' + END_BTN_ID + ' {',
+      '  width: 100%; min-height: 48px; margin-top: 10px; padding: 10px 14px;',
+      '  border-radius: 12px; border: 1.5px solid #ffe09e;',
+      '  background: linear-gradient(180deg, #f2b44b 0%, #c97e1f 100%);',
+      '  color: #241408; font-size: 15px; font-weight: 900; cursor: pointer;',
+      '  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);',
+      '}',
+      '@media (max-height: 680px) {',
+      '  .tm-header { padding: 7px 12px; }',
+      '  .tm-scroll { padding: 8px 10px 10px; }',
+      '  .tm-tower-frame { padding: 14px 20px; }',
+      '  .tm-nodes { gap: 7px; }',
+      '  .tm-row { min-height: 48px; }',
+      '  .tm-preview { padding: 8px 12px calc(9px + env(safe-area-inset-bottom, 0px)); }',
+      '  .tm-start-btn { margin-top: 7px; }',
+      '}',
+      '@media (prefers-reduced-motion: reduce) {',
+      '  .tm-badge-current { animation: none; }',
+      '}'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function ensurePage() {
+    var page = document.getElementById(PAGE_ID);
+    if (!page) {
+      page = document.createElement('div');
+      page.id = PAGE_ID;
+      page.setAttribute('role', 'dialog');
+      page.setAttribute('aria-modal', 'true');
+      page.setAttribute('aria-label', '潮汐塔地图');
+      document.body.appendChild(page);
+    }
+    return page;
+  }
+
+  function launchTowerFloor(N) {
+    var floor = Math.max(1, Math.floor(Number(N) || 1));
+    closeMap();
+    var endOv = document.getElementById('end-overlay');
+    if (endOv) endOv.classList.add('hidden');
+    var card = document.getElementById('lt-home-tower');
+    var label = '挑战第' + floor + '层';
+    var homeBtn = null;
+    if (card) {
+      var btns = card.querySelectorAll('button');
+      for (var i = 0; i < btns.length; i++) {
+        if (btns[i].id === HOME_BTN_ID) continue;
+        if (!btns[i].disabled && btns[i].textContent.trim() === label) {
+          homeBtn = btns[i];
+          break;
+        }
+      }
+    }
+    if (homeBtn) {
+      safe(function () { homeBtn.click(); });
+      return;
+    }
+    safe(function () {
+      if (window.__g03LT && window.__g03LT.H && typeof window.__g03LT.H.startTower === 'function') {
+        window.__g03LT.H.startTower(floor);
+      }
+    });
+  }
+
+  function renderMap(forceScroll) {
+    var page = ensurePage();
+    var ts = getTowerState();
+    var nextF = ts.nextFloor;
+    var highest = ts.highestCleared;
+    var run = getEndlessRun();
+    var gems = getGems();
+
+    var renderKey = [nextF, highest, run.active ? 1 : 0, Math.round(run.hpFrac * 100), run.shield, gems].join('|');
+    if (!forceScroll && renderKey === lastRenderKey && page.childElementCount > 0) return;
+    lastRenderKey = renderKey;
+
+    var startF = Math.max(1, nextF - 6);
+    var endF = startF + 12;
+
+    var nodesHtml = '';
+    for (var L = endF; L >= startF; L--) {
+      var kind = floorKind(L);
+      var isCleared = L <= highest;
+      var isCurrent = L === nextF;
+      var isLocked = L > nextF;
+
+      var iconChar = kind === 'boss' ? '王' : (kind === 'elite' ? '精' : '爪');
+      var kindLabel = kind === 'boss' ? 'Boss层' : (kind === 'elite' ? '精英潮' : '普通层');
+      var kindTagCls = kind === 'boss' ? 'tm-tag-boss' : (kind === 'elite' ? 'tm-tag-elite' : 'tm-tag-normal');
+
+      var badgeCls = 'tm-badge';
+      if (kind === 'boss') badgeCls += ' tm-badge-boss';
+      if (kind === 'elite') badgeCls += ' tm-badge-elite';
+      if (isCurrent) badgeCls += ' tm-badge-current';
+      else if (isCleared) badgeCls += ' tm-badge-cleared';
+      else badgeCls += ' tm-badge-locked';
+
+      var rowCls = 'tm-row' + (isCurrent ? ' tm-row-current' : (isLocked ? ' tm-row-locked' : ' tm-row-cleared'));
+
+      var leftTag = '';
+      if (isCurrent) {
+        leftTag = '<span class="tm-tag tm-tag-here">你在这里</span>';
+      } else if (isCleared) {
+        leftTag = '<span class="tm-tag tm-tag-cleared">已过</span>';
+      } else {
+        leftTag = '<span class="tm-tag tm-tag-locked">未解锁</span>';
+      }
+
+      var rightHtml = '';
+      if (isCurrent) {
+        rightHtml += '<span class="tm-tag tm-tag-here">下一层</span>';
+        rightHtml += '<span class="tm-tag ' + kindTagCls + '">' + esc(kindLabel) + '</span>';
+      } else {
+        rightHtml += '<span class="tm-tag ' + kindTagCls + '">' + esc(kindLabel) + '</span>';
+        if (isCleared && L % 5 === 0) {
+          rightHtml += '<span class="tm-campfire"><span class="tm-fire-icon">火</span><span>守夜篝火</span></span>';
+        }
+      }
+
+      var badgeAttr = isCurrent
+        ? ' data-tm-start="' + L + '" role="button" tabindex="0" aria-label="挑战第' + L + '层"'
+        : '';
+
+      nodesHtml +=
+        '<div class="' + rowCls + '" data-tm-floor="' + L + '">' +
+          '<div class="tm-left">' +
+            '<div class="tm-floor-num">第' + L + '层</div>' +
+            leftTag +
+          '</div>' +
+          '<div class="' + badgeCls + '"' + badgeAttr + '>' +
+            '<span>' + iconChar + '</span>' +
+            (isCleared ? '<span class="tm-check" aria-hidden="true">✓</span>' : '') +
+          '</div>' +
+          '<div class="tm-right">' + rightHtml + '</div>' +
+        '</div>';
+    }
+
+    var sc = calcScale(nextF);
+    var nextKind = floorKind(nextF);
+    var nextKindText = nextKind === 'boss' ? 'Boss层' : (nextKind === 'elite' ? '精英潮' : '普通层');
+    var ruleName = ruleNameForFloor(nextF, highest);
+    var bossInfo = bossForFloor(nextF);
+
+    var hintText = '';
+    if (bossInfo) {
+      hintText = 'Boss提示：本层将遭遇「' + bossInfo.name + '」（生命×' + bossInfo.mul.toFixed(2) + '），留好技能与血量！';
+    } else if (nextKind === 'elite') {
+      hintText = '精英提示：本层为精英潮，精英怪更密，通关可激活守夜篝火休整。';
+    } else {
+      var toElite = 5 - (nextF % 5);
+      hintText = '普通兽潮：稳步清怪守满3分钟，再过 ' + toElite + ' 层进入精英/Boss层。';
+    }
+
+    var hpText = run.active
+      ? ('本轮远征血量：' + Math.round(run.hpFrac * 100) + '%' + (run.shield > 0 ? (' · 护盾 ' + run.shield) : ''))
+      : '本轮远征血量：100%（满血出发）';
+
+    page.innerHTML =
+      '<div class="tm-header">' +
+        '<div class="tm-header-meta">最高第' + highest + '层</div>' +
+        '<div class="tm-title-wrap">' +
+          '<div class="tm-title">潮汐塔</div>' +
+          '<div class="tm-subtitle">当前第' + nextF + '层 · 共显' + startF + '~' + endF + '层</div>' +
+        '</div>' +
+        '<button type="button" class="tm-close-btn" id="g03-tm-close">关闭</button>' +
+      '</div>' +
+      '<div class="tm-scroll" id="g03-tm-scroll">' +
+        '<div class="tm-tower-frame">' +
+          '<div class="tm-pillar tm-pillar-l" aria-hidden="true"></div>' +
+          '<div class="tm-pillar tm-pillar-r" aria-hidden="true"></div>' +
+          '<div class="tm-tide-eye">潮眼</div>' +
+          '<div class="tm-nodes">' + nodesHtml + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="tm-preview">' +
+        '<div class="tm-preview-inner">' +
+          '<div class="tm-prev-top">' +
+            '<div class="tm-prev-floor">下一层：第' + nextF + '层 · ' + esc(nextKindText) + '</div>' +
+            '<div class="tm-prev-rule">规则：' + esc(ruleName) + '</div>' +
+          '</div>' +
+          '<div class="tm-prev-line">兽潮血量 +' + sc.hpPct + '% · 伤害 +' + sc.dmgPct + '%</div>' +
+          '<div class="tm-prev-hint">' + esc(hintText) + '</div>' +
+          '<div class="tm-prev-stats">' +
+            '<span>' + esc(hpText) + '</span>' +
+            '<span class="tm-prev-gems">晶石余额：' + gems + '</span>' +
+          '</div>' +
+          '<button type="button" class="tm-start-btn" id="g03-tm-start-btn">挑战第' + nextF + '层</button>' +
+        '</div>' +
+      '</div>';
+
+    var closeBtn = page.querySelector('#g03-tm-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', closeMap);
+    }
+    var startBtn = page.querySelector('#g03-tm-start-btn');
+    if (startBtn) {
+      startBtn.addEventListener('click', function () {
+        launchTowerFloor(nextF);
+      });
+    }
+    var curBadge = page.querySelector('[data-tm-start]');
+    if (curBadge) {
+      curBadge.addEventListener('click', function () {
+        launchTowerFloor(nextF);
+      });
+    }
+
+    if (forceScroll) {
+      requestAnimationFrame(function () {
+        var scrollBox = document.getElementById('g03-tm-scroll');
+        var curRow = page.querySelector('.tm-row-current');
+        if (scrollBox && curRow) {
+          var boxRect = scrollBox.getBoundingClientRect();
+          var rowRect = curRow.getBoundingClientRect();
+          var targetTop = scrollBox.scrollTop + (rowRect.top - boxRect.top) - (scrollBox.clientHeight - curRow.offsetHeight) / 2;
+          scrollBox.scrollTop = Math.max(0, targetTop);
+        }
+      });
+    }
+  }
+
+  function openMap() {
+    if (isInTowerCombat()) return false;
+    injectStyles();
+    var page = ensurePage();
+    mapOpen = true;
+    page.classList.add('tm-open');
+    renderMap(true);
+    return true;
+  }
+
+  function closeMap() {
+    mapOpen = false;
+    var page = document.getElementById(PAGE_ID);
+    if (page) page.classList.remove('tm-open');
+  }
+
+  function syncHomeEntry(inCombat) {
+    var existing = document.getElementById(HOME_BTN_ID);
+    if (inCombat) {
+      if (existing) existing.remove();
+      return;
+    }
+    var box = document.getElementById('lt-home-tower');
+    if (!box) return;
+    var card = box.firstElementChild;
+    if (!card) return;
+    var challengeBtn = null;
+    var btns = card.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      if (btns[i].id !== HOME_BTN_ID) {
+        challengeBtn = btns[i];
+        break;
+      }
+    }
+    if (!challengeBtn) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (!existing) {
+      existing = document.createElement('button');
+      existing.type = 'button';
+      existing.id = HOME_BTN_ID;
+      existing.textContent = '查看塔图';
+      existing.addEventListener('click', function () {
+        openMap();
+      });
+    }
+    if (existing.parentNode !== card || existing.previousSibling !== challengeBtn) {
+      card.insertBefore(existing, challengeBtn.nextSibling);
+    }
+  }
+
+  function syncEndEntry(inCombat) {
+    var existing = document.getElementById(END_BTN_ID);
+    var ov = document.getElementById('end-overlay');
+    var panel = document.getElementById('end-panel');
+    var shop = document.getElementById(SHOP_ID);
+    var mode = safe(function () { return window.__g03LT && window.__g03LT.mode(); }, '');
+    var won = !!(panel && panel.classList.contains('end-win'));
+
+    if (inCombat || mode !== 'tower' || !isOverlayVisible(ov) || !won || !shop || !shop.parentNode) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (!existing) {
+      existing = document.createElement('button');
+      existing.type = 'button';
+      existing.id = END_BTN_ID;
+      existing.textContent = '回塔图选下一层';
+      existing.addEventListener('click', function () {
+        openMap();
+      });
+    }
+    if (existing.parentNode !== shop.parentNode || existing.previousSibling !== shop) {
+      shop.parentNode.insertBefore(existing, shop.nextSibling);
+    }
+  }
+
+  function tick() {
+    var inCombat = isInTowerCombat();
+    if (inCombat && mapOpen) {
+      closeMap();
+    }
+    syncHomeEntry(inCombat);
+    syncEndEntry(inCombat);
+    if (mapOpen) {
+      renderMap(false);
+    }
+  }
+
+  injectStyles();
+  ensurePage();
+  tick();
+  setInterval(tick, 400);
+
+  window.__g03TowerMap = {
+    open: openMap,
+    close: closeMap,
+    isOpen: function () { return mapOpen; },
+    render: function () { renderMap(true); },
+    calcScale: calcScale
+  };
+})();
+</script>
 </body>
 </html>

@@ -23164,7 +23164,7 @@ window.__g03TowerBridge = {
     e.treeBiteCd = 0;
     e.wallBlockCd = 0;
     e.flankPhase = simRng() * Math.PI * 2;
-    e.__animBorn = state.time; e.__flip = 1; e.__spKey = null; // ANIM-POLISH render-only
+    e.__animBorn = state.time; e.__flip = 1; e.__spKey = null; e.__hitAt = -9; e.__hitDirX = 0; e.__hitDirY = 0; // ANIM-RICHNESS render-only
     e.flankDir = simRng() < 0.5 ? -1 : 1;
     e.speedMul = 0.85 + simRng() * 0.30; // ±15% speed variance (§4)
     // ROUND 5.5 per-type AI fields (constants only — no simRng, Golden-neutral)
@@ -26938,7 +26938,7 @@ window.__g03TowerBridge = {
     var e = enemyPool.items[idx];
     if (e.__spKey && getVfxLevel() !== 'off' && deathGhosts.length < 40) {
       deathGhosts.push({ x: e.x, y: e.y, r: e.radius, spKey: e.__spKey,
-        flip: e.__flip || 1, life: 0.24, maxLife: 0.24 });
+        flip: e.__flip || 1, life: 0.38, maxLife: 0.38 }); // ANIM-RICHNESS death ring+soul
     }
     enemyPool.freeAt(idx);
     state.kills++;
@@ -27098,6 +27098,11 @@ window.__g03TowerBridge = {
     var hitX = e.x;
     var hitY = e.y;
     e.flashTimer = ENEMY_HIT_FLASH_SEC; // Strictly <= 2 rendered frames at 60fps (§2.6 / FINISH2-ORDER #7)
+    // ANIM-RICHNESS: hit squash/tilt anchor (render-only)
+    e.__hitAt = state.time;
+    var __hd = Math.hypot(kbX || 0, kbY || 0);
+    if (__hd > 0.1) { e.__hitDirX = (kbX || 0) / __hd; e.__hitDirY = (kbY || 0) / __hd; }
+    else { var __hp = Math.hypot(e.x - state.player.x, e.y - state.player.y) || 1; e.__hitDirX = (e.x - state.player.x) / __hp; e.__hitDirY = (e.y - state.player.y) / __hp; }
 
     var kbMag = (kbX || kbY) ? Math.hypot(kbX || 0, kbY || 0) : 0;
     if (shieldBlocked) kbMag = 0; // shield eats the shove: no knockback, no echo
@@ -32752,6 +32757,24 @@ window.__g03TowerBridge = {
       c.lineWidth = 2;
       c.stroke();
       c.restore();
+      // ANIM-RICHNESS: entrance telegraph at spawn point (ring shrinks in)
+      if (vfxLvRender !== 'off') {
+        c.save();
+        var __sr = (sw.isBoss ? 46 : sw.isElite ? 34 : 24) * (1.6 - prog * 0.6);
+        c.globalAlpha = 0.35 + prog * 0.6;
+        c.strokeStyle = sw.isBoss || sw.isElite ? '#FFD23C' : '#FF5A3C';
+        c.lineWidth = 3;
+        c.beginPath(); c.arc(sw.x, sw.y, __sr, 0, Math.PI * 2); c.stroke();
+        c.beginPath(); c.arc(sw.x, sw.y, __sr * 0.55, 0, Math.PI * 2); c.stroke();
+        if (sw.isBoss || sw.isElite) {
+          c.globalAlpha = 0.6 + prog * 0.4;
+          c.fillStyle = '#FFD23C'; c.strokeStyle = '#000'; c.lineWidth = 3;
+          c.font = "800 24px 'Baloo 2',sans-serif"; c.textAlign = 'center';
+          var __sy = sw.y - __sr - 8 + Math.sin(state.time * 10) * 3;
+          c.strokeText('!', sw.x, __sy); c.fillText('!', sw.x, __sy);
+        }
+        c.restore();
+      }
     }
 
     // 4) Deployables (Turrets & Sapling Trees)
@@ -32877,6 +32900,17 @@ window.__g03TowerBridge = {
       c.drawImage(dsp.flash || dsp.canvas, -dsp.w * dScale * 0.5, -dsp.h * dScale * 0.5,
         dsp.w * dScale, dsp.h * dScale);
       c.restore();
+      // ANIM-RICHNESS: death expansion ring + rising soul (full vfx only)
+      if (vfxLvRender === 'full') {
+        c.save();
+        c.globalAlpha = dk * 0.8;
+        c.strokeStyle = '#B8FFF2'; c.lineWidth = 2.5;
+        c.beginPath(); c.arc(dgh.x, dgh.y, dgh.r * (0.6 + (1 - dk) * 1.6), 0, Math.PI * 2); c.stroke();
+        c.globalAlpha = dk;
+        c.fillStyle = '#D4FFF0'; c.font = "800 15px 'Baloo 2',sans-serif"; c.textAlign = 'center';
+        c.fillText('✦', dgh.x, dgh.y - dgh.r - (1 - dk) * 34);
+        c.restore();
+      }
     }
 
     // 8a) Ground strike warnings stay above the enemy layer.
@@ -33682,7 +33716,16 @@ window.__g03TowerBridge = {
       var sp = g.kind === 'chest' ? spChest : (g.kind === 'fruit' ? spFruit : spXp);
       var dw = Math.round(sp.w * pulse);
       var dh = Math.round(sp.h * pulse);
-      c.drawImage(sp.canvas, Math.round(g.x - dw * 0.5), Math.round(g.y - dh * 0.5), dw, dh);
+      var __gy = g.y;
+      if (g.magnetized) { // ANIM-RICHNESS magnet arc + sparkle
+        __gy -= Math.abs(Math.sin(state.time * 14 + g.phase)) * 7;
+        if (getVfxLevel() === 'full') {
+          c.save(); c.fillStyle = 'rgba(184,255,242,0.85)';
+          c.fillRect(Math.round(g.x - 2), Math.round(__gy + dh * 0.6), 4, 4);
+          c.restore();
+        }
+      }
+      c.drawImage(sp.canvas, Math.round(g.x - dw * 0.5), Math.round(__gy - dh * 0.5), dw, dh);
     }
   }
 
@@ -33812,6 +33855,7 @@ window.__g03TowerBridge = {
     // because those enemies are still lethal) and the boss itself carries
     // a pulsing double ring in the existing elite-ring vocabulary.
     var bossAliveFx = isBossAlive();
+    var __eliteBanner = false; // ANIM-RICHNESS
     for (var i = 0; i < enemyPool.count; i++) {
       var e = enemyPool.items[i];
       var hitFlash = e.flashTimer > 0;
@@ -33862,11 +33906,54 @@ window.__g03TowerBridge = {
       var walkSpd = Math.min(1, Math.hypot(e.vx, e.vy) / 60 + (e.speed || 0) / 160);
       var walkPh = state.time * (6.5 + (e.speed || 60) * 0.035) + e.flankPhase * 3.1;
       if (e.type !== 'boss' && !e.burrowed) {
-        bobY -= Math.abs(Math.sin(walkPh)) * 2.6 * walkSpd;
-        var sq = Math.sin(walkPh * 2) * 0.045 * walkSpd;
+        bobY -= Math.abs(Math.sin(walkPh)) * 4.2 * walkSpd; // ANIM-RICHNESS readable bob
+        var sq = Math.sin(walkPh * 2) * 0.07 * walkSpd;
         sx *= 1 + sq; sy *= 1 - sq;
       }
       sx *= 0.55 + 0.45 * spawnEase; sy *= 0.55 + 0.45 * spawnEase;
+      // ANIM-RICHNESS entrance styles (0.45s, render offset only; degrade at density)
+      var animOffX = 0, animOffY = 0, animRot = 0, animAlphaMul = 1;
+      var __dense = enemyPool.count > 60;
+      if (animAge < 0.45 && !__dense && getVfxLevel() !== 'off') {
+        var __ek = Math.max(0, animAge / 0.45);
+        var __eo = 1 - Math.pow(1 - __ek, 3);
+        if (beh === 'charger' || e.isElite || e.type === 'boss') { // slam-down
+          animOffY -= (1 - __eo) * (e.type === 'boss' ? 150 : 110);
+          sy *= 1 + (1 - __eo) * 0.35;
+          if (__ek > 0.82) { var __lk = (__ek - 0.82) / 0.18; sx *= 1 + Math.sin(__lk * Math.PI) * 0.22; sy *= 1 - Math.sin(__lk * Math.PI) * 0.18; }
+        } else if (beh === 'burrower' || beh === 'broodmother') { // rise from ground
+          animOffY += (1 - __eo) * 34; sy *= 0.55 + 0.45 * __eo; animAlphaMul = 0.4 + 0.6 * __ek;
+        } else if (beh === 'bomber' || beh === 'splitter') { // burst-pop
+          var __eb = 1 + 2.2 * Math.pow(__ek - 1, 3) + 1.2 * Math.pow(__ek - 1, 2);
+          sx *= 0.4 + 0.6 * __eb; sy *= 0.4 + 0.6 * __eb;
+        } else if (beh === 'blinker' || beh === 'priest') { // phase-in
+          animAlphaMul = __ek; sx *= 0.4 + 0.6 * __eo;
+        }
+      }
+      // ANIM-RICHNESS attack body language: windup lean-back / dash stretch / contact lunge
+      var __pdx = p.x - e.x, __pdy = p.y - e.y, __pd = Math.hypot(__pdx, __pdy) || 1;
+      if (e.aiState === 1 && e.type !== 'boss') {
+        var __lean = beh === 'charger' ? 12 : 8;
+        animOffX -= (__pdx / __pd) * __lean; animOffY -= (__pdy / __pd) * __lean * 0.6;
+        animOffX += Math.sin(state.time * 55 + e.id) * 1.6; // tremble
+        sx *= 1.10; sy *= 0.90;
+      } else if (e.aiState === 2 && (beh === 'charger' || beh === 'orbiter')) {
+        sx *= 1.28; sy *= 0.80; animRot = Math.atan2(e.dashDirY, e.dashDirX) * 0.12;
+      } else if ((beh === 'chaser' || beh === 'dog' || beh === 'runner' || beh === 'shieldbearer') && __pd < r + p.radius + 34 && e.type !== 'boss') {
+        var __lunge = Math.max(0, Math.sin(state.time * 7 + e.id * 1.7)) * 11; // bite lunge, visual only
+        animOffX += (__pdx / __pd) * __lunge; animOffY += (__pdy / __pd) * __lunge;
+        sx *= 1 + __lunge * 0.012; sy *= 1 - __lunge * 0.008;
+      }
+      // ANIM-RICHNESS hit squash/tilt (180ms)
+      var __hitAge = state.time - (e.__hitAt || -9);
+      if (__hitAge >= 0 && __hitAge < 0.18 && e.type !== 'boss') {
+        var __hk = 1 - __hitAge / 0.18;
+        sx *= 1 + 0.20 * __hk; sy *= 1 - 0.16 * __hk;
+        animRot += (e.__hitDirX || 0) * 0.28 * __hk;
+        animOffX += (e.__hitDirX || 0) * 7 * __hk; animOffY += (e.__hitDirY || 0) * 5 * __hk;
+      }
+      // walk tilt toward movement
+      if (e.type !== 'boss') animRot += Math.max(-0.10, Math.min(0.10, (e.vx || 0) * 0.0009));
 
       // Splitter imminent-death swell telegraph (§3)
       if (e.type === 'splitter' && !e.isMini && e.hp < e.maxHp * 0.38) {
@@ -33914,8 +34001,8 @@ window.__g03TowerBridge = {
       e.__flip = (typeof e.__flip === 'number' ? e.__flip : 1) + (flipTarget - (e.__flip || 1)) * 0.28;
       if (Math.abs(e.__flip) < 0.12) e.__flip = 0.12 * (flipTarget < 0 ? -1 : 1);
 
-      var drawX = e.x;
-      var drawY = e.y + bobY;
+      var drawX = e.x + animOffX;
+      var drawY = e.y + bobY + animOffY;
       // TELEGRAPH-PLUS: dash motion streaks so the charge itself reads
       if (e.aiState === 2 && (beh === 'charger' || beh === 'orbiter' || e.type === 'boss')) {
         c.save();
@@ -33935,7 +34022,7 @@ window.__g03TowerBridge = {
         c.restore();
       }
 
-      var bodyAlpha = (deemph ? 0.88 : 1) * Math.min(1, spawnK * 1.6);
+      var bodyAlpha = (deemph ? 0.88 : 1) * Math.min(1, spawnK * 1.6) * animAlphaMul;
       if (bodyAlpha < 1) c.globalAlpha = bodyAlpha;
       // TEXT-READABILITY: ground shadow + dark halo so monsters separate
       // from foggy/light backgrounds (green slimes used to blend in)
@@ -33951,6 +34038,7 @@ window.__g03TowerBridge = {
       c.restore();
       c.save();
       c.translate(drawX, drawY);
+      if (animRot) c.rotate(animRot);
       c.scale(e.__flip, 1);
       c.drawImage(img, -dw * 0.5, -dh * 0.5, dw, dh);
       c.restore();
@@ -34052,6 +34140,18 @@ window.__g03TowerBridge = {
         c.fillText('强化精英', drawX, eventEliteLabelY);
       }
 
+      // ANIM-RICHNESS elite entrance banner (1.1s, once per frame)
+      if (e.isElite && animAge < 1.1 && !__eliteBanner && getVfxLevel() !== 'off') {
+        __eliteBanner = true;
+        c.save();
+        c.globalAlpha = Math.min(1, animAge / 0.15) * (animAge > 0.85 ? (1.1 - animAge) / 0.25 : 1);
+        c.textAlign = 'center';
+        c.font = "900 26px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
+        c.lineWidth = 5; c.strokeStyle = '#000'; c.fillStyle = '#FFD23C';
+        var __by = 128 + Math.sin(Math.min(1, animAge / 0.3) * Math.PI * 0.5) * 6;
+        c.strokeText('⚠ 精英来袭', 270, __by); c.fillText('⚠ 精英来袭', 270, __by);
+        c.restore();
+      }
       // Status layer rendering cues (ROUND4 §1.2: burn orange sparks, shock blue arc, mark crosshair, unbalance stars)
       if (e.burnTimer > 0) {
         var bOsc = Math.sin(state.time * 16 + e.id);

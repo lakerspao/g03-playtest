@@ -52265,6 +52265,7 @@ function tickMechanics(dt, t) {
   var END_BTN_ID = 'g03-tm-end-btn';
   var SHOP_ID = 'g03-te-shop';
   var ENDLESS_KEY = 'g03_tower_endless_v1';
+  var LAST_SEEN_KEY = 'g03_tm_last_seen_cleared';
 
   var RULE_ORDER = ['flood', 'gale', 'shield', 'poison', 'elite', 'rock', 'charge', 'echo'];
   var RULE_NEED = [0, 5, 15, 20, 25, 30, 30, 30];
@@ -52278,8 +52279,11 @@ function tickMechanics(dt, t) {
     ['wind_antelope', '折风羚']
   ];
 
+  var SLOT_Y = [568, 508, 452, 398, 346, 294, 246, 200, 154, 78];
+
   var mapOpen = false;
   var lastRenderKey = '';
+  var climbAnim = null;
 
   function safe(fn, fb) {
     try { return fn(); } catch (e) { return fb; }
@@ -52293,6 +52297,12 @@ function tickMechanics(dt, t) {
 
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
+  }
+
+  function prefersReducedMotion() {
+    return safe(function () {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }, false);
   }
 
   function calcScale(L) {
@@ -52359,6 +52369,17 @@ function tickMechanics(dt, t) {
     return snap && Number.isFinite(Number(snap.gems)) ? Math.floor(Number(snap.gems)) : 0;
   }
 
+  function readLastSeenCleared() {
+    var raw = safe(function () { return window.localStorage.getItem(LAST_SEEN_KEY); }, null);
+    if (raw === null || raw === '') return null;
+    var n = parseInt(raw, 10);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+
+  function writeLastSeenCleared(val) {
+    safe(function () { window.localStorage.setItem(LAST_SEEN_KEY, String(Math.max(0, Math.floor(Number(val) || 0)))); });
+  }
+
   function isOverlayVisible(el) {
     if (!el || el.classList.contains('hidden')) return false;
     if (window.getComputedStyle && getComputedStyle(el).display === 'none') return false;
@@ -52378,6 +52399,17 @@ function tickMechanics(dt, t) {
     return ph === 'playing' || ph === 'active' || ph === 'draft' || ph === 'revive';
   }
 
+  function cancelClimbAnim(snapToEnd) {
+    if (!climbAnim) return;
+    var anim = climbAnim;
+    climbAnim = null;
+    if (anim.rafId) cancelAnimationFrame(anim.rafId);
+    if (anim.timerId) clearTimeout(anim.timerId);
+    if (snapToEnd && typeof anim.finish === 'function') {
+      safe(anim.finish);
+    }
+  }
+
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
     var st = document.createElement('style');
@@ -52385,171 +52417,314 @@ function tickMechanics(dt, t) {
     st.textContent = [
       '#' + PAGE_ID + ' {',
       '  position: fixed; inset: 0; z-index: 200;',
-      '  display: none; flex-direction: column;',
-      '  background: radial-gradient(ellipse at 50% 10%, #4b311a 0%, #2a1d12 48%, #181008 100%);',
-      '  color: #f2e4c0; font-family: system-ui, -apple-system, sans-serif;',
-      '  box-sizing: border-box; overflow: hidden;',
+      '  display: none; align-items: center; justify-content: center;',
+      '  background: #0e0703; color: #f2e4c0;',
+      '  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif;',
+      '  overflow: hidden; -webkit-tap-highlight-color: transparent;',
       '}',
       '#' + PAGE_ID + '.tm-open { display: flex; }',
       '#' + PAGE_ID + ' * { box-sizing: border-box; }',
-      '.tm-header {',
-      '  flex: 0 0 auto; position: relative; z-index: 4;',
-      '  display: flex; align-items: center; justify-content: space-between; gap: 8px;',
-      '  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;',
-      '  background: linear-gradient(180deg, #3c2716 0%, #2b1c10 100%);',
-      '  border-bottom: 1.5px solid #c9973f;',
-      '  box-shadow: 0 4px 16px rgba(10, 6, 2, 0.55);',
+      '#' + PAGE_ID + ' .tm-stage {',
+      '  position: relative; width: 100%; max-width: 420px; height: 100%; max-height: 900px;',
+      '  overflow: hidden; display: flex; flex-direction: column;',
+      '  background: linear-gradient(180deg, #160c05 0%, #241409 34%, #352010 72%, #241408 100%);',
+      '  box-shadow: 0 0 60px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(201, 151, 63, 0.22);',
       '}',
-      '.tm-header-meta { font-size: 12px; color: #d8c398; min-width: 72px; }',
-      '.tm-title-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }',
-      '.tm-title {',
-      '  font-size: 19px; font-weight: 900; letter-spacing: 2px; color: #ffe5aa;',
-      '  text-shadow: 0 2px 8px rgba(201, 151, 63, 0.45);',
+      '#' + PAGE_ID + ' .tm-backdrop {',
+      '  position: absolute; inset: -16px 0; z-index: 0; pointer-events: none; overflow: hidden;',
+      '  will-change: transform;',
       '}',
-      '.tm-subtitle { font-size: 11px; color: #d8c398; margin-top: 1px; }',
-      '.tm-close-btn {',
-      '  min-width: 44px; min-height: 44px; padding: 0 14px;',
-      '  border-radius: 10px; border: 1.5px solid #c9973f;',
-      '  background: linear-gradient(180deg, #4b331e, #332214);',
-      '  color: #f2e4c0; font-size: 14px; font-weight: 800; cursor: pointer;',
-      '  display: inline-flex; align-items: center; justify-content: center;',
+      '#' + PAGE_ID + ' .tm-backdrop.tm-cam-shift {',
+      '  transition: transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);',
       '}',
-      '.tm-close-btn:active { transform: scale(0.97); }',
-      '.tm-scroll {',
-      '  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;',
-      '  padding: 14px 12px 18px;',
+      '#' + PAGE_ID + ' .tm-backdrop-svg { width: 100%; height: 100%; display: block; }',
+      /* Ambient animations (compositor transform / opacity / stroke-dashoffset only) */
+      '#' + PAGE_ID + ' .tm-ember {',
+      '  animation: g03TmEmberRise 6.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center;',
       '}',
-      '.tm-tower-frame {',
-      '  position: relative; max-width: 392px; margin: 0 auto;',
-      '  padding: 20px 24px 20px; border-radius: 18px;',
-      '  background: linear-gradient(180deg, rgba(66, 44, 26, 0.78) 0%, rgba(36, 24, 14, 0.9) 100%);',
-      '  border: 1.5px solid rgba(201, 151, 63, 0.58);',
-      '  box-shadow: inset 0 0 26px rgba(14, 8, 3, 0.65), 0 8px 24px rgba(0, 0, 0, 0.35);',
-      '  overflow: hidden;',
+      '#' + PAGE_ID + ' .tm-ember.e2 { animation-delay: -1.6s; animation-duration: 7.4s; }',
+      '#' + PAGE_ID + ' .tm-ember.e3 { animation-delay: -3.1s; animation-duration: 5.3s; }',
+      '#' + PAGE_ID + ' .tm-ember.e4 { animation-delay: -4.4s; animation-duration: 8.1s; }',
+      '#' + PAGE_ID + ' .tm-ember.e5 { animation-delay: -2.3s; animation-duration: 6.8s; }',
+      '@keyframes g03TmEmberRise {',
+      '  0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.75); }',
+      '  22% { opacity: 0.85; }',
+      '  72% { opacity: 0.65; }',
+      '  100% { opacity: 0; transform: translate3d(6px, -36px, 0) scale(1.18); }',
       '}',
-      '.tm-pillar {',
-      '  position: absolute; top: 0; bottom: 0; width: 14px; pointer-events: none; z-index: 1;',
-      '  background: repeating-linear-gradient(180deg, #4d341f 0px, #4d341f 18px, #372415 18px, #372415 24px, rgba(201, 151, 63, 0.35) 24px, rgba(201, 151, 63, 0.35) 26px);',
-      '  border-color: rgba(201, 151, 63, 0.38);',
+      '#' + PAGE_ID + ' .tm-mist-l { animation: g03TmMistL 14s ease-in-out infinite alternate; }',
+      '#' + PAGE_ID + ' .tm-mist-r { animation: g03TmMistR 16s ease-in-out infinite alternate; }',
+      '@keyframes g03TmMistL {',
+      '  0% { transform: translate3d(-10px, 0, 0); opacity: 0.42; }',
+      '  100% { transform: translate3d(14px, 0, 0); opacity: 0.62; }',
       '}',
-      '.tm-pillar-l { left: 0; border-right: 1px solid rgba(201, 151, 63, 0.38); }',
-      '.tm-pillar-r { right: 0; border-left: 1px solid rgba(201, 151, 63, 0.38); }',
-      '.tm-tide-eye {',
-      '  position: relative; z-index: 2; width: 64px; height: 22px; margin: 0 auto 12px;',
-      '  border-radius: 999px; border: 1.5px solid #e6b85c;',
-      '  background: radial-gradient(circle, rgba(245, 198, 92, 0.52) 0%, rgba(201, 151, 63, 0.14) 70%, transparent 100%);',
-      '  box-shadow: 0 0 18px rgba(240, 178, 66, 0.45);',
-      '  display: flex; align-items: center; justify-content: center;',
-      '  font-size: 11px; font-weight: 800; color: #ffe7b0; letter-spacing: 2px;',
+      '@keyframes g03TmMistR {',
+      '  0% { transform: translate3d(12px, 0, 0); opacity: 0.45; }',
+      '  100% { transform: translate3d(-12px, 0, 0); opacity: 0.64; }',
       '}',
-      '.tm-nodes {',
-      '  position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px;',
+      '#' + PAGE_ID + ' .tm-eye-breath {',
+      '  transform-box: fill-box; transform-origin: center;',
+      '  animation: g03TmEyeBreath 4.2s ease-in-out infinite;',
       '}',
-      '.tm-nodes::before {',
-      '  content: ""; position: absolute; left: 50%; top: 18px; bottom: 18px; width: 4px;',
-      '  transform: translateX(-50%);',
-      '  background: linear-gradient(180deg, rgba(130, 102, 72, 0.45), rgba(201, 151, 63, 0.85), rgba(201, 151, 63, 0.45));',
-      '  border-radius: 999px; z-index: 0;',
+      '#' + PAGE_ID + ' .tm-eye-spin {',
+      '  transform-box: fill-box; transform-origin: center;',
+      '  animation: g03TmEyeSpin 38s linear infinite;',
       '}',
-      '.tm-row {',
-      '  position: relative; z-index: 1; display: grid;',
-      '  grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;',
-      '  min-height: 54px;',
+      '@keyframes g03TmEyeBreath {',
+      '  0%, 100% { opacity: 0.62; transform: scale(1); }',
+      '  50% { opacity: 0.92; transform: scale(1.06); }',
       '}',
-      '.tm-left { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }',
-      '.tm-right { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }',
-      '.tm-floor-num { font-size: 13px; font-weight: 800; color: #f2e4c0; }',
-      '.tm-row-locked .tm-floor-num { color: #9c866e; }',
-      '.tm-tag {',
-      '  display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px;',
-      '  border-radius: 999px; line-height: 1.25;',
+      '@keyframes g03TmEyeSpin {',
+      '  0% { transform: rotate(0deg); }',
+      '  100% { transform: rotate(360deg); }',
       '}',
-      '.tm-tag-here {',
-      '  background: linear-gradient(180deg, #f3b549, #cc7f1e); color: #241408;',
-      '  border: 1px solid #ffe2a4; box-shadow: 0 0 10px rgba(243, 181, 73, 0.45);',
+      '#' + PAGE_ID + ' .tm-banner-sway {',
+      '  transform-box: fill-box; transform-origin: top center;',
+      '  animation: g03TmSway 4.6s ease-in-out infinite;',
       '}',
-      '.tm-tag-cleared { background: rgba(201, 151, 63, 0.2); color: #f0ca75; border: 1px solid rgba(201, 151, 63, 0.45); }',
-      '.tm-tag-locked { background: rgba(70, 54, 40, 0.55); color: #9a856f; border: 1px solid rgba(120, 96, 74, 0.35); }',
-      '.tm-tag-elite { background: rgba(186, 58, 42, 0.25); color: #ffb3a6; border: 1px solid rgba(224, 83, 68, 0.65); }',
-      '.tm-tag-boss { background: rgba(201, 130, 38, 0.28); color: #ffe09e; border: 1px solid #e6a945; }',
-      '.tm-tag-normal { background: rgba(82, 58, 36, 0.55); color: #d8c398; border: 1px solid rgba(201, 151, 63, 0.25); }',
-      '.tm-badge {',
-      '  position: relative; width: 46px; height: 46px; border-radius: 50%;',
-      '  display: flex; align-items: center; justify-content: center;',
-      '  font-size: 18px; font-weight: 900; user-select: none;',
-      '  border: 2px solid #8a6c4b; background: #3b2a1c; color: #f2e4c0;',
-      '  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);',
+      '#' + PAGE_ID + ' .tm-banner-sway.alt { animation-delay: -2.2s; animation-duration: 5.2s; }',
+      '@keyframes g03TmSway {',
+      '  0%, 100% { transform: rotate(-1.8deg); }',
+      '  50% { transform: rotate(2.2deg); }',
       '}',
-      '.tm-badge-boss { width: 56px; height: 56px; font-size: 21px; }',
-      '.tm-badge-elite { border-color: #e05344; box-shadow: 0 0 10px rgba(224, 83, 68, 0.35); }',
-      '.tm-badge-cleared {',
-      '  background: linear-gradient(180deg, #e7bc62 0%, #b37a22 100%);',
-      '  border-color: #ffe39f; color: #29170a;',
+      '#' + PAGE_ID + ' .tm-win-glow {',
+      '  animation: g03TmWinFlicker 3.6s ease-in-out infinite;',
       '}',
-      '.tm-badge-cleared.tm-badge-elite { border-color: #e05344; }',
-      '.tm-badge-locked {',
-      '  background: #33261b; border-color: #624e3b; color: #8c7761;',
+      '#' + PAGE_ID + ' .tm-win-glow.w2 { animation-delay: -1.3s; animation-duration: 4.3s; }',
+      '#' + PAGE_ID + ' .tm-win-glow.w3 { animation-delay: -2.5s; animation-duration: 3.1s; }',
+      '@keyframes g03TmWinFlicker {',
+      '  0%, 100% { opacity: 0.84; }',
+      '  35% { opacity: 1; }',
+      '  65% { opacity: 0.78; }',
+      '  82% { opacity: 0.96; }',
       '}',
-      '.tm-badge-locked.tm-badge-elite { border-color: #8a443b; color: #a87b72; }',
-      '.tm-badge-current {',
-      '  width: 56px; height: 56px; font-size: 21px; cursor: pointer;',
-      '  background: linear-gradient(180deg, #f6be56 0%, #cf7f1a 100%);',
-      '  border: 2.5px solid #fff0c2; color: #241307;',
-      '  animation: g03TmPulse 1.8s ease-in-out infinite;',
+      '#' + PAGE_ID + ' .tm-wave-sway {',
+      '  animation: g03TmWave 7.5s ease-in-out infinite alternate;',
       '}',
-      '.tm-badge-current.tm-badge-boss { width: 62px; height: 62px; font-size: 23px; }',
-      '.tm-badge-current.tm-badge-elite { border-color: #ff6e5e; }',
-      '@keyframes g03TmPulse {',
-      '  0%, 100% { box-shadow: 0 0 0 3px rgba(246, 190, 86, 0.35), 0 0 16px rgba(246, 190, 86, 0.65); transform: scale(1); }',
-      '  50% { box-shadow: 0 0 0 8px rgba(246, 190, 86, 0.12), 0 0 24px rgba(246, 190, 86, 0.9); transform: scale(1.06); }',
+      '#' + PAGE_ID + ' .tm-wave-sway.alt { animation-delay: -3.2s; animation-duration: 9s; }',
+      '@keyframes g03TmWave {',
+      '  0% { transform: translate3d(-6px, 0, 0); }',
+      '  100% { transform: translate3d(6px, 3px, 0); }',
       '}',
-      '.tm-check {',
-      '  position: absolute; right: -4px; top: -4px; width: 18px; height: 18px;',
-      '  border-radius: 50%; background: #3b2511; border: 1.5px solid #ffe09e;',
-      '  color: #ffd778; font-size: 11px; font-weight: 900;',
-      '  display: flex; align-items: center; justify-content: center;',
+      '#' + PAGE_ID + ' .tm-aura-pulse {',
+      '  transform-box: fill-box; transform-origin: center;',
+      '  animation: g03TmAuraBreath 2.5s ease-in-out infinite;',
       '}',
-      '.tm-campfire {',
-      '  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px;',
-      '  border-radius: 999px; background: rgba(224, 114, 38, 0.22);',
-      '  border: 1px solid rgba(242, 152, 66, 0.65); color: #ffd49c; font-size: 11px; font-weight: 700;',
+      '@keyframes g03TmAuraBreath {',
+      '  0%, 100% { opacity: 0.92; transform: scale(1); }',
+      '  50% { opacity: 0.44; transform: scale(1.14); }',
       '}',
-      '.tm-fire-icon {',
-      '  width: 18px; height: 18px; border-radius: 50%;',
-      '  background: linear-gradient(180deg, #ffae42, #d4511a); color: #241005;',
-      '  font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center;',
+      '#' + PAGE_ID + ' .tm-next-pulse {',
+      '  animation: g03TmNextGlow 2.1s ease-in-out infinite;',
       '}',
-      '.tm-preview {',
-      '  flex: 0 0 auto; position: relative; z-index: 4;',
-      '  background: linear-gradient(180deg, #3c2716 0%, #26180d 100%);',
-      '  border-top: 2px solid #c9973f;',
-      '  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));',
-      '  box-shadow: 0 -6px 20px rgba(8, 4, 1, 0.55);',
+      '@keyframes g03TmNextGlow {',
+      '  0%, 100% { opacity: 0.96; }',
+      '  50% { opacity: 0.44; }',
       '}',
-      '.tm-preview-inner { max-width: 400px; margin: 0 auto; }',
-      '.tm-prev-top {',
-      '  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;',
-      '  margin-bottom: 6px;',
+      '#' + PAGE_ID + ' .tm-gold-flow {',
+      '  animation: g03TmGoldFlow 2.8s linear infinite;',
       '}',
-      '.tm-prev-floor { font-size: 15px; font-weight: 900; color: #ffe4a8; }',
-      '.tm-prev-rule { font-size: 12px; color: #f0ca75; font-weight: 700; }',
-      '.tm-prev-line { font-size: 12px; color: #f2e4c0; line-height: 1.45; margin-top: 3px; }',
-      '.tm-prev-hint { font-size: 12px; color: #ffcf86; font-weight: 700; line-height: 1.4; margin-top: 3px; }',
-      '.tm-prev-stats {',
-      '  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;',
-      '  margin-top: 6px; padding: 6px 10px; border-radius: 10px;',
-      '  background: rgba(24, 15, 8, 0.58); border: 1px solid rgba(201, 151, 63, 0.35);',
-      '  font-size: 12px; color: #f2e4c0;',
+      '@keyframes g03TmGoldFlow {',
+      '  0% { stroke-dashoffset: 24; }',
+      '  100% { stroke-dashoffset: 0; }',
       '}',
-      '.tm-prev-gems { color: #ffd97a; font-weight: 800; }',
-      '.tm-start-btn {',
-      '  width: 100%; min-height: 48px; margin-top: 9px; padding: 10px 16px;',
-      '  border-radius: 12px; border: 1.5px solid #ffe2a1;',
-      '  background: linear-gradient(180deg, #f3b549 0%, #c97d1d 100%);',
-      '  color: #231307; font-size: 16px; font-weight: 900; letter-spacing: 1px;',
-      '  cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);',
+      /* Climb animation keyframes */
+      '#' + PAGE_ID + ' .tm-node-pop {',
+      '  transform-box: fill-box; transform-origin: center;',
+      '  animation: g03TmNodePop 0.48s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;',
       '}',
-      '.tm-start-btn:active { transform: scale(0.985); }',
+      '@keyframes g03TmNodePop {',
+      '  0% { transform: scale(1); }',
+      '  42% { transform: scale(1.22); }',
+      '  74% { transform: scale(0.95); }',
+      '  100% { transform: scale(1); }',
+      '}',
+      '#' + PAGE_ID + ' .tm-ripple-burst {',
+      '  transform-box: fill-box; transform-origin: center;',
+      '  animation: g03TmRipple 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;',
+      '}',
+      '@keyframes g03TmRipple {',
+      '  0% { opacity: 0.95; transform: scale(0.75); }',
+      '  100% { opacity: 0; transform: scale(2.15); }',
+      '}',
+      '#' + PAGE_ID + ' .tm-check-pop {',
+      '  transform-box: fill-box; transform-origin: center;',
+      '  animation: g03TmCheckPop 0.38s cubic-bezier(0.22, 1.4, 0.36, 1) 0.1s forwards;',
+      '}',
+      '@keyframes g03TmCheckPop {',
+      '  0% { opacity: 0; transform: scale(0.2); }',
+      '  100% { opacity: 1; transform: scale(1); }',
+      '}',
+      '#' + PAGE_ID + ' .tm-check-draw {',
+      '  stroke-dasharray: 16; stroke-dashoffset: 16;',
+      '  animation: g03TmCheckDraw 0.32s ease-out 0.22s forwards;',
+      '}',
+      '@keyframes g03TmCheckDraw {',
+      '  to { stroke-dashoffset: 0; }',
+      '}',
+      '#' + PAGE_ID + ' .tm-flag-drop {',
+      '  animation: g03TmFlagDrop 0.46s cubic-bezier(0.22, 1.38, 0.36, 1) forwards;',
+      '}',
+      '@keyframes g03TmFlagDrop {',
+      '  0% { opacity: 0; transform: translate3d(0, -16px, 0) scale(0.86); }',
+      '  65% { opacity: 1; transform: translate3d(0, 2px, 0) scale(1.04); }',
+      '  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }',
+      '}',
+      '#' + PAGE_ID + ' .tm-cur-ready {',
+      '  transition: opacity 0.32s ease-out;',
+      '}',
+      '#' + PAGE_ID + ' .tm-cur-node { cursor: pointer; }',
+      '#' + PAGE_ID + ' .tm-cur-node:focus { outline: none; }',
+      '#' + PAGE_ID + ' .tm-cur-node:hover .tm-cur-disk { filter: brightness(1.08); }',
+      /* Top Bar */
+      '#' + PAGE_ID + ' .tm-top-bar {',
+      '  position: relative; z-index: 10; flex: 0 0 auto;',
+      '  display: flex; align-items: center; justify-content: space-between;',
+      '  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 8px;',
+      '  background: linear-gradient(180deg, rgba(16, 9, 4, 0.92) 0%, rgba(24, 14, 6, 0.72) 72%, rgba(24, 14, 6, 0) 100%);',
+      '}',
+      '#' + PAGE_ID + ' .tm-record-pill {',
+      '  display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px;',
+      '  background: linear-gradient(180deg, rgba(58, 35, 17, 0.92), rgba(34, 20, 9, 0.94));',
+      '  border: 1px solid rgba(201, 151, 63, 0.48);',
+      '  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(244, 210, 132, 0.22);',
+      '  font-size: 12px; font-weight: 600; color: #f2e4c0; letter-spacing: 0.02em; white-space: nowrap;',
+      '}',
+      '#' + PAGE_ID + ' .tm-record-pill .tm-num { color: #f4d284; font-weight: 700; }',
+      '#' + PAGE_ID + ' .tm-title-wrap {',
+      '  position: absolute; left: 50%; transform: translateX(-50%);',
+      '  display: flex; align-items: center; gap: 8px; pointer-events: none;',
+      '}',
+      '#' + PAGE_ID + ' .tm-title-ornament { width: 24px; height: 10px; opacity: 0.85; }',
+      '#' + PAGE_ID + ' .tm-title-text {',
+      '  font-family: "STKaiti", "KaiTi", "Songti SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;',
+      '  font-size: 24px; font-weight: 800; letter-spacing: 0.18em; padding-left: 0.18em; line-height: 1.1;',
+      '  margin: 0; background: linear-gradient(180deg, #fff3d1 0%, #f1ca78 52%, #b9802c 100%);',
+      '  -webkit-background-clip: text; background-clip: text; color: transparent;',
+      '  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 12px rgba(201, 151, 63, 0.32));',
+      '  white-space: nowrap;',
+      '}',
+      '#' + PAGE_ID + ' .tm-close-btn {',
+      '  width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 50%;',
+      '  border: 1px solid rgba(201, 151, 63, 0.55);',
+      '  background: radial-gradient(circle at 35% 30%, #4a2d16 0%, #26160a 75%, #180d05 100%);',
+      '  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(244, 210, 132, 0.28);',
+      '  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;',
+      '  padding: 0; transition: transform 0.15s ease, border-color 0.15s ease;',
+      '}',
+      '#' + PAGE_ID + ' .tm-close-btn:hover { border-color: #f4d284; transform: scale(1.04); }',
+      '#' + PAGE_ID + ' .tm-close-btn:active { transform: scale(0.96); }',
+      /* Map Stage */
+      '#' + PAGE_ID + ' .tm-map-stage {',
+      '  position: relative; z-index: 5; flex: 1 1 auto; min-height: 0; width: 100%;',
+      '  display: flex; align-items: center; justify-content: center; overflow: hidden;',
+      '}',
+      '#' + PAGE_ID + ' .tm-tower-cam {',
+      '  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;',
+      '  will-change: transform;',
+      '}',
+      '#' + PAGE_ID + ' .tm-tower-cam.tm-cam-shift {',
+      '  transition: transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);',
+      '}',
+      '#' + PAGE_ID + ' .tm-tower-svg { width: 100%; height: 100%; display: block; overflow: visible; }',
+      /* Bottom Preview Card */
+      '#' + PAGE_ID + ' .tm-bottom-dock {',
+      '  position: relative; z-index: 12; flex: 0 0 auto;',
+      '  padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px));',
+      '  background: linear-gradient(180deg, rgba(20, 11, 4, 0) 0%, rgba(20, 11, 4, 0.86) 24%, rgba(16, 9, 4, 0.98) 100%);',
+      '}',
+      '#' + PAGE_ID + ' .tm-preview-card {',
+      '  position: relative; border-radius: 16px; padding: 12px 14px 12px;',
+      '  background:',
+      '    radial-gradient(120% 90% at 50% 0%, rgba(118, 72, 30, 0.34) 0%, rgba(44, 26, 12, 0.12) 55%, rgba(22, 12, 5, 0) 100%),',
+      '    repeating-linear-gradient(90deg, rgba(255, 220, 160, 0.018) 0px, rgba(255, 220, 160, 0.018) 2px, transparent 2px, transparent 14px),',
+      '    linear-gradient(180deg, #331e0f 0%, #24140a 56%, #1b0f07 100%);',
+      '  border: 1.5px solid rgba(201, 151, 63, 0.62);',
+      '  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.65), 0 8px 20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(247, 220, 155, 0.34), inset 0 -1px 0 rgba(0, 0, 0, 0.55);',
+      '}',
+      '#' + PAGE_ID + ' .tm-preview-card::before, #' + PAGE_ID + ' .tm-preview-card::after {',
+      '  content: ""; position: absolute; top: 7px; width: 6px; height: 6px; border-radius: 50%;',
+      '  background: radial-gradient(circle at 35% 35%, #f5d68a, #8b5e1e);',
+      '  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);',
+      '}',
+      '#' + PAGE_ID + ' .tm-preview-card::before { left: 8px; }',
+      '#' + PAGE_ID + ' .tm-preview-card::after { right: 8px; }',
+      '#' + PAGE_ID + ' .tm-card-header {',
+      '  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;',
+      '}',
+      '#' + PAGE_ID + ' .tm-floor-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }',
+      '#' + PAGE_ID + ' .tm-floor-title {',
+      '  margin: 0; font-size: 19px; font-weight: 800; color: #f2e4c0; letter-spacing: 0.04em;',
+      '  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7); white-space: nowrap;',
+      '}',
+      '#' + PAGE_ID + ' .tm-floor-type-tag {',
+      '  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px;',
+      '  background: rgba(201, 151, 63, 0.16); border: 1px solid rgba(201, 151, 63, 0.42);',
+      '  color: #f4d284; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap;',
+      '}',
+      '#' + PAGE_ID + ' .tm-floor-type-tag.tm-type-elite {',
+      '  background: rgba(228, 90, 63, 0.22); border-color: rgba(238, 106, 77, 0.62); color: #ffc0ad;',
+      '}',
+      '#' + PAGE_ID + ' .tm-floor-type-tag.tm-type-boss {',
+      '  background: rgba(214, 118, 36, 0.28); border-color: rgba(246, 198, 103, 0.72); color: #ffe3a3;',
+      '}',
+      '#' + PAGE_ID + ' .tm-crystal-box {',
+      '  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;',
+      '  background: rgba(16, 9, 4, 0.62); border: 1px solid rgba(201, 151, 63, 0.36);',
+      '  font-size: 12px; color: #c2aa82; white-space: nowrap; flex-shrink: 0;',
+      '}',
+      '#' + PAGE_ID + ' .tm-crystal-box strong { color: #f4d284; font-size: 13px; font-weight: 800; }',
+      '#' + PAGE_ID + ' .tm-chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }',
+      '#' + PAGE_ID + ' .tm-info-chip {',
+      '  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 8px;',
+      '  background: linear-gradient(180deg, rgba(66, 40, 20, 0.72), rgba(40, 23, 11, 0.85));',
+      '  border: 1px solid rgba(201, 151, 63, 0.28); font-size: 11.5px; color: #e6d3ad; line-height: 1.2;',
+      '}',
+      '#' + PAGE_ID + ' .tm-info-chip.tm-chip-boss {',
+      '  border-color: rgba(238, 106, 77, 0.52); background: linear-gradient(180deg, rgba(84, 34, 20, 0.78), rgba(46, 18, 10, 0.88));',
+      '}',
+      '#' + PAGE_ID + ' .tm-chip-label { color: #b79c73; }',
+      '#' + PAGE_ID + ' .tm-chip-val { color: #f2e4c0; font-weight: 700; }',
+      '#' + PAGE_ID + ' .tm-hp-row { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; }',
+      '#' + PAGE_ID + ' .tm-hp-label {',
+      '  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;',
+      '  color: #c2aa82; white-space: nowrap;',
+      '}',
+      '#' + PAGE_ID + ' .tm-hp-track {',
+      '  position: relative; flex: 1 1 auto; height: 11px; border-radius: 999px;',
+      '  background: #140b05; border: 1px solid rgba(201, 151, 63, 0.38);',
+      '  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8); overflow: hidden;',
+      '}',
+      '#' + PAGE_ID + ' .tm-hp-fill {',
+      '  height: 100%; border-radius: 999px;',
+      '  background: linear-gradient(90deg, #b83724 0%, #e15737 58%, #f38847 100%);',
+      '  box-shadow: inset 0 1px 0 rgba(255, 220, 175, 0.45), 0 0 8px rgba(228, 90, 63, 0.45);',
+      '}',
+      '#' + PAGE_ID + ' .tm-hp-pct { font-size: 12.5px; font-weight: 800; color: #f6c9a5; white-space: nowrap; text-align: right; }',
+      '#' + PAGE_ID + ' .tm-shield-tag {',
+      '  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px;',
+      '  background: rgba(201, 151, 63, 0.22); border: 1px solid rgba(244, 210, 132, 0.48);',
+      '  color: #ffe3a3; font-size: 11px; font-weight: 700; white-space: nowrap;',
+      '}',
+      '#' + PAGE_ID + ' .tm-cta-btn {',
+      '  position: relative; width: 100%; height: 54px; min-height: 52px;',
+      '  border: 1.5px solid #ffd886; border-radius: 13px;',
+      '  background: linear-gradient(180deg, #f9b93c 0%, #e58319 48%, #c45d0d 100%);',
+      '  box-shadow: 0 5px 18px rgba(229, 131, 25, 0.48), 0 2px 4px rgba(0, 0, 0, 0.65), inset 0 2px 0 rgba(255, 244, 206, 0.72), inset 0 -3px 0 rgba(126, 48, 4, 0.65);',
+      '  color: #241003; font-size: 18px; font-weight: 900; letter-spacing: 0.1em;',
+      '  display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;',
+      '  text-shadow: 0 1px 0 rgba(255, 232, 176, 0.65);',
+      '  transition: transform 0.12s ease, filter 0.12s ease; overflow: hidden;',
+      '}',
+      '#' + PAGE_ID + ' .tm-cta-btn::before {',
+      '  content: ""; position: absolute; top: 2px; left: 10px; right: 10px; height: 44%;',
+      '  border-radius: 10px 10px 40% 40%;',
+      '  background: linear-gradient(180deg, rgba(255, 250, 224, 0.42) 0%, rgba(255, 250, 224, 0) 100%);',
+      '  pointer-events: none;',
+      '}',
+      '#' + PAGE_ID + ' .tm-cta-btn:hover { filter: brightness(1.06); }',
+      '#' + PAGE_ID + ' .tm-cta-btn:active { transform: translateY(1px) scale(0.99); }',
+      /* Host entry buttons (preserved) */
       '#' + HOME_BTN_ID + ' {',
       '  min-height: 44px; margin-top: 9px; margin-left: 8px; padding: 8px 14px;',
       '  border-radius: 8px; border: 1.5px solid #c9973f;',
@@ -52564,17 +52739,32 @@ function tickMechanics(dt, t) {
       '  color: #241408; font-size: 15px; font-weight: 900; cursor: pointer;',
       '  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);',
       '}',
-      '@media (max-height: 680px) {',
-      '  .tm-header { padding: 7px 12px; }',
-      '  .tm-scroll { padding: 8px 10px 10px; }',
-      '  .tm-tower-frame { padding: 14px 20px; }',
-      '  .tm-nodes { gap: 7px; }',
-      '  .tm-row { min-height: 48px; }',
-      '  .tm-preview { padding: 8px 12px calc(9px + env(safe-area-inset-bottom, 0px)); }',
-      '  .tm-start-btn { margin-top: 7px; }',
+      /* Compact viewport 360x640 */
+      '@media (max-height: 700px) {',
+      '  #' + PAGE_ID + ' .tm-top-bar { padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 4px; }',
+      '  #' + PAGE_ID + ' .tm-title-text { font-size: 20px; }',
+      '  #' + PAGE_ID + ' .tm-title-ornament { width: 16px; }',
+      '  #' + PAGE_ID + ' .tm-record-pill { padding: 4px 8px; font-size: 11px; }',
+      '  #' + PAGE_ID + ' .tm-bottom-dock { padding: 0 10px calc(8px + env(safe-area-inset-bottom, 0px)); }',
+      '  #' + PAGE_ID + ' .tm-preview-card { padding: 9px 11px 9px; border-radius: 14px; }',
+      '  #' + PAGE_ID + ' .tm-card-header { margin-bottom: 6px; }',
+      '  #' + PAGE_ID + ' .tm-floor-title { font-size: 16.5px; }',
+      '  #' + PAGE_ID + ' .tm-chips-row { margin-bottom: 6px; gap: 5px; }',
+      '  #' + PAGE_ID + ' .tm-info-chip { padding: 3px 7px; font-size: 10.5px; }',
+      '  #' + PAGE_ID + ' .tm-hp-row { margin-bottom: 8px; }',
+      '  #' + PAGE_ID + ' .tm-hp-track { height: 9px; }',
+      '  #' + PAGE_ID + ' .tm-cta-btn { height: 52px; min-height: 52px; font-size: 16.5px; border-radius: 11px; }',
       '}',
+      /* Reduced motion: disable all animations and transitions */
       '@media (prefers-reduced-motion: reduce) {',
-      '  .tm-badge-current { animation: none; }',
+      '  #' + PAGE_ID + ' .tm-ember, #' + PAGE_ID + ' .tm-mist-l, #' + PAGE_ID + ' .tm-mist-r,',
+      '  #' + PAGE_ID + ' .tm-eye-breath, #' + PAGE_ID + ' .tm-eye-spin, #' + PAGE_ID + ' .tm-banner-sway,',
+      '  #' + PAGE_ID + ' .tm-win-glow, #' + PAGE_ID + ' .tm-wave-sway, #' + PAGE_ID + ' .tm-aura-pulse,',
+      '  #' + PAGE_ID + ' .tm-next-pulse, #' + PAGE_ID + ' .tm-gold-flow, #' + PAGE_ID + ' .tm-node-pop,',
+      '  #' + PAGE_ID + ' .tm-ripple-burst, #' + PAGE_ID + ' .tm-check-pop, #' + PAGE_ID + ' .tm-check-draw,',
+      '  #' + PAGE_ID + ' .tm-flag-drop { animation: none !important; }',
+      '  #' + PAGE_ID + ' .tm-backdrop.tm-cam-shift, #' + PAGE_ID + ' .tm-tower-cam.tm-cam-shift,',
+      '  #' + PAGE_ID + ' .tm-cur-ready { transition: none !important; }',
       '}'
     ].join('\n');
     document.head.appendChild(st);
@@ -52622,7 +52812,701 @@ function tickMechanics(dt, t) {
     });
   }
 
-  function renderMap(forceScroll) {
+  function computeWindow(nextF) {
+    var startF = nextF <= 2 ? 1 : nextF - 2;
+    var endF = startF + 9;
+    return { startF: startF, endF: endF };
+  }
+
+  function slotCoord(slotIdx, floorNum) {
+    var y = SLOT_Y[slotIdx];
+    var x;
+    if (slotIdx === 9) {
+      x = 210;
+    } else if (floorNum % 2 === 1) {
+      x = Math.round(152 + slotIdx * 2.8);
+    } else {
+      x = slotIdx === 1 ? 236 : Math.round(256 - slotIdx * 2.0);
+    }
+    return { x: x, y: y, floor: floorNum, slot: slotIdx };
+  }
+
+  function buildCurveD(p1, p2) {
+    var dx = p2.x - p1.x;
+    var dy = p1.y - p2.y;
+    var midY = Math.round((p1.y + p2.y) * 0.5);
+    if (p2.slot === 9) {
+      var tc1x = Math.round(p1.x + dx * 0.16);
+      var tc1y = Math.round(p1.y - dy * 0.44);
+      var tc2x = Math.round(p2.x);
+      var tc2y = Math.round(p2.y + dy * 0.46);
+      return 'M' + p1.x + ' ' + p1.y + ' C' + tc1x + ' ' + tc1y + ', ' + tc2x + ' ' + tc2y + ', ' + p2.x + ' ' + p2.y;
+    }
+    var c1x = Math.round(p1.x + dx * 0.1);
+    var c1y = midY - 2;
+    var c2x = Math.round(p2.x - dx * 0.1);
+    var c2y = midY + 2;
+    return 'M' + p1.x + ' ' + p1.y + ' C' + c1x + ' ' + c1y + ', ' + c2x + ' ' + c2y + ', ' + p2.x + ' ' + p2.y;
+  }
+
+  function buildBackdropSvg() {
+    /* 14 warm drifting ember particles (<=24) */
+    var embers = [
+      [58, 520, 2.2, '#ffad4d', ''],
+      [360, 468, 1.9, '#f4d284', 'e2'],
+      [86, 378, 1.7, '#ff8e3c', 'e3'],
+      [338, 566, 2.1, '#f7b955', 'e4'],
+      [44, 624, 1.6, '#ff9e44', 'e2'],
+      [378, 336, 1.8, '#f4d284', 'e3'],
+      [112, 260, 1.4, '#ffba5a', 'e5'],
+      [310, 232, 1.5, '#f4d284', 'e4'],
+      [68, 704, 1.9, '#ff9c3b', 'e5'],
+      [352, 682, 1.7, '#f7c56a', ''],
+      [148, 636, 1.4, '#ffad4d', 'e3'],
+      [278, 616, 1.6, '#f4d284', 'e2'],
+      [96, 174, 1.3, '#ffcf7d', 'e4'],
+      [326, 154, 1.4, '#ffae4f', 'e5']
+    ];
+    var emberHtml = '';
+    for (var i = 0; i < embers.length; i++) {
+      var e = embers[i];
+      emberHtml += '<circle class="tm-ember ' + e[4] + '" cx="' + e[0] + '" cy="' + e[1] + '" r="' + e[2] + '" fill="' + e[3] + '" />';
+    }
+
+    return (
+      '<svg class="tm-backdrop-svg" viewBox="0 0 420 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs>' +
+          '<linearGradient id="tm2-skyGrad" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#140b04" />' +
+            '<stop offset="28%" stop-color="#221308" />' +
+            '<stop offset="62%" stop-color="#36200f" />' +
+            '<stop offset="86%" stop-color="#452913" />' +
+            '<stop offset="100%" stop-color="#1b1007" />' +
+          '</linearGradient>' +
+          '<radialGradient id="tm2-topMoonHalo" cx="50%" cy="13%" r="48%">' +
+            '<stop offset="0%" stop-color="#f6cf82" stop-opacity="0.34" />' +
+            '<stop offset="32%" stop-color="#c98836" stop-opacity="0.16" />' +
+            '<stop offset="70%" stop-color="#6b3e18" stop-opacity="0.06" />' +
+            '<stop offset="100%" stop-color="#1d1208" stop-opacity="0" />' +
+          '</radialGradient>' +
+          '<radialGradient id="tm2-horizonGlow" cx="50%" cy="76%" r="55%">' +
+            '<stop offset="0%" stop-color="#9e6228" stop-opacity="0.28" />' +
+            '<stop offset="55%" stop-color="#533014" stop-opacity="0.12" />' +
+            '<stop offset="100%" stop-color="#1d1208" stop-opacity="0" />' +
+          '</radialGradient>' +
+          '<linearGradient id="tm2-farMtn" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#2d1a0c" /><stop offset="100%" stop-color="#190e06" />' +
+          '</linearGradient>' +
+          '<linearGradient id="tm2-nearCliff" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#221308" /><stop offset="100%" stop-color="#130a04" />' +
+          '</linearGradient>' +
+          '<linearGradient id="tm2-tideWave" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#3d2411" stop-opacity="0.88" /><stop offset="100%" stop-color="#160c05" stop-opacity="0.98" />' +
+          '</linearGradient>' +
+        '</defs>' +
+        '<rect width="420" height="900" fill="url(#tm2-skyGrad)" />' +
+        '<rect width="420" height="900" fill="url(#tm2-topMoonHalo)" />' +
+        '<rect width="420" height="900" fill="url(#tm2-horizonGlow)" />' +
+        '<g fill="#f5deb0" opacity="0.55">' +
+          '<circle cx="38" cy="92" r="1.2" /><circle cx="84" cy="146" r="0.9" />' +
+          '<circle cx="352" cy="110" r="1.3" /><circle cx="386" cy="176" r="1.0" />' +
+          '<circle cx="56" cy="238" r="1.1" /><circle cx="368" cy="264" r="0.9" />' +
+          '<circle cx="28" cy="312" r="1.0" /><circle cx="394" cy="340" r="1.2" />' +
+          '<circle cx="72" cy="84" r="0.8" /><circle cx="322" cy="76" r="1.0" />' +
+        '</g>' +
+        '<g fill="url(#tm2-farMtn)" stroke="#8c5828" stroke-opacity="0.24" stroke-width="1" opacity="0.88">' +
+          '<path d="M-10 640 L-10 472 L24 436 L48 452 L66 404 L74 404 L78 444 L118 470 L145 520 L145 640 Z" />' +
+          '<path d="M62 404 L70 380 L78 404 Z" />' +
+          '<path d="M430 640 L430 452 L392 428 L364 446 L348 394 L338 394 L334 440 L292 478 L272 525 L272 640 Z" />' +
+          '<path d="M335 394 L343 370 L351 394 Z" />' +
+        '</g>' +
+        '<g fill="url(#tm2-nearCliff)" stroke="#6c421c" stroke-opacity="0.2" stroke-width="1" opacity="0.94">' +
+          '<path d="M-10 730 L-10 548 L30 516 L66 534 L98 585 L126 645 L126 730 Z" />' +
+          '<path d="M430 730 L430 530 L386 506 L352 528 L322 578 L294 645 L294 730 Z" />' +
+        '</g>' +
+        '<g opacity="0.94">' +
+          '<g class="tm-wave-sway">' +
+            '<path d="M-24 668 Q55 650 120 666 T250 664 T380 668 T454 660 L454 910 L-24 910 Z" fill="url(#tm2-tideWave)" />' +
+            '<path d="M-24 676 Q65 660 135 674 T280 672 T444 676" fill="none" stroke="#c9973f" stroke-opacity="0.32" stroke-width="1.6" />' +
+          '</g>' +
+          '<g class="tm-wave-sway alt">' +
+            '<path d="M-24 694 Q80 680 160 694 T320 690 T444 696" fill="none" stroke="#f2d08a" stroke-opacity="0.18" stroke-width="1.2" />' +
+            '<path d="M-24 714 Q70 704 145 715 T295 712 T444 716" fill="none" stroke="#c9973f" stroke-opacity="0.15" stroke-width="1" />' +
+          '</g>' +
+        '</g>' +
+        '<g>' + emberHtml + '</g>' +
+      '</svg>'
+    );
+  }
+
+  function buildTowerSvg(nextF, highest, animCfg) {
+    var win = computeWindow(nextF);
+    var coords = [];
+    for (var i = 0; i < 10; i++) {
+      coords.push(slotCoord(i, win.startF + i));
+    }
+
+    var pathsHtml = '';
+
+    /* Lower continuation tail when scrolled above floor 1 */
+    if (win.startF > 1) {
+      var p0 = coords[0];
+      var baseD = 'M210 612 C188 602, ' + Math.round(p0.x + 12) + ' 592, ' + p0.x + ' ' + p0.y;
+      pathsHtml +=
+        '<path d="' + baseD + '" fill="none" stroke="#f5b841" stroke-opacity="0.32" stroke-width="9" stroke-linecap="round" />' +
+        '<path d="' + baseD + '" fill="none" stroke="#ffd983" stroke-opacity="0.78" stroke-width="3.4" stroke-linecap="round" />';
+    }
+
+    /* Upper continuation tail fading into mist */
+    var pTop = coords[9];
+    pathsHtml +=
+      '<path d="M' + pTop.x + ' ' + pTop.y + ' C210 52, 210 34, 210 16" fill="none" stroke="#c9973f" stroke-opacity="0.28" stroke-width="2.4" stroke-dasharray="4 6" stroke-linecap="round" />';
+
+    /* Build segments between consecutive floors */
+    for (var s = 0; s < 9; s++) {
+      var a = coords[s];
+      var b = coords[s + 1];
+      var d = buildCurveD(a, b);
+      var isClimbSeg = animCfg && a.floor === animCfg.fromFloor && b.floor === animCfg.toFloor;
+      var isClearedSeg = b.floor <= nextF && a.floor <= highest;
+      var isNextSeg = a.floor === nextF && b.floor === nextF + 1;
+
+      if (isClimbSeg) {
+        /* Base dark step track + animated golden trail grown by JS */
+        pathsHtml +=
+          '<path d="' + d + '" fill="none" stroke="#180d06" stroke-width="9.5" stroke-linecap="round" />' +
+          '<path d="' + d + '" fill="none" stroke="#855e30" stroke-opacity="0.58" stroke-width="3.6" stroke-dasharray="6 5" stroke-linecap="round" />' +
+          '<path id="g03-tm-climb-glow" d="' + d + '" fill="none" stroke="#f5b841" stroke-opacity="0.46" stroke-width="11" stroke-linecap="round" filter="url(#tm2-goldGlow)" />' +
+          '<path id="g03-tm-climb-seg" d="' + d + '" fill="none" stroke="#ffd983" stroke-width="4.2" stroke-linecap="round" />' +
+          '<path id="g03-tm-climb-shimmer" class="tm-gold-flow" d="' + d + '" fill="none" stroke="#fff6d4" stroke-width="1.5" stroke-dasharray="4 8" stroke-linecap="round" opacity="0" />';
+      } else if (isClearedSeg) {
+        pathsHtml +=
+          '<path d="' + d + '" fill="none" stroke="#f5b841" stroke-opacity="0.42" stroke-width="11" stroke-linecap="round" filter="url(#tm2-goldGlow)" />' +
+          '<path d="' + d + '" fill="none" stroke="#ffd983" stroke-width="4.2" stroke-linecap="round" />' +
+          '<path class="tm-gold-flow" d="' + d + '" fill="none" stroke="#fff6d4" stroke-width="1.4" stroke-dasharray="4 8" stroke-linecap="round" />';
+      } else if (isNextSeg) {
+        pathsHtml +=
+          '<path d="' + d + '" fill="none" stroke="#1c0f06" stroke-width="9.5" stroke-linecap="round" />' +
+          '<path class="tm-next-pulse" d="' + d + '" fill="none" stroke="#f2ba54" stroke-width="3.8" stroke-dasharray="6 5" stroke-linecap="round" />';
+      } else {
+        /* Unvisited carved steps + chain dots */
+        pathsHtml +=
+          '<path d="' + d + '" fill="none" stroke="#180d06" stroke-width="9" stroke-linecap="round" />' +
+          '<path d="' + d + '" fill="none" stroke="#7d582c" stroke-opacity="0.58" stroke-width="3.6" stroke-dasharray="6 6" stroke-linecap="round" />' +
+          '<path d="' + d + '" fill="none" stroke="#c9973f" stroke-opacity="0.22" stroke-width="1.2" stroke-dasharray="2 10" stroke-linecap="round" />';
+      }
+    }
+
+    /* Build floor nodes */
+    var nodesHtml = '';
+    for (var n = 0; n < 10; n++) {
+      var pt = coords[n];
+      var L = pt.floor;
+      var kind = floorKind(L);
+      var isCleared = L <= highest;
+      var isCurrent = L === nextF;
+      var isNextUp = L === nextF + 1;
+      var isJustCleared = animCfg && L === animCfg.fromFloor;
+      var isClimbTarget = animCfg && L === animCfg.toFloor;
+      var isRight = pt.x > 210;
+
+      if (kind === 'boss') {
+        var bossInfo = bossForFloor(L);
+        var bossPlate = L + '层 · ' + (bossInfo ? bossInfo.name : '潮汐首领');
+        var curBossAttr = isCurrent
+          ? ' class="tm-cur-node" data-tm-start="' + L + '" role="button" tabindex="0" aria-label="挑战第' + L + '层"'
+          : '';
+        nodesHtml +=
+          '<g transform="translate(' + pt.x + ', ' + pt.y + ')"' + curBossAttr + '>' +
+            (isCurrent
+              ? '<g id="g03-tm-cur-aura" class="tm-cur-ready"' + (isClimbTarget ? ' opacity="0"' : '') + '>' +
+                  '<circle class="tm-aura-pulse" r="42" fill="#f6b843" fill-opacity="0.24" />' +
+                  '<circle class="tm-aura-pulse" r="36" fill="none" stroke="#ffd980" stroke-width="2.2" stroke-opacity="0.9" filter="url(#tm2-goldGlow)" />' +
+                '</g>'
+              : '<circle r="38" fill="#e45a3f" fill-opacity="' + (isCleared ? '0.24' : '0.18') + '" />' +
+                '<circle r="33" fill="none" stroke="' + (isCleared ? '#ffe08f' : '#f4c76b') + '" stroke-opacity="0.52" stroke-width="1.4" stroke-dasharray="4 3" />') +
+            '<g' + (isJustCleared ? ' id="g03-tm-just-body"' : '') + ' class="tm-cur-disk" filter="url(#tm2-softShadow)">' +
+              '<polygon points="0,-35 5,-28 14,-31 15,-23 24,-22 22,-14 31,-10 26,-3 32,4 25,9 28,17 20,19 20,27 11,26 8,33 0,29 -8,33 -11,26 -20,27 -20,19 -28,17 -25,9 -32,4 -26,-3 -31,-10 -22,-14 -24,-22 -15,-23 -14,-31 -5,-28" fill="#8b551c" stroke="#f5cf7b" stroke-width="1" opacity="0.88" />' +
+              '<circle r="28" fill="' + (isCurrent ? 'url(#tm2-nodeCurrentFill)' : (isCleared ? 'url(#tm2-nodeClearedFill)' : 'url(#tm2-nodeBossFill)')) + '" stroke="' + (isCurrent ? '#fff0be' : '#f6ce7a') + '" stroke-width="2.5" />' +
+              /* Top stone bevel highlight */
+              '<path d="M-19 -17 A26 26 0 0 1 19 -17" fill="none" stroke="#fff4d2" stroke-opacity="0.38" stroke-width="1.4" stroke-linecap="round" />' +
+              '<circle r="23" fill="none" stroke="#e45a3f" stroke-opacity="0.68" stroke-width="1.2" />' +
+              '<use href="#tm2-icon-boss" fill="' + (isCurrent ? '#2c1404' : '#f6c76d') + '" stroke="' + (isCurrent ? '#5c2408' : '#ff8b66') + '" transform="scale(1.12)" />' +
+            '</g>' +
+            (isCleared
+              ? '<g transform="translate(20, -20)">' +
+                  '<g' + (isJustCleared ? ' id="g03-tm-just-check" opacity="0"' : '') + '>' +
+                    '<circle r="8.5" fill="#d9942a" stroke="#fff0c2" stroke-width="1.3" />' +
+                    '<path' + (isJustCleared ? ' id="g03-tm-just-check-path"' : '') + ' d="M-3.6 0.2 L-1 2.9 L3.8 -2.5" fill="none" stroke="#221004" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />' +
+                  '</g>' +
+                '</g>'
+              : '') +
+            (isJustCleared ? '<circle id="g03-tm-just-ripple" r="28" fill="none" stroke="#ffe49e" stroke-width="3" opacity="0" />' : '') +
+            (isCurrent
+              ? '<g id="g03-tm-cur-flag"' + (isClimbTarget ? ' opacity="0"' : '') + '>' +
+                  '<g transform="translate(0, -35)">' +
+                    '<line x1="0" y1="6" x2="0" y2="-11" stroke="#fff0c2" stroke-width="2" stroke-linecap="round" />' +
+                    '<path d="M0 -11 L13 -7.5 L0 -3.5 Z" fill="#ff7338" stroke="#fff0c2" stroke-width="0.9" stroke-linejoin="round" />' +
+                  '</g>' +
+                  '<g transform="translate(36, -10)" filter="url(#tm2-softShadow)">' +
+                    '<polygon points="-5,9 2,5 2,13" fill="#e5871e" />' +
+                    '<rect x="0" y="-1" width="66" height="20" rx="10" fill="#261306" stroke="#ffd273" stroke-width="1.4" />' +
+                    '<circle cx="10" cy="9" r="3" fill="#ff9e36" />' +
+                    '<text x="38" y="13" text-anchor="middle" fill="#fff0c8" font-size="10.5" font-weight="800">你在这里</text>' +
+                  '</g>' +
+                '</g>'
+              : '') +
+            '<g transform="translate(0, 32)">' +
+              '<rect x="-52" y="0" width="104" height="20" rx="10" fill="#2b1109" stroke="#f5c667" stroke-width="1.3" />' +
+              '<text x="0" y="13.5" text-anchor="middle" fill="#ffe6ae" font-size="10.5" font-weight="800">' + esc(bossPlate) + '</text>' +
+            '</g>' +
+          '</g>';
+      } else if (kind === 'elite') {
+        var curEliteAttr = isCurrent
+          ? ' class="tm-cur-node" data-tm-start="' + L + '" role="button" tabindex="0" aria-label="挑战第' + L + '层"'
+          : '';
+        nodesHtml +=
+          '<g transform="translate(' + pt.x + ', ' + pt.y + ')"' + curEliteAttr + '>' +
+            (isCurrent
+              ? '<g id="g03-tm-cur-aura" class="tm-cur-ready"' + (isClimbTarget ? ' opacity="0"' : '') + '>' +
+                  '<circle class="tm-aura-pulse" r="35" fill="#f6b843" fill-opacity="0.22" />' +
+                  '<circle class="tm-aura-pulse" r="29" fill="none" stroke="#ffd980" stroke-width="2" stroke-opacity="0.9" filter="url(#tm2-goldGlow)" />' +
+                '</g>'
+              : '<circle r="26" fill="#e45a3f" fill-opacity="0.18" />') +
+            (isNextUp ? '<circle class="tm-next-pulse" r="26" fill="none" stroke="#f5c463" stroke-width="2" stroke-dasharray="5 3.5" />' : '') +
+            '<g' + (isJustCleared ? ' id="g03-tm-just-body"' : '') + ' class="tm-cur-disk" filter="url(#tm2-softShadow)">' +
+              '<circle r="' + (isCurrent ? 24 : 21) + '" fill="' + (isCurrent ? 'url(#tm2-nodeCurrentFill)' : (isCleared ? 'url(#tm2-nodeClearedFill)' : 'url(#tm2-nodeEliteFill)')) + '" stroke="' + (isCurrent ? '#fff0be' : '#ee6a4d') + '" stroke-width="2.3" filter="url(#tm2-coralGlow)" />' +
+              '<path d="M-14 -13 A19 19 0 0 1 14 -13" fill="none" stroke="#ffdfcc" stroke-opacity="0.34" stroke-width="1.3" stroke-linecap="round" />' +
+              '<circle r="' + (isCurrent ? 19 : 16.5) + '" fill="none" stroke="#ff9b82" stroke-opacity="0.4" stroke-width="1" />' +
+              '<use href="#tm2-icon-elite" fill="' + (isCurrent ? '#3b1506' : '#ff8462') + '" stroke="' + (isCurrent ? '#4d1906' : '#ff9c7a') + '" transform="scale(' + (isCurrent ? '1.06' : '0.98') + ')" />' +
+            '</g>' +
+            (isCleared
+              ? '<g transform="translate(15, -15)">' +
+                  '<g' + (isJustCleared ? ' id="g03-tm-just-check" opacity="0"' : '') + '>' +
+                    '<circle r="7.5" fill="#d9942a" stroke="#fff0c2" stroke-width="1.3" />' +
+                    '<path' + (isJustCleared ? ' id="g03-tm-just-check-path"' : '') + ' d="M-3.4 0.2 L-1 2.7 L3.6 -2.4" fill="none" stroke="#221004" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />' +
+                  '</g>' +
+                '</g>'
+              : '') +
+            (isJustCleared ? '<circle id="g03-tm-just-ripple" r="22" fill="none" stroke="#ffe49e" stroke-width="2.8" opacity="0" />' : '') +
+            '<rect x="-17" y="23" width="34" height="15" rx="7.5" fill="#1e0e08" fill-opacity="0.9" stroke="#e45a3f" stroke-opacity="0.72" stroke-width="1" />' +
+            '<text x="0" y="34" text-anchor="middle" fill="#ffb8a4" font-size="10.5" font-weight="700">' + L + '层</text>' +
+            (isCurrent
+              ? '<g id="g03-tm-cur-flag"' + (isClimbTarget ? ' opacity="0"' : '') + '>' +
+                  '<g transform="translate(0, -29)">' +
+                    '<line x1="0" y1="6" x2="0" y2="-11" stroke="#fff0c2" stroke-width="2" stroke-linecap="round" />' +
+                    '<path d="M0 -11 L13 -7.5 L0 -3.5 Z" fill="#ff7338" stroke="#fff0c2" stroke-width="0.9" stroke-linejoin="round" />' +
+                  '</g>' +
+                  '<g transform="translate(-96, -10)" filter="url(#tm2-softShadow)">' +
+                    '<polygon points="71,9 64,5 64,13" fill="#e5871e" />' +
+                    '<rect x="0" y="-1" width="66" height="20" rx="10" fill="#261306" stroke="#ffd273" stroke-width="1.4" />' +
+                    '<circle cx="10" cy="9" r="3" fill="#ff9e36" />' +
+                    '<text x="38" y="13" text-anchor="middle" fill="#fff0c8" font-size="10.5" font-weight="800">你在这里</text>' +
+                  '</g>' +
+                '</g>'
+              : '<g transform="translate(-67, -10)">' +
+                  '<rect x="0" y="0" width="40" height="19" rx="9.5" fill="#35130c" stroke="#eb674b" stroke-width="1.1" />' +
+                  '<text x="20" y="13" text-anchor="middle" fill="#ffc4b3" font-size="10.5" font-weight="800">精英</text>' +
+                '</g>') +
+            /* Nightwatch campfire marker */
+            '<g transform="translate(27, -13)">' +
+              '<line x1="-6" y1="13" x2="0" y2="13" stroke="#e59842" stroke-opacity="0.65" stroke-width="1.2" stroke-dasharray="2 2" />' +
+              '<rect x="0" y="0" width="76" height="26" rx="9" fill="#261408" fill-opacity="0.92" stroke="#e59842" stroke-opacity="0.78" stroke-width="1" />' +
+              '<circle cx="13" cy="13" r="8.5" fill="url(#tm2-nodeFireFill)" stroke="#f09c42" stroke-width="1" />' +
+              '<use href="#tm2-icon-campfire" fill="#ffb352" stroke="#d9873b" transform="translate(13, 13.5) scale(0.54)" />' +
+              '<text x="48" y="11.5" text-anchor="middle" fill="#ffd9a3" font-size="9.5" font-weight="800">守夜篝火</text>' +
+              '<text x="48" y="21.5" text-anchor="middle" fill="#cfb084" font-size="7.8" font-weight="600">结算休整</text>' +
+            '</g>' +
+          '</g>';
+      } else if (isCurrent) {
+        var ribbonG = isRight
+          ? '<g transform="translate(32, -9)" filter="url(#tm2-softShadow)">' +
+              '<polygon points="-5,9 2,5 2,13" fill="#e5871e" />' +
+              '<rect x="0" y="-1" width="66" height="20" rx="10" fill="#261306" stroke="#ffd273" stroke-width="1.4" />' +
+              '<circle cx="10" cy="9" r="3" fill="#ff9e36" />' +
+              '<text x="38" y="13" text-anchor="middle" fill="#fff0c8" font-size="10.5" font-weight="800">你在这里</text>' +
+            '</g>'
+          : '<g transform="translate(-98, -9)" filter="url(#tm2-softShadow)">' +
+              '<polygon points="71,9 64,5 64,13" fill="#e5871e" />' +
+              '<rect x="0" y="-1" width="66" height="20" rx="10" fill="#261306" stroke="#ffd273" stroke-width="1.4" />' +
+              '<circle cx="10" cy="9" r="3" fill="#ff9e36" />' +
+              '<text x="38" y="13" text-anchor="middle" fill="#fff0c8" font-size="10.5" font-weight="800">你在这里</text>' +
+            '</g>';
+
+        nodesHtml +=
+          '<g transform="translate(' + pt.x + ', ' + pt.y + ')" class="tm-cur-node" data-tm-start="' + L + '" role="button" tabindex="0" aria-label="挑战第' + L + '层">' +
+            '<g id="g03-tm-cur-aura" class="tm-cur-ready"' + (isClimbTarget ? ' opacity="0"' : '') + '>' +
+              '<circle class="tm-aura-pulse" r="35" fill="#f6b843" fill-opacity="0.22" />' +
+              '<circle class="tm-aura-pulse" r="29" fill="none" stroke="#ffd980" stroke-width="2" stroke-opacity="0.88" filter="url(#tm2-goldGlow)" />' +
+            '</g>' +
+            '<g' + (isJustCleared ? ' id="g03-tm-just-body"' : '') + ' class="tm-cur-disk" filter="url(#tm2-softShadow)">' +
+              '<circle r="24" fill="url(#tm2-nodeCurrentFill)" stroke="#fff0be" stroke-width="2.6" />' +
+              '<path d="M-16 -15 A22 22 0 0 1 16 -15" fill="none" stroke="#fff8de" stroke-opacity="0.52" stroke-width="1.5" stroke-linecap="round" />' +
+              '<circle r="19" fill="none" stroke="#fff6d6" stroke-opacity="0.55" stroke-width="1.1" />' +
+              '<use href="#tm2-icon-paw" fill="#2c1404" transform="scale(1.12)" />' +
+            '</g>' +
+            '<g id="g03-tm-cur-flag"' + (isClimbTarget ? ' opacity="0"' : '') + '>' +
+              '<g transform="translate(0, -29)">' +
+                '<line x1="0" y1="6" x2="0" y2="-11" stroke="#fff0c2" stroke-width="2" stroke-linecap="round" />' +
+                '<path d="M0 -11 L13 -7.5 L0 -3.5 Z" fill="#ff7338" stroke="#fff0c2" stroke-width="0.9" stroke-linejoin="round" />' +
+              '</g>' +
+              ribbonG +
+            '</g>' +
+            '<rect x="-18" y="25" width="36" height="16" rx="8" fill="#2d1707" stroke="#ffd67d" stroke-width="1.2" />' +
+            '<text x="0" y="36.5" text-anchor="middle" fill="#fff2cf" font-size="11" font-weight="800">' + L + '层</text>' +
+          '</g>';
+      } else if (isCleared) {
+        nodesHtml +=
+          '<g transform="translate(' + pt.x + ', ' + pt.y + ')" filter="url(#tm2-softShadow)">' +
+            '<circle r="22" fill="#f2bd57" fill-opacity="0.18" />' +
+            '<g' + (isJustCleared ? ' id="g03-tm-just-body"' : '') + '>' +
+              '<circle r="19" fill="url(#tm2-nodeClearedFill)" stroke="#f3ca74" stroke-width="2.2" />' +
+              '<path d="M-12 -12 A17 17 0 0 1 12 -12" fill="none" stroke="#fff0c8" stroke-opacity="0.4" stroke-width="1.2" stroke-linecap="round" />' +
+              '<circle r="14.5" fill="none" stroke="#f7df9d" stroke-opacity="0.35" stroke-width="1" />' +
+              '<use href="#tm2-icon-paw" fill="#fae2aa" transform="scale(0.95)" />' +
+            '</g>' +
+            '<g transform="translate(13, -13)">' +
+              '<g' + (isJustCleared ? ' id="g03-tm-just-check" opacity="0"' : '') + '>' +
+                '<circle r="7.5" fill="#d9942a" stroke="#fff0c2" stroke-width="1.3" />' +
+                '<path' + (isJustCleared ? ' id="g03-tm-just-check-path"' : '') + ' d="M-3.4 0.2 L-1 2.7 L3.6 -2.4" fill="none" stroke="#221004" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />' +
+              '</g>' +
+            '</g>' +
+            (isJustCleared ? '<circle id="g03-tm-just-ripple" r="20" fill="none" stroke="#ffe49e" stroke-width="2.6" opacity="0" />' : '') +
+            '<rect x="-16" y="21" width="32" height="15" rx="7.5" fill="#1c1007" fill-opacity="0.86" stroke="#c9973f" stroke-opacity="0.55" stroke-width="0.9" />' +
+            '<text x="0" y="32" text-anchor="middle" fill="#f3d691" font-size="10.5" font-weight="700">' + L + '层</text>' +
+          '</g>';
+      } else if (isNextUp) {
+        nodesHtml +=
+          '<g transform="translate(' + pt.x + ', ' + pt.y + ')" filter="url(#tm2-softShadow)">' +
+            '<circle class="tm-next-pulse" r="24" fill="none" stroke="#f5c463" stroke-width="2" stroke-dasharray="5 3.5" />' +
+            '<circle r="19" fill="url(#tm2-nodeLockedFill)" stroke="#e5b354" stroke-width="2" />' +
+            '<path d="M-12 -12 A17 17 0 0 1 12 -12" fill="none" stroke="#f5d592" stroke-opacity="0.3" stroke-width="1.1" stroke-linecap="round" />' +
+            '<circle r="14.5" fill="none" stroke="#c9973f" stroke-opacity="0.35" stroke-width="1" />' +
+            '<use href="#tm2-icon-paw" fill="#e5c78a" transform="scale(0.95)" />' +
+            '<rect x="-16" y="21" width="32" height="15" rx="7.5" fill="#1c1007" fill-opacity="0.86" stroke="#c9973f" stroke-opacity="0.52" stroke-width="0.9" />' +
+            '<text x="0" y="32" text-anchor="middle" fill="#f0d9a6" font-size="10.5" font-weight="700">' + L + '层</text>' +
+          '</g>';
+      } else {
+        nodesHtml +=
+          '<g transform="translate(' + pt.x + ', ' + pt.y + ')" filter="url(#tm2-softShadow)">' +
+            '<circle r="18" fill="url(#tm2-nodeLockedFill)" stroke="#8b6534" stroke-width="1.8" />' +
+            '<path d="M-11 -11 A16 16 0 0 1 11 -11" fill="none" stroke="#e0bc80" stroke-opacity="0.22" stroke-width="1" stroke-linecap="round" />' +
+            '<circle r="13.8" fill="none" stroke="#c9973f" stroke-opacity="0.22" stroke-width="0.9" />' +
+            '<use href="#tm2-icon-paw" fill="#a88b63" transform="scale(0.88)" />' +
+            '<rect x="-15" y="20" width="30" height="14" rx="7" fill="#1a0f06" fill-opacity="0.82" stroke="#7c5a2d" stroke-opacity="0.5" stroke-width="0.8" />' +
+            '<text x="0" y="30.5" text-anchor="middle" fill="#c9b089" font-size="10" font-weight="700">' + L + '层</text>' +
+          '</g>';
+      }
+    }
+
+    /* Climber token for climb animation */
+    var climberHtml = '';
+    if (animCfg) {
+      var fromPt = coords[animCfg.fromFloor - win.startF];
+      if (fromPt) {
+        climberHtml =
+          '<g id="g03-tm-climber" transform="translate(' + fromPt.x + ', ' + fromPt.y + ')" filter="url(#tm2-goldGlow)">' +
+            '<circle r="13" fill="#ffdf8e" fill-opacity="0.34" />' +
+            '<circle r="7.5" fill="#fff1c4" stroke="#e58319" stroke-width="2" />' +
+            '<g transform="translate(0, -10)">' +
+              '<line x1="0" y1="6" x2="0" y2="-10" stroke="#fff4d2" stroke-width="2" stroke-linecap="round" />' +
+              '<path d="M0 -10 L11 -6.8 L0 -3.2 Z" fill="#ff7338" stroke="#fff0c2" stroke-width="0.8" stroke-linejoin="round" />' +
+            '</g>' +
+          '</g>';
+      }
+    }
+
+    return (
+      '<svg class="tm-tower-svg" viewBox="0 0 420 620" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs>' +
+          '<pattern id="tm2-brickPattern" width="32" height="16" patternUnits="userSpaceOnUse">' +
+            '<rect width="32" height="16" fill="none" />' +
+            '<path d="M0 8 H32 M0 16 H32 M16 0 V8 M0 8 V16 M32 8 V16" stroke="#160c05" stroke-width="1.1" stroke-opacity="0.52" />' +
+            '<path d="M1 1 H14 M17 9 H30" stroke="#a67440" stroke-width="0.6" stroke-opacity="0.18" />' +
+          '</pattern>' +
+          '<linearGradient id="tm2-towerBodyGrad" x1="0" y1="0" x2="1" y2="0">' +
+            '<stop offset="0%" stop-color="#211309" /><stop offset="16%" stop-color="#3a2313" />' +
+            '<stop offset="50%" stop-color="#482c18" /><stop offset="84%" stop-color="#351f10" />' +
+            '<stop offset="100%" stop-color="#1b0f07" />' +
+          '</linearGradient>' +
+          '<linearGradient id="tm2-towerRimGrad" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#f4d284" stop-opacity="0.58" />' +
+            '<stop offset="45%" stop-color="#c9973f" stop-opacity="0.32" />' +
+            '<stop offset="100%" stop-color="#8b5a22" stop-opacity="0.22" />' +
+          '</linearGradient>' +
+          '<radialGradient id="tm2-moonDisc" cx="50%" cy="46%" r="50%">' +
+            '<stop offset="0%" stop-color="#fff4d2" stop-opacity="0.95" />' +
+            '<stop offset="55%" stop-color="#e5b363" stop-opacity="0.72" />' +
+            '<stop offset="100%" stop-color="#9e6223" stop-opacity="0" />' +
+          '</radialGradient>' +
+          '<radialGradient id="tm2-winGlow" cx="50%" cy="55%" r="58%">' +
+            '<stop offset="0%" stop-color="#ffd98a" /><stop offset="60%" stop-color="#d88228" /><stop offset="100%" stop-color="#5c2d0d" />' +
+          '</radialGradient>' +
+          '<linearGradient id="tm2-bannerCloth" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#9e3521" /><stop offset="65%" stop-color="#6d2113" /><stop offset="100%" stop-color="#421209" />' +
+          '</linearGradient>' +
+          '<radialGradient id="tm2-nodeLockedFill" cx="38%" cy="32%" r="65%">' +
+            '<stop offset="0%" stop-color="#47301d" /><stop offset="65%" stop-color="#2a190d" /><stop offset="100%" stop-color="#180e06" />' +
+          '</radialGradient>' +
+          '<radialGradient id="tm2-nodeClearedFill" cx="36%" cy="30%" r="68%">' +
+            '<stop offset="0%" stop-color="#9b6d29" /><stop offset="58%" stop-color="#5d3c15" /><stop offset="100%" stop-color="#311d09" />' +
+          '</radialGradient>' +
+          '<radialGradient id="tm2-nodeCurrentFill" cx="35%" cy="28%" r="70%">' +
+            '<stop offset="0%" stop-color="#ffdf8e" /><stop offset="45%" stop-color="#d88c27" /><stop offset="100%" stop-color="#7c420e" />' +
+          '</radialGradient>' +
+          '<radialGradient id="tm2-nodeEliteFill" cx="38%" cy="32%" r="68%">' +
+            '<stop offset="0%" stop-color="#5c2519" /><stop offset="65%" stop-color="#33140e" /><stop offset="100%" stop-color="#1b0906" />' +
+          '</radialGradient>' +
+          '<radialGradient id="tm2-nodeFireFill" cx="40%" cy="35%" r="68%">' +
+            '<stop offset="0%" stop-color="#663714" /><stop offset="65%" stop-color="#381d0b" /><stop offset="100%" stop-color="#1c0d05" />' +
+          '</radialGradient>' +
+          '<radialGradient id="tm2-nodeBossFill" cx="38%" cy="30%" r="70%">' +
+            '<stop offset="0%" stop-color="#6b2b1a" /><stop offset="55%" stop-color="#3a160c" /><stop offset="100%" stop-color="#1c0905" />' +
+          '</radialGradient>' +
+          '<filter id="tm2-goldGlow" x="-45%" y="-45%" width="190%" height="190%">' +
+            '<feGaussianBlur stdDeviation="4.5" result="blur" />' +
+            '<feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>' +
+          '</filter>' +
+          '<filter id="tm2-softShadow" x="-30%" y="-30%" width="160%" height="170%">' +
+            '<feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#090401" flood-opacity="0.78" />' +
+          '</filter>' +
+          '<filter id="tm2-coralGlow" x="-40%" y="-40%" width="180%" height="180%">' +
+            '<feGaussianBlur stdDeviation="3.2" result="blur" />' +
+            '<feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>' +
+          '</filter>' +
+          /* Reusable SVG icons */
+          '<g id="tm2-icon-paw">' +
+            '<path d="M-6.2 4.5 C-7.5 1.2 -4.8 -2.2 0 -2.2 C4.8 -2.2 7.5 1.2 6.2 4.5 C5.1 7.0 2.5 6.4 0 5.6 C-2.5 6.4 -5.1 7.0 -6.2 4.5 Z" />' +
+            '<ellipse cx="-7.2" cy="-2.8" rx="2.1" ry="3.2" transform="rotate(-24 -7.2 -2.8)" />' +
+            '<ellipse cx="-2.6" cy="-6.2" rx="2.2" ry="3.5" transform="rotate(-8 -2.6 -6.2)" />' +
+            '<ellipse cx="2.6" cy="-6.2" rx="2.2" ry="3.5" transform="rotate(8 2.6 -6.2)" />' +
+            '<ellipse cx="7.2" cy="-2.8" rx="2.1" ry="3.2" transform="rotate(24 7.2 -2.8)" />' +
+          '</g>' +
+          '<g id="tm2-icon-elite">' +
+            '<path d="M0 -10.5 C3.5 -6.5 6.5 -3.5 6.5 1.5 C6.5 5.8 3.6 8.8 0 8.8 C-3.6 8.8 -6.5 5.8 -6.5 1.5 C-6.5 -2.2 -4.2 -5.0 -2.2 -7.2 C-2.4 -4.8 -1.2 -3.4 0 -4.8 C0.2 -7.0 0.8 -8.8 0 -10.5 Z" fill-opacity="0.28" />' +
+            '<path d="M-8.5 -6.5 Q-2.5 -1.5 1.5 7.5" stroke-width="2.5" stroke-linecap="round" fill="none" />' +
+            '<path d="M-3.5 -8.5 Q2.0 -1.5 6.0 6.5" stroke-width="2.7" stroke-linecap="round" fill="none" />' +
+            '<path d="M2.5 -8.0 Q6.8 -2.5 9.2 3.8" stroke-width="2.2" stroke-linecap="round" fill="none" />' +
+          '</g>' +
+          '<g id="tm2-icon-campfire">' +
+            '<path d="M0 -9.5 C3.4 -5.8 5.6 -2.6 5.2 1.2 C4.8 4.2 2.6 5.6 0 5.6 C-2.6 5.6 -4.8 4.2 -5.2 1.2 C-5.6 -1.8 -3.8 -4.4 -1.8 -6.2 C-2.1 -4.0 -1.0 -2.8 0 -4.2 C0.6 -6.2 0.8 -7.8 0 -9.5 Z" />' +
+            '<path d="M-8.2 7.8 L8.2 4.4 M-8.2 4.4 L8.2 7.8" stroke-width="2.2" stroke-linecap="round" />' +
+          '</g>' +
+          '<g id="tm2-icon-boss">' +
+            '<path d="M-14 -4 L-11 -12.5 L-5.5 -6.5 L0 -14.5 L5.5 -6.5 L11 -12.5 L14 -4 L11 4.5 C8.5 8.5 4.2 11.5 0 12.5 C-4.2 11.5 -8.5 8.5 -11 4.5 Z" stroke-width="1.5" stroke-linejoin="round" />' +
+            '<polygon points="-7.2,-1.2 -2.4,0.8 -5.8,2.6" fill="#1a0905" />' +
+            '<polygon points="7.2,-1.2 2.4,0.8 5.8,2.6" fill="#1a0905" />' +
+            '<polygon points="0,-8.5 2.4,-5 0,-1.8 -2.4,-5" fill="#fff0c2" />' +
+            '<path d="M-4.5 6.2 L-2.5 9.2 L0 6.8 L2.5 9.2 L4.5 6.2" fill="none" stroke="#1a0905" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />' +
+          '</g>' +
+        '</defs>' +
+        /* Top tidal-eye halo & drifting endless mist */
+        '<g aria-hidden="true">' +
+          '<circle class="tm-eye-breath" cx="210" cy="58" r="70" fill="url(#tm2-moonDisc)" />' +
+          '<circle class="tm-eye-spin" cx="210" cy="58" r="46" fill="none" stroke="#f4d284" stroke-opacity="0.34" stroke-width="1.1" stroke-dasharray="6 5" />' +
+          '<circle class="tm-eye-breath" cx="210" cy="58" r="58" fill="none" stroke="#c9973f" stroke-opacity="0.24" stroke-width="1" />' +
+          '<circle cx="210" cy="58" r="24" fill="#f7dca0" fill-opacity="0.24" />' +
+          '<g class="tm-mist-l">' +
+            '<ellipse cx="116" cy="46" rx="70" ry="15" fill="#4a2e17" />' +
+            '<ellipse cx="88" cy="74" rx="50" ry="11" fill="#331e0f" />' +
+          '</g>' +
+          '<g class="tm-mist-r">' +
+            '<ellipse cx="308" cy="50" rx="74" ry="17" fill="#432914" />' +
+            '<ellipse cx="210" cy="28" rx="98" ry="13" fill="#3a2311" />' +
+            '<ellipse cx="332" cy="78" rx="52" ry="12" fill="#331e0f" />' +
+          '</g>' +
+        '</g>' +
+        /* Stone Tower Architecture */
+        '<g aria-hidden="true">' +
+          '<path d="M164 42 L172 6 L248 6 L256 42 Z" fill="#2a180c" opacity="0.44" />' +
+          '<path d="M164 42 L172 6 M256 42 L248 6" stroke="#c9973f" stroke-opacity="0.18" stroke-width="1" />' +
+          '<polygon points="130,78 290,78 346,608 74,608" fill="#0d0602" opacity="0.55" />' +
+          '<polygon points="136,80 284,80 334,598 86,598" fill="url(#tm2-towerBodyGrad)" />' +
+          '<polygon points="136,80 284,80 334,598 86,598" fill="url(#tm2-brickPattern)" />' +
+          '<path d="M136 80 L86 598 M284 80 L334 598" stroke="url(#tm2-towerRimGrad)" stroke-width="2.2" />' +
+          '<path d="M130 98 H290" stroke="#7a5126" stroke-width="4" stroke-linecap="round" opacity="0.72" />' +
+          '<path d="M130 96 H290" stroke="#d9a857" stroke-width="1" opacity="0.45" />' +
+          '<path d="M118 274 H302" stroke="#67421e" stroke-width="3.5" opacity="0.65" />' +
+          '<path d="M118 272 H302" stroke="#c9973f" stroke-width="0.9" opacity="0.34" />' +
+          '<path d="M102 436 H318" stroke="#67421e" stroke-width="3.5" opacity="0.65" />' +
+          '<path d="M102 434 H318" stroke="#c9973f" stroke-width="0.9" opacity="0.34" />' +
+          '<path d="M126 88 L126 64 L144 64 L144 76 L160 76 L160 62 L180 62 L180 76 L240 76 L240 62 L260 62 L260 76 L276 76 L276 64 L294 64 L294 88 Z" fill="#3c2413" stroke="#b9863a" stroke-width="1.2" stroke-opacity="0.62" />' +
+          /* Flickering arched windows */
+          '<g>' +
+            '<path class="tm-win-glow" d="M262 146 A6 7 0 0 1 274 146 V160 H262 Z" fill="url(#tm2-winGlow)" stroke="#8b5c27" stroke-width="1" />' +
+            '<path class="tm-win-glow w2" d="M144 202 A6 7 0 0 1 156 202 V216 H144 Z" fill="url(#tm2-winGlow)" stroke="#8b5c27" stroke-width="1" />' +
+            '<path class="tm-win-glow w3" d="M280 330 A6.5 8 0 0 1 293 330 V346 H280 Z" fill="url(#tm2-winGlow)" stroke="#8b5c27" stroke-width="1" />' +
+            '<path class="tm-win-glow" d="M126 392 A6.5 8 0 0 1 139 392 V408 H126 Z" fill="url(#tm2-winGlow)" stroke="#8b5c27" stroke-width="1" />' +
+            '<path class="tm-win-glow w2" d="M112 512 A6.5 8 0 0 1 125 512 V528 H112 Z" fill="url(#tm2-winGlow)" stroke="#8b5c27" stroke-width="1" />' +
+            '<path class="tm-win-glow w3" d="M296 544 A6.5 8 0 0 1 309 544 V560 H296 Z" fill="url(#tm2-winGlow)" stroke="#8b5c27" stroke-width="1" />' +
+          '</g>' +
+          /* Hanging swaying banners */
+          '<g class="tm-banner-sway">' +
+            '<line x1="122" y1="184" x2="100" y2="184" stroke="#c9973f" stroke-width="2" stroke-linecap="round" />' +
+            '<path d="M103 184 H119 V226 L111 217 L103 226 Z" fill="url(#tm2-bannerCloth)" stroke="#d9a54c" stroke-width="1" />' +
+            '<path d="M111 192 L114 200 L111 206 L108 200 Z" fill="#f4d284" opacity="0.82" />' +
+          '</g>' +
+          '<g class="tm-banner-sway alt">' +
+            '<line x1="292" y1="114" x2="314" y2="114" stroke="#c9973f" stroke-width="2" stroke-linecap="round" />' +
+            '<path d="M295 114 H311 V158 L303 148 L295 158 Z" fill="url(#tm2-bannerCloth)" stroke="#d9a54c" stroke-width="1" />' +
+            '<path d="M303 122 L306 130 L303 136 L300 130 Z" fill="#f4d284" opacity="0.82" />' +
+          '</g>' +
+          '<g class="tm-banner-sway alt">' +
+            '<line x1="100" y1="452" x2="80" y2="452" stroke="#c9973f" stroke-width="2" stroke-linecap="round" />' +
+            '<path d="M83 452 H97 V490 L90 482 L83 490 Z" fill="url(#tm2-bannerCloth)" stroke="#c9973f" stroke-width="0.9" />' +
+          '</g>' +
+          '<g class="tm-banner-sway">' +
+            '<line x1="308" y1="298" x2="328" y2="298" stroke="#c9973f" stroke-width="2" stroke-linecap="round" />' +
+            '<path d="M311 298 H325 V336 L318 328 L311 336 Z" fill="url(#tm2-bannerCloth)" stroke="#c9973f" stroke-width="0.9" />' +
+          '</g>' +
+          /* Stepped stone foundation */
+          '<g>' +
+            '<polygon points="78,588 342,588 354,603 66,603" fill="#3a2312" stroke="#9d6d31" stroke-opacity="0.45" stroke-width="1" />' +
+            '<polygon points="62,603 358,603 372,618 48,618" fill="#28170b" stroke="#855a26" stroke-opacity="0.38" stroke-width="1" />' +
+            '<path d="M168 588 H252 M162 595 H258 M156 603 H264 M150 611 H270" stroke="#c9973f" stroke-opacity="0.32" stroke-width="1.5" />' +
+          '</g>' +
+        '</g>' +
+        '<g aria-hidden="true">' + pathsHtml + '</g>' +
+        '<g>' + nodesHtml + '</g>' +
+        climberHtml +
+      '</svg>'
+    );
+  }
+
+  function startClimbAnimation(page) {
+    var seg = page.querySelector('#g03-tm-climb-seg');
+    var glow = page.querySelector('#g03-tm-climb-glow');
+    var shimmer = page.querySelector('#g03-tm-climb-shimmer');
+    var climber = page.querySelector('#g03-tm-climber');
+    var towerCam = page.querySelector('#g03-tm-tower-cam');
+    var bgCam = page.querySelector('#g03-tm-bg-cam');
+    var justBody = page.querySelector('#g03-tm-just-body');
+    var justCheck = page.querySelector('#g03-tm-just-check');
+    var justCheckPath = page.querySelector('#g03-tm-just-check-path');
+    var justRipple = page.querySelector('#g03-tm-just-ripple');
+    var curAura = page.querySelector('#g03-tm-cur-aura');
+    var curFlag = page.querySelector('#g03-tm-cur-flag');
+
+    if (!seg || !climber || typeof seg.getTotalLength !== 'function') return;
+
+    var totalLen = safe(function () { return seg.getTotalLength(); }, 100);
+    if (!totalLen || totalLen < 1) totalLen = 100;
+
+    /* Initial hidden state for growing gold path & camera parallax offset */
+    seg.style.strokeDasharray = String(totalLen);
+    seg.style.strokeDashoffset = String(totalLen);
+    if (glow) {
+      glow.style.strokeDasharray = String(totalLen);
+      glow.style.strokeDashoffset = String(totalLen);
+    }
+    if (towerCam) {
+      towerCam.classList.remove('tm-cam-shift');
+      towerCam.style.transform = 'translate3d(0, -28px, 0)';
+    }
+    if (bgCam) {
+      bgCam.classList.remove('tm-cam-shift');
+      bgCam.style.transform = 'translate3d(0, -10px, 0)';
+    }
+
+    /* Trigger cleared node celebration immediately */
+    if (justBody) justBody.classList.add('tm-node-pop');
+    if (justRipple) {
+      justRipple.setAttribute('opacity', '1');
+      justRipple.classList.add('tm-ripple-burst');
+    }
+    if (justCheck) {
+      justCheck.setAttribute('opacity', '1');
+      justCheck.classList.add('tm-check-pop');
+    }
+    if (justCheckPath) justCheckPath.classList.add('tm-check-draw');
+
+    var finished = false;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      climbAnim = null;
+      if (seg) {
+        seg.style.strokeDasharray = '';
+        seg.style.strokeDashoffset = '';
+      }
+      if (glow) {
+        glow.style.strokeDasharray = '';
+        glow.style.strokeDashoffset = '';
+      }
+      if (shimmer) shimmer.setAttribute('opacity', '1');
+      if (towerCam) {
+        towerCam.classList.remove('tm-cam-shift');
+        towerCam.style.transform = 'translate3d(0, 0, 0)';
+      }
+      if (bgCam) {
+        bgCam.classList.remove('tm-cam-shift');
+        bgCam.style.transform = 'translate3d(0, 0, 0)';
+      }
+      if (climber && climber.parentNode) climber.parentNode.removeChild(climber);
+      if (justCheck) justCheck.setAttribute('opacity', '1');
+      if (justCheckPath) {
+        justCheckPath.style.strokeDashoffset = '0';
+      }
+      if (curAura) curAura.setAttribute('opacity', '1');
+      if (curFlag) {
+        curFlag.setAttribute('opacity', '1');
+        curFlag.classList.add('tm-flag-drop');
+      }
+    }
+
+    var state = { rafId: 0, timerId: 0, finish: finish };
+    climbAnim = state;
+
+    var startDelay = 120;
+    var duration = 960;
+    var t0 = 0;
+
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    /* Kick off smooth GPU camera parallax shift */
+    state.rafId = requestAnimationFrame(function () {
+      if (finished) return;
+      if (towerCam) {
+        towerCam.classList.add('tm-cam-shift');
+        towerCam.style.transform = 'translate3d(0, 0, 0)';
+      }
+      if (bgCam) {
+        bgCam.classList.add('tm-cam-shift');
+        bgCam.style.transform = 'translate3d(0, 0, 0)';
+      }
+      t0 = performance.now() + startDelay;
+
+      function step(now) {
+        if (finished) return;
+        if (now < t0) {
+          state.rafId = requestAnimationFrame(step);
+          return;
+        }
+        var raw = clamp((now - t0) / duration, 0, 1);
+        var p = easeInOutCubic(raw);
+        var pt = safe(function () { return seg.getPointAtLength(p * totalLen); }, null);
+        if (pt && climber) {
+          var bob = -Math.abs(Math.sin(raw * Math.PI * 4)) * 7;
+          climber.setAttribute('transform', 'translate(' + pt.x.toFixed(1) + ', ' + (pt.y + bob).toFixed(1) + ')');
+        }
+        var rem = String((1 - p) * totalLen);
+        seg.style.strokeDashoffset = rem;
+        if (glow) glow.style.strokeDashoffset = rem;
+
+        if (raw < 1) {
+          state.rafId = requestAnimationFrame(step);
+        } else {
+          finish();
+        }
+      }
+      state.rafId = requestAnimationFrame(step);
+    });
+  }
+
+  function renderMap(forceRender, animCfg) {
+    if (climbAnim && !forceRender) return;
     var page = ensurePage();
     var ts = getTowerState();
     var nextF = ts.nextFloor;
@@ -52631,122 +53515,142 @@ function tickMechanics(dt, t) {
     var gems = getGems();
 
     var renderKey = [nextF, highest, run.active ? 1 : 0, Math.round(run.hpFrac * 100), run.shield, gems].join('|');
-    if (!forceScroll && renderKey === lastRenderKey && page.childElementCount > 0) return;
+    if (!forceRender && renderKey === lastRenderKey && page.childElementCount > 0) return;
     lastRenderKey = renderKey;
 
-    var startF = Math.max(1, nextF - 6);
-    var endF = startF + 12;
-
-    var nodesHtml = '';
-    for (var L = endF; L >= startF; L--) {
-      var kind = floorKind(L);
-      var isCleared = L <= highest;
-      var isCurrent = L === nextF;
-      var isLocked = L > nextF;
-
-      var iconChar = kind === 'boss' ? '王' : (kind === 'elite' ? '精' : '爪');
-      var kindLabel = kind === 'boss' ? 'Boss层' : (kind === 'elite' ? '精英潮' : '普通层');
-      var kindTagCls = kind === 'boss' ? 'tm-tag-boss' : (kind === 'elite' ? 'tm-tag-elite' : 'tm-tag-normal');
-
-      var badgeCls = 'tm-badge';
-      if (kind === 'boss') badgeCls += ' tm-badge-boss';
-      if (kind === 'elite') badgeCls += ' tm-badge-elite';
-      if (isCurrent) badgeCls += ' tm-badge-current';
-      else if (isCleared) badgeCls += ' tm-badge-cleared';
-      else badgeCls += ' tm-badge-locked';
-
-      var rowCls = 'tm-row' + (isCurrent ? ' tm-row-current' : (isLocked ? ' tm-row-locked' : ' tm-row-cleared'));
-
-      var leftTag = '';
-      if (isCurrent) {
-        leftTag = '<span class="tm-tag tm-tag-here">你在这里</span>';
-      } else if (isCleared) {
-        leftTag = '<span class="tm-tag tm-tag-cleared">已过</span>';
-      } else {
-        leftTag = '<span class="tm-tag tm-tag-locked">未解锁</span>';
-      }
-
-      var rightHtml = '';
-      if (isCurrent) {
-        rightHtml += '<span class="tm-tag tm-tag-here">下一层</span>';
-        rightHtml += '<span class="tm-tag ' + kindTagCls + '">' + esc(kindLabel) + '</span>';
-      } else {
-        rightHtml += '<span class="tm-tag ' + kindTagCls + '">' + esc(kindLabel) + '</span>';
-        if (isCleared && L % 5 === 0) {
-          rightHtml += '<span class="tm-campfire"><span class="tm-fire-icon">火</span><span>守夜篝火</span></span>';
-        }
-      }
-
-      var badgeAttr = isCurrent
-        ? ' data-tm-start="' + L + '" role="button" tabindex="0" aria-label="挑战第' + L + '层"'
-        : '';
-
-      nodesHtml +=
-        '<div class="' + rowCls + '" data-tm-floor="' + L + '">' +
-          '<div class="tm-left">' +
-            '<div class="tm-floor-num">第' + L + '层</div>' +
-            leftTag +
-          '</div>' +
-          '<div class="' + badgeCls + '"' + badgeAttr + '>' +
-            '<span>' + iconChar + '</span>' +
-            (isCleared ? '<span class="tm-check" aria-hidden="true">✓</span>' : '') +
-          '</div>' +
-          '<div class="tm-right">' + rightHtml + '</div>' +
-        '</div>';
-    }
+    cancelClimbAnim(false);
 
     var sc = calcScale(nextF);
     var nextKind = floorKind(nextF);
     var nextKindText = nextKind === 'boss' ? 'Boss层' : (nextKind === 'elite' ? '精英潮' : '普通层');
+    var nextTypeCls = nextKind === 'boss' ? 'tm-type-boss' : (nextKind === 'elite' ? 'tm-type-elite' : '');
+    var nextIconId = nextKind === 'boss' ? '#tm2-icon-boss' : (nextKind === 'elite' ? '#tm2-icon-elite' : '#tm2-icon-paw');
     var ruleName = ruleNameForFloor(nextF, highest);
     var bossInfo = bossForFloor(nextF);
 
-    var hintText = '';
+    var hpPct = run.active ? Math.round(run.hpFrac * 100) : 100;
+    var recordText = highest > 0 ? ('第' + highest + '层') : '尚未通关';
+
+    var extraChipHtml = '';
     if (bossInfo) {
-      hintText = 'Boss提示：本层将遭遇「' + bossInfo.name + '」（生命×' + bossInfo.mul.toFixed(2) + '），留好技能与血量！';
+      extraChipHtml =
+        '<div class="tm-info-chip tm-chip-boss">' +
+          '<svg width="13" height="13" viewBox="-15 -15 30 30" fill="#f6c76d" stroke="#ff8b66" aria-hidden="true"><use href="#tm2-icon-boss" /></svg>' +
+          '<span class="tm-chip-label">首领</span>' +
+          '<span class="tm-chip-val">' + esc(bossInfo.name) + ' · 生命×' + bossInfo.mul.toFixed(2) + '</span>' +
+        '</div>';
     } else if (nextKind === 'elite') {
-      hintText = '精英提示：本层为精英潮，精英怪更密，通关可激活守夜篝火休整。';
-    } else {
-      var toElite = 5 - (nextF % 5);
-      hintText = '普通兽潮：稳步清怪守满3分钟，再过 ' + toElite + ' 层进入精英/Boss层。';
+      extraChipHtml =
+        '<div class="tm-info-chip">' +
+          '<svg width="13" height="13" viewBox="-10 -10 20 20" fill="#ffb352" stroke="#d9873b" aria-hidden="true"><use href="#tm2-icon-campfire" /></svg>' +
+          '<span class="tm-chip-val">通关激活守夜篝火休整</span>' +
+        '</div>';
     }
 
-    var hpText = run.active
-      ? ('本轮远征血量：' + Math.round(run.hpFrac * 100) + '%' + (run.shield > 0 ? (' · 护盾 ' + run.shield) : ''))
-      : '本轮远征血量：100%（满血出发）';
+    var shieldHtml = run.active && run.shield > 0
+      ? '<span class="tm-shield-tag">护盾 +' + run.shield + '</span>'
+      : '';
 
     page.innerHTML =
-      '<div class="tm-header">' +
-        '<div class="tm-header-meta">最高第' + highest + '层</div>' +
-        '<div class="tm-title-wrap">' +
-          '<div class="tm-title">潮汐塔</div>' +
-          '<div class="tm-subtitle">当前第' + nextF + '层 · 共显' + startF + '~' + endF + '层</div>' +
-        '</div>' +
-        '<button type="button" class="tm-close-btn" id="g03-tm-close">关闭</button>' +
-      '</div>' +
-      '<div class="tm-scroll" id="g03-tm-scroll">' +
-        '<div class="tm-tower-frame">' +
-          '<div class="tm-pillar tm-pillar-l" aria-hidden="true"></div>' +
-          '<div class="tm-pillar tm-pillar-r" aria-hidden="true"></div>' +
-          '<div class="tm-tide-eye">潮眼</div>' +
-          '<div class="tm-nodes">' + nodesHtml + '</div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="tm-preview">' +
-        '<div class="tm-preview-inner">' +
-          '<div class="tm-prev-top">' +
-            '<div class="tm-prev-floor">下一层：第' + nextF + '层 · ' + esc(nextKindText) + '</div>' +
-            '<div class="tm-prev-rule">规则：' + esc(ruleName) + '</div>' +
+      '<main class="tm-stage" id="g03-tm-stage" aria-label="潮汐塔爬塔地图">' +
+        '<div class="tm-backdrop" id="g03-tm-bg-cam" aria-hidden="true">' + buildBackdropSvg() + '</div>' +
+        '<header class="tm-top-bar">' +
+          '<div class="tm-record-pill" aria-label="最高层纪录">' +
+            '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+              '<path d="M3 13V3.2M3 3.5L12.5 5.8L9.8 8.2L12.5 10.6L3 10.2" stroke="#f4d284" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="rgba(201,151,63,0.32)"/>' +
+            '</svg>' +
+            '<span>最高 <span class="tm-num">' + esc(recordText) + '</span></span>' +
           '</div>' +
-          '<div class="tm-prev-line">兽潮血量 +' + sc.hpPct + '% · 伤害 +' + sc.dmgPct + '%</div>' +
-          '<div class="tm-prev-hint">' + esc(hintText) + '</div>' +
-          '<div class="tm-prev-stats">' +
-            '<span>' + esc(hpText) + '</span>' +
-            '<span class="tm-prev-gems">晶石余额：' + gems + '</span>' +
+          '<div class="tm-title-wrap">' +
+            '<svg class="tm-title-ornament" viewBox="0 0 28 10" fill="none" aria-hidden="true">' +
+              '<path d="M1 5H20" stroke="#c9973f" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>' +
+              '<path d="M23 2L26 5L23 8L20 5Z" fill="#f4d284"/>' +
+            '</svg>' +
+            '<h1 class="tm-title-text">潮汐塔</h1>' +
+            '<svg class="tm-title-ornament" viewBox="0 0 28 10" fill="none" aria-hidden="true">' +
+              '<path d="M8 5H27" stroke="#c9973f" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>' +
+              '<path d="M5 2L8 5L5 8L2 5Z" fill="#f4d284"/>' +
+            '</svg>' +
           '</div>' +
-          '<button type="button" class="tm-start-btn" id="g03-tm-start-btn">挑战第' + nextF + '层</button>' +
-        '</div>' +
-      '</div>';
+          '<button class="tm-close-btn" id="g03-tm-close" type="button" aria-label="关闭潮汐塔">' +
+            '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
+              '<path d="M5 5L15 15M15 5L5 15" stroke="#f2e4c0" stroke-width="2.2" stroke-linecap="round"/>' +
+            '</svg>' +
+          '</button>' +
+        '</header>' +
+        '<section class="tm-map-stage" aria-label="塔层路线图">' +
+          '<div class="tm-tower-cam" id="g03-tm-tower-cam">' + buildTowerSvg(nextF, highest, animCfg) + '</div>' +
+        '</section>' +
+        '<footer class="tm-bottom-dock">' +
+          '<div class="tm-preview-card" aria-label="下一层挑战预告">' +
+            '<div class="tm-card-header">' +
+              '<div class="tm-floor-heading">' +
+                '<h2 class="tm-floor-title">第' + nextF + '层</h2>' +
+                '<span class="tm-floor-type-tag ' + nextTypeCls + '">' +
+                  '<svg width="11" height="11" viewBox="-12 -12 24 24" fill="currentColor" stroke="currentColor" aria-hidden="true"><use href="' + nextIconId + '" /></svg>' +
+                  esc(nextKindText) +
+                '</span>' +
+              '</div>' +
+              '<div class="tm-crystal-box" aria-label="晶石余额">' +
+                '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+                  '<polygon points="8,1.5 13,6 10.8,14.5 5.2,14.5 3,6" fill="#f4b942" stroke="#ffe5a3" stroke-width="1.1" stroke-linejoin="round" />' +
+                  '<polygon points="8,1.5 10.6,6 8,14.5 5.4,6" fill="#fff0c4" fill-opacity="0.38" />' +
+                '</svg>' +
+                '<span>晶石</span>' +
+                '<strong>' + gems + '</strong>' +
+              '</div>' +
+            '</div>' +
+            '<div class="tm-chips-row">' +
+              '<div class="tm-info-chip">' +
+                '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+                  '<path d="M1.5 9.5 Q4.5 6.5 8 9.5 T14.5 9.5 M1.5 12.8 Q4.5 9.8 8 12.8 T14.5 12.8" stroke="#f4c76b" stroke-width="1.5" stroke-linecap="round" />' +
+                  '<path d="M8 2.5 L10.2 5.2 H5.8 Z" fill="#f4c76b" />' +
+                '</svg>' +
+                '<span class="tm-chip-label">规则</span>' +
+                '<span class="tm-chip-val">' + esc(ruleName) + '</span>' +
+              '</div>' +
+              '<div class="tm-info-chip">' +
+                '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+                  '<path d="M8 2L13 4.2V8.2C13 11.4 10.8 13.6 8 14.6C5.2 13.6 3 11.4 3 8.2V4.2L8 2Z" stroke="#ee7d58" stroke-width="1.4" fill="rgba(228,90,63,0.22)" />' +
+                '</svg>' +
+                '<span class="tm-chip-label">兽潮</span>' +
+                '<span class="tm-chip-val">血量+' + sc.hpPct + '% · 伤害+' + sc.dmgPct + '%</span>' +
+              '</div>' +
+              extraChipHtml +
+            '</div>' +
+            '<div class="tm-hp-row" aria-label="远征血量 ' + hpPct + '%">' +
+              '<span class="tm-hp-label">' +
+                '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+                  '<path d="M8 13.8 C8 13.8 2.2 10.1 2.2 5.8 C2.2 3.8 3.7 2.4 5.5 2.4 C6.7 2.4 7.5 3.1 8 4 C8.5 3.1 9.3 2.4 10.5 2.4 C12.3 2.4 13.8 3.8 13.8 5.8 C13.8 10.1 8 13.8 8 13.8 Z" fill="#e45a3f" stroke="#ffb399" stroke-width="1" />' +
+                '</svg>' +
+                '远征血量' +
+              '</span>' +
+              '<div class="tm-hp-track"><div class="tm-hp-fill" style="width:' + hpPct + '%;"></div></div>' +
+              shieldHtml +
+              '<span class="tm-hp-pct">' + hpPct + '%</span>' +
+            '</div>' +
+            '<button class="tm-cta-btn" id="g03-tm-start-btn" type="button">' +
+              '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
+                '<path d="M4 16L14.5 5.5M10.5 4.5L15.5 4.5L15.5 9.5M7 13L4.5 10.5" stroke="#2c1303" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />' +
+              '</svg>' +
+              '<span>挑战第' + nextF + '层</span>' +
+            '</button>' +
+          '</div>' +
+        '</footer>' +
+      '</main>';
+
+    var stage = page.querySelector('#g03-tm-stage');
+    if (stage) {
+      stage.addEventListener('click', function (ev) {
+        if (!climbAnim) return;
+        var tgt = ev.target;
+        if (tgt && tgt.closest && (tgt.closest('#g03-tm-close') || tgt.closest('#g03-tm-start-btn'))) {
+          return;
+        }
+        ev.stopPropagation();
+        cancelClimbAnim(true);
+      }, true);
+    }
 
     var closeBtn = page.querySelector('#g03-tm-close');
     if (closeBtn) {
@@ -52758,24 +53662,21 @@ function tickMechanics(dt, t) {
         launchTowerFloor(nextF);
       });
     }
-    var curBadge = page.querySelector('[data-tm-start]');
-    if (curBadge) {
-      curBadge.addEventListener('click', function () {
+    var curNode = page.querySelector('[data-tm-start]');
+    if (curNode) {
+      curNode.addEventListener('click', function () {
         launchTowerFloor(nextF);
+      });
+      curNode.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          launchTowerFloor(nextF);
+        }
       });
     }
 
-    if (forceScroll) {
-      requestAnimationFrame(function () {
-        var scrollBox = document.getElementById('g03-tm-scroll');
-        var curRow = page.querySelector('.tm-row-current');
-        if (scrollBox && curRow) {
-          var boxRect = scrollBox.getBoundingClientRect();
-          var rowRect = curRow.getBoundingClientRect();
-          var targetTop = scrollBox.scrollTop + (rowRect.top - boxRect.top) - (scrollBox.clientHeight - curRow.offsetHeight) / 2;
-          scrollBox.scrollTop = Math.max(0, targetTop);
-        }
-      });
+    if (animCfg) {
+      startClimbAnimation(page);
     }
   }
 
@@ -52785,11 +53686,30 @@ function tickMechanics(dt, t) {
     var page = ensurePage();
     mapOpen = true;
     page.classList.add('tm-open');
-    renderMap(true);
+
+    var ts = getTowerState();
+    var lastSeen = readLastSeenCleared();
+    var animCfg = null;
+
+    if (lastSeen === null) {
+      writeLastSeenCleared(ts.highestCleared);
+    } else if (ts.highestCleared > lastSeen && !prefersReducedMotion()) {
+      var win = computeWindow(ts.nextFloor);
+      var fromFloor = Math.min(ts.highestCleared, ts.nextFloor - 1);
+      if (fromFloor >= win.startF && ts.nextFloor <= win.endF && fromFloor < ts.nextFloor) {
+        animCfg = { fromFloor: fromFloor, toFloor: ts.nextFloor };
+      }
+      writeLastSeenCleared(ts.highestCleared);
+    } else if (ts.highestCleared !== lastSeen) {
+      writeLastSeenCleared(ts.highestCleared);
+    }
+
+    renderMap(true, animCfg);
     return true;
   }
 
   function closeMap() {
+    cancelClimbAnim(false);
     mapOpen = false;
     var page = document.getElementById(PAGE_ID);
     if (page) page.classList.remove('tm-open');
@@ -52883,5 +53803,6 @@ function tickMechanics(dt, t) {
   };
 })();
 </script>
+
 </body>
 </html>

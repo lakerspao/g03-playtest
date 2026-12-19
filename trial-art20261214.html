@@ -10598,13 +10598,17 @@
 
   function drawLabel(c, x, y, text) {
     c.save();
-    c.font = 'bold 9px monospace';
+    c.font = '900 12px sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    var w = c.measureText(text).width + 8;
-    c.fillStyle = VIS.labelBg;
-    c.fillRect(x - w * 0.5, y - 8, w, 16);
-    c.fillStyle = VIS.labelText;
+    var w = c.measureText(text).width + 14;
+    c.fillStyle = 'rgba(8,5,3,.72)';
+    c.beginPath();
+    if (c.roundRect) c.roundRect(x - w * 0.5, y - 11, w, 22, 7); else c.rect(x - w * 0.5, y - 11, w, 22);
+    c.fill();
+    c.lineJoin = 'round'; c.lineWidth = 3.5; c.strokeStyle = '#0A0503';
+    c.strokeText(text, x, y);
+    c.fillStyle = '#FFF3D6';
     c.fillText(text, x, y);
     c.restore();
   }
@@ -18050,18 +18054,22 @@
 
     var d = dmgNumPool.alloc();
     if (!d) return;
-    var lane = 0;
-    for (var ln = 0; ln < 4; ln++) {
-      var laneY = y - 10 - ln * 16, clash = false;
+    // TEXT-READABILITY: width-aware anti-overlap lanes (long pickup/status text
+    // used to stack on the same spot as damage numbers and become unreadable)
+    var estW = Math.max(30, String(amount).length * (semKind === 'crit' ? 17 : 11) + 14);
+    var laneOff = [[0, 0], [-42, -20], [42, -20], [0, -42], [-42, -64], [42, -64], [0, -86]];
+    var lane = laneOff.length - 1;
+    for (var ln = 0; ln < laneOff.length; ln++) {
+      var laneX = x + laneOff[ln][0], laneY = y - 12 + laneOff[ln][1], clash = false;
       for (var li = 0; li < dmgNumPool.count; li++) {
         var other = dmgNumPool.items[li];
-        if (other !== d && Math.abs(other.x - x) < 72 && Math.abs(other.y - laneY) < 14) { clash = true; break; }
+        if (other !== d && Math.abs(other.x - laneX) < ((other.w || 44) + estW) / 2 + 4 && Math.abs(other.y - laneY) < 19) { clash = true; break; }
       }
       if (!clash) { lane = ln; break; }
-      lane = ln + 1;
     }
-    d.x = x + (lane % 2 ? 10 : -10) * Math.min(lane, 1);
-    d.y = y - 10 - lane * 16;
+    d.w = estW;
+    d.x = Math.max(46, Math.min(494, x + laneOff[lane][0]));
+    d.y = Math.max(118, y - 12 + laneOff[lane][1]);
     d.vy = semKind === 'crit' ? -60 : -42;
     d.amount = amount;
     d.targetId = tid;
@@ -18073,7 +18081,7 @@
     d.crit = semKind === 'crit';
     d.color = DMG_NUM_COLORS[semKind] || DMG_NUM_COLORS.normal;
     d.text = typeof amount === 'string' ? amount : (isDamage ? '' : '+') + Math.round(amount) + (d.crit ? '!' : '');
-    d.maxLife = d.crit ? 0.62 : 0.52;
+    d.maxLife = d.crit ? 0.78 : 0.68; // TEXT-READABILITY: hold longer
     d.life = d.maxLife;
     state.fx.dmgColorsSeen[d.color] = (state.fx.dmgColorsSeen[d.color] || 0) + 1;
     state.fx.dmgNums++;
@@ -20002,7 +20010,7 @@
     } else if (map.whirlpool.enabled && map.whirlpool.phase === 'active') {
       var wpA = map.whirlpool;
       c.save();
-      c.font = 'bold 11px sans-serif';
+      c.font = '900 13px sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillStyle = 'rgba(20, 16, 56, 0.82)';
@@ -20871,7 +20879,7 @@ window.__g03TowerBridge = {
         c.lineWidth = 4;
         c.stroke();
       }
-      c.font = 'bold 11px sans-serif';
+      c.font = '900 13px sans-serif';
       c.textAlign = 'center';
       c.fillStyle = '#D4FFF0';
       c.fillText('庇护信标 ' + Math.max(0, bk.life).toFixed(0) + 's', bk.x, bk.y - bk.radius - 6);
@@ -20894,7 +20902,7 @@ window.__g03TowerBridge = {
       c.lineWidth = 2.5;
       c.stroke();
       state.cut22.sensory.preservedTelegraphs++;
-      c.font = 'bold 11px sans-serif';
+      c.font = '900 13px sans-serif';
       c.textAlign = 'center';
       c.fillStyle = '#EBD6FF';
       c.fillText('晶能裂隙 ' + Math.max(0, rf.life).toFixed(0) + 's', rf.x, rf.y - rf.radius - 6);
@@ -20913,11 +20921,12 @@ window.__g03TowerBridge = {
       c.setLineDash([5, 4]);
       c.stroke();
       c.setLineDash([]);
-      c.font = 'bold 10px sans-serif';
+      c.font = '900 13px sans-serif';
       c.textAlign = 'center';
       c.fillStyle = e.triforkAffixColor || '#FFD23C';
       c.strokeStyle = '#090604';
-      c.lineWidth = 3;
+      c.lineWidth = 4.5;
+      c.lineJoin = 'round';
       var triforkLabelText = e.triforkAffixName || e.triforkAffix;
       var triforkLabelY = e.y - e.radius - (e.isElite ? 26 : 12);
       c.strokeText(triforkLabelText, e.x, triforkLabelY);
@@ -33282,9 +33291,10 @@ window.__g03TowerBridge = {
       c.save();
       c.globalAlpha = da < 0.45 ? da / 0.45 : 1; // ANIM-POLISH: hold, then fade
       c.translate(dnum.x, dnum.y); c.scale(dPop, dPop); c.translate(-dnum.x, -dnum.y);
-      c.font = (dnum.crit ? '800 22px ' : '800 13px ') + "'Baloo 2','ZCOOL KuaiLe',sans-serif";
-      c.lineWidth = dnum.crit ? 4 : 3;
-      c.strokeStyle = '#0D0805';
+      c.font = (dnum.crit ? '900 27px ' : (String(dnum.text).length > 4 ? '900 16px ' : '900 17px ')) + "'Baloo 2','ZCOOL KuaiLe',sans-serif";
+      c.lineWidth = dnum.crit ? 6 : 4.5;
+      c.lineJoin = 'round';
+      c.strokeStyle = '#0A0503';
       c.strokeText(dnum.text, dnum.x, dnum.y);
       c.fillStyle = dnum.color;
       c.fillText(dnum.text, dnum.x, dnum.y);
@@ -33887,7 +33897,7 @@ window.__g03TowerBridge = {
       var targetScale = (r * 2.25) / Math.max(sp.w, sp.h);
       if (e.type === 'boss') targetScale = (r * 2.15) / sp.w;
       else if (e.isElite) targetScale = (r * 2.35) / sp.w;
-      if (sp.frames) targetScale *= (e.type === 'boss' ? 1.12 : 1.2); // Cole pixel monsters read small at matrix scale; visual only
+      if (sp.frames) targetScale *= (e.type === 'boss' ? 1.24 : 1.4); // Cole pixel monsters read small at matrix scale; visual only (TEXT-READABILITY pass)
       var dw = Math.max(12, Math.round(sp.w * targetScale * sx));
       var dh = Math.max(12, Math.round(sp.h * targetScale * sy));
       // ANIM-POLISH: flip turns through a squash (scaleX lerps), never hard-mirrors
@@ -33916,8 +33926,20 @@ window.__g03TowerBridge = {
         c.restore();
       }
 
-      var bodyAlpha = (deemph ? 0.72 : 1) * Math.min(1, spawnK * 1.6);
+      var bodyAlpha = (deemph ? 0.88 : 1) * Math.min(1, spawnK * 1.6);
       if (bodyAlpha < 1) c.globalAlpha = bodyAlpha;
+      // TEXT-READABILITY: ground shadow + dark halo so monsters separate
+      // from foggy/light backgrounds (green slimes used to blend in)
+      c.save();
+      c.fillStyle = 'rgba(4,8,10,0.42)';
+      c.beginPath();
+      c.ellipse(drawX, drawY + dh * 0.42, dw * 0.42, Math.max(4, dh * 0.13), 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = 'rgba(6,10,14,0.30)';
+      c.beginPath();
+      c.ellipse(drawX, drawY, dw * 0.56, dh * 0.56, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
       c.save();
       c.translate(drawX, drawY);
       c.scale(e.__flip, 1);
@@ -33993,7 +34015,7 @@ window.__g03TowerBridge = {
           c.arc(drawX, drawY, r + 6, 0, Math.PI * 2);
           c.stroke();
         }
-        c.font = "800 13px 'Baloo 2',sans-serif";
+        c.font = "900 16px 'Baloo 2',sans-serif";
         c.textAlign = 'center';
         c.fillStyle = '#FFD23C';
         c.strokeStyle = '#090604';
@@ -34011,7 +34033,7 @@ window.__g03TowerBridge = {
         c.arc(drawX, drawY, r + 10, 0, Math.PI * 2);
         c.stroke();
         c.setLineDash([]);
-        c.font = "800 13px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
+        c.font = "900 16px 'ZCOOL KuaiLe','Baloo 2',sans-serif";
         c.textAlign = 'center';
         c.fillStyle = '#FF9A3C';
         c.strokeStyle = '#090604';
@@ -44832,15 +44854,18 @@ function ltCollection(S, H) {
         ms = getMarks(e, i);
         if (ms && ms.length) {
           for (j = 0; j < ms.length; j++) {
-            x = e.x + (j - (ms.length - 1) / 2) * 20;
+            x = e.x + (j - (ms.length - 1) / 2) * 25;
             y = e.y - (Number(e.radius) || 15) - 19;
             ctx.fillStyle = ms[j].color;
             ctx.globalAlpha = 0.9;
-            ctx.fillRect(x - 8, y - 8, 16, 16);
+            ctx.fillRect(x - 10, y - 10, 20, 20);
+            ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 2; ctx.strokeRect(x - 10, y - 10, 20, 20);
             ctx.fillStyle = '#fff';
-            ctx.font = 'bold 12px sans-serif';
+            ctx.font = '900 14px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(ms[j].id, x, y + 4);
+            ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#0A0503';
+            ctx.strokeText(ms[j].id, x, y + 5);
+            ctx.fillText(ms[j].id, x, y + 5);
           }
         }
         if (hasPair(e, i, t) >= 0) {
@@ -44888,14 +44913,14 @@ function ltCollection(S, H) {
           }
           ctx.save();
           ctx.globalAlpha = 0.85 * (1 - age / v.life);
-          ctx.font = 'bold 16px sans-serif';
+          ctx.font = '900 20px sans-serif';
           ctx.textAlign = 'center';
           ctx.lineJoin = 'round';
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = '#1E140E';
-          ctx.strokeText(v.name, v.x, v.y - 24 - age * 16);
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#0A0503';
+          ctx.strokeText(v.name, v.x, v.y - 28 - age * 16);
           ctx.fillStyle = v.textColor || v.color;
-          ctx.fillText(v.name, v.x, v.y - 24 - age * 16);
+          ctx.fillText(v.name, v.x, v.y - 28 - age * 16);
           ctx.restore();
         }
       }
@@ -44931,12 +44956,12 @@ function ltCollection(S, H) {
         v = floats[i];
         var fa = t - v.t;
         if (fa > v.life) { floats.splice(i, 1); continue; }
-        ctx.globalAlpha = Math.max(0, 1 - fa / v.life);
-        ctx.font = 'bold 15px sans-serif';
+        ctx.globalAlpha = fa < v.life * 0.65 ? 1 : Math.max(0, 1 - (fa - v.life * 0.65) / (v.life * 0.35));
+        ctx.font = '900 18px sans-serif';
         ctx.textAlign = 'center';
         ctx.lineJoin = 'round';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#1E140E';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#0A0503';
         ctx.strokeText(v.text, v.x, v.y - fa * 28);
         ctx.fillStyle = v.color;
         ctx.fillText(v.text, v.x, v.y - fa * 28);
@@ -46649,8 +46674,27 @@ function toastOnce(key, text){
 }
 function addFloat(x, y, text, color){
     return safe(function(){
-        S.floats.push({x:Number(x)||0,y:Number(y)||0,text:String(text||''),color:color||'#fff',t:now()});
-        if(S.floats.length>40) S.floats.splice(0,S.floats.length-40);
+        // TEXT-READABILITY: dedupe same text at same spot, width-aware lane
+        // offsets so status/mechanic floats never print on top of each other
+        var tx=String(text||''), bx=Number(x)||0, by=Number(y)||0, t0=now();
+        var w=Math.max(36,tx.length*17+16);
+        for(var i=S.floats.length-1;i>=0;i--){
+            var f=S.floats[i];
+            if(t0-f.t>1.05){S.floats.splice(i,1);continue;}
+            if(f.text===tx&&Math.abs(f.x-bx)<70&&Math.abs(f.y-by)<46&&t0-f.t<0.4){f.t=t0;return;}
+        }
+        var offs=[[0,0],[-58,-24],[58,-24],[0,-50],[-58,-76],[58,-76],[0,-102]];
+        var pick=offs[offs.length-1];
+        for(var k=0;k<offs.length;k++){
+            var cx=bx+offs[k][0],cy=by+offs[k][1],clash=false;
+            for(var j=0;j<S.floats.length;j++){
+                var o=S.floats[j];
+                if(Math.abs(o.x-cx)<((o.w||60)+w)/2+4&&Math.abs(o.y-cy)<22){clash=true;break;}
+            }
+            if(!clash){pick=offs[k];break;}
+        }
+        S.floats.push({x:Math.max(74,Math.min(466,bx+pick[0])),y:Math.max(126,by+pick[1]),w:w,text:tx,color:color||'#fff',t:t0});
+        if(S.floats.length>24) S.floats.splice(0,S.floats.length-24);
     }, null);
 }
 
@@ -52114,16 +52158,19 @@ function tickMechanics(dt, t) {
     radius = radius || 10;
     c.save();
     c.fillStyle = color || "rgba(25,30,45,.9)";
-    c.strokeStyle = "rgba(255,255,255,.65)";
-    c.lineWidth = 1;
+    c.strokeStyle = "rgba(255,255,255,.95)";
+    c.lineWidth = 1.8;
     c.beginPath();
     c.arc(x, y, radius, 0, Math.PI * 2);
     c.fill();
     c.stroke();
     c.fillStyle = "#fff";
-    c.font = (radius + 3) + "px sans-serif";
+    c.font = "900 " + (radius + 5) + "px sans-serif";
     c.textAlign = "center";
     c.textBaseline = "middle";
+    c.lineJoin = "round"; c.lineWidth = 3.5; c.strokeStyle = "#0A0503";
+    c.strokeText(text || "?", x, y + 1);
+    c.fillStyle = "#fff";
     c.fillText(text || "?", x, y + 1);
     c.restore();
   }
@@ -52309,19 +52356,19 @@ function tickMechanics(dt, t) {
     if (actives && actives.length) {
       count = Math.min(actives.length, 6);
       chipY = Math.max(78, y - 64);
-      startX = x - ((count - 1) * 38) / 2;
+      startX = x - ((count - 1) * 48) / 2;
       for (i = 0; i < count; i++) {
         a = actives[i] || {};
-        cx = startX + i * 38;
+        cx = startX + i * 48;
         iconX = cx - 7;
         iconText = a.icon || (a.kind && typeof mhStatusText === "function" ? mhStatusText(a.kind) : "") || "?";
         if (typeof mhIcon === "function") {
-          mhIcon(c, iconX, chipY, iconText, a.color || "#9a3c59", 9);
+          mhIcon(c, iconX, chipY, iconText, a.color || "#9a3c59", 11);
         }
         left = isFinite(a.left) ? Math.max(0, a.left) : 0;
         txt = left >= 1 ? String(Math.ceil(left)) : left.toFixed(1);
         c.save();
-        c.font = "10px sans-serif";
+        c.font = "900 13px sans-serif";
         c.textAlign = "left";
         c.textBaseline = "middle";
         c.strokeStyle = "rgba(0,0,0,.65)";
@@ -52331,11 +52378,11 @@ function tickMechanics(dt, t) {
         c.fillStyle = "#fff";
         c.fillText(txt, iconX + 11, chipY);
         if (a.label) {
-          c.font = "8px sans-serif";
+          c.font = "900 11px sans-serif";
           c.textAlign = "center";
           c.textBaseline = "alphabetic";
-          c.strokeText(String(a.label), cx, chipY + 16);
-          c.fillText(String(a.label), cx, chipY + 16);
+          c.strokeText(String(a.label), cx, chipY + 19);
+          c.fillText(String(a.label), cx, chipY + 19);
         }
         c.restore();
       }
@@ -52357,11 +52404,11 @@ function tickMechanics(dt, t) {
         c.fillStyle = b.color || "#f4c95d";
         c.fillRect(x - 22, by, 44 * frac, 6);
         pctText = Math.round(frac * 100) + "%";
-        c.font = "9px sans-serif";
+        c.font = "900 12px sans-serif";
         c.textAlign = "left";
         c.textBaseline = "middle";
-        c.strokeStyle = "rgba(0,0,0,.65)";
-        c.lineWidth = 3;
+        c.strokeStyle = "#0A0503";
+        c.lineWidth = 4;
         c.lineJoin = "round";
         c.strokeText(pctText, x + 25, by + 3);
         c.fillStyle = "#fff";
@@ -52449,14 +52496,14 @@ function tickMechanics(dt, t) {
       if (actives && actives.length) {
         count = Math.min(actives.length, 4);
         chipY = Math.max(78, y - 46);
-        startX = x - ((count - 1) * 30) / 2;
+        startX = x - ((count - 1) * 40) / 2;
         for (i = 0; i < count; i++) {
           a = actives[i] || {};
-          cx = startX + i * 30;
+          cx = startX + i * 40;
           iconX = cx - 6;
           iconText = a.icon || (a.kind && typeof mhStatusText === "function" ? mhStatusText(a.kind) : "") || "?";
           if (typeof mhIcon === "function") {
-            mhIcon(c, iconX, chipY, iconText, a.color || "#9a3c59", 8);
+            mhIcon(c, iconX, chipY, iconText, a.color || "#9a3c59", 10);
           }
           left = isFinite(a.left) ? Math.max(0, a.left) : 0;
           txt = left >= 1 ? String(Math.ceil(left)) : left.toFixed(1);
@@ -52464,7 +52511,7 @@ function tickMechanics(dt, t) {
             txt = txt + "x" + Math.floor(a.stacks);
           }
           c.save();
-          c.font = "9px sans-serif";
+          c.font = "900 12px sans-serif";
           c.textAlign = "left";
           c.textBaseline = "middle";
           c.strokeStyle = "rgba(0,0,0,.65)";
@@ -52486,7 +52533,7 @@ function tickMechanics(dt, t) {
         c.fillStyle = b.color || "#f4c95d";
         c.fillRect(x - 18, by, 36 * frac, 5);
         pctText = Math.round(frac * 100) + "%";
-        c.font = "8px sans-serif";
+        c.font = "900 11px sans-serif";
         c.textAlign = "left";
         c.textBaseline = "middle";
         c.strokeStyle = "rgba(0,0,0,.65)";
@@ -52583,16 +52630,27 @@ function tickMechanics(dt, t) {
           continue;
         }
         age = isFinite(f.t) ? now() - f.t : 0;
-        if (age < 0 || age > 1) {
+        if (age < 0 || age > 1.05) {
           continue;
         }
-        alpha = 1 - age;
+        alpha = age < 0.68 ? 1 : Math.max(0, 1 - (age - 0.68) / 0.37);
         c.save();
         c.globalAlpha = alpha;
-        c.fillStyle = f.color || "#fff";
-        c.font = "bold 14px sans-serif";
+        c.font = "900 18px sans-serif";
         c.textAlign = "center";
-        c.fillText(f.text || "", f.x, f.y - age * 28);
+        c.textBaseline = "middle";
+        var fw = c.measureText(f.text || "").width + 18;
+        c.fillStyle = "rgba(8,5,3,.62)";
+        c.beginPath();
+        if (c.roundRect) c.roundRect(f.x - fw / 2, f.y - age * 24 - 14, fw, 28, 9);
+        else c.rect(f.x - fw / 2, f.y - age * 24 - 14, fw, 28);
+        c.fill();
+        c.lineJoin = "round";
+        c.lineWidth = 4.5;
+        c.strokeStyle = "#0A0503";
+        c.strokeText(f.text || "", f.x, f.y - age * 24);
+        c.fillStyle = f.color || "#fff";
+        c.fillText(f.text || "", f.x, f.y - age * 24);
         c.restore();
       }
       cut = S.maxHp && (S.maxHp.floorCut || 0) + (S.maxHp.runCut || 0);

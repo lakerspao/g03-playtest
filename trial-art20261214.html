@@ -57072,5 +57072,54 @@ function tickMechanics(dt, t) {
  requestAnimationFrame(frame);
 }catch(e){}})();
 </script>
+
+<style id="settings-slim-20261219">
+#art-drawer .slim-guide{font-size:13px;color:#cdbb96;margin:0 2px 8px}
+#art-drawer details.slim-group{border:1.5px solid #5a4526;border-radius:12px;margin:0 0 8px;background:rgba(0,0,0,.22);overflow:hidden}
+#art-drawer details.slim-group>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 12px;font-size:16px;font-weight:800;color:#ffe9b0}
+#art-drawer details.slim-group>summary::-webkit-details-marker{display:none}
+#art-drawer details.slim-group>summary .hint{flex:1;font-size:12px;font-weight:400;color:#a89372;text-align:right}
+#art-drawer details.slim-group>summary::after{content:"›";font-size:20px;color:#c9973f;transition:transform .15s}
+#art-drawer details.slim-group[open]>summary::after{transform:rotate(90deg)}
+#art-drawer .slim-body{padding:2px 10px 10px}
+#art-drawer .slim-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+#art-drawer .slim-row>button{width:100%!important;margin:0!important;min-height:44px;font-size:13px!important;padding:4px 2px!important;white-space:normal!important}
+#art-drawer .slim-body .cut22-guide{display:none}
+#art-drawer #cut22-route-guide{display:none}
+</style>
+<script id="settings-slim-20261219-js">
+(function(){
+ function run(){
+  var drawer=document.getElementById('art-drawer');
+  if(!drawer||drawer.dataset.slim)return;
+  drawer.dataset.slim='1';
+  var guide=drawer.querySelector('.cut22-guide');
+  if(guide){guide.className='slim-guide';guide.textContent='不用管也能玩。想改，点开下面。';}
+  function group(title,hint,open,ids,row){
+    var d=document.createElement('details');d.className='slim-group';if(open)d.open=true;
+    var s=document.createElement('summary');
+    s.innerHTML='<span>'+title+'</span><span class="hint">'+hint+'</span>';
+    d.appendChild(s);
+    var body=document.createElement('div');body.className='slim-body'+(row?' slim-row':'');
+    d.appendChild(body);
+    ids.forEach(function(id){var el=document.getElementById(id);if(el)body.appendChild(el);});
+    drawer.appendChild(d);
+    return d;
+  }
+  group('常用设置','特效 · 冲刺 · 音乐',true,['start-vfx-btn','start-dash-side-btn','mute-btn'],true);
+  group('本局加成','传承 · 避障',false,['start-legacy-pill','start-ad-dodge-btn']);
+  group('开局打法','路线 · 进化',false,['cut22-start-panel']);
+  group('每日 / 周常','挑战 · 诅咒',false,['daily-btn','daily-info','daily-hard-btn','daily-tasks','start-curse-box','start-weekly-box']);
+  group('存档','重置',false,['start-reset-btn']);
+  // shorten long in-panel titles to plain short lines
+  var titles=drawer.querySelectorAll('#cut22-start-panel .cut22-start-title');
+  if(titles[0])titles[0].childNodes[0].textContent='路线';
+  if(titles[1]){titles[1].childNodes[0].textContent='进化分支';
+    var sm=titles[1].querySelector('small');if(sm)sm.textContent='升级时优先出这个';}
+ }
+ var tries=0,timer=setInterval(function(){run();var d=document.getElementById('art-drawer');
+   if((d&&d.dataset.slim)||++tries>50)clearInterval(timer);},100);run();
+})();
+</script>
 </body>
 </html>

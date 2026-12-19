@@ -43615,7 +43615,7 @@ function ltCollection(S, H) {
     w_boss_antelope: { id: '冲', color: '#D64570', shape: 'arrow' }
   };
   var REACTIONS = ['镇压', '燎原', '夹杀', '绞索', '聚怪', '处决',
-    '熔碑', '镇魂', '撞碑', '火线', '兜网', '影缚', '鬼火', '影随风', '顺风'];
+    '熔碑', '镇潮', '撞碑', '火线', '兜网', '影缚', '磷火', '影随风', '顺风'];
   var PAIRS = [
     ['重', '缚'], ['燃', '风'], ['影', '冲'],
     ['缚', '冲'], ['重', '风'], ['燃', '冲'],
@@ -43774,7 +43774,7 @@ function ltCollection(S, H) {
         if (target && finite(target.x) && dist(target, e) <= radius) immediate.push({ i: j, e: target, n: base });
       }
       dotTotal = ATK * 0.6 * 3;
-    } else if (name === '镇魂') {
+    } else if (name === '镇潮') {
       immediate.push({ i: index, e: e, n: base });
       if (!boss(e)) e.unbalanceTimer = Math.max(Number(e.unbalanceTimer) || 0, e.isElite ? 0.8 : 1.5);
     } else if (name === '撞碑') {
@@ -43809,7 +43809,7 @@ function ltCollection(S, H) {
     } else if (name === '影缚') {
       immediate.push({ i: index, e: e, n: base });
       if (!boss(e)) e.unbalanceTimer = Math.max(Number(e.unbalanceTimer) || 0, e.isElite ? 1 : 2);
-    } else if (name === '鬼火') {
+    } else if (name === '磷火') {
       immediate.push({ i: index, e: e, n: base });
       dotTotal = ATK * 0.6 * 4;
       var nearIdx = -1, nearD = Infinity;
@@ -43854,19 +43854,19 @@ function ltCollection(S, H) {
         spawnFloat(target, '-' + Math.round(instant), '#fff1a8');
       }
       if (extraDot > 0 && remain > 0) {
-        queueDot(target, (name === '燎原' || name === '熔碑' || name === '鬼火') ? 'burn' : 'bleed', remain, name === '鬼火' ? 4 : (name === '燎原' || name === '熔碑') ? 3 : 2, t);
+        queueDot(target, (name === '燎原' || name === '熔碑' || name === '磷火') ? 'burn' : 'bleed', remain, name === '磷火' ? 4 : (name === '燎原' || name === '熔碑') ? 3 : 2, t);
       }
       requestedTotal += instant + remain;
     }
-    if (name === '燎原' || name === '绞索' || name === '熔碑' || name === '火线' || name === '鬼火') {
+    if (name === '燎原' || name === '绞索' || name === '熔碑' || name === '火线' || name === '磷火') {
       var got = false;
       for (j = 0; j < dots.length; j++) if (dots[j].ref === e && dots[j].end > t) got = true;
-      if (!got && !boss(e)) queueDot(e, (name === '燎原' || name === '熔碑' || name === '鬼火') ? 'burn' : 'bleed', dotTotal, name === '鬼火' ? 4 : (name === '燎原' || name === '熔碑') ? 3 : 2, t);
+      if (!got && !boss(e)) queueDot(e, (name === '燎原' || name === '熔碑' || name === '磷火') ? 'burn' : 'bleed', dotTotal, name === '磷火' ? 4 : (name === '燎原' || name === '熔碑') ? 3 : 2, t);
     }
     var col = name === '镇压' || name === '聚怪' ? '#C9A227' :
       name === '燎原' || name === '熔碑' ? '#E85D26' : name === '绞索' || name === '兜网' ? '#2FA37C' :
-      name === '处决' || name === '火线' ? '#D64570' : name === '镇魂' || name === '影缚' ? '#6D597A' :
-      name === '撞碑' ? '#BC6C25' : name === '鬼火' ? '#F4A261' :
+      name === '处决' || name === '火线' ? '#D64570' : name === '镇潮' || name === '影缚' ? '#6D597A' :
+      name === '撞碑' ? '#BC6C25' : name === '磷火' ? '#F4A261' :
       name === '影随风' ? '#588157' : name === '顺风' ? '#43AA8B' : '#7B5EA7';
     burst(name, e, col, true);
     countsRun[name] = (countsRun[name] || 0) + 1;
@@ -44296,12 +44296,12 @@ function ltCollection(S, H) {
     { pair: ['重', '风'], name: '聚怪（原名坠风）', action: '横向切入挂重+风的怪身边转向。', effect: '半径140造成200%伤害并把普通怪聚到一起。' },
     { pair: ['燃', '冲'], name: '处决（原名火径）', action: '直线穿过挂燃+冲的残血怪。', effect: '普通怪18%血以下直接处决，否则300%伤害。' },
     { pair: ['重', '燃'], name: '熔碑', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '半径110范围220%伤害+3秒余烧。' },
-    { pair: ['重', '影'], name: '镇魂', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体260%伤害，普通怪定身1.5秒、精英0.8秒。' },
+    { pair: ['重', '影'], name: '镇潮', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体260%伤害，普通怪定身1.5秒、精英0.8秒。' },
     { pair: ['重', '冲'], name: '撞碑', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体180%伤害，普通怪被撞退70px。' },
     { pair: ['缚', '燃'], name: '火线', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体290%伤害+2秒流血，60px内其他怪吃半伤。' },
     { pair: ['缚', '风'], name: '兜网', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '半径130造成310%伤害并把怪兜到一起、减速1.5秒。' },
     { pair: ['缚', '影'], name: '影缚', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体240%伤害，普通怪定身2秒、精英1秒。' },
-    { pair: ['燃', '影'], name: '鬼火', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体280%伤害+4秒余烧，最近的另一只怪吃半伤。' },
+    { pair: ['燃', '影'], name: '磷火', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体280%伤害+4秒余烧，最近的另一只怪吃半伤。' },
     { pair: ['风', '影'], name: '影随风', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体320%伤害，80px内最多3只怪各吃60%伤害。' },
     { pair: ['风', '冲'], name: '顺风', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体210%伤害，并给自己3秒顺风加速标记。' }
   ];
@@ -45429,8 +45429,8 @@ setInterval(()=>safe(sync),400);safe(sync);
 })();
 </script>
 <script id="mh-sts-20261219">
-/* G03 怪猎x尖塔多样化 2026-12-19（公益API席分段开发+Muse集成验收）：怪物机制14/负面15双向/联动10/反应15，战斗画面只加预警图标连线蓄积条 */
-/* G03 怪猎×尖塔模块 A：目录、上下文、状态与界面注入 */
+/* G03 兽潮机制多样化 2026-12-19（公益API席分段开发+Muse集成验收）：怪物机制14/负面15双向/联动10/反应15，战斗画面只加预警图标连线蓄积条 */
+/* G03 兽潮机制模块 A：目录、上下文、状态与界面注入 */
 (function(){ 'use strict'; if(window.__g03MH) return;
 window.__g03MH = true;
 
@@ -45555,11 +45555,11 @@ var CATALOG = {
         item('sleep','睡眠','爬塔10层起','先犯困减速2秒，再蓄积满硬控0.8秒；怪睡着3秒，被打醒那一下多吃50%伤害。'),
         item('blast','爆破','三章起/爬塔','印记3秒后爆6点，持续移动2秒可抖掉；怪叠满会原地爆炸并伤到周围同伴。'),
         item('stun','眩晕','一章起/爬塔','蓄积满硬控0.8秒，之后5秒免疫；重锤武器也能晕怪2.5秒，精英减半。'),
-        item('blight-fire','火blight','二章起/爬塔','6秒内每秒烧2点，先烧护盾，且期间新护盾不刷新衰减计时；烧烤武器也能点燃怪。'),
-        item('blight-water','水blight','爬塔10层起','6秒内新获得的护盾少25%；怪中水异常时叠甲收益减半。'),
-        item('blight-thunder','雷blight','爬塔10层起','6秒内眩晕/麻痹蓄积翻倍；怪中雷异常时更容易被控。'),
-        item('blight-ice','冰blight','三章起/爬塔','6秒内移动被拖慢，并持续攒冻结蓄积；怪中冰异常移速降低。'),
-        item('blight-dragon','龙blight','爬塔15层起','6秒内印记蓄积减半且半数蓄积失效；怪中龙异常攻击降低。'),
+        item('blight-fire','灼潮','二章起/爬塔','6秒内每秒烧2点，先烧护盾，且期间新护盾不刷新衰减计时；烧烤武器也能点燃怪。'),
+        item('blight-water','浸潮','爬塔10层起','6秒内新获得的护盾少25%；怪中浸潮时叠甲收益减半。'),
+        item('blight-thunder','电潮','爬塔10层起','6秒内眩晕/麻痹蓄积翻倍；怪中电潮时更容易被控。'),
+        item('blight-ice','寒潮','三章起/爬塔','6秒内移动被拖慢，并持续攒冻结蓄积；怪中寒潮移速降低。'),
+        item('blight-dragon','潮蚀','爬塔15层起','6秒内印记蓄积减半且半数蓄积失效；怪中潮蚀攻击降低15%。'),
         item('weak','虚弱','一章起/爬塔','4秒内你打出的伤害会被怪回掉25%；怪虚弱时攻击降低25%。'),
         item('vulnerable','易伤','三章起/爬塔','4秒内你受到的伤害额外+25%；怪易伤时多吃30%伤害。'),
         item('fragile','脆弱','爬塔10层起','6秒内新获得的护盾少25%；怪脆弱时叠甲收益减半。'),
@@ -45586,12 +45586,12 @@ var CATALOG = {
         item('rx-gather-heavy-wind','聚怪重+风','双印记','怪挂重+风时横向切入它身边转向，半径140造成200%伤害并聚怪。'),
         item('rx-execute-fire-charge','处决燃+冲','双印记','怪挂燃+冲时直线穿过残血怪，18%血以下直接处决，否则300%伤害。'),
         item('rx-熔碑','熔碑 重+燃','双印记','怪挂重+燃时任意走位变线，半径90砸220%伤害并留下3秒火区持续烧。'),
-        item('rx-镇魂','镇魂 重+影','双印记','怪挂重+影时任意走位变线，单体260%伤害并让普通怪睡眠2秒。'),
+        item('rx-镇潮','镇潮 重+影','双印记','怪挂重+影时任意走位变线，单体260%伤害并让普通怪睡眠2秒。'),
         item('rx-撞碑','撞碑 重+冲','双印记','怪挂重+冲时任意走位变线，半径110造成180%伤害并击退普通怪。'),
         item('rx-火线','火线 缚+燃','双印记','怪挂缚+燃时任意走位变线，半径130造成290%伤害并点燃。'),
         item('rx-兜网','兜网 缚+风','双印记','怪挂缚+风时任意走位变线，半径150造成310%伤害并把普通怪聚到一起。'),
         item('rx-影缚','影缚 影缚缚+影','双印记','怪挂缚+影时任意走位变线，单体240%伤害并麻痹普通怪1.5秒。'),
-        item('rx-鬼火','鬼火 燃+影','双印记','怪挂燃+影时任意走位变线，半径120造成280%伤害并留下鬼火持续烧。'),
+        item('rx-磷火','磷火 燃+影','双印记','怪挂燃+影时任意走位变线，半径120造成280%伤害并留下磷火持续烧。'),
         item('rx-影随风','影随风 风+影','双印记','怪挂风+影时任意走位变线，单体320%伤害。'),
         item('rx-顺风','顺风 风+冲','双印记','怪挂风+冲时任意走位变线，半径100造成210%伤害并击退普通怪。')
     ]
@@ -45645,7 +45645,7 @@ function injectCodex(){
             {title:'反应',items:CATALOG.reactions}
         ];
         var html='<section id="g03-mh-codex" style="margin:14px 0;padding:14px;border:1px solid #9a7047;border-radius:10px;background:#2a1d12;color:#f6e5ca;font-family:inherit;line-height:1.55">';
-        html+='<h3 style="margin:0 0 10px;color:#f6e5ca">怪猎×尖塔机制图鉴</h3>';
+        html+='<h3 style="margin:0 0 10px;color:#f6e5ca">兽潮机制图鉴</h3>';
         for(var g=0;g<groups.length;g++){
             html+='<h4 style="margin:12px 0 6px;color:#e8bb81">'+esc(groups[g].title)+'</h4><ul style="margin:0;padding-left:20px">';
             for(var i=0;i<groups[g].items.length;i++){
@@ -45729,11 +45729,11 @@ var STATUS_DEFS = {
   blast: { name: '爆破', color: '#ff925e', icon: '爆' },
   stun: { name: '眩晕', color: '#ffd36b', icon: '晕' },
   freeze: { name: '冻结', color: '#8deaff', icon: '冻' },
-  fire: { name: '火异常', color: '#ff795e', icon: '火' },
-  water: { name: '水异常', color: '#70caff', icon: '水' },
-  thunder: { name: '雷异常', color: '#fff16e', icon: '雷' },
-  ice: { name: '冰异常', color: '#8deaff', icon: '冰' },
-  dragon: { name: '龙异常', color: '#d38cff', icon: '龙' },
+  fire: { name: '灼潮', color: '#ff795e', icon: '灼' },
+  water: { name: '浸潮', color: '#70caff', icon: '浸' },
+  thunder: { name: '电潮', color: '#fff16e', icon: '电' },
+  ice: { name: '寒潮', color: '#8deaff', icon: '寒' },
+  dragon: { name: '潮蚀', color: '#d38cff', icon: '蚀' },
   weak: { name: '虚弱', color: '#c4e28c', icon: '弱' },
   vuln: { name: '易伤', color: '#ff7373', icon: '伤' },
   frail: { name: '脆弱', color: '#8dd7e2', icon: '脆' },
@@ -46362,11 +46362,11 @@ function g03RoleToast(role) {
     stunCarrier: '冲锋者的攻击可能造成眩晕。',
     healer: '治疗者会为精英恢复生命。',
     enrageEligible: '精英濒危时会愤怒，随后进入疲劳。',
-    fireCarrier: '爆破者会施加火焰枯萎。',
+    fireCarrier: '爆破者会施加灼潮。',
     summoner: '母巢会召唤追猎者。',
     rangedCover: '远程怪会掩护近战并发射追踪弹。',
     paralysisCarrier: '闪烁者会施加麻痹。',
-    iceCarrier: '锚卫会施加寒冰并积累冻结。',
+    iceCarrier: '锚卫会施加寒潮并积累冻结。',
     blastCarrier: '爆破者拥有爆炸攻击。',
     vulnCarrier: '祭司会施加易伤。',
     partEligible: '精英具有可破坏部位。',
@@ -46374,12 +46374,12 @@ function g03RoleToast(role) {
     feint: '冲锋者会使用佯攻。',
     focusGroup: '投手会集火玩家。',
     sleepCarrier: '祭司会施加睡眠。',
-    waterCarrier: '投手会施加水枯萎。',
-    thunderCarrier: '闪烁者会施加雷电枯萎。',
+    waterCarrier: '投手会施加浸潮。',
+    thunderCarrier: '闪烁者会施加电潮。',
     retreatEligible: '部分精英会撤退。',
     iceHeavy: '锚卫与冲锋者可施展冰冻重击。',
     siphon: '本层的强敌会削减生命上限。',
-    dragonCarrier: '祭司会施加龙枯萎。',
+    dragonCarrier: '祭司会施加潮蚀。',
     siphonElite: '精英会削减本局生命上限。'
   };
   toastOnce('g03-role-' + role, m[role] || '敌人获得了特殊机制。');
@@ -47740,7 +47740,7 @@ function tickMechanics(dt, t) {
     if (/retreat/i.test(s)) return "退";
     if (/plating/i.test(s)) return "甲";
     if (/part/i.test(s)) return "部";
-    if (/dragon/i.test(s)) return "龙";
+    if (/dragon/i.test(s)) return "蚀";
     if (/armor|stack|甲/i.test(s)) {
       return "甲";
     }
@@ -47758,7 +47758,7 @@ function tickMechanics(dt, t) {
 
   function mhStatusText(v) {
     var map = {poison:"毒",paralysis:"麻",sleep:"眠",blast:"爆",stun:"晕",freeze:"冻",
-      fire:"火",water:"水",thunder:"雷",ice:"冰",dragon:"龙",weak:"弱",vuln:"伤",frail:"脆",breakdef:"破"};
+      fire:"灼",water:"浸",thunder:"电",ice:"寒",dragon:"蚀",weak:"弱",vuln:"伤",frail:"脆",breakdef:"破"};
     return map[String(v || "")] || String(v || "?").charAt(0);
   }
 

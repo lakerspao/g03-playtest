@@ -43822,10 +43822,20 @@ function ltCollection(S, H) {
       ctx.restore();
     }
     if(rule==='gale'&&t>=30&&t%30<8) {
-      ctx.strokeStyle='rgba(150,230,255,.45)';ctx.lineWidth=2;
-      for(let y=70;y<960;y+=110) {
-        ctx.beginPath();ctx.moveTo(15,y);ctx.lineTo(75,y-20);ctx.stroke();
+      // Wind streaks sweep the whole arena (was: static parallel lines pinned
+      // to the left edge, read as a rendering bug). Sparse, moving, faded.
+      const phase=t%30, fade=clamp(Math.min(phase/0.6,(8-phase)/0.8),0,1);
+      ctx.save();ctx.lineCap='round';
+      for(let i=0;i<16;i++) {
+        const y=50+((i*173)%860);
+        const x=((i*211+t*240)%680)-70;
+        const len=34+(i%4)*10;
+        const a=(0.10+0.16*(((i*37)%10)/10))*fade;
+        ctx.strokeStyle='rgba(150,230,255,'+a.toFixed(3)+')';
+        ctx.lineWidth=i%3?1.5:2.2;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+len,y-len*0.28);ctx.stroke();
       }
+      ctx.restore();
     }
     enemies().forEach(e=>{
       if(shields.has(eid(e))) circle(e.x,e.y,(e.radius||18)+7,'#53f5ff');

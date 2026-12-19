@@ -43679,7 +43679,611 @@ function ltCollection(S, H) {
   var overlay, ctx, lastFrame = 0, lastTime = null, lastPhase = null;
   var cooldownUntil = 0, observed = 0, reactionDmg = 0, bossLedgerOk = true;
   var playerPrev = null, gestureLock = null, lastBigBurst = -10;
-  var selfDamage = false, rafId = null;
+  var selfDamage = false, rafId = null, lastDrawTime = null;
+
+  var REACTION_VFX = {
+    '镇压': {
+      color: '#D4AF37', accent: '#FFF2B2', textColor: '#FFE985', radius: 100, pShape: 'square', pDir: 'out', pCount: 22,
+      sfx: [0.85, 0.04, 110, 0.01, 0.08, 0.24, 1, 1.4, -4, 0, 0, 0, 0, 0.45, 0, 0.2, 0, 0.65, 0.04, 0, 0]
+    },
+    '燎原': {
+      color: '#FF5722', accent: '#FFD166', textColor: '#FFB36B', radius: 120, pShape: 'circle', pDir: 'up', pCount: 24,
+      sfx: [0.75, 0.06, 240, 0.03, 0.12, 0.26, 4, 1.2, 3, 0, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 0.04, 0, 1200]
+    },
+    '夹杀': {
+      color: '#C054C8', accent: '#FFD6FF', textColor: '#F5B5FF', radius: 44, pShape: 'line', pDir: 'out', pCount: 18,
+      sfx: [0.75, 0.05, 680, 0.005, 0.04, 0.16, 2, 1.8, -18, 0, 140, 0.04, 0, 0.2, 0, 0, 0, 0.6, 0.02, 0, 0]
+    },
+    '绞索': {
+      color: '#34B368', accent: '#B8F7C8', textColor: '#8CF0AD', radius: 44, pShape: 'circle', pDir: 'in', pCount: 18,
+      sfx: [0.68, 0.05, 320, 0.02, 0.1, 0.18, 1, 1.1, 8, 2, 0, 0, 0.06, 0.1, 6, 0, 0, 0.65, 0.03, 0, 0]
+    },
+    '聚怪': {
+      color: '#4FD1C5', accent: '#E2B93B', textColor: '#A6F6EC', radius: 140, pShape: 'line', pDir: 'in', pCount: 24,
+      sfx: [0.72, 0.04, 190, 0.04, 0.14, 0.2, 0, 1.3, 12, 4, 0, 0, 0, 0.1, 0, 0, 0, 0.7, 0.03, 0.3, 0]
+    },
+    '处决': {
+      color: '#C81D3A', accent: '#FFCAD4', textColor: '#FF8FA3', radius: 45, pShape: 'line', pDir: 'out', pCount: 24,
+      sfx: [0.85, 0.03, 520, 0.005, 0.06, 0.28, 2, 2.0, -24, 0, -220, 0.05, 0, 0.5, 0, 0.35, 0, 0.75, 0.04, 0, 0]
+    },
+    '熔碑': {
+      color: '#D96518', accent: '#FFB347', textColor: '#FFCC7A', radius: 110, pShape: 'square', pDir: 'up', pCount: 22,
+      sfx: [0.8, 0.05, 145, 0.02, 0.14, 0.24, 3, 1.3, -2, 0, 0, 0, 0, 0.55, 0, 0.4, 0, 0.7, 0.04, 0, 900]
+    },
+    '镇潮': {
+      color: '#5E64B8', accent: '#C7CEFF', textColor: '#B5BDFF', radius: 44, pShape: 'circle', pDir: 'out', pCount: 18,
+      sfx: [0.7, 0.05, 360, 0.03, 0.1, 0.24, 0, 1.0, -6, 0, 90, 0.08, 0, 0.1, 0, 0, 0, 0.65, 0.03, 0.4, 0]
+    },
+    '撞碑': {
+      color: '#BC6C25', accent: '#F2C98A', textColor: '#F5C484', radius: 45, pShape: 'square', pDir: 'knock', pCount: 20,
+      sfx: [0.82, 0.04, 130, 0.005, 0.05, 0.17, 1, 1.6, -14, 0, 0, 0, 0, 0.6, 0, 0.15, 0, 0.6, 0.02, 0, 0]
+    },
+    '火线': {
+      color: '#F05A8E', accent: '#FFE0EB', textColor: '#FF9EC0', radius: 44, pShape: 'line', pDir: 'line', pCount: 18,
+      sfx: [0.7, 0.06, 780, 0.008, 0.08, 0.16, 2, 1.5, -10, 0, 0, 0, 0.04, 0.4, 18, 0, 0, 0.65, 0.02, 0, 0]
+    },
+    '兜网': {
+      color: '#20B2AA', accent: '#B2F5EA', textColor: '#8CECE4', radius: 130, pShape: 'circle', pDir: 'in', pCount: 22,
+      sfx: [0.72, 0.04, 440, 0.01, 0.09, 0.19, 1, 1.3, -9, -3, 0, 0, 0.05, 0.35, 0, 0, 0, 0.6, 0.03, 0, 0]
+    },
+    '影缚': {
+      color: '#5B357A', accent: '#D6B4FC', textColor: '#C8A2FA', radius: 44, pShape: 'square', pDir: 'in', pCount: 18,
+      sfx: [0.74, 0.04, 210, 0.01, 0.12, 0.22, 0, 1.2, -5, 0, -60, 0.07, 0, 0.15, 0, 0.25, 0, 0.7, 0.03, 0.25, 0]
+    },
+    '磷火': {
+      color: '#F4A236', accent: '#FFF1B8', textColor: '#FFD678', radius: 42, pShape: 'circle', pDir: 'up', pCount: 18,
+      sfx: [0.62, 0.06, 620, 0.04, 0.12, 0.22, 0, 1.1, 4, 0, 0, 0, 0, 0.05, 14, 0, 0.08, 0.65, 0.04, 0.45, 0]
+    },
+    '影随风': {
+      color: '#5E9E6E', accent: '#8B62B5', textColor: '#A8E6B8', radius: 44, pShape: 'line', pDir: 'swirl', pCount: 20,
+      sfx: [0.68, 0.05, 490, 0.02, 0.1, 0.2, 1, 1.2, 10, -4, 0, 0, 0, 0.45, 0, 0, 0, 0.65, 0.03, 0.35, 0]
+    },
+    '顺风': {
+      color: '#38B6CC', accent: '#CCF7FF', textColor: '#8CEBFF', radius: 42, pShape: 'line', pDir: 'tailwind', pCount: 20,
+      sfx: [0.68, 0.05, 560, 0.02, 0.08, 0.2, 0, 1.1, 14, 0, 180, 0.06, 0, 0.15, 0, 0, 0, 0.65, 0.03, 0, 0]
+    }
+  };
+
+  function isMuted() {
+    try {
+      var btn = document.getElementById('mute-btn');
+      if (!btn) return false;
+      if (btn.classList && typeof btn.classList.contains === 'function') {
+        return btn.classList.contains('muted');
+      }
+      return (' ' + (btn.className || '') + ' ').indexOf(' muted ') >= 0;
+    } catch (e) { return false; }
+  }
+  function playReactionSfx(name) {
+    try {
+      if (isMuted()) return;
+      if (typeof window.zzfx !== 'function') return;
+      var meta = REACTION_VFX[name];
+      if (!meta || !meta.sfx) return;
+      window.zzfx.apply(window, meta.sfx);
+    } catch (e) {}
+  }
+
+  function drawReactionShape(c, v, age, curP) {
+    var p = Math.max(0, Math.min(1, age / v.life));
+    var fade = 1 - p;
+    var easeOut = 1 - (1 - p) * (1 - p);
+    var r = v.radius || 44;
+    var x = v.x, y = v.y;
+    var col = v.color, acc = v.accent || '#fff';
+    var i, ang, rx, ry;
+    try {
+      c.save();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+
+      // Trigger impact flash circle (fast alpha decay)
+      if (age < 0.18) {
+        var fp = 1 - age / 0.18;
+        var fr = Math.min(48, Math.max(24, r * 0.42)) * (0.7 + 0.4 * (1 - fp));
+        c.globalAlpha = 0.5 * fp * fp;
+        c.fillStyle = acc;
+        c.beginPath();
+        c.arc(x, y, fr, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      if (v.name === '镇压') {
+        // Ground double rings expanding to r=100
+        c.globalAlpha = 0.75 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(x, y, 22 + easeOut * (r - 22), 0, Math.PI * 2);
+        c.stroke();
+        c.globalAlpha = 0.5 * fade;
+        c.strokeStyle = acc;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(x, y, 12 + easeOut * (r * 0.65 - 12), 0, Math.PI * 2);
+        c.stroke();
+        // Radial ground cracks
+        c.globalAlpha = 0.7 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 2;
+        for (i = 0; i < 8; i++) {
+          ang = i * Math.PI / 4 + 0.2;
+          var cr1 = 22, cr2 = 28 + easeOut * (r - 32);
+          var mid = (cr1 + cr2) * 0.5;
+          c.beginPath();
+          c.moveTo(x + Math.cos(ang) * cr1, y + Math.sin(ang) * cr1);
+          c.lineTo(x + Math.cos(ang + 0.08) * mid, y + Math.sin(ang + 0.08) * mid);
+          c.lineTo(x + Math.cos(ang) * cr2, y + Math.sin(ang) * cr2);
+          c.stroke();
+        }
+        // Square seal pressing down from above
+        var dropP = Math.min(1, p * 3.2);
+        var sealY = y - (1 - dropP) * 56;
+        var hs = 22;
+        c.globalAlpha = 0.85 * fade;
+        c.fillStyle = '#3B2814';
+        c.fillRect(x - hs, sealY - hs, hs * 2, hs * 2);
+        c.strokeStyle = col;
+        c.lineWidth = 3.5;
+        c.strokeRect(x - hs, sealY - hs, hs * 2, hs * 2);
+        c.strokeStyle = acc;
+        c.lineWidth = 1.8;
+        c.strokeRect(x - hs + 6, sealY - hs + 6, (hs - 6) * 2, (hs - 6) * 2);
+        // Stun glint arc above
+        c.globalAlpha = 0.8 * fade;
+        c.strokeStyle = acc;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(x, y - 28, 14, p * 6, p * 6 + Math.PI * 0.85);
+        c.stroke();
+      } else if (v.name === '燎原') {
+        // Outer ember ring to r=120
+        var curR = 26 + easeOut * (r - 26);
+        c.globalAlpha = 0.55 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(x, y, curR, 0, Math.PI * 2);
+        c.stroke();
+        // Ring of upward curved flame tongues
+        var count = 10;
+        for (i = 0; i < count; i++) {
+          ang = (i / count) * Math.PI * 2 + p * 0.35;
+          var fx = x + Math.cos(ang) * curR * 0.85;
+          var fy = y + Math.sin(ang) * curR * 0.85;
+          var fh = (18 + (i % 2) * 8) * (0.6 + 0.5 * fade);
+          var fw = 7;
+          c.globalAlpha = 0.82 * fade;
+          c.fillStyle = col;
+          c.beginPath();
+          c.moveTo(fx - fw, fy + 4);
+          c.quadraticCurveTo(fx - fw * 0.5, fy - fh * 0.6, fx, fy - fh);
+          c.quadraticCurveTo(fx + fw * 0.5, fy - fh * 0.6, fx + fw, fy + 4);
+          c.closePath();
+          c.fill();
+          c.globalAlpha = 0.75 * fade;
+          c.fillStyle = acc;
+          c.beginPath();
+          c.moveTo(fx - fw * 0.45, fy + 2);
+          c.quadraticCurveTo(fx, fy - fh * 0.45, fx, fy - fh * 0.65);
+          c.quadraticCurveTo(fx, fy - fh * 0.45, fx + fw * 0.45, fy + 2);
+          c.closePath();
+          c.fill();
+        }
+      } else if (v.name === '夹杀') {
+        // Twin crescent blades converging from left & right into an X slash (<=44px)
+        var closeP = Math.min(1, p * 2.6);
+        var sep = (1 - closeP) * 28;
+        c.globalAlpha = 0.88 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 5;
+        // Left crescent curving right
+        c.beginPath();
+        c.arc(x - 16 - sep, y, 28, -Math.PI * 0.42, Math.PI * 0.42);
+        c.stroke();
+        // Right crescent curving left
+        c.beginPath();
+        c.arc(x + 16 + sep, y, 28, Math.PI * 0.58, Math.PI * 1.42);
+        c.stroke();
+        // Crossing X slash
+        var xLen = 36 * Math.min(1, p * 3.5);
+        c.lineWidth = 4.5;
+        c.strokeStyle = col;
+        c.beginPath();
+        c.moveTo(x - xLen, y - xLen); c.lineTo(x + xLen, y + xLen);
+        c.moveTo(x + xLen, y - xLen); c.lineTo(x - xLen, y + xLen);
+        c.stroke();
+        c.lineWidth = 2;
+        c.strokeStyle = acc;
+        c.beginPath();
+        c.moveTo(x - xLen * 0.8, y - xLen * 0.8); c.lineTo(x + xLen * 0.8, y + xLen * 0.8);
+        c.moveTo(x + xLen * 0.8, y - xLen * 0.8); c.lineTo(x - xLen * 0.8, y + xLen * 0.8);
+        c.stroke();
+      } else if (v.name === '绞索') {
+        // Contracting spiral rope coil + knot dots (<=44px)
+        var maxR = 43 - easeOut * 22;
+        var turns = 2.4, steps = 28;
+        c.globalAlpha = 0.85 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 3.5;
+        c.beginPath();
+        for (i = 0; i <= steps; i++) {
+          var st = i / steps;
+          ang = st * Math.PI * 2 * turns + p * 4;
+          var sr = 6 + st * maxR;
+          rx = x + Math.cos(ang) * sr;
+          ry = y + Math.sin(ang) * sr;
+          if (i === 0) c.moveTo(rx, ry); else c.lineTo(rx, ry);
+        }
+        c.stroke();
+        // Rope knot dots
+        for (i = 0; i < 4; i++) {
+          var kt = (i + 1) / 4;
+          ang = kt * Math.PI * 2 * turns + p * 4;
+          var kr = 6 + kt * maxR;
+          c.fillStyle = '#1D3B28';
+          c.beginPath();
+          c.arc(x + Math.cos(ang) * kr, y + Math.sin(ang) * kr, 4.5, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = acc;
+          c.beginPath();
+          c.arc(x + Math.cos(ang) * kr, y + Math.sin(ang) * kr, 2.5, 0, Math.PI * 2);
+          c.fill();
+        }
+      } else if (v.name === '聚怪') {
+        // Contracting gold-cyan rings from r=140 inward + 8 inward arrows
+        var outerR = r - easeOut * (r - 36);
+        var innerR = r * 0.72 - easeOut * (r * 0.72 - 18);
+        c.globalAlpha = 0.72 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 3.5;
+        c.beginPath();
+        c.arc(x, y, outerR, 0, Math.PI * 2);
+        c.stroke();
+        c.globalAlpha = 0.65 * fade;
+        c.strokeStyle = acc;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(x, y, innerR, 0, Math.PI * 2);
+        c.stroke();
+        // 8 triangles pointing toward center
+        c.globalAlpha = 0.9 * fade;
+        for (i = 0; i < 8; i++) {
+          ang = (i / 8) * Math.PI * 2;
+          var ar = outerR - 6;
+          var tx = x + Math.cos(ang) * (ar - 14);
+          var ty = y + Math.sin(ang) * (ar - 14);
+          var bx = x + Math.cos(ang) * (ar + 4);
+          var by = y + Math.sin(ang) * (ar + 4);
+          var px1 = -Math.sin(ang) * 7, py1 = Math.cos(ang) * 7;
+          c.fillStyle = i % 2 === 0 ? acc : col;
+          c.beginPath();
+          c.moveTo(tx, ty);
+          c.lineTo(bx + px1, by + py1);
+          c.lineTo(bx - px1, by - py1);
+          c.closePath();
+          c.fill();
+        }
+      } else if (v.name === '处决') {
+        // Vertical guillotine blade chopping down + bold X + radial burst ticks (<=45px)
+        var chopP = Math.min(1, p * 4);
+        var topY = y - 68 + chopP * 24;
+        var botY = y - 34 + chopP * 76;
+        c.globalAlpha = 0.92 * fade;
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(x - 10, topY);
+        c.lineTo(x + 10, topY);
+        c.lineTo(x + 4, botY - 12);
+        c.lineTo(x, botY);
+        c.lineTo(x - 4, botY - 12);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = acc;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(x, topY + 6);
+        c.lineTo(x, botY - 4);
+        c.stroke();
+        // Big crimson X
+        var ex = 38;
+        c.strokeStyle = '#3B0812';
+        c.lineWidth = 8;
+        c.beginPath();
+        c.moveTo(x - ex, y - ex); c.lineTo(x + ex, y + ex);
+        c.moveTo(x + ex, y - ex); c.lineTo(x - ex, y + ex);
+        c.stroke();
+        c.strokeStyle = col;
+        c.lineWidth = 4.5;
+        c.beginPath();
+        c.moveTo(x - ex, y - ex); c.lineTo(x + ex, y + ex);
+        c.moveTo(x + ex, y - ex); c.lineTo(x - ex, y + ex);
+        c.stroke();
+        // Radial sharp ticks
+        c.strokeStyle = acc;
+        c.lineWidth = 2;
+        for (i = 0; i < 8; i++) {
+          ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+          var r1 = 22 + easeOut * 10, r2 = 34 + easeOut * 11;
+          c.beginPath();
+          c.moveTo(x + Math.cos(ang) * r1, y + Math.sin(ang) * r1);
+          c.lineTo(x + Math.cos(ang) * r2, y + Math.sin(ang) * r2);
+          c.stroke();
+        }
+      } else if (v.name === '熔碑') {
+        // Square stele frame outline (half-size up to ~86px, fitting r=110) + glowing lava cracks
+        var half = 34 + easeOut * 54;
+        c.globalAlpha = 0.78 * fade;
+        c.strokeStyle = '#4A2B16';
+        c.lineWidth = 7;
+        c.strokeRect(x - half, y - half, half * 2, half * 2);
+        c.strokeStyle = col;
+        c.lineWidth = 3.5;
+        c.strokeRect(x - half, y - half, half * 2, half * 2);
+        c.globalAlpha = 0.85 * fade;
+        for (i = 0; i < 6; i++) {
+          ang = (i / 6) * Math.PI * 2 + 0.3;
+          var lc1 = 10, lc2 = half * 0.55, lc3 = half * 0.95;
+          c.strokeStyle = col;
+          c.lineWidth = 4;
+          c.beginPath();
+          c.moveTo(x + Math.cos(ang) * lc1, y + Math.sin(ang) * lc1);
+          c.lineTo(x + Math.cos(ang + 0.14) * lc2, y + Math.sin(ang + 0.14) * lc2);
+          c.lineTo(x + Math.cos(ang - 0.06) * lc3, y + Math.sin(ang - 0.06) * lc3);
+          c.stroke();
+          c.strokeStyle = acc;
+          c.lineWidth = 1.6;
+          c.stroke();
+        }
+      } else if (v.name === '镇潮') {
+        // Concentric water ripple rings expanding (<=44px) + crescent moon
+        for (i = 0; i < 3; i++) {
+          var rp = Math.max(0, Math.min(1, p * 1.35 - i * 0.18));
+          if (rp <= 0) continue;
+          c.globalAlpha = 0.8 * (1 - rp);
+          c.strokeStyle = i === 1 ? acc : col;
+          c.lineWidth = 3 - i * 0.6;
+          c.beginPath();
+          c.arc(x, y, 8 + rp * 36, 0, Math.PI * 2);
+          c.stroke();
+        }
+        // Crescent moon
+        c.globalAlpha = 0.88 * fade;
+        c.fillStyle = acc;
+        c.beginPath();
+        c.arc(x, y - 6, 20, -Math.PI * 0.75, Math.PI * 0.55, false);
+        c.arc(x + 7, y - 10, 16, Math.PI * 0.45, -Math.PI * 0.7, true);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = col;
+        c.lineWidth = 2;
+        c.stroke();
+      } else if (v.name === '撞碑') {
+        // Directional wedge impact along knockback angle (away from player), <=45px
+        var ka = finite(v.angle) ? v.angle : 0;
+        c.translate(x, y);
+        c.rotate(ka);
+        var shift = easeOut * 14;
+        // Outer brown wedge chevron
+        c.globalAlpha = 0.88 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 6;
+        c.beginPath();
+        c.moveTo(-10 + shift, -26);
+        c.lineTo(28 + shift, 0);
+        c.lineTo(-10 + shift, 26);
+        c.stroke();
+        // Inner bright chevron
+        c.strokeStyle = acc;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(-14 + shift * 0.7, -18);
+        c.lineTo(18 + shift * 0.7, 0);
+        c.lineTo(-14 + shift * 0.7, 18);
+        c.stroke();
+        // Rear impact arc
+        c.globalAlpha = 0.6 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(-8, 0, 20 + easeOut * 8, -Math.PI * 0.4, Math.PI * 0.4);
+        c.stroke();
+      } else if (v.name === '火线') {
+        // Jagged fire zigzag slicing through target (<=44px)
+        var fa = finite(v.angle) ? v.angle : 0;
+        c.translate(x, y);
+        c.rotate(fa);
+        var segs = 6, span = 84;
+        c.globalAlpha = 0.9 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 6;
+        c.beginPath();
+        for (i = 0; i <= segs; i++) {
+          var lx = -span / 2 + (i / segs) * span;
+          var ly = (i === 0 || i === segs) ? 0 : (i % 2 === 0 ? -11 : 11);
+          if (i === 0) c.moveTo(lx, ly); else c.lineTo(lx, ly);
+        }
+        c.stroke();
+        c.strokeStyle = acc;
+        c.lineWidth = 2.2;
+        c.stroke();
+        // Small sparks along the line
+        c.fillStyle = acc;
+        for (i = 1; i < segs; i += 2) {
+          var sx = -span / 2 + (i / segs) * span;
+          c.fillRect(sx - 2, -16 - easeOut * 6, 4, 4);
+          c.fillRect(sx - 2, 12 + easeOut * 6, 4, 4);
+        }
+      } else if (v.name === '兜网') {
+        // Circular mesh net clipped inside circle contracting from r=130 inward
+        var netR = r - easeOut * (r * 0.55);
+        c.globalAlpha = 0.65 * fade;
+        c.save();
+        c.beginPath();
+        c.arc(x, y, netR, 0, Math.PI * 2);
+        c.clip();
+        c.strokeStyle = col;
+        c.lineWidth = 2;
+        var step = 28;
+        for (i = -netR; i <= netR; i += step) {
+          c.beginPath();
+          c.moveTo(x + i, y - netR);
+          c.lineTo(x + i, y + netR);
+          c.stroke();
+          c.beginPath();
+          c.moveTo(x - netR, y + i);
+          c.lineTo(x + netR, y + i);
+          c.stroke();
+        }
+        c.restore();
+        c.globalAlpha = 0.85 * fade;
+        c.strokeStyle = acc;
+        c.lineWidth = 3.5;
+        c.beginPath();
+        c.arc(x, y, netR, 0, Math.PI * 2);
+        c.stroke();
+      } else if (v.name === '影缚') {
+        // Dark shadow disc + dashed ring + 4 inward anchor nails (<=44px)
+        c.globalAlpha = 0.45 * fade;
+        c.fillStyle = '#1E0E2E';
+        c.beginPath();
+        c.arc(x, y, 34, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 0.85 * fade;
+        c.strokeStyle = acc;
+        c.lineWidth = 2.5;
+        if (typeof c.setLineDash === 'function') c.setLineDash([7, 5]);
+        c.beginPath();
+        c.arc(x, y, 40, p * 2.5, p * 2.5 + Math.PI * 2);
+        c.stroke();
+        if (typeof c.setLineDash === 'function') c.setLineDash([]);
+        // 4 inward anchor spikes
+        var jab = easeOut * 14;
+        for (i = 0; i < 4; i++) {
+          ang = Math.PI / 4 + i * Math.PI / 2;
+          var rOut = 44 - jab * 0.3, rIn = 24 - jab;
+          var nx = -Math.sin(ang) * 5, ny = Math.cos(ang) * 5;
+          c.fillStyle = col;
+          c.strokeStyle = acc;
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.moveTo(x + Math.cos(ang) * rIn, y + Math.sin(ang) * rIn);
+          c.lineTo(x + Math.cos(ang) * rOut + nx, y + Math.sin(ang) * rOut + ny);
+          c.lineTo(x + Math.cos(ang) * rOut - nx, y + Math.sin(ang) * rOut - ny);
+          c.closePath();
+          c.fill();
+          c.stroke();
+        }
+      } else if (v.name === '磷火') {
+        // 4 amber wisp teardrops orbiting & floating upward + trail dots (<=42px)
+        var orbR = 26 + Math.sin(p * Math.PI) * 10;
+        for (i = 0; i < 4; i++) {
+          ang = (i / 4) * Math.PI * 2 + p * 4.5;
+          var wx = x + Math.cos(ang) * orbR;
+          var wy = y + Math.sin(ang) * orbR - p * 12;
+          // 2 trail dots behind
+          c.fillStyle = col;
+          c.globalAlpha = 0.45 * fade;
+          c.beginPath();
+          c.arc(x + Math.cos(ang - 0.3) * orbR, y + Math.sin(ang - 0.3) * orbR - p * 10, 3.5, 0, Math.PI * 2);
+          c.fill();
+          c.globalAlpha = 0.25 * fade;
+          c.beginPath();
+          c.arc(x + Math.cos(ang - 0.58) * orbR, y + Math.sin(ang - 0.58) * orbR - p * 8, 2.2, 0, Math.PI * 2);
+          c.fill();
+          // Teardrop wisp
+          c.globalAlpha = 0.9 * fade;
+          c.fillStyle = col;
+          c.beginPath();
+          c.moveTo(wx, wy - 11);
+          c.quadraticCurveTo(wx + 7, wy, wx, wy + 6);
+          c.quadraticCurveTo(wx - 7, wy, wx, wy - 11);
+          c.closePath();
+          c.fill();
+          c.fillStyle = acc;
+          c.beginPath();
+          c.arc(wx, wy, 2.6, 0, Math.PI * 2);
+          c.fill();
+        }
+      } else if (v.name === '影随风') {
+        // 3 tangential whirlwind arcs (green & purple) + 4 orbiting leaf streaks (<=44px)
+        for (i = 0; i < 3; i++) {
+          var wr = 20 + i * 10;
+          var wa = i * (Math.PI * 2 / 3) + p * 6.5;
+          c.globalAlpha = 0.85 * fade;
+          c.strokeStyle = i % 2 === 0 ? col : acc;
+          c.lineWidth = 3.5;
+          c.beginPath();
+          c.arc(x, y, wr, wa, wa + Math.PI * 0.85);
+          c.stroke();
+        }
+        for (i = 0; i < 4; i++) {
+          ang = (i / 4) * Math.PI * 2 + p * 7.5;
+          var lr = 32;
+          var lx1 = x + Math.cos(ang) * lr, ly1 = y + Math.sin(ang) * lr;
+          var tx1 = -Math.sin(ang) * 9, ty1 = Math.cos(ang) * 9;
+          c.globalAlpha = 0.88 * fade;
+          c.fillStyle = i % 2 === 0 ? acc : col;
+          c.beginPath();
+          c.moveTo(lx1 + tx1, ly1 + ty1);
+          c.quadraticCurveTo(lx1 + Math.cos(ang) * 4, ly1 + Math.sin(ang) * 4, lx1 - tx1, ly1 - ty1);
+          c.quadraticCurveTo(lx1 - Math.cos(ang) * 4, ly1 - Math.sin(ang) * 4, lx1 + tx1, ly1 + ty1);
+          c.closePath();
+          c.fill();
+        }
+      } else if (v.name === '顺风') {
+        // Target wind swirl marks (<=42px)
+        c.globalAlpha = 0.8 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 3;
+        for (i = 0; i < 3; i++) {
+          var swA = i * 2.1 + p * 5;
+          c.beginPath();
+          c.arc(x, y, 16 + i * 9, swA, swA + Math.PI * 0.75);
+          c.stroke();
+        }
+        // Player buff VFX: upward wind arcs & upward arrows around/under player
+        var px = (curP && finite(curP.x)) ? curP.x : v.px;
+        var py = (curP && finite(curP.y)) ? curP.y : v.py;
+        if (finite(px) && finite(py)) {
+          var lift = easeOut * 26;
+          c.globalAlpha = 0.9 * fade;
+          c.strokeStyle = col;
+          c.lineWidth = 3.5;
+          // Left & right upward-sweeping wind arcs around player
+          c.beginPath();
+          c.arc(px - 8, py + 12 - lift * 0.4, 26, Math.PI * 0.65, Math.PI * 1.25);
+          c.stroke();
+          c.beginPath();
+          c.arc(px + 8, py + 12 - lift * 0.4, 26, -Math.PI * 0.25, Math.PI * 0.35);
+          c.stroke();
+          // 3 upward speed arrows around player
+          var offsets = [-20, 0, 20];
+          for (i = 0; i < 3; i++) {
+            var ax = px + offsets[i];
+            var ay = py + 14 - lift - (i === 1 ? 10 : 0);
+            c.strokeStyle = i === 1 ? acc : col;
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(ax - 7, ay + 6);
+            c.lineTo(ax, ay - 4);
+            c.lineTo(ax + 7, ay + 6);
+            c.stroke();
+          }
+        }
+      } else {
+        c.globalAlpha = 0.7 * fade;
+        c.strokeStyle = col;
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(x, y, 18 + easeOut * (r - 18), 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.restore();
+    } catch (e) {
+      try { c.restore(); } catch (ex) {}
+    }
+  }
 
   function now() {
     try { return bridge && bridge.time ? bridge.time() : Date.now() / 1000; }
@@ -43778,15 +44382,82 @@ function ltCollection(S, H) {
   function spawnFloat(e, text, color) {
     floats.push({ x: Number(e.x) || 0, y: (Number(e.y) || 0) - 24, text: text, color: color, t: now(), life: 0.9 });
   }
-  function burst(name, e, color, big) {
-    var t = now(), i, count = big ? 40 : 8;
-    if (big && t - lastBigBurst < 0.55) big = false;
-    if (big) lastBigBurst = t;
-    bursts.push({ x: e.x, y: e.y, name: name, color: color, t: t, life: big ? 0.55 : 0.45, big: big });
-    for (i = 0; i < count && particles.length < 120; i++) {
-      var ang = Math.random() * Math.PI * 2, sp = big ? 25 + Math.random() * 100 : 15 + Math.random() * 40;
-      particles.push({ x: e.x, y: e.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t: t, life: 0.35 + Math.random() * 0.35, color: color });
-    }
+  function burst(name, e, color, big, extra) {
+    try {
+      var t = now(), i;
+      var meta = REACTION_VFX[name] || {};
+      var useColor = color || meta.color || '#7B5EA7';
+      var accent = meta.accent || '#FFF7E6';
+      var textColor = meta.textColor || '#FFF7E6';
+      var r = meta.radius || 44;
+      var px = extra && finite(extra.px) ? extra.px : null;
+      var py = extra && finite(extra.py) ? extra.py : null;
+      var dirAng = (px !== null && py !== null) ? Math.atan2(e.y - py, e.x - px) : 0;
+      if (big && t - lastBigBurst < 0.55) big = false;
+      if (big) lastBigBurst = t;
+      playReactionSfx(name);
+      bursts.push({
+        x: e.x, y: e.y, name: name, color: useColor, accent: accent, textColor: textColor,
+        radius: r, px: px, py: py, angle: dirAng,
+        t: t, life: big ? 0.8 : 0.45, big: big
+      });
+      var count = big ? (meta.pCount || 20) : 7;
+      var pShape = meta.pShape || 'square';
+      var pDir = meta.pDir || 'out';
+      for (i = 0; i < count && particles.length < 120; i++) {
+        var ang = Math.random() * Math.PI * 2;
+        var sp = big ? 35 + Math.random() * 95 : 18 + Math.random() * 40;
+        var sx = e.x, sy = e.y, vx = Math.cos(ang) * sp, vy = Math.sin(ang) * sp;
+        if (pDir === 'in') {
+          var spawnR = (big ? r : 34) * (0.65 + Math.random() * 0.35);
+          sx = e.x + Math.cos(ang) * spawnR;
+          sy = e.y + Math.sin(ang) * spawnR;
+          var inSp = spawnR / (0.35 + Math.random() * 0.25);
+          vx = -Math.cos(ang) * inSp;
+          vy = -Math.sin(ang) * inSp;
+        } else if (pDir === 'up') {
+          var spreadR = big ? Math.min(r * 0.7, 70) : 20;
+          sx = e.x + (Math.random() - 0.5) * spreadR * 2;
+          sy = e.y + (Math.random() - 0.5) * spreadR;
+          vx = (Math.random() - 0.5) * 45;
+          vy = -(45 + Math.random() * 95);
+        } else if (pDir === 'knock') {
+          var ka = dirAng + (Math.random() - 0.5) * 1.1;
+          var ksp = big ? 60 + Math.random() * 110 : 30 + Math.random() * 45;
+          vx = Math.cos(ka) * ksp;
+          vy = Math.sin(ka) * ksp;
+        } else if (pDir === 'line') {
+          var along = (Math.random() - 0.5) * 76;
+          sx = e.x + Math.cos(dirAng) * along;
+          sy = e.y + Math.sin(dirAng) * along;
+          var perp = dirAng + (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (Math.random() - 0.5) * 0.5;
+          var lsp = 25 + Math.random() * 55;
+          vx = Math.cos(perp) * lsp;
+          vy = Math.sin(perp) * lsp;
+        } else if (pDir === 'swirl') {
+          var swR = 16 + Math.random() * 24;
+          sx = e.x + Math.cos(ang) * swR;
+          sy = e.y + Math.sin(ang) * swR;
+          vx = -Math.sin(ang) * sp;
+          vy = Math.cos(ang) * sp;
+        } else if (pDir === 'tailwind') {
+          var onPlayer = (px !== null && py !== null && i % 2 === 0);
+          var bx = onPlayer ? px : e.x;
+          var by = onPlayer ? py : e.y;
+          sx = bx + (Math.random() - 0.5) * 44;
+          sy = by + 16 - Math.random() * 20;
+          vx = (Math.random() - 0.5) * 26;
+          vy = -(65 + Math.random() * 85);
+        }
+        particles.push({
+          x: sx, y: sy, vx: vx, vy: vy, t: t,
+          life: 0.35 + Math.random() * 0.38,
+          color: (i % 3 === 0) ? accent : useColor,
+          shape: pShape,
+          size: 3 + Math.random() * 3
+        });
+      }
+    } catch (ex) {}
   }
   function queueDot(e, kind, total, duration, t) {
     if (total > 0) dots.push({ ref: e, id: key(e, 0), kind: kind, left: total, next: t + 1, end: t + duration, interval: 1 });
@@ -43914,12 +44585,10 @@ function ltCollection(S, H) {
       for (j = 0; j < dots.length; j++) if (dots[j].ref === e && dots[j].end > t) got = true;
       if (!got && !boss(e)) queueDot(e, (name === '燎原' || name === '熔碑' || name === '磷火') ? 'burn' : 'bleed', dotTotal, name === '磷火' ? 4 : (name === '燎原' || name === '熔碑') ? 3 : 2, t);
     }
-    var col = name === '镇压' || name === '聚怪' ? '#C9A227' :
-      name === '燎原' || name === '熔碑' ? '#E85D26' : name === '绞索' || name === '兜网' ? '#2FA37C' :
-      name === '处决' || name === '火线' ? '#D64570' : name === '镇潮' || name === '影缚' ? '#6D597A' :
-      name === '撞碑' ? '#BC6C25' : name === '磷火' ? '#F4A261' :
-      name === '影随风' ? '#588157' : name === '顺风' ? '#43AA8B' : '#7B5EA7';
-    burst(name, e, col, true);
+    var vfxMeta = REACTION_VFX[name];
+    var col = vfxMeta ? vfxMeta.color : '#7B5EA7';
+    var pNow = player();
+    burst(name, e, col, true, pNow ? { px: pNow.x, py: pNow.y } : null);
     countsRun[name] = (countsRun[name] || 0) + 1;
     countsTotal[name] = (countsTotal[name] || 0) + 1;
     return requestedTotal;
@@ -44060,48 +44729,88 @@ function ltCollection(S, H) {
         }
       }
       ctx.globalAlpha = 1;
+      var curP = player();
+      var drawDt = lastDrawTime !== null ? Math.max(0.01, Math.min(0.1, t - lastDrawTime)) : 0.04;
+      lastDrawTime = t;
       for (i = bursts.length - 1; i >= 0; i--) {
         v = bursts[i];
         var age = t - v.t;
         if (age >= v.life) { bursts.splice(i, 1); continue; }
-        ctx.globalAlpha = v.big ? 0.55 * (1 - age / v.life) : 0.7;
-        ctx.strokeStyle = v.color;
-        ctx.lineWidth = v.big ? 5 : 2;
-        ctx.beginPath();
-        ctx.arc(v.x, v.y, 20 + age * (v.big ? 180 : 55), 0, Math.PI * 2);
-        ctx.stroke();
         if (v.big) {
-          ctx.globalAlpha = 0.85 * (1 - age / v.life);
-          ctx.fillStyle = '#fff';
-          ctx.font = 'bold 30px sans-serif';
+          drawReactionShape(ctx, v, age, curP);
+          var textAlpha = age < v.life * 0.65 ? 1 : Math.max(0, 1 - (age - v.life * 0.65) / (v.life * 0.35));
+          var textY = v.y - 44 - age * 34;
+          ctx.save();
+          ctx.globalAlpha = textAlpha;
+          ctx.font = 'bold 34px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(v.name, v.x, v.y - 45 - age * 25);
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#1E140E';
+          ctx.strokeText(v.name, v.x, textY);
+          ctx.fillStyle = v.textColor || '#FFF7E6';
+          ctx.fillText(v.name, v.x, textY);
+          ctx.restore();
         } else {
-          ctx.globalAlpha = 0.8;
-          ctx.fillStyle = v.color;
-          ctx.font = 'bold 14px sans-serif';
+          ctx.save();
+          ctx.globalAlpha = 0.7 * (1 - age / v.life);
+          ctx.strokeStyle = v.color;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(v.x, v.y, 14 + age * 45, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 0.85 * (1 - age / v.life);
+          ctx.font = 'bold 16px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(v.name, v.x, v.y - 22);
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#1E140E';
+          ctx.strokeText(v.name, v.x, v.y - 24 - age * 16);
+          ctx.fillStyle = v.textColor || v.color;
+          ctx.fillText(v.name, v.x, v.y - 24 - age * 16);
+          ctx.restore();
         }
       }
       for (i = particles.length - 1; i >= 0; i--) {
         v = particles[i];
         var pa = t - v.t;
         if (pa > v.life) { particles.splice(i, 1); continue; }
-        v.x += v.vx * 0.03;
-        v.y += v.vy * 0.03;
-        ctx.globalAlpha = 1 - pa / v.life;
-        ctx.fillStyle = v.color;
-        ctx.fillRect(v.x - 2, v.y - 2, 4, 4);
+        v.x += v.vx * drawDt;
+        v.y += v.vy * drawDt;
+        var sz = v.size || 4;
+        ctx.globalAlpha = Math.max(0, 1 - pa / v.life);
+        if (v.shape === 'circle') {
+          ctx.fillStyle = v.color;
+          ctx.beginPath();
+          ctx.arc(v.x, v.y, sz * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (v.shape === 'line') {
+          var vlen = Math.sqrt(v.vx * v.vx + v.vy * v.vy) || 1;
+          var dx = (v.vx / vlen) * (sz * 1.9);
+          var dy = (v.vy / vlen) * (sz * 1.9);
+          ctx.strokeStyle = v.color;
+          ctx.lineWidth = Math.max(1.5, sz * 0.45);
+          ctx.beginPath();
+          ctx.moveTo(v.x - dx, v.y - dy);
+          ctx.lineTo(v.x + dx * 0.4, v.y + dy * 0.4);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = v.color;
+          ctx.fillRect(v.x - sz * 0.5, v.y - sz * 0.5, sz, sz);
+        }
       }
       for (i = floats.length - 1; i >= 0; i--) {
         v = floats[i];
         var fa = t - v.t;
         if (fa > v.life) { floats.splice(i, 1); continue; }
-        ctx.globalAlpha = 1 - fa / v.life;
-        ctx.fillStyle = v.color;
+        ctx.globalAlpha = Math.max(0, 1 - fa / v.life);
         ctx.font = 'bold 15px sans-serif';
         ctx.textAlign = 'center';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#1E140E';
+        ctx.strokeText(v.text, v.x, v.y - fa * 28);
+        ctx.fillStyle = v.color;
         ctx.fillText(v.text, v.x, v.y - fa * 28);
       }
       ctx.globalAlpha = 1;
@@ -44110,7 +44819,7 @@ function ltCollection(S, H) {
   function frame(ts) {
     try {
       rafId = window.requestAnimationFrame(frame);
-      if (ts - lastFrame < 90) return;
+      if (ts - lastFrame < 40) return;
       lastFrame = ts;
       var t = now(), ph = phase(), a = enemies(), p = player(), dt;
       ensureOverlay();
@@ -44240,7 +44949,6 @@ function ltCollection(S, H) {
     rafId = window.requestAnimationFrame(frame);
   } catch (e) {}
 }());
-
 </script>
 <script>window.__g03ReactionCore=window.__g03Reaction;</script>
 <style id="loadout-art-20261219">

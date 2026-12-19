@@ -20319,8 +20319,8 @@
       renderHudBuffs(wid);
       return { id: wid, name: (WEAPON_BY_ID[wid] && WEAPON_BY_ID[wid].name) || wid, stacks: state.weapons[wid].stacks };
     },
-    spendGems: function (n) { if ((profile.totalGems || 0) < n) return false; profile.totalGems -= n; saveProfile(profile); return true; },
-    addGems: function (n) { profile.totalGems = (profile.totalGems || 0) + n; saveProfile(profile); return profile.totalGems; },
+    spendGems: function (n) { n = Math.floor(Number(n)); if (!isFinite(n) || n <= 0 || (profile.totalGems || 0) < n) return false; profile.totalGems -= n; saveProfile(profile); return true; },
+    addGems: function (n) { n = Math.floor(Number(n)); if (!isFinite(n) || n <= 0) return profile.totalGems || 0; n = Math.min(n, 500); profile.totalGems = (profile.totalGems || 0) + n; saveProfile(profile); return profile.totalGems; },
     grantRewardShard: function (wid, id) {
       var def = WEAPON_BY_ID[wid];
       if (!def || !def.bossWeapon || typeof id !== 'string') return '';
@@ -37869,11 +37869,11 @@ window.__g03TowerBridge = {
       if (elEndDiscoveriesSlot) { elEndDiscoveriesSlot.innerHTML = ''; elEndDiscoveriesSlot.classList.add('hidden'); }
     } else {
     // Compute run gem payout, increment completedRuns (+1 settled run, win or loss) & mastery (+1), flush codex & persist profile
-    state.endGemsBase = Math.max(10, Math.floor(state.runGemsCollected + state.kills * 0.5 + (outcome === 'won' ? 50 : 0)));
+    state.endGemsBase = Math.min(2000, Math.max(10, Math.floor(state.runGemsCollected + state.kills * 0.5 + (outcome === 'won' ? 50 : 0))));
     // ROUND 5.7/5.8 rule 'greed': settlement gem payout x1.5 (daily rule or run mutator)
     var dailyModsG = getActiveRuleMods();
     if (dailyModsG && dailyModsG.payoutMul) {
-      state.endGemsBase = Math.floor(state.endGemsBase * dailyModsG.payoutMul);
+      state.endGemsBase = Math.min(3000, Math.floor(state.endGemsBase * dailyModsG.payoutMul));
     }
     state.endGemsFinal = state.endGemsBase;
     state.doubleAdUsed = false;
@@ -42740,7 +42740,7 @@ function ltTower(S,H){
     }else{
       const n=t.nextFloor;
       const highest=t.highestCleared>0?'第'+t.highestCleared+'层':'还没通关';
-      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">逐层挑战，守满 180 秒或打倒 Boss 就过一层。失败可重打当前层。每到 5 的倍数层首次通关，领 10 晶石。</div>'+
+      card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">逐层挑战，守满 180 秒或打倒 Boss 就过一层。失败可重打当前层。每5层首次通关领10晶石；每10层Boss通关得大额晶石奖励，篝火免费休息三选一，再逛商店。</div>'+
         '<div style="margin-top:8px">个人最高通关：'+highest+'｜下一层：第'+n+'层｜单局最高分：'+t.bestScore+'</div>'+
         '<div style="margin-top:6px">'+lastRunText()+'</div>'+
         '<div style="margin-top:6px">'+
@@ -45805,6 +45805,7 @@ function ltCollection(S, H) {
   var panelOpen = false;
   var lastPhase = '';
   var runApplied = false;
+  var appliedEpoch = -1;
   var lastPoll = 0;
   var toastNode = null;
   var cardNode = null;
@@ -46237,8 +46238,8 @@ function ltCollection(S, H) {
       var g = window.__g03, s = g && typeof g.state === 'function' ? g.state() : null;
       if (s && s.phase) {
         if (s.phase === 'playing' && lastPhase !== 'playing') {
-          runApplied = false;
-          if (!runApplied) { runApplied = true; applyNow(); }
+          var epoch = (typeof s.runEpoch === 'number') ? s.runEpoch : -2;
+          if (epoch !== appliedEpoch) { appliedEpoch = epoch; runApplied = true; applyNow(); }
         }
         lastPhase = s.phase;
       }
@@ -46880,7 +46881,7 @@ function makePreviewBanner(){
  const b=d.createElement('div');
  b.id='g03-tm-preview-banner';
  b.setAttribute('role','status');
- b.innerHTML='<div class="g03-tm-pv-head">'+LOCK_SVG+'<span>预览 · 通关三章后解锁挑战</span></div><div class="g03-tm-pv-desc">一层 3 分钟、输了不掉层、每 5 层首次通关领 10 晶石</div>';
+ b.innerHTML='<div class="g03-tm-pv-head">'+LOCK_SVG+'<span>预览 · 通关三章后解锁挑战</span></div><div class="g03-tm-pv-desc">一层 3 分钟、输了不掉层、每10层Boss奖励+篝火休息+商店</div>';
  return b;
 }
 function cleanupPreviewDom(){
@@ -48971,7 +48972,8 @@ function onMechanicHit(enemy, amt) {
       var es=S.eStatus[eid(enemy)];
       if(es){if(!es.active)es.active={};es.active.fatigueUntil=t+3;}
       bump('partBreak');
-      if(window.__g03HpBridge && window.__g03HpBridge.addGems) window.__g03HpBridge.addGems(5);
+      if(!enemy.__partBreakRewarded){enemy.__partBreakRewarded=true;
+        if(window.__g03HpBridge && window.__g03HpBridge.addGems) window.__g03HpBridge.addGems(5);}
       addFloat(enemy.x,enemy.y,'部位破坏!','#ffd45b');
     }
   }
@@ -53878,6 +53880,9 @@ function tickMechanics(dt, t) {
     } else {
       parsed.run = null;
     }
+    if (!parsed.bossRestClaims || typeof parsed.bossRestClaims !== 'object' || Array.isArray(parsed.bossRestClaims)) parsed.bossRestClaims = {};
+    if (!parsed.settleClaims || typeof parsed.settleClaims !== 'object' || Array.isArray(parsed.settleClaims)) parsed.settleClaims = {};
+    if (!parsed.bossPopupSeen || typeof parsed.bossPopupSeen !== 'object' || Array.isArray(parsed.bossPopupSeen)) parsed.bossPopupSeen = {};
     if (parsed.bestRun && typeof parsed.bestRun === 'object') {
       var b = parsed.bestRun;
       b.startFloor = Math.max(1, Math.floor(Number(b.startFloor) || 1));
@@ -53925,7 +53930,18 @@ function tickMechanics(dt, t) {
     return Math.round(base * (1 + 0.05 * (f - 1)));
   }
 
+  function bossRewardGems(floor) {
+    var f = Math.floor(Number(floor) || 0);
+    if (f < 10 || f % 10 !== 0) return 0;
+    return Math.min(120, 40 + 20 * (f / 10 - 1));
+  }
+
+  function restClaimed(floor) {
+    return !!(data.bossRestClaims && data.bossRestClaims[floor]);
+  }
+
   function getGems() {
+    var snap = safe(function () { return window.__g03HpBridge && window.__g03HpBridge.snap(); }, null);
     var snap = safe(function () { return window.__g03HpBridge && window.__g03HpBridge.snap(); }, null);
     return snap && Number.isFinite(Number(snap.gems)) ? Number(snap.gems) : 0;
   }
@@ -53987,7 +54003,13 @@ function tickMechanics(dt, t) {
       '#' + SHOP_ID + ' .te-reroll-btn.is-poor{opacity:0.65;}' +
       '#' + SHOP_ID + ' .te-shop-msg{font-size:12px;color:#ff9b85;min-height:16px;font-weight:700;}' +
       '#' + HOME_STATUS_ID + '{margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(12,26,44,0.72);border:1px solid rgba(201,151,63,0.45);font-size:12.5px;line-height:1.45;color:#f5e7c4;}' +
-      '#' + HOME_STATUS_ID + ' .te-home-sub{font-size:11.5px;color:#bfd5ea;margin-top:2px;}';
+      '#' + HOME_STATUS_ID + ' .te-home-sub{font-size:11.5px;color:#bfd5ea;margin-top:2px;}' +
+      '#' + SHOP_ID + ' .te-rest{margin:0 0 8px;padding:8px;border:1px solid rgba(255,158,54,0.65);border-radius:10px;background:rgba(255,122,40,0.10);}' +
+      '#' + SHOP_ID + ' .te-rest-title{font-weight:800;color:#ffb352;font-size:13px;margin-bottom:2px;}' +
+      '#' + SHOP_ID + ' .te-rest-sub{font-size:11.5px;color:#e8d5b5;line-height:1.4;margin-bottom:7px;}' +
+      '#' + SHOP_ID + ' .te-rest-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}' +
+      '#' + SHOP_ID + ' .te-rest-btn{min-height:44px;padding:6px 4px;border-radius:8px;border:1px solid #e59842;background:#3a2110;color:#ffe2b8;font-weight:800;font-size:12px;cursor:pointer;touch-action:manipulation;}' +
+      '#' + SHOP_ID + ' .te-rest-btn:disabled{opacity:0.55;cursor:not-allowed;}';
     (document.head || document.documentElement).appendChild(st);
   }
 
@@ -54185,11 +54207,24 @@ function tickMechanics(dt, t) {
     }
 
     var eliteNote = (nextL % 5 === 0) ? '｜下层精英潮（精英更密）' : '';
+    var isBossFloor = shopState.floor % 10 === 0;
+    var restDone = isBossFloor && restClaimed(shopState.floor);
+    var restHtml = '';
+    if (isBossFloor) {
+      restHtml = '<div class="te-rest">' +
+        '<div class="te-rest-title">守夜篝火 · Boss层休息（免费三选一）</div>' +
+        '<div class="te-rest-sub">' + (restDone ? '已在篝火休息过，补给带到下一层。' : '打倒Boss后点燃篝火，选一项再出发，不占商店限购。') + '</div>' +
+        '<div class="te-rest-grid">' +
+          '<button type="button" class="te-rest-btn" data-te-rest="heal"' + (restDone ? ' disabled' : '') + '>烤火回血 +40%</button>' +
+          '<button type="button" class="te-rest-btn" data-te-rest="forge"' + (restDone ? ' disabled' : '') + '>锻打武器 +1层</button>' +
+          '<button type="button" class="te-rest-btn" data-te-rest="shield"' + (restDone ? ' disabled' : '') + '>守夜护盾 +15</button>' +
+        '</div></div>';
+    }
     var rerollBtnCls = 'te-reroll-btn' + (!rerollMaxed && gems < rerollCost ? ' is-poor' : '');
     var rerollBtnTxt = rerollMaxed ? '本层刷新已用完' : ('刷新商品（' + rerollCost + ' 晶石）');
     shop.innerHTML =
       '<div class="te-shop-hd">' +
-        '<span class="te-shop-title">守夜人小铺 · 塔内</span>' +
+        '<span class="te-shop-title">' + (isBossFloor ? '守夜篝火 · Boss层商店' : '守夜人小铺 · 塔内') + '</span>' +
         '<span class="te-shop-gems">晶石余额：' + gems + '</span>' +
       '</div>' +
       '<div class="te-shop-intel">' +
@@ -54198,6 +54233,7 @@ function tickMechanics(dt, t) {
         (data.run.pending.length ? (' · 已购下层补给 ' + data.run.pending.length + ' 件') : '') + '</div>' +
         '<div>本层限购：已购 ' + floorBuys + '/' + MAX_FLOOR_BUYS + ' · 刷新 ' + rerollsUsed + '/' + MAX_FLOOR_REROLLS + '</div>' +
       '</div>' +
+      restHtml +
       '<div class="te-shop-grid">' + cardsHtml + '</div>' +
       '<div class="te-shop-ft">' +
         '<button type="button" class="' + rerollBtnCls + '" data-te-reroll="1"' + (rerollMaxed ? ' disabled' : '') + '>' + esc(rerollBtnTxt) + '</button>' +
@@ -54211,6 +54247,12 @@ function tickMechanics(dt, t) {
       buyBtns[bi].addEventListener('click', function (ev) {
         var idx = Number(ev.currentTarget.getAttribute('data-te-buy'));
         handleBuy(idx);
+      });
+    }
+    var restBtns = shop.querySelectorAll('[data-te-rest]');
+    for (var rbi = 0; rbi < restBtns.length; rbi++) {
+      restBtns[rbi].addEventListener('click', function (ev) {
+        handleRest(ev.currentTarget.getAttribute('data-te-rest'));
       });
     }
     var rrBtn = shop.querySelector('[data-te-reroll]');
@@ -54257,6 +54299,27 @@ function tickMechanics(dt, t) {
     }
     saveData();
     syncTotalGemsText();
+    renderShop();
+    syncHomeStatus();
+  }
+
+  function handleRest(kind) {
+    if (!shopState || !data.run || !data.run.active) return;
+    var floor = shopState.floor;
+    if (floor % 10 !== 0 || restClaimed(floor)) return;
+    if (kind === 'heal') {
+      data.run.hpFrac = clamp((data.run.hpFrac || 0.05) + 0.40, 0.05, 1);
+    } else if (kind === 'forge') {
+      data.run.pending.push({ type: 'upgrade' });
+    } else if (kind === 'shield') {
+      data.run.pending.push({ type: 'shield', val: 15 });
+    } else {
+      return;
+    }
+    if (!data.bossRestClaims) data.bossRestClaims = {};
+    data.bossRestClaims[floor] = kind;
+    saveData();
+    showToast('篝火休息完成，补给带到下一层');
     renderShop();
     syncHomeStatus();
   }
@@ -54337,6 +54400,7 @@ function tickMechanics(dt, t) {
         var isContinue = !!(data.run && data.run.active && data.run.floor === floor - 1);
         if (!isContinue) {
           data.run = {
+            id: 'r' + Date.now() + '_' + Math.floor(Math.random() * 1e9),
             active: true,
             startFloor: floor,
             floor: floor - 1,
@@ -54379,6 +54443,27 @@ function tickMechanics(dt, t) {
     if (ts && Number(ts.lastFloor) > 0) return Math.floor(Number(ts.lastFloor));
     if (data.run && data.run.active) return Math.max(1, (data.run.floor || 0) + 1);
     return 1;
+  }
+
+  function showBossRewardPopup(floor, amount) {
+    if (document.getElementById('g03-te-boss-reward')) return;
+    var ov = document.createElement('div');
+    ov.id = 'g03-te-boss-reward';
+    ov.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(4,8,16,0.72);');
+    ov.innerHTML = '<div style="text-align:center;max-width:84vw;padding:26px 22px;border:3px solid #FFD23C;border-radius:20px;background:linear-gradient(180deg,#2A1B0A,#140D06);box-shadow:0 0 42px rgba(255,210,60,0.55);color:#F2E4C0;font-family:system-ui,sans-serif">' +
+      '<div style="font-size:22px;font-weight:800;color:#FFD23C">第' + floor + '层 Boss奖励</div>' +
+      '<div style="font-size:40px;font-weight:900;color:#3CF0B0;margin:10px 0">+' + amount + ' 晶石</div>' +
+      '<div style="font-size:15px;line-height:1.6">已到账。守夜篝火已点燃：<br>下方免费休息三选一，再逛 Boss层商店。</div>' +
+      '<button type="button" id="g03-te-boss-reward-ok" style="margin-top:16px;min-height:48px;padding:10px 26px;border-radius:12px;border:1px solid #FFE28A;background:linear-gradient(180deg,#FFD44D,#D6982A);color:#241708;font-weight:900;font-size:16px;cursor:pointer">领取 · 去篝火休息</button></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#g03-te-boss-reward-ok').addEventListener('click', function () {
+      if (!data.bossPopupSeen) data.bossPopupSeen = {};
+      data.bossPopupSeen[floor] = true;
+      saveData();
+      ov.remove();
+      var shop = document.getElementById(SHOP_ID);
+      if (shop) shop.scrollIntoView({ block: 'start' });
+    });
   }
 
   function handleTowerSettlement() {
@@ -54425,8 +54510,14 @@ function tickMechanics(dt, t) {
 
     var gSt = safe(function () { return window.__g03 && window.__g03.state(); }, {}) || {};
     var L = getActiveTowerFloor();
+    if (!won && !data.run && data.deadSettle && data.deadSettle.floor === L) {
+      lastSettledHtml = data.deadSettle.html;
+      renderEndInfo();
+      return;
+    }
     if (!data.run) {
       data.run = {
+        id: 'r' + Date.now() + '_' + Math.floor(Math.random() * 1e9),
         active: true,
         startFloor: L,
         floor: L - 1,
@@ -54441,26 +54532,39 @@ function tickMechanics(dt, t) {
         pending: []
       };
     }
-    data.run.kills = (data.run.kills || 0) + Math.max(0, Math.floor(Number(gSt.kills) || 0));
+    if (!data.run.id) { data.run.id = 'r' + Date.now() + '_' + Math.floor(Math.random() * 1e9); saveData(); }
+    if (!data.settleClaims) data.settleClaims = {};
+    var settleKey = data.run.id + ':' + L + ':' + (won ? 'won' : 'lost');
+    var alreadySettled = Object.prototype.hasOwnProperty.call(data.settleClaims, settleKey);
+    if (!alreadySettled) {
+      data.run.kills = (data.run.kills || 0) + Math.max(0, Math.floor(Number(gSt.kills) || 0));
+    }
 
     if (won) {
-      var hpFrac = clamp((Number(snap.hp) || 0) / Math.max(1, Number(snap.maxHp) || 1), 0.05, 1);
-      data.run.hpFrac = Number(hpFrac.toFixed(4));
-      data.run.shield = clamp(Math.round(Number(snap.shield) || 0), 0, 25);
-      data.run.floor = L;
-      data.run.active = true;
-      data.run.rerolls = 0;
-      data.run.floorBuys = 0;
-
-      var floorReward = 2 + Math.floor(L / 5);
-      safe(function () {
-        if (window.__g03HpBridge && typeof window.__g03HpBridge.addGems === 'function') {
-          window.__g03HpBridge.addGems(floorReward);
-        }
-      });
-      data.run.gemsEarned = (data.run.gemsEarned || 0) + floorReward;
-      saveData();
-      syncTotalGemsText();
+      var bossReward = bossRewardGems(L);
+      var floorReward;
+      if (alreadySettled) {
+        floorReward = Number(data.settleClaims[settleKey]) || 0;
+      } else {
+        var hpFrac = clamp((Number(snap.hp) || 0) / Math.max(1, Number(snap.maxHp) || 1), 0.05, 1);
+        data.run.hpFrac = Number(hpFrac.toFixed(4));
+        data.run.shield = clamp(Math.round(Number(snap.shield) || 0), 0, 25);
+        data.run.floor = L;
+        data.run.active = true;
+        data.run.rerolls = 0;
+        data.run.floorBuys = 0;
+        floorReward = 2 + Math.floor(L / 5) + bossReward;
+        data.settleClaims[settleKey] = floorReward;
+        saveData();
+        safe(function () {
+          if (window.__g03HpBridge && typeof window.__g03HpBridge.addGems === 'function') {
+            window.__g03HpBridge.addGems(floorReward);
+          }
+        });
+        data.run.gemsEarned = (data.run.gemsEarned || 0) + floorReward;
+        saveData();
+        syncTotalGemsText();
+      }
 
       var nextL = L + 1;
       var nextSc = calcScale(nextL);
@@ -54474,13 +54578,17 @@ function tickMechanics(dt, t) {
       lastSettledHtml =
         '<div class="te-title">远征延续 · 第' + data.run.startFloor + '层起（已连过 ' + (L - data.run.startFloor + 1) + ' 层）</div>' +
         '<div class="te-line">过层奖励 +' + floorReward + ' 晶石（层数越深越多）</div>' +
+        (bossReward ? '<div class="te-line te-elite">Boss奖励 +' + bossReward + ' 晶石 · 守夜篝火已点燃：下方免费休息三选一，再逛商店。</div>' : '') +
         '<div class="te-line">血量带到下一层：结算血量 ' + Math.round(data.run.hpFrac * 100) + '%' + (data.run.shield > 0 ? (' · 护盾 ' + data.run.shield) : '') + '，死了这一轮才结束。</div>' +
         '<div class="te-line">下一层兽潮血量+' + nextSc.hpPct + '%、伤害+' + nextSc.dmgPct + '%</div>' +
         eliteHtml;
 
-      shopState = { floor: L, items: rollShopItems(L) };
+      if (!shopState || shopState.floor !== L) shopState = { floor: L, items: rollShopItems(L) };
       renderEndInfo();
       renderShop();
+      if (bossReward > 0 && !(data.bossPopupSeen && data.bossPopupSeen[L])) {
+        showBossRewardPopup(L, bossReward);
+      }
     } else {
       var startF = data.run.startFloor || L;
       var endF = L;
@@ -54508,6 +54616,7 @@ function tickMechanics(dt, t) {
           kills: totalKills
         };
       }
+      if (!alreadySettled) data.settleClaims[settleKey] = 0;
       data.run = null;
       shopState = null;
       saveData();
@@ -54528,6 +54637,8 @@ function tickMechanics(dt, t) {
         '<div class="te-line' + (isNewBest ? ' te-best' : '') + '">' + esc(compareLine) + '</div>' +
         '<div class="te-line">层数不掉，下次将满血出发开启新一轮远征。</div>';
 
+      data.deadSettle = { floor: L, html: lastSettledHtml };
+      saveData();
       renderEndInfo();
       var oldShop = document.getElementById(SHOP_ID);
       if (oldShop) oldShop.remove();
@@ -54630,6 +54741,7 @@ function tickMechanics(dt, t) {
     calcScale: calcScale,
     calcPrice: calcPrice,
     calcRerollCost: calcRerollCost,
+    bossRewardGems: bossRewardGems,
     syncHome: syncHomeStatus
   };
 })();
@@ -55437,6 +55549,13 @@ function tickMechanics(dt, t) {
                   '</g>' +
                 '</g>'
               : '') +
+            '<g transform="translate(' + (isCurrent ? -132 : 40) + ', -4)">' +
+              '<rect x="0" y="0" width="94" height="30" rx="9" fill="#261408" fill-opacity="0.94" stroke="#e59842" stroke-opacity="0.85" stroke-width="1.1" />' +
+              '<circle cx="14" cy="15" r="9" fill="url(#tm2-nodeFireFill)" stroke="#f09c42" stroke-width="1" />' +
+              '<use href="#tm2-icon-campfire" fill="#ffb352" stroke="#d9873b" transform="translate(14, 15.5) scale(0.56)" />' +
+              '<text x="57" y="13" text-anchor="middle" fill="#ffd9a3" font-size="9.5" font-weight="800">篝火休息·商店</text>' +
+              '<text x="57" y="24.5" text-anchor="middle" fill="#f4c76b" font-size="8.5" font-weight="700">Boss奖励 +' + Math.min(120, 40 + 20 * (L / 10 - 1)) + '晶石</text>' +
+            '</g>' +
             '<g transform="translate(0, 32)">' +
               '<rect x="-52" y="0" width="104" height="20" rx="10" fill="#2b1109" stroke="#f5c667" stroke-width="1.3" />' +
               '<text x="0" y="13.5" text-anchor="middle" fill="#ffe6ae" font-size="10.5" font-weight="800">' + esc(bossPlate) + '</text>' +
@@ -55495,8 +55614,8 @@ function tickMechanics(dt, t) {
               '<rect x="0" y="0" width="76" height="26" rx="9" fill="#261408" fill-opacity="0.92" stroke="#e59842" stroke-opacity="0.78" stroke-width="1" />' +
               '<circle cx="13" cy="13" r="8.5" fill="url(#tm2-nodeFireFill)" stroke="#f09c42" stroke-width="1" />' +
               '<use href="#tm2-icon-campfire" fill="#ffb352" stroke="#d9873b" transform="translate(13, 13.5) scale(0.54)" />' +
-              '<text x="48" y="11.5" text-anchor="middle" fill="#ffd9a3" font-size="9.5" font-weight="800">守夜篝火</text>' +
-              '<text x="48" y="21.5" text-anchor="middle" fill="#cfb084" font-size="7.8" font-weight="600">结算休整</text>' +
+              '<text x="48" y="11.5" text-anchor="middle" fill="#ffd9a3" font-size="9.5" font-weight="800">守夜人小铺</text>' +
+              '<text x="48" y="21.5" text-anchor="middle" fill="#cfb084" font-size="7.8" font-weight="600">通关后开店</text>' +
             '</g>' +
           '</g>';
       } else if (isCurrent) {
@@ -55919,12 +56038,16 @@ function tickMechanics(dt, t) {
           '<svg width="13" height="13" viewBox="-15 -15 30 30" fill="#f6c76d" stroke="#ff8b66" aria-hidden="true"><use href="#tm2-icon-boss" /></svg>' +
           '<span class="tm-chip-label">首领</span>' +
           '<span class="tm-chip-val">' + esc(bossInfo.name) + ' · 生命×' + bossInfo.mul.toFixed(2) + '</span>' +
+        '</div>' +
+        '<div class="tm-info-chip">' +
+          '<svg width="13" height="13" viewBox="-10 -10 20 20" fill="#ffb352" stroke="#d9873b" aria-hidden="true"><use href="#tm2-icon-campfire" /></svg>' +
+          '<span class="tm-chip-val">通关得Boss奖励+' + Math.min(120, 40 + 20 * (nextF / 10 - 1)) + '晶石 · 篝火休息 · 商店</span>' +
         '</div>';
     } else if (nextKind === 'elite') {
       extraChipHtml =
         '<div class="tm-info-chip">' +
           '<svg width="13" height="13" viewBox="-10 -10 20 20" fill="#ffb352" stroke="#d9873b" aria-hidden="true"><use href="#tm2-icon-campfire" /></svg>' +
-          '<span class="tm-chip-val">通关激活守夜篝火休整</span>' +
+          '<span class="tm-chip-val">通关后开守夜人小铺</span>' +
         '</div>';
     }
 

@@ -55872,6 +55872,7 @@ function tickMechanics(dt, t) {
       add(document.getElementById('start-codex-btn'),'ui_codex',false);
       var els=document.querySelectorAll('button,[class*="card"],[class*="item"],li');
       els.forEach(function(el){
+        if(el.id==='dodge-btn') return; /* bottom-right dodge keeps original text-only design (user 2026-12-19) */
         if(el.dataset.g03Icon && el.querySelector(':scope > .g03-menu-icon')) return;
         var t=(el.innerText||'').trim(); if(!t || t.length>220) return;
         var hits=WEAPONS.filter(function(w){return w[1].some(function(n){return t.indexOf(n)>=0;});});

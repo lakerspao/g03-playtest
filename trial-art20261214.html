@@ -11071,9 +11071,9 @@
     return !/[?&](?:golden=1|flags=0)(?:&|$)/i.test(qs) && resolveTrialFlag(qs, ['chapterBalance'], true); // 2026-12-16 merged trial: balance R3 default ON (?chapterBalance=0 to disable)
   })();
   var CHAPTER_ENEMY_ATTACK_MUL = {
-    flame: [0.70, 0.65, 1.28],
-    gale:  [0.57, 0.50, 0.99],
-    maul:  [0.48, 0.47, 0.71]
+    flame: [0.78, 0.85, 1.35],
+    gale:  [0.65, 0.72, 1.05],
+    maul:  [0.55, 0.62, 0.80]
   };
 
   // Staging Terrain P0 options (per-type toggles / fixed template; strictly inactive when featureFlags.terrainP0 === false)
@@ -12537,8 +12537,8 @@
     },
     vital: {
       id: 'vital', name: '溢盾',
-      shortEffect: '回复溢出转护盾（上限 30）· 有盾移速 +10%',
-      effect: '回复溢出量转为护盾（上限 30）；护盾 >0 时移速 +10%'
+      shortEffect: '回复溢出转护盾（上限 18）· 有盾移速 +10%',
+      effect: '回复溢出量转为护盾（上限 18）；护盾 >0 时移速 +10%'
     },
     control: {
       id: 'control', name: '回响',
@@ -17183,9 +17183,9 @@
       p.hp = Math.min(p.maxHp, p.hp + healed);
       state.hudDirty = true;
     }
-    if (state.awakenings.vital && overflow > 0) {
+    if (state.awakenings.vital && overflow > 0 && p.shield < 18 && state.time - (state.lastHurtAt ?? -99) >= 5) {
       var prevShield = p.shield;
-      p.shield = Math.min(30, p.shield + overflow);
+      p.shield = Math.min(18, p.shield + overflow * 0.5);
       if (p.shield !== prevShield) state.hudDirty = true;
     }
     if ((p.shield > 0) !== hadShield || isBloodfuryActive() !== wasBloodfury) {
@@ -20281,7 +20281,7 @@
       gems: profile.totalGems || 0, runIndex: state.runIndex }; },
     setHpFrac: function (f) { state.player.hp = Math.max(1, Math.round(state.player.maxHp * f)); state.hudDirty = true; return state.player.hp; },
     healFrac: function (f) { state.player.hp = Math.min(state.player.maxHp, state.player.hp + state.player.maxHp * f); state.hudDirty = true; return state.player.hp; },
-    addShield: function (n) { state.player.shield = Math.min(40, (state.player.shield || 0) + n); state.hudDirty = true; },
+    addShield: function (n) { state.player.shield = Math.min(25, (state.player.shield || 0) + n); state.hudDirty = true; },
     addBuff: function (id) {
       state.buffs[id] = (state.buffs[id] || 0) + 1;
       recalcStats(0);
@@ -23063,7 +23063,7 @@ window.__g03TowerBridge = {
       // taxes the late game without feeding the XP economy.
       // 5.6 cal-A: cap 0.35 -> 0.60 — same lift as Run 2 (elite-event draft
       // + first-band XP) floated both Run 3 groups to 90%.
-      hpMul *= 1 + Math.min(0.60, (state.time - 90) / 90 * 0.60);
+      hpMul *= 1 + Math.min(0.75, (state.time - 90) / 90 * 0.75);
     }
     if (chapterBalancePreview && state.runIndex === 2 && state.character === 'gale' &&
         !state.daily.active && !state.weekly.active && type !== 'elite' && type !== 'boss') {
@@ -25448,7 +25448,7 @@ window.__g03TowerBridge = {
 
   function antiCampThreshold() {
     var t = state.time;
-    var base = t < 105 ? 6.0 : (t < 150 ? 4.5 : 3.5);
+    var base = t < 105 ? 6.0 : (t < 150 ? 4.5 : 3.0);
     base -= Math.min(0.7, Math.max(0, (state.runIndex || 1) - 1) * 0.15);
     return Math.max(2.8, base);
   }
@@ -25468,7 +25468,21 @@ window.__g03TowerBridge = {
           spawnParticles(z.x, z.y, 10, ac.warn.color, 60, 180, 2.5, 4.5, { decorative: true });
           if (Math.hypot(p.x - z.x, p.y - z.y) <= z.r) hit = true;
         }
-        if (hit) hurtPlayer(ac.warn.dmg);
+        if (hit) {
+          var target = state.player;
+          var pierce = ac.warn.pierce;
+          var dmg = ac.warn.dmg;
+          target.hp = Math.max(0, target.hp - dmg * pierce);
+          state.lastHurtAt = state.time;
+          state.hudDirty = true;
+          if (target.hp <= 0) {
+            target.shield = 0;
+            target.hp = 1;
+            hurtPlayer(9999);
+          } else if (pierce < 1) {
+            hurtPlayer(dmg * (1 - pierce));
+          }
+        }
         ac.warn = null; ac.still = 0; ac.ax = p.x; ac.ay = p.y;
       }
       return;
@@ -25480,16 +25494,16 @@ window.__g03TowerBridge = {
     // 触发逼位：形态按时间段+局数轮换，同一站位不能通吃
     ac.strikes++;
     var form = (Math.floor(state.time / 45) + (state.runIndex || 1) + ac.strikes) % 3;
-    var dmg = Math.min(14, 7 + ac.strikes * 2 + Math.floor(state.time / 60));
+    var dmg = Math.min(26, 7 + ac.strikes * 4 + Math.floor(state.time / 60));
     var zones, label, color;
     if (form === 0) { zones = [{ x: ac.ax, y: ac.ay, r: 96 }]; label = '涨潮淹脚下'; color = '#3CC8FF'; }
-    else if (form === 1) { zones = [{ x: p.x, y: p.y, r: 62 }]; label = '远程狙击锁定'; color = '#FF3B3B'; dmg = Math.min(14, dmg + 3); }
+    else if (form === 1) { zones = [{ x: p.x, y: p.y, r: 62 }]; label = '远程狙击锁定'; color = '#FF3B3B'; dmg = Math.min(26, dmg + 3); }
     else {
       zones = [{ x: p.x, y: p.y, r: 58 }, { x: p.x - 95, y: p.y - 95, r: 58 }, { x: p.x + 95, y: p.y - 95, r: 58 },
                { x: p.x - 95, y: p.y + 95, r: 58 }, { x: p.x + 95, y: p.y + 95, r: 58 }];
       label = '包围圈收紧'; color = '#FF9E3C';
     }
-    ac.warn = { zones: zones, t: 1.3, maxT: 1.3, dmg: dmg, color: color, label: label };
+    ac.warn = { zones: zones, t: 1.3, maxT: 1.3, dmg: dmg, color: color, label: label, pierce: ac.strikes >= 3 ? 1 : 0.5 };
     showBanner('⚠ ' + label, '1.3 秒后落招，走出红圈。圈内基础伤害 ' + dmg + ' 点', color, 1.3);
     AudioEngine.playSfx('bossWarn', 1);
   }
@@ -27375,7 +27389,12 @@ window.__g03TowerBridge = {
       } else {
         mul *= isProjectile && state.character === 'maul' && state.runIndex === 2 && state.time >= 159
           ? 0.35
-          : (CHAPTER_ENEMY_ATTACK_MUL[state.character]?.[state.runIndex - 1] ?? 1);
+          : (CHAPTER_ENEMY_ATTACK_MUL[state.character]?.[(function () {
+            var ch;
+            try { ch = (window.__g03Chapters && window.__g03Chapters.state().current) || state.runIndex; }
+            catch (e) { ch = state.runIndex; }
+            return Math.max(1, Math.min(3, ch)) - 1;
+          })()] ?? 1);
       }
     }
     return hurtPlayer(mul === 1 ? amount : Math.max(1, Math.round(amount * mul)));
@@ -27398,6 +27417,7 @@ window.__g03TowerBridge = {
       return 0;
     }
     var hadShield = state.player.shield > 0;
+    state.lastHurtAt = state.time;
     var wasBloodfury = isBloodfuryActive();
     var remDmg = amount;
     if (state.player.shield > 0) {
@@ -29382,7 +29402,7 @@ window.__g03TowerBridge = {
     }
 
     // Player passive HP regen (overflows into vital shield when vital awakening active, ROUND4 §4.1)
-    if (st.regen > 0 && (p.hp < p.maxHp || (state.awakenings.vital && p.shield < 30))) {
+    if (st.regen > 0 && (p.hp < p.maxHp || (state.awakenings.vital && p.shield < 18))) {
       healPlayer(st.regen * dt);
     }
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
@@ -40745,11 +40765,11 @@ window.__g03TowerBridge = {
 (function () {
   var CHAPTERS = [
     { n:1, name:'堤岸守夜', boss:'驮山翁', seed:20261214, frag:'船票背面，三个歪歪扭扭的名字。',
-      knobs:{ combat:{densityMul:1.38}, elite:{earlyEliteAtSec:18,repeatEliteIntervalSec:42}, event:{anomalyRepeatSec:44} } },
+      knobs:{ combat:{densityMul:1.45}, elite:{earlyEliteAtSec:18,repeatEliteIntervalSec:38}, event:{anomalyRepeatSec:44} } },
     { n:2, name:'沉城雾港', boss:'万灯婆', seed:20261216, frag:'第十三盏灯，是给没有名字的乘客留的。',
-      knobs:{ combat:{densityMul:1.52}, elite:{earlyEliteAtSec:15,repeatEliteIntervalSec:38}, event:{anomalyRepeatSec:40} } },
+      knobs:{ combat:{densityMul:1.62}, elite:{earlyEliteAtSec:15,repeatEliteIntervalSec:34}, event:{anomalyRepeatSec:40} } },
     { n:3, name:'潮母深渊', boss:'归潮王', seed:20261219, frag:'名单之外，还有第十三位。',
-      knobs:{ combat:{densityMul:1.66}, elite:{earlyEliteAtSec:12,repeatEliteIntervalSec:32}, event:{anomalyRepeatSec:34} } }
+      knobs:{ combat:{densityMul:1.78}, elite:{earlyEliteAtSec:12,repeatEliteIntervalSec:28}, event:{anomalyRepeatSec:34} } }
   ];
   var KEY = 'g03_chapters_v1';
   function loadState() {
@@ -40912,7 +40932,7 @@ window.__g03TowerBridge = {
 (function () {
   // ===== 潮汐遗物（原创命名/数值；机制结构学尖塔：精英必掉、被动改规则）=====
   var RELICS = [
-    { id:'salt_shell', name:'盐壳护符', desc:'每关开局护盾 +18', kind:'shield' },
+    { id:'salt_shell', name:'盐壳护符', desc:'每关开局护盾 +12', kind:'shield' },
     { id:'tide_heart', name:'潮心晶簇', desc:'生命上限 +25', buff:'armor_plate' },
     { id:'anchor_core', name:'沉锚核心', desc:'伤害 +25%', buff:'power_core' },
     { id:'fog_whistle', name:'雾笛节拍', desc:'射速 +25%', buff:'rapid_mod' },
@@ -41308,7 +41328,7 @@ window.__g03TowerBridge = {
       var r = RELICS.filter(function (x) { return x.id === id; })[0];
       if (!r) return;
       if (r.buff) b.addBuff(r.buff);
-      if (r.kind === 'shield') b.addShield(18);
+      if (r.kind === 'shield') b.addShield(12);
     });
     if (ctx.s.upgradePending > 0) {
       var up = b.upgradeWeapon();
@@ -41882,8 +41902,8 @@ window.__g03TowerBridge = {
       window.__g03HpBridge.addBuff(c.buffChoice);
   }
   function restoreParams(){if(!window.__g03MapBridge)return;var ch=(H.chapters().current)||1;
-    window.__g03MapBridge.params({combat:{densityMul:[1.38,1.52,1.66][ch-1]||1.38},
-      elite:{repeatEliteIntervalSec:[42,38,32][ch-1]||42}});}
+    window.__g03MapBridge.params({combat:{densityMul:[1.45,1.62,1.78][ch-1]||1.45},
+      elite:{repeatEliteIntervalSec:[38,34,28][ch-1]||38}});}
   function startRun(mode,weekKey){
     activeMode=towerStarting?'tower':mode;
     towerStarting=false;
@@ -44097,6 +44117,79 @@ function ltCollection(S, H) {
 
 </script>
 <script>window.__g03ReactionCore=window.__g03Reaction;</script>
+<style id="loadout-art-20261219">
+.lo-panel,.lo-panel *{box-sizing:border-box}
+.lo-panel{
+  min-width:0;width:100%;padding:10px;color:#f6e5ca;
+  background:#2a1d12;border:1px solid #8a6a2f;border-radius:12px;
+}
+.lo-head,.lo-meta,.lo-preset-actions{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
+}
+.lo-head h2,.lo-section h3{margin:0;color:#ffe1a0}
+.lo-head h2{font-size:16px}
+.lo-section{min-width:0;margin-top:12px}
+.lo-section h3{margin-bottom:6px;font-size:13px}
+.lo-grid{display:grid;min-width:0;gap:6px}
+.lo-grid--weapons{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lo-grid--shop{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lo-card{
+  position:relative;display:flex;flex-direction:column;align-items:stretch;
+  gap:5px;min-width:0;padding:7px;border:1px solid #8a6a2f;border-radius:9px;
+  background:linear-gradient(155deg,#48301e,#23170f);
+}
+.lo-card--weapon{
+  padding-top:16px;text-align:center;
+  background:
+    radial-gradient(ellipse at 50% 24%,var(--lo-glow),transparent 65%),
+    linear-gradient(155deg,#48301e,#23170f);
+}
+.lo-card--selected{border-color:#edc76c;box-shadow:inset 0 0 0 1px #edc76c}
+.lo-corner{
+  position:absolute;top:3px;right:3px;padding:1px 3px;border-radius:3px;
+  background:#edc76c;color:#2a1d12;font-size:9px;line-height:1.15;
+}
+.lo-card--locked{border-color:#766655;color:#c7beb3;background:linear-gradient(155deg,#39312b,#24201c)}
+.lo-mark{
+  display:grid;place-items:center;align-self:center;width:40px;height:40px;
+  border:1px solid #fff3;border-radius:50%;background:var(--lo-mark);
+  box-shadow:0 0 12px var(--lo-glow);color:#21150e;font-size:25px;line-height:1;
+}
+.lo-card--locked .lo-mark{filter:grayscale(1);opacity:.65}
+.lo-name{min-width:0;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.lo-small,.lo-status,.lo-desc,.lo-meta{
+  font-size:11px;line-height:1.4;color:#dbc5a9;overflow-wrap:anywhere;
+}
+.lo-card--locked .lo-status{color:#c7beb3}
+.lo-shards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.lo-shard{height:5px;border:1px solid #887665;border-radius:2px;background:#1d1714}
+.lo-shard--filled{border-color:#d6b978;background:#c4a66a}
+.lo-shop-head{display:flex;align-items:center;gap:5px;min-width:0}
+.lo-shop-icon{flex:none;font-size:20px;line-height:1}
+.lo-desc{margin:0}
+.lo-price{color:#ffdc89}
+.lo-action{min-width:0;margin-top:auto}
+.lo-panel button[data-act]{
+  box-sizing:border-box;min-width:40px;min-height:40px;height:auto;
+  padding:4px 7px;border:1px solid #ad8949;border-radius:6px;
+  background:#53371f;color:#fff0d4;font:inherit;font-size:12px;line-height:1.2;
+  white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer;
+}
+.lo-action button[data-act]{width:100%;margin:0}
+.lo-panel button[data-act]:focus-visible{outline:2px solid #ffe1a0;outline-offset:2px}
+.lo-panel button[data-act]:disabled{opacity:.55;cursor:default}
+.lo-intel,.lo-preset{
+  padding:7px;border:1px solid #8a6a2f;border-radius:8px;background:#21160f;
+}
+.lo-threat,.lo-week,.lo-preset-note{margin:4px 0}
+.lo-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.lo-chip{
+  max-width:100%;padding:2px 6px;border:1px solid #736d66;border-radius:999px;
+  background:#393633;color:#e3ddd5;font-size:10px;line-height:1.4;overflow-wrap:anywhere;
+}
+.lo-chip--ready{border-color:#4e8d63;background:#203e2a;color:#c0efcb}
+.lo-preset-actions{justify-content:flex-start}
+</style>
 <script id="loadout-20261218">
 (function () {
   'use strict';
@@ -44114,10 +44207,10 @@ function ltCollection(S, H) {
     { id: 'w_boss_antelope', name: '冲', color: '#D64570', icon: '➜' }
   ];
   var shop = [
-    { id: 'night_charm', name: '守夜护符', slots: 1, price: 10, desc: '开局获得15护盾。' },
+    { id: 'night_charm', name: '守夜护符', slots: 1, price: 10, desc: '开局获得10护盾。' },
     { id: 'tide_pack', name: '回潮药包', slots: 1, price: 10, desc: '开局治疗25%。' },
     { id: 'gem_magnet', name: '晶石磁石', slots: 1, price: 10, desc: '开局获得20晶石。' },
-    { id: 'tide_armor', name: '潮汐重甲', slots: 2, price: 16, desc: '开局获得35护盾并治疗25%。' },
+    { id: 'tide_armor', name: '潮汐重甲', slots: 2, price: 16, desc: '开局获得20护盾并治疗25%。' },
     { id: 'hunter_contract', name: '猎手契约', slots: 2, price: 16, desc: '随机已拥有专属武器+1层；没有则获得40晶石。' }
   ];
   var reactions = [
@@ -44287,11 +44380,11 @@ function ltCollection(S, H) {
         } else {
           item = findShop(s.id);
           if (!item) continue;
-          if (s.id === 'night_charm' && hp.addShield) hp.addShield(15);
+          if (s.id === 'night_charm' && hp.addShield) hp.addShield(10);
           if (s.id === 'tide_pack' && hp.healFrac) hp.healFrac(0.25);
           if (s.id === 'gem_magnet' && hp.addGems) hp.addGems(20);
           if (s.id === 'tide_armor') {
-            if (hp.addShield) hp.addShield(35);
+            if (hp.addShield) hp.addShield(20);
             if (hp.healFrac) hp.healFrac(0.25);
           }
           if (s.id === 'hunter_contract') {
@@ -44338,7 +44431,7 @@ function ltCollection(S, H) {
     return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
   }
   function button(text, action, disabled) {
-    return '<button type="button" data-act="' + action + '"' + (disabled ? ' disabled' : '') + ' style="min-height:42px;padding:8px 12px;border:1px solid #52616e;border-radius:10px;background:' + (disabled ? '#333b42' : '#263746') + ';color:#fff;font-size:15px;margin:4px;cursor:pointer">' + text + '</button>';
+    return '<button type="button" data-act="' + action + '"' + (disabled ? ' disabled' : '') + ' style="min-height:42px;padding:8px 12px;border:1px solid #ad8949;border-radius:10px;background:' + (disabled ? '#3a3128' : '#53371f') + ';color:#fff;font-size:15px;margin:4px;cursor:pointer">' + text + '</button>';
   }
   function render() {
     try {
@@ -44353,28 +44446,120 @@ function ltCollection(S, H) {
             + '<span style="display:block;flex:0 0 auto;margin-left:8px;white-space:nowrap;pointer-events:none">展开 \u25b8</span>'
             + '</button>';
         } else {
-          html = '<div style="font-weight:bold;margin-bottom:6px">本层情报 · ' + esc(info.title) + '</div><div>' + esc(info.threat) + '</div><div style="margin-top:6px"><b>可尝试反应：</b>' + esc(reactionsText()) + '</div>';
-          html += '<div style="border-top:1px solid #52616e;margin-top:10px;padding-top:8px"><b>配装（' + slots() + '/4格 · 专属 ' + bossCount() + '/3）</b> ' + button(panelOpen ? '收起' : '展开/选择', 'toggle') + '</div>';
+          html = '';
         }
         if (panelOpen) {
-          html += '<div style="margin:6px 0">专属武器（未解锁的武器显示碎片进度）：</div>';
-          for (var i = 0; i < bossWeapons.length; i++) {
-            var w = bossWeapons[i], p = profile(), rec = p.codex && p.codex.weapons && p.codex.weapons[w.id], shard = rec && Number(rec.shards) || 0;
-            html += '<div style="display:flex;align-items:center;flex-wrap:wrap;color:' + (got(w.id) ? '#fff' : '#9aa2a8') + '"><span style="color:' + w.color + ';font-weight:bold">' + w.icon + ' ' + w.name + '</span> ' + (got(w.id) ? button(isSelected('boss', w.id) ? '移除' : '选择', (isSelected('boss', w.id) ? 'remove-boss:' : 'add-boss:') + w.id) : '<span style="margin-left:8px">未解锁，碎片 ' + shard + '/3</span>') + '</div>';
-          }
-          html += '<div style="margin:8px 0 4px">商店配装（价格为晶石，购买后永久持有；每周最多购买16件）：</div>';
-          for (i = 0; i < shop.length; i++) {
-            var it = shop[i], own = data.ownedShop.indexOf(it.id) >= 0;
-            html += '<div style="display:flex;align-items:center;flex-wrap:wrap"><span>' + esc(it.name) + '（' + it.slots + '格）：' + esc(it.desc) + '</span> ' + (own ? button(isSelected('shop', it.id) ? '移除' : '选择', (isSelected('shop', it.id) ? 'remove-shop:' : 'add-shop:') + it.id) : button('购买 ' + it.price + '晶石', 'buy:' + it.id)) + '</div>';
-          }
-          html += '<div>本周已购买：' + weekBought + '/16件。</div>';
-          if (ownedBoss().length === 6) {
-            html += '<div style="margin-top:8px">集齐六把专属武器，可保存或载入配装预设。纪念外观徽记仅表现，无额外伤害。</div>' + button('保存预设', 'preset-save') + button('载入预设', 'preset-load', !data.preset);
-          } else {
-            html += '<div style="margin-top:8px">集齐六把专属武器解锁配装预设与纪念外观徽记：' + ownedBoss().length + '/6。</div>';
-          }
-          html += '<div style="font-size:13px;opacity:.8">商店解锁价格按设计稿以晶石等值落地。</div>';
-        }
+  const loProfile = profile();
+  const loUnlocks = new Map(bossWeapons.map(w => [w.name, got(w.id)]));
+  const loShopIcons = {
+    守夜护符: '🛡️',
+    回潮药包: '🧪',
+    晶石磁石: '🧲',
+    潮汐重甲: '🦺',
+    猎手契约: '📜'
+  };
+  const loWeekText = Array.isArray(weekBought)
+    ? (weekBought.map(id => shop.find(item => item.id === id)?.name ?? id).join('、') || '无')
+    : typeof weekBought === 'number'
+      ? `${weekBought} 件`
+      : typeof weekBought === 'boolean'
+        ? (weekBought ? '是' : '否')
+        : (weekBought || '无');
+
+  html += `
+    <section class="lo-panel" aria-label="配装">
+      <header class="lo-head">
+        <h2>配装（${slots()}/4格 · 专属 ${bossCount()}/3）</h2>
+        ${button('收起', 'toggle', false)}
+      </header>
+
+      <section class="lo-section" aria-label="武器印记">
+        <h3>武器印记</h3>
+        <div class="lo-grid lo-grid--weapons">
+          ${bossWeapons.map(w => {
+            const unlocked = loUnlocks.get(w.name);
+            const selected = unlocked && isSelected('boss', w.id);
+            const color = /^#[\da-f]{6}$/i.test(w.color) ? w.color : '#C9A227';
+            const shards = Math.min(3, Math.max(0,
+              Math.floor(Number(loProfile.codex?.weapons?.[w.id]?.shards) || 0)
+            ));
+            return `
+              <article class="lo-card lo-card--weapon${selected ? ' lo-card--selected' : ''}${unlocked ? '' : ' lo-card--locked'}"
+                       style="--lo-mark:${color};--lo-glow:${color}55">
+                ${selected ? '<span class="lo-corner" aria-hidden="true">装配</span>' : ''}
+                <span class="lo-mark" aria-hidden="true">${esc(w.icon)}</span>
+                <strong class="lo-name">${esc(w.name)}</strong>
+                <span class="lo-status">${selected ? '已装配' : unlocked ? '已解锁' : `未解锁 · ${shards}/3`}</span>
+                ${unlocked ? `
+                  <div class="lo-action">${selected
+                    ? button('移除', `remove-boss:${w.id}`, false)
+                    : button('装配', `add-boss:${w.id}`, false)}</div>
+                ` : `
+                  <div class="lo-shards" aria-hidden="true">
+                    ${Array.from({ length: 3 }, (_, i) =>
+                      `<span class="lo-shard${i < shards ? ' lo-shard--filled' : ''}"></span>`
+                    ).join('')}
+                  </div>
+                `}
+              </article>
+            `;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="lo-section" aria-label="商店装备">
+        <h3>商店装备</h3>
+        <div class="lo-grid lo-grid--shop">
+          ${shop.map(item => {
+            const owned = data.ownedShop.includes(item.id);
+            const selected = owned && isSelected('shop', item.id);
+            return `
+              <article class="lo-card${selected ? ' lo-card--selected' : ''}">
+                <div class="lo-shop-head">
+                  <span class="lo-shop-icon" aria-hidden="true">${loShopIcons[item.name] || '◆'}</span>
+                  <strong class="lo-name">${esc(item.name)}</strong>
+                </div>
+                <p class="lo-desc">${esc(item.desc || '')}</p>
+                <div class="lo-meta">
+                  <span class="lo-price">◆ ${esc(String(item.price))} 晶石</span>
+                  <span>${esc(String(item.slots))} 格</span>
+                  ${selected ? '<span>已装配</span>' : ''}
+                </div>
+                <div class="lo-action">${selected
+                  ? button('移除', `remove-shop:${item.id}`, false)
+                  : owned
+                    ? button('装配', `add-shop:${item.id}`, false)
+                    : button('购买', `buy:${item.id}`, false)}</div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+        <p class="lo-small lo-week">本周已购：${esc(String(loWeekText))}</p>
+      </section>
+
+      <section class="lo-section lo-intel" aria-label="关卡情报">
+        <h3>${esc(info.title)}</h3>
+        <p class="lo-small lo-threat">威胁：${esc(info.threat)}</p>
+        <div class="lo-chips" aria-label="印记反应">
+          ${reactions.map(r => {
+            const ready = r.pair.every(mark => loUnlocks.get(mark));
+            return `<span class="lo-chip${ready ? ' lo-chip--ready' : ''}">${esc(r.name)} · ${esc(r.pair.join('+'))} · ${ready ? '可尝试' : '还缺'}</span>`;
+          }).join('')}
+        </div>
+      </section>
+
+      ${ownedBoss().length === 6 ? `
+      <section class="lo-section lo-preset" aria-label="集齐预设">
+        <h3>集齐预设</h3>
+        <p class="lo-small lo-preset-note">六把集齐，可保存或载入配装预设</p>
+        <div class="lo-preset-actions">
+          ${button('保存预设', 'preset-save', false)}
+          ${button('载入预设', 'preset-load', !data.preset)}
+        </div>
+      </section>` : `<p class="lo-small" style="margin-top:8px">集齐六把专属武器解锁配装预设：${ownedBoss().length}/6</p>`}
+    </section>
+  `;
+}
         cardNode.innerHTML = html;
         if (panelOpen && _loadoutScrollTop) cardNode.scrollTop = _loadoutScrollTop;
       }
@@ -44401,7 +44586,7 @@ function ltCollection(S, H) {
       if (start && !cardNode) {
         cardNode = document.createElement('div');
         cardNode.id = 'g03-loadout-card';
-        cardNode.style.cssText = 'box-sizing:border-box;width:100%;max-width:520px;margin:8px auto;padding:4px 12px;background:#192630;color:#f1f5f7;border:1px solid #52616e;border-radius:14px;font:15px/1.45 sans-serif;text-align:left';
+        cardNode.style.cssText = 'box-sizing:border-box;width:100%;max-width:520px;margin:8px auto;padding:4px 12px;background:#2a1d12;color:#f6e5ca;border:1px solid #8a6a2f;border-radius:14px;font:15px/1.45 sans-serif;text-align:left';
         if (start.id === 'start-btn') start.parentNode.insertBefore(cardNode, start);
         else start.parentNode.insertBefore(cardNode, start.nextSibling);
       }

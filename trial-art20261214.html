@@ -45298,14 +45298,30 @@ function ltCollection(S, H) {
   scrollbar-width: thin;
 }
 </style>
-<!-- G03 tower entry+cutscene fix 2026-12-19 (casa seat patch, Muse integration) -->
+<!-- G03 tower entry+cutscene+preview patch 2026-12-19 -->
 <style>
-#g03-tower-home-entry,#g03-tower-end-entry{box-sizing:border-box;border:1px solid #c9973f;background:linear-gradient(110deg,#241708,#352415);color:#f2e4c0;border-radius:10px;font:600 14px/1.2 system-ui,sans-serif}
-#g03-tower-home-entry{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;height:46px;padding:4px 7px;font-size:clamp(11px,3.2vw,14px)}
+#g03-tower-home-entry,#g03-tower-end-entry{box-sizing:border-box;border:1px solid #c9973f;background:linear-gradient(110deg,#241708,#352415);color:#f2e4c0;border-radius:10px;font:600 14px/1.2 system-ui,-apple-system,sans-serif}
+#g03-tower-home-entry{display:flex;align-items:center;gap:7px;flex:0 0 auto;width:100%;min-width:0;height:52px;padding:5px 8px;box-shadow:inset 0 1px 0 rgba(255,215,120,.16),0 2px 8px rgba(0,0,0,.35)}
+#g03-tower-home-entry[data-g03-state="unlocked"]{border-color:#e0ad48;background:linear-gradient(110deg,#2a1b0a,#3e2915);box-shadow:inset 0 1px 0 rgba(255,220,130,.24),0 2px 10px rgba(0,0,0,.38)}
+#g03-tower-home-entry .g03-home-icon{flex:0 0 auto;width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;background:rgba(255,210,60,.1);border:1px solid rgba(201,151,63,.45)}
+#g03-tower-home-entry .g03-home-copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px}
+#g03-tower-home-entry .g03-home-title{color:#ffd23c;font-size:clamp(12px,3.4vw,14px);font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#g03-tower-home-entry .g03-home-sub{display:flex;align-items:center;gap:4px;min-width:0;color:#ead8b4;font-size:clamp(10.5px,2.8vw,12px);font-weight:500;line-height:1.15}
+#g03-tower-home-entry .g03-home-sub-text{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#g03-tower-home-entry .g03-ico-lock{flex:0 0 auto;display:block}
+#g03-tower-home-entry[data-g03-state="unlocked"] .g03-ico-lock{display:none}
+#g03-tower-home-entry .g03-home-btn{appearance:none;box-sizing:border-box;flex:0 0 auto;min-height:40px;height:40px;padding:0 11px;border-radius:8px;font:700 clamp(11.5px,3.1vw,13px)/1 system-ui,-apple-system,sans-serif;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+#g03-tower-home-entry[data-g03-state="locked"] .g03-home-btn{border:1px solid #d4a246;background:linear-gradient(180deg,#3c2816,#281a0d);color:#f6e6c2;box-shadow:inset 0 1px 0 rgba(255,218,138,.18)}
+#g03-tower-home-entry[data-g03-state="unlocked"] .g03-home-btn{border:1px solid #ffe28a;background:linear-gradient(180deg,#ffd44d,#d6982a);color:#241708;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 4px rgba(0,0,0,.3)}
+#g03-tm-preview-banner{box-sizing:border-box;flex:0 0 auto;width:calc(100% - 20px);margin:6px 10px;padding:8px 11px;border:1px solid #c9973f;border-radius:10px;background:linear-gradient(110deg,#241708,#352415);box-shadow:inset 0 1px 0 rgba(255,215,120,.18),0 3px 10px rgba(0,0,0,.38);color:#f2e4c0;font:600 12px/1.35 system-ui,-apple-system,sans-serif;position:relative;z-index:10}
+#g03-tm-preview-banner .g03-tm-pv-head{display:flex;align-items:center;gap:6px;color:#ffd23c;font-size:clamp(12px,3.4vw,14px);font-weight:700}
+#g03-tm-preview-banner .g03-tm-pv-desc{margin-top:3px;color:#eddcb8;font-size:clamp(11px,2.9vw,12.5px);font-weight:500}
+#g03-tower-map-page.g03-tm-preview #g03-tm-start-btn{opacity:.72;cursor:not-allowed;filter:saturate(.75);background:linear-gradient(180deg,#3a2716,#26190d);color:#d8c29a;border-color:#9e7532}
+#g03-tower-map-page.g03-tm-preview [data-tm-start]{cursor:not-allowed}
 #g03-tower-end-entry{display:grid;gap:7px;padding:9px;margin:0 0 8px;text-align:center}
-#g03-tower-home-entry strong,#g03-tower-end-entry strong{color:#ffd23c}
+#g03-tower-end-entry strong{color:#ffd23c}
 #g03-tower-end-entry div{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
-#g03-tower-home-entry button,#g03-tower-end-entry button,#g03-tower-cutscene button{appearance:none;box-sizing:border-box;border:1px solid #c9973f;border-radius:7px;padding:6px 9px;min-height:32px;background:#ff6b5e;color:#241708;font:inherit;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+#g03-tower-end-entry button,#g03-tower-cutscene button{appearance:none;box-sizing:border-box;border:1px solid #c9973f;border-radius:7px;padding:6px 9px;min-height:32px;background:#ff6b5e;color:#241708;font:inherit;white-space:nowrap;cursor:pointer;touch-action:manipulation}
 #g03-tower-end-entry button+button,#g03-tower-cutscene button{background:#2a1c10;color:#f2e4c0}
 #g03-tower-cutscene{position:fixed;inset:0;z-index:2147483647;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 50% 56%,#69421f 0%,#302013 37%,#170e08 76%);color:#f2e4c0;font-family:system-ui,sans-serif}
 #g03-tower-cutscene button{position:absolute;z-index:4;top:calc(10px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));min-height:44px;padding-inline:16px}
@@ -45322,7 +45338,7 @@ function ltCollection(S, H) {
 @keyframes g03-spire-rise{from{transform:translate(-50%,62%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @keyframes g03-wave-roll{from{transform:translateX(-4%) rotate(-3deg)}to{transform:translateX(6%) rotate(3deg)}}
 @keyframes g03-title-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){#g03-tower-cutscene *{animation:none!important}#g03-tower-cutscene .g03-eye{transform:translate(-50%,-50%);opacity:.5}#g03-tower-cutscene .g03-spire{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){#g03-tower-cutscene *{animation:none!important}#g03-tower-cutscene .g03-eye{transform:translate(-50%,-50%);opacity:.5}#g03-tower-cutscene .g03-spire{transform:translateX(-50%)}#g03-tower-home-entry,#g03-tower-home-entry *,#g03-tm-preview-banner{animation:none!important;transition:none!important}}
 </style>
 <script>
 (()=>{
@@ -45332,56 +45348,278 @@ if(w.__g03TowerEntryPatch)return;
 w.__g03TowerEntryPatch=true;
 const get=id=>d.getElementById(id),safe=(fn,fallback)=>{try{return fn()}catch(_){return fallback}};
 const chapterKey='g03_chapters_v1',seenKey='g03_tower_cutscene_seen_v1';
+const TOWER_SVG='<svg class="g03-ico-tower" viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path d="M12 2.2 13.7 6h-3.4L12 2.2Z" fill="#ffd23c"/><path d="M8.4 7.5h7.2l-.9 3.2H9.3l-.9-3.2Zm-1.6 4.7h10.4l-1 3.6H7.8l-1-3.6ZM5.2 17.3h13.6l1 3.2H4.2l1-3.2Z" fill="#e6b047" stroke="#ffd23c" stroke-width=".7" stroke-linejoin="round"/><path d="M3 21.8c2.2-.9 4.2-.9 6.4 0 1.8.7 3.4.7 5.2 0 2.2-.9 4.2-.9 6.4 0" stroke="#c9973f" stroke-width="1.3" stroke-linecap="round"/></svg>';
+const LOCK_SVG='<svg class="g03-ico-lock" viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"><path d="M5 7V5.2a3 3 0 0 1 6 0V7" stroke="#ffd23c" stroke-width="1.6" stroke-linecap="round"/><rect x="3.2" y="7" width="9.6" height="7" rx="1.8" fill="#d89c32" stroke="#ffd23c" stroke-width="1"/><circle cx="8" cy="10.4" r="1.1" fill="#241708"/></svg>';
 let saved=null,scene=null,seen=false,timer=0;
-function all(){const s=safe(()=>w.__g03Chapters.state())||safe(()=>JSON.parse(localStorage.getItem(chapterKey)));return !!(s&&Array.isArray(s.cleared)&&[1,2,3].every(n=>s.cleared.includes(n)))}
-function floor(){const s=safe(()=>w.__g03LT_tower.state());const n=Number(s?.nextFloor);return Number.isSafeInteger(n)&&n>0?n:Math.max(1,(Number(s?.highestCleared)||0)+1)}
-function visible(el){if(!el||!el.getClientRects().length)return false;const v=getComputedStyle(el).visibility;for(let p=el;p;p=p.parentElement)if(p.hidden||p.classList.contains('hidden'))return false;return v!=='hidden'&&v!=='collapse'}
+let previewActive=false,previewSawOpen=false,previewOpenedAt=0,previewObs=null,previewObsTarget=null,previewTimer=0,applyingPreview=false;
+
+function all(){
+ const s=safe(()=>w.__g03Chapters.state())||safe(()=>JSON.parse(localStorage.getItem(chapterKey)));
+ return !!(s&&Array.isArray(s.cleared)&&[1,2,3].every(n=>s.cleared.includes(n)));
+}
+function floor(){
+ const s=safe(()=>w.__g03LT_tower.state());
+ const n=Number(s?.nextFloor);
+ return Number.isSafeInteger(n)&&n>0?n:Math.max(1,(Number(s?.highestCleared)||0)+1);
+}
+function highest(){
+ const s=safe(()=>w.__g03LT_tower.state());
+ const m=Number(s?.highestCleared);
+ return Number.isSafeInteger(m)&&m>0?m:0;
+}
+function visible(el){
+ if(!el||!el.getClientRects().length)return false;
+ const v=getComputedStyle(el).visibility;
+ for(let p=el;p;p=p.parentElement)if(p.hidden||p.classList.contains('hidden'))return false;
+ return v!=='hidden'&&v!=='collapse';
+}
 function win(){return visible(get('end-overlay'))&&!!get('end-panel')?.classList.contains('end-win')}
 function endReady(){return win()&&safe(()=>w.__g03LT.mode())!=='tower'}
-function launch(){const box=get('lt-home-tower');const buttons=box?Array.from(box.querySelectorAll('button')):[];const btn=buttons.find(b=>/挑战\s*第\s*\d+\s*层/.test(b.textContent))||buttons[0];if(btn)btn.click();else w.__g03LT.H.startTower(floor())}
-function goHome(){const b=get('restart-btn');if(b){b.click();return}const e=get('end-overlay'),s=get('start-overlay');if(e)e.classList.add('hidden');if(s){s.classList.remove('hidden');s.hidden=false;if(s.style.display==='none')s.style.removeProperty('display')}sync()}
-function button(text,action){const b=d.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',()=>safe(action));return b}
-function title(text){const e=d.createElement('strong');e.textContent=text;return e}
-function entry(id,parent,prev,atEnd,n){
- let el=get(id);
- if(!parent){el?.remove();return}
- if(!el){
-  el=d.createElement(atEnd?'section':'div');el.id=id;
-  el.append(title(atEnd?'三章全通！无限潮汐已开启':'无限潮汐 · 爬塔已开启'));
-  const b=button('',launch);b.dataset.g03Challenge='';
-  if(atEnd){const row=d.createElement('div');row.append(b,button('回首页',goHome));el.append(row)}else el.append(b);
- }
- const b=el.querySelector('[data-g03-challenge]'),text=(atEnd?'进入爬塔 · ':'')+'挑战第'+n+'层';
- if(b&&b.textContent!==text)b.textContent=text;
- if(atEnd){if(parent.firstChild!==el)parent.prepend(el)}
- else if(el.parentNode!==parent||el.nextSibling!==prev)parent.insertBefore(el,prev)
+function launch(){
+ const box=get('lt-home-tower');
+ const buttons=box?Array.from(box.querySelectorAll('button')):[];
+ const btn=buttons.find(b=>/挑战\s*第\s*\d+\s*层/.test(b.textContent))||buttons[0];
+ if(btn)btn.click();else w.__g03LT.H.startTower(floor());
 }
+function goHome(){
+ const b=get('restart-btn');
+ if(b){b.click();return}
+ const e=get('end-overlay'),s=get('start-overlay');
+ if(e)e.classList.add('hidden');
+ if(s){s.classList.remove('hidden');s.hidden=false;if(s.style.display==='none')s.style.removeProperty('display')}
+ sync();
+}
+function button(text,action){
+ const b=d.createElement('button');b.type='button';b.textContent=text;
+ b.addEventListener('click',()=>safe(action));
+ return b;
+}
+function title(text){const e=d.createElement('strong');e.textContent=text;return e}
+
+function isMapOpen(){
+ const page=get('g03-tower-map-page');
+ return !!(safe(()=>w.__g03TowerMap.isOpen())||(page&&page.classList.contains('tm-open')));
+}
+function makePreviewBanner(){
+ const b=d.createElement('div');
+ b.id='g03-tm-preview-banner';
+ b.setAttribute('role','status');
+ b.innerHTML='<div class="g03-tm-pv-head">'+LOCK_SVG+'<span>预览 · 通关三章后解锁挑战</span></div><div class="g03-tm-pv-desc">一层 3 分钟、输了不掉层、每 5 层首次通关领 10 晶石</div>';
+ return b;
+}
+function cleanupPreviewDom(){
+ const page=get('g03-tower-map-page');
+ const banner=get('g03-tm-preview-banner');
+ if(banner)banner.remove();
+ if(page)page.classList.remove('g03-tm-preview');
+ const startBtn=get('g03-tm-start-btn');
+ if(startBtn&&startBtn.dataset.g03PreviewLocked==='1'){
+  startBtn.disabled=false;
+  startBtn.removeAttribute('aria-disabled');
+  if(startBtn.dataset.g03OrigText!==undefined)startBtn.textContent=startBtn.dataset.g03OrigText;
+  delete startBtn.dataset.g03PreviewLocked;
+  delete startBtn.dataset.g03OrigText;
+ }
+}
+function exitPreview(){
+ previewActive=false;
+ previewSawOpen=false;
+ previewOpenedAt=0;
+ if(previewObs){previewObs.disconnect();previewObs=null;previewObsTarget=null}
+ if(previewTimer){clearInterval(previewTimer);previewTimer=0}
+ safe(cleanupPreviewDom);
+}
+function ensurePreviewObserver(page){
+ if(!page||previewObsTarget===page)return;
+ if(previewObs){previewObs.disconnect();previewObs=null}
+ previewObsTarget=page;
+ if(typeof MutationObserver==='function'){
+  previewObs=new MutationObserver(()=>{if(previewActive&&!applyingPreview)safe(tickPreview)});
+  previewObs.observe(page,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+ }
+}
+function applyPreview(){
+ if(!previewActive||applyingPreview)return;
+ const page=get('g03-tower-map-page');
+ if(!page)return;
+ applyingPreview=true;
+ try{
+  ensurePreviewObserver(page);
+  if(!page.classList.contains('g03-tm-preview'))page.classList.add('g03-tm-preview');
+  let banner=get('g03-tm-preview-banner');
+  if(!banner)banner=makePreviewBanner();
+  const stage=page.querySelector('.tm-stage');
+  if(stage){
+   const topBar=stage.querySelector('.tm-top-bar');
+   if(topBar&&topBar.parentNode===stage){
+    if(banner.parentNode!==stage||topBar.nextSibling!==banner)topBar.after(banner);
+   }else if(banner.parentNode!==stage||stage.firstChild!==banner){
+    stage.prepend(banner);
+   }
+  }else if(banner.parentNode!==page||page.firstChild!==banner){
+   page.prepend(banner);
+  }
+  const startBtn=get('g03-tm-start-btn');
+  if(startBtn){
+   if(startBtn.dataset.g03PreviewLocked!=='1'){
+    startBtn.dataset.g03OrigText=startBtn.textContent;
+    startBtn.dataset.g03PreviewLocked='1';
+   }
+   if(!startBtn.disabled)startBtn.disabled=true;
+   if(startBtn.getAttribute('aria-disabled')!=='true')startBtn.setAttribute('aria-disabled','true');
+   if(startBtn.textContent!=='通关三章后解锁')startBtn.textContent='通关三章后解锁';
+  }
+ }finally{
+  applyingPreview=false;
+ }
+}
+function tickPreview(){
+ if(!previewActive)return;
+ if(all()){exitPreview();return}
+ const open=isMapOpen();
+ if(open){
+  previewSawOpen=true;
+  applyPreview();
+ }else if(previewSawOpen||Date.now()-previewOpenedAt>1500){
+  exitPreview();
+ }
+}
+function enterPreview(){
+ exitPreview();
+ previewActive=true;
+ previewSawOpen=false;
+ previewOpenedAt=Date.now();
+ ensurePreviewObserver(get('g03-tower-map-page'));
+ previewTimer=setInterval(()=>safe(tickPreview),180);
+}
+function openTowerMap(preview){
+ if(preview){
+  enterPreview();
+  safe(()=>w.__g03TowerMap.open());
+  safe(tickPreview);
+  safe(()=>w.requestAnimationFrame(()=>safe(tickPreview)));
+  return;
+ }
+ exitPreview();
+ if(typeof safe(()=>w.__g03TowerMap.open)==='function'){
+  safe(()=>w.__g03TowerMap.open());
+ }else{
+  launch();
+ }
+}
+
+function syncHomeEntry(start,ready,n,m){
+ let el=get('g03-tower-home-entry');
+ if(!start||!start.parentNode){if(el)el.remove();return}
+ if(!el){
+  el=d.createElement('div');
+  el.id='g03-tower-home-entry';
+  const icon=d.createElement('span');
+  icon.className='g03-home-icon';
+  icon.innerHTML=TOWER_SVG;
+  const copy=d.createElement('div');
+  copy.className='g03-home-copy';
+  const ttl=d.createElement('strong');
+  ttl.className='g03-home-title';
+  ttl.textContent='无限潮汐 · 爬塔';
+  const sub=d.createElement('div');
+  sub.className='g03-home-sub';
+  sub.innerHTML=LOCK_SVG;
+  const subText=d.createElement('span');
+  subText.className='g03-home-sub-text';
+  sub.append(subText);
+  copy.append(ttl,sub);
+  const btn=d.createElement('button');
+  btn.type='button';
+  btn.className='g03-home-btn';
+  btn.addEventListener('click',()=>safe(()=>openTowerMap(!all())));
+  el.append(icon,copy,btn);
+ }
+ const state=ready?'unlocked':'locked';
+ if(el.dataset.g03State!==state)el.dataset.g03State=state;
+ const subText=el.querySelector('.g03-home-sub-text');
+ const desiredSub=ready?(m>0?'第'+n+'层 · 最高通关'+m+'层':'还没通关，先打第'+n+'层'):'通关三章解锁';
+ if(subText&&subText.textContent!==desiredSub)subText.textContent=desiredSub;
+ const btn=el.querySelector('.g03-home-btn');
+ const desiredBtn=ready?'进入塔图':'查看塔图';
+ if(btn&&btn.textContent!==desiredBtn)btn.textContent=desiredBtn;
+ if(el.parentNode!==start.parentNode||el.nextSibling!==start)start.parentNode.insertBefore(el,start);
+}
+
+function syncEndEntry(parent,n){
+ let el=get('g03-tower-end-entry');
+ if(!parent){if(el)el.remove();return}
+ if(!el){
+  el=d.createElement('section');el.id='g03-tower-end-entry';
+  el.append(title('三章全通！无限潮汐已开启'));
+  const b=button('',launch);b.dataset.g03Challenge='';
+  const row=d.createElement('div');row.append(b,button('回首页',goHome));
+  el.append(row);
+ }
+ const b=el.querySelector('[data-g03-challenge]'),text='进入爬塔 · 挑战第'+n+'层';
+ if(b&&b.textContent!==text)b.textContent=text;
+ if(parent.firstChild!==el)parent.prepend(el);
+}
+
 const newLabel='进入无限潮汐';
 function owned(s){return s&&s.b.childNodes.length===1&&s.b.firstChild===s.node&&s.node.data===newLabel}
 function restore(){const s=saved;saved=null;if(owned(s))s.b.replaceChildren(...s.original)}
-function label(b){if(saved&&saved.b!==b)restore();if(!b||owned(saved)||b.textContent.trim()===newLabel)return;const node=d.createTextNode(newLabel);saved={b,node,original:Array.from(b.childNodes)};b.replaceChildren(node)}
+function label(b){
+ if(saved&&saved.b!==b)restore();
+ if(!b||owned(saved)||b.textContent.trim()===newLabel)return;
+ const node=d.createTextNode(newLabel);
+ saved={b,node,original:Array.from(b.childNodes)};
+ b.replaceChildren(node);
+}
 function cutscene(){
  if(scene||seen||safe(()=>localStorage.getItem(seenKey),null)!==null)return;
  const e=d.createElement('div');e.id='g03-tower-cutscene';e.setAttribute('role','dialog');e.setAttribute('aria-modal','true');e.setAttribute('aria-label','潮眼开启 · 潮汐塔苏醒');
  e.innerHTML='<i class="g03-eye" aria-hidden="true"></i><i class="g03-eye" aria-hidden="true"></i><i class="g03-spire" aria-hidden="true"></i><i class="g03-wave" aria-hidden="true"></i><i class="g03-wave" aria-hidden="true"></i><div class="g03-titles"><strong>潮眼开启</strong><span>潮汐塔苏醒 · 无限潮汐</span></div>';
  const last=d.activeElement;
- function finish(){if(scene!==e)return;seen=true;clearTimeout(timer);safe(()=>localStorage.setItem(seenKey,'1'));e.remove();scene=null;safe(sync);if(last&&last!==d.body&&visible(last))last.focus({preventScroll:true})}
- const skip=button('跳过',finish);e.append(skip);d.body.append(e);scene=e;timer=setTimeout(()=>safe(finish),3400);safe(()=>skip.focus({preventScroll:true}));
+ function finish(){
+  if(scene!==e)return;
+  seen=true;clearTimeout(timer);safe(()=>localStorage.setItem(seenKey,'1'));
+  e.remove();scene=null;safe(sync);
+  if(last&&last!==d.body&&visible(last))last.focus({preventScroll:true});
+ }
+ const skip=button('跳过',finish);e.append(skip);d.body.append(e);scene=e;
+ timer=setTimeout(()=>safe(finish),3400);
+ safe(()=>skip.focus({preventScroll:true}));
 }
 function sync(){
- const ready=all(),start=get('start-btn'),end=ready&&endReady(),n=ready?floor():1;
- entry('g03-tower-home-entry',ready&&start?start.parentNode:null,start,false,n);
- entry('g03-tower-end-entry',end?get('end-summary-content'):null,null,true,n);
+ const ready=all(),start=get('start-btn'),end=ready&&endReady(),n=ready?floor():1,m=ready?highest():0;
+ syncHomeEntry(start,ready,n,m);
+ syncEndEntry(end?get('end-summary-content'):null,n);
  if(end)label(get('restart-same-char-btn'));else restore();
  if(ready&&(end||visible(get('start-overlay'))))cutscene();
+ if(previewActive)tickPreview();
 }
+
 w.addEventListener('click',ev=>safe(()=>{
+ if(previewActive&&!all()){
+  const page=get('g03-tower-map-page');
+  const path=typeof ev.composedPath==='function'?ev.composedPath():[];
+  if(page&&(path.includes(page)||page.contains(ev.target))){
+   const closeBtn=get('g03-tm-close');
+   if(closeBtn&&(path.includes(closeBtn)||closeBtn.contains(ev.target)))return;
+   const targetEl=ev.target&&ev.target.nodeType===1?ev.target:ev.target?.parentElement;
+   const blocked=path.some(node=>node&&node.nodeType===1&&(node.id==='g03-tm-start-btn'||node.hasAttribute('data-tm-start')))
+    ||!!(targetEl&&targetEl.closest('#g03-tm-start-btn,[data-tm-start]'));
+   if(blocked){
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    return;
+   }
+  }
+ }
  const b=get('restart-same-char-btn');
  if(!b||!ev.composedPath().includes(b)||!all()||!endReady())return;
  ev.preventDefault();ev.stopImmediatePropagation();launch();
 }),true);
+
 w.addEventListener('storage',ev=>safe(()=>{if(!ev.key||ev.key===chapterKey)safe(sync)}));
-setInterval(()=>safe(sync),400);safe(sync);
+setInterval(()=>safe(sync),400);
+safe(sync);
 }catch(_){}
 })();
 </script>

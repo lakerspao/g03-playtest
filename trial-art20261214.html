@@ -55806,6 +55806,9 @@ function tickMechanics(dt, t) {
 <style>
 .g03-menu-icon{display:inline-block;width:28px;height:28px;margin-right:6px;vertical-align:-8px;background-repeat:no-repeat;background-size:168px 84px;image-rendering:pixelated;flex:0 0 auto}
 .g03-menu-icon.big{width:36px;height:36px;background-size:216px 108px;vertical-align:-10px}
+.lo-mark{width:56px!important;height:56px!important;background:radial-gradient(circle,rgba(0,0,0,.45),transparent 72%)!important;border:none!important;box-shadow:none!important}
+.lo-card--locked .lo-mark{filter:grayscale(.35)!important;opacity:.9!important}
+.lo-mark .g03-menu-icon{width:52px;height:52px;margin:0;background-size:312px 156px}
 </style>
 <script>
 (function(){
@@ -55842,8 +55845,20 @@ function tickMechanics(dt, t) {
     el.insertBefore(ic, el.firstChild);
     el.dataset.g03Icon=key;
   }
+  var MARK_ORDER=['w_boss_colossus','w_boss_spider','w_boss_snail','w_boss_owl','w_boss_lizard','w_boss_antelope'];
+  function scanMarks(){
+    document.querySelectorAll('.lo-card--weapon .lo-mark').forEach(function(el,i){
+      var key=MARK_ORDER[i%6];
+      if(el.dataset.g03Mark===key && el.querySelector('.g03-menu-icon')) return;
+      var ic=icon(key,true); if(!ic) return;
+      var m=META[key], scale=52/96;
+      ic.style.backgroundPosition=(-m.x*scale)+'px '+(-m.y*scale)+'px';
+      el.textContent=''; el.appendChild(ic); el.dataset.g03Mark=key;
+    });
+  }
   function scan(){
     try{
+      scanMarks();
       add(document.getElementById('start-btn'),'ui_battle',true);
       add(document.getElementById('start-codex-btn'),'ui_codex',false);
       var els=document.querySelectorAll('button,[class*="card"],[class*="item"],li');

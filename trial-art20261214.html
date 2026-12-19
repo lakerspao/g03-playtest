@@ -40936,8 +40936,10 @@ window.__g03TowerBridge = {
     var supply=1;units.forEach(function(u){if(u.def.id==='tide'&&
       Math.hypot(state.player.x-u.x,state.player.y-u.y)<=140)supply=1.06;});
     window.__g03TideSupply=supply;
-    if(shieldPool>0&&state.time-shieldAt>6){var dec=Math.min(shieldPool,3*dt);
-      shieldPool-=dec;state.player.shield=Math.max(0,(state.player.shield||0)-dec);}
+    /* shieldPool is bookkeeping only (cap/replenish); player.shield decay is
+       owned solely by linkage tickShield (6s after gain, -3/s). Deducting
+       here too made building shield decay at double rate (~6/s). */
+    if(shieldPool>0&&state.time-shieldAt>6){shieldPool-=Math.min(shieldPool,3*dt);}
     var hudEl=document.getElementById('dc-deploy-hud');
     if(hudEl){ var html=EQUIP.map(function(id){ var d=DEFS.filter(function(x){return x.id===id;})[0];
       var u=units.filter(function(x){return x.def.id===id;})[0];

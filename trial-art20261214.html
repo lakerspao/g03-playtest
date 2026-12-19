@@ -40560,6 +40560,132 @@ window.__g03TowerBridge = {
   #art-map-overlay { transition: none; }
 }
 </style>
+<script id="g03-debug-ch3final">
+(function () {
+  try {
+    if (new URLSearchParams(window.location.search).get('debug') !== 'ch3final') return;
+    if (document.currentScript !== document.getElementById('g03-debug-ch3final')) return;
+
+    var bridge = window.__g03MapBridge;
+    if (!bridge) return;
+
+    var storage = window.localStorage;
+    storage.setItem('g03_chapters_v1', JSON.stringify({
+      unlocked: 3,
+      current: 3,
+      cleared: [1, 2],
+      fragments: []
+    }));
+
+    var map = bridge.reset(20261219);
+    var chosen = [];
+    var combatCount = 0;
+    var hasElite = false;
+
+    function isCombat(node) {
+      return node.type === 'combat' || node.type === 'elite';
+    }
+
+    for (var layer = 1; layer <= 9; layer++) {
+      var nodes = map.layers[layer];
+      var node = nodes.find(isCombat) || nodes[0];
+      node.cleared = true;
+      chosen.push(node);
+      if (isCombat(node)) combatCount++;
+      if (node.type === 'elite') hasElite = true;
+    }
+
+    if (!hasElite) {
+      if (!isCombat(chosen[8])) combatCount++;
+      chosen[8].type = 'elite';
+    }
+
+    for (var i = 0; i < chosen.length && combatCount < 5; i++) {
+      if (!isCombat(chosen[i])) {
+        chosen[i].type = 'combat';
+        combatCount++;
+      }
+    }
+
+    map.clearedNodeIds = ['L0_CAMP'].concat(chosen.map(function (node) {
+      return node.id;
+    }));
+    map.trailEdges = chosen.map(function (node, index) {
+      return {
+        from: index === 0 ? 'L0_CAMP' : chosen[index - 1].id,
+        to: node.id,
+        layer: node.layer,
+        type: node.type,
+        routeId: node.routeId,
+        tideId: node.tideId
+      };
+    });
+    map.currentNodeId = chosen[8].id;
+    map.selectedNodeId = 'L10_EYE';
+    map.eyeReached = false;
+    map.totalClears = 9;
+    map.promisedForecast = null;
+
+    var serializedMap = JSON.stringify(map);
+    storage.setItem('g03_trifork_map_ch3', serializedMap);
+    storage.setItem('g03_trifork_map_v1', serializedMap);
+    storage.removeItem('g03_tower_cutscene_seen_v1');
+    bridge.set(map);
+
+    var hp;
+    try {
+      hp = JSON.parse(storage.getItem('g03_hp_v1') || '{}');
+    } catch (_) {
+      hp = {};
+    }
+    if (!hp || typeof hp !== 'object' || Array.isArray(hp)) hp = {};
+
+    var relics = ['salt_shell', 'tide_heart', 'anchor_core'];
+    hp[3] = {
+      frac: 0.9,
+      relics: relics,
+      potions: 2,
+      upgradePending: 1,
+      pendingWeapons: [],
+      cleanse: false,
+      clears: 9,
+      deaths: 0,
+      started: true
+    };
+    hp._relics = relics;
+    storage.setItem('g03_hp_v1', JSON.stringify(hp));
+
+    function showHint() {
+      try {
+        var hint = document.createElement('div');
+        hint.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:8px;box-sizing:border-box;max-width:calc(100vw - 16px);padding:3px 7px 3px 10px;border-radius:8px;background:#182635;color:#fff;font:12px/1.4 system-ui,sans-serif;pointer-events:none;';
+        hint.textContent = '调试：第三章潮眼 · 点开始战斗';
+
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = '×';
+        close.setAttribute('aria-label', '关闭调试提示');
+        close.style.cssText = 'flex:none;margin:0;padding:0 4px;border:0;background:transparent;color:inherit;font:18px/1 system-ui,sans-serif;cursor:pointer;pointer-events:auto;';
+        close.addEventListener('click', function (event) {
+          try {
+            event.stopPropagation();
+            hint.remove();
+          } catch (_) {}
+        });
+
+        hint.appendChild(close);
+        document.body.appendChild(hint);
+      } catch (_) {}
+    }
+
+    if (document.body) {
+      showHint();
+    } else {
+      document.addEventListener('DOMContentLoaded', showHint, { once: true });
+    }
+  } catch (_) {}
+})();
+</script>
 <style id="six-chapters-20261214">
 #chapter-bar { display: grid; gap: 5px; margin-bottom: 3px; }
 #chapter-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }

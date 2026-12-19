@@ -187,6 +187,8 @@
       inset: 0;
       width: 100%;
       height: 100%;
+      object-fit: cover;
+      object-position: center;
     }
 
     #arena-view > img.arena-enter {
@@ -206,17 +208,6 @@
       #stage-wrap {
         background: linear-gradient(#0c1823, var(--bg-arena) 25%, var(--bg-arena) 75%, #0c1823);
       }
-
-      #arena-view {
-        width: min(calc(100% - var(--safe-left) - var(--safe-right)),
-          calc((100dvh - var(--safe-top) - var(--safe-bottom)) * 9 / 16));
-        height: auto;
-        aspect-ratio: 9 / 16;
-        inset: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2) auto auto
-          calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
-        margin: 0;
-        transform: translate(-50%, -50%);
-      }
     }
 
     #game-canvas {
@@ -235,6 +226,18 @@
         height: 100vh;
         height: 100dvh;
         border: 0;
+      }
+
+      #game-canvas {
+        position: absolute;
+        width: min(calc(100% - var(--safe-left) - var(--safe-right)),
+          calc((100dvh - var(--safe-top) - var(--safe-bottom)) * 9 / 16));
+        height: auto;
+        aspect-ratio: 9 / 16;
+        inset: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2) auto auto
+          calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
+        margin: 0;
+        transform: translate(-50%, -50%);
       }
     }
 
@@ -20913,7 +20916,12 @@ window.__g03TowerBridge = {
       c.font = 'bold 10px sans-serif';
       c.textAlign = 'center';
       c.fillStyle = e.triforkAffixColor || '#FFD23C';
-      c.fillText(e.triforkAffixName || e.triforkAffix, e.x, e.y - e.radius - 12);
+      c.strokeStyle = '#090604';
+      c.lineWidth = 3;
+      var triforkLabelText = e.triforkAffixName || e.triforkAffix;
+      var triforkLabelY = e.y - e.radius - (e.isElite ? 26 : 12);
+      c.strokeText(triforkLabelText, e.x, triforkLabelY);
+      c.fillText(triforkLabelText, e.x, triforkLabelY);
       c.restore();
     }
   }
@@ -33835,13 +33843,21 @@ window.__g03TowerBridge = {
 
       // Telegraph "!" above charging charger / boss (§3)
       if ((beh === 'charger' || e.type === 'boss') && e.aiState === 1) {
+        var telegraphOffset = 12;
+        if (e.isElite) {
+          telegraphOffset = 30;
+          if (e.triforkAffix) telegraphOffset += 16;
+          if (e.eventElite) telegraphOffset += 16;
+        } else if (e.triforkAffix) {
+          telegraphOffset = 30;
+        }
         c.font = "800 20px 'Baloo 2',sans-serif";
         c.textAlign = 'center';
         c.fillStyle = '#FFD23C';
         c.strokeStyle = '#000';
         c.lineWidth = 3;
-        c.strokeText('!', drawX, drawY - r - 12);
-        c.fillText('!', drawX, drawY - r - 12);
+        c.strokeText('!', drawX, drawY - r - telegraphOffset);
+        c.fillText('!', drawX, drawY - r - telegraphOffset);
       }
 
       // Elite affix icon & shield ring (§3)
@@ -33876,8 +33892,9 @@ window.__g03TowerBridge = {
         c.fillStyle = '#FF9A3C';
         c.strokeStyle = '#090604';
         c.lineWidth = 3;
-        c.strokeText('强化精英', drawX, drawY - r - 26);
-        c.fillText('强化精英', drawX, drawY - r - 26);
+        var eventEliteLabelY = drawY - r - (e.triforkAffix ? 42 : 26);
+        c.strokeText('强化精英', drawX, eventEliteLabelY);
+        c.fillText('强化精英', drawX, eventEliteLabelY);
       }
 
       // Status layer rendering cues (ROUND4 §1.2: burn orange sparks, shock blue arc, mark crosshair, unbalance stars)
@@ -43048,9 +43065,43 @@ function ltCollection(S, H) {
   function draw(t,flood) {
     if(!overlay()) return;
     if(flood) {
-      ctx.fillStyle='rgba(35,137,255,.25)';
-      ctx.fillRect(0,0,540,144);ctx.fillRect(0,816,540,144);
-      ctx.fillRect(0,144,81,672);ctx.fillRect(459,144,81,672);
+      ctx.save();
+      const feather=(x0,y0,x1,y1,rx,ry,rw,rh)=>{
+        const g=ctx.createLinearGradient(x0,y0,x1,y1);
+        g.addColorStop(0,'rgba(35,137,255,.30)');
+        g.addColorStop(.55,'rgba(35,137,255,.12)');
+        g.addColorStop(1,'rgba(35,137,255,0)');
+        ctx.fillStyle=g;ctx.fillRect(rx,ry,rw,rh);
+      };
+      feather(0,0,0,144,0,0,540,144);
+      feather(0,960,0,816,0,816,540,144);
+      feather(0,0,81,0,0,0,81,960);
+      feather(540,0,459,0,459,0,81,960);
+      const wave=(x0,y0,x1,y1,horiz,pos,phase)=>{
+        const g=ctx.createLinearGradient(x0,y0,x1,y1);
+        g.addColorStop(0,'rgba(120,210,255,0)');
+        g.addColorStop(.16,'rgba(120,210,255,.28)');
+        g.addColorStop(.84,'rgba(120,210,255,.28)');
+        g.addColorStop(1,'rgba(120,210,255,0)');
+        ctx.strokeStyle=g;ctx.lineWidth=1.5;ctx.beginPath();
+        if(horiz) {
+          for(let x=x0;x<=x1;x+=12) {
+            const y=pos+Math.sin(x*0.045+phase)*3.5;
+            if(x===x0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+          }
+        } else {
+          for(let y=y0;y<=y1;y+=12) {
+            const x=pos+Math.sin(y*0.035+phase)*3;
+            if(y===y0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+          }
+        }
+        ctx.stroke();
+      };
+      wave(64,144,476,144,true,144,t*2.8);
+      wave(64,816,476,816,true,816,-t*2.8);
+      wave(81,124,81,836,false,81,t*2.6);
+      wave(459,124,459,836,false,459,-t*2.6);
+      ctx.restore();
     }
     if(rule==='gale'&&t>=30&&t%30<8) {
       ctx.strokeStyle='rgba(150,230,255,.45)';ctx.lineWidth=2;

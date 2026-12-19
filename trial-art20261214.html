@@ -44856,5 +44856,92 @@ function ltCollection(S, H) {
   scrollbar-width: thin;
 }
 </style>
+<!-- G03 tower entry+cutscene fix 2026-12-19 (casa seat patch, Muse integration) -->
+<style>
+#g03-tower-home-entry,#g03-tower-end-entry{box-sizing:border-box;border:1px solid #c9973f;background:linear-gradient(110deg,#241708,#352415);color:#f2e4c0;border-radius:10px;font:600 14px/1.2 system-ui,sans-serif}
+#g03-tower-home-entry{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;height:46px;padding:4px 7px;font-size:clamp(11px,3.2vw,14px)}
+#g03-tower-end-entry{display:grid;gap:7px;padding:9px;margin:0 0 8px;text-align:center}
+#g03-tower-home-entry strong,#g03-tower-end-entry strong{color:#ffd23c}
+#g03-tower-end-entry div{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+#g03-tower-home-entry button,#g03-tower-end-entry button,#g03-tower-cutscene button{appearance:none;box-sizing:border-box;border:1px solid #c9973f;border-radius:7px;padding:6px 9px;min-height:32px;background:#ff6b5e;color:#241708;font:inherit;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+#g03-tower-end-entry button+button,#g03-tower-cutscene button{background:#2a1c10;color:#f2e4c0}
+#g03-tower-cutscene{position:fixed;inset:0;z-index:2147483647;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 50% 56%,#69421f 0%,#302013 37%,#170e08 76%);color:#f2e4c0;font-family:system-ui,sans-serif}
+#g03-tower-cutscene button{position:absolute;z-index:4;top:calc(10px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));min-height:44px;padding-inline:16px}
+#g03-tower-cutscene .g03-eye{position:absolute;left:50%;top:44%;width:clamp(90px,28vmin,230px);aspect-ratio:2.1;border:2px solid #ffd23c;border-radius:50%;box-shadow:0 0 24px #e6a438,0 0 16px #c9973f inset;opacity:0;animation:g03-eye-pulse 2.45s ease-out .1s both}
+#g03-tower-cutscene .g03-eye:nth-child(2){animation-delay:.63s}
+#g03-tower-cutscene .g03-spire{position:absolute;left:50%;bottom:22%;width:clamp(76px,24vmin,200px);height:45%;filter:drop-shadow(0 0 10px #d59948);animation:g03-spire-rise 1.75s ease-out .53s both}
+#g03-tower-cutscene .g03-spire::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#140c07,#392415 53%,#170d07);clip-path:polygon(47% 0,53% 0,57% 19%,66% 28%,60% 31%,62% 44%,75% 53%,67% 56%,71% 71%,91% 81%,80% 84%,87% 100%,13% 100%,20% 84%,9% 81%,29% 71%,33% 56%,25% 53%,38% 44%,40% 31%,34% 28%,43% 19%)}
+#g03-tower-cutscene .g03-wave{position:absolute;left:-32%;bottom:-10%;width:165%;height:34%;border-radius:49% 53% 0 0;border-top:2px solid #b98544;background:#281a12;animation:g03-wave-roll 2.1s ease-in-out infinite alternate}
+#g03-tower-cutscene .g03-wave+.g03-wave{bottom:-17%;background:#1d120d;animation-delay:-.9s;animation-direction:alternate-reverse}
+#g03-tower-cutscene .g03-titles{position:absolute;inset:auto 10px 11%;display:grid;gap:3px;text-align:center;text-shadow:0 2px 6px #140b06}
+#g03-tower-cutscene .g03-titles strong{color:#ffd23c;font-size:clamp(24px,6vmin,46px);letter-spacing:.13em;animation:g03-title-in .45s ease-out .39s both}
+#g03-tower-cutscene .g03-titles span{font-size:clamp(15px,3vmin,24px);animation:g03-title-in .52s ease-out 1.64s both}
+@keyframes g03-eye-pulse{0%{transform:translate(-50%,-50%) scale(.36);opacity:0}18%{opacity:1}100%{transform:translate(-50%,-50%) scale(3.2);opacity:0}}
+@keyframes g03-spire-rise{from{transform:translate(-50%,62%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+@keyframes g03-wave-roll{from{transform:translateX(-4%) rotate(-3deg)}to{transform:translateX(6%) rotate(3deg)}}
+@keyframes g03-title-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#g03-tower-cutscene *{animation:none!important}#g03-tower-cutscene .g03-eye{transform:translate(-50%,-50%);opacity:.5}#g03-tower-cutscene .g03-spire{transform:translateX(-50%)}}
+</style>
+<script>
+(()=>{
+try{
+const w=window,d=document;
+if(w.__g03TowerEntryPatch)return;
+w.__g03TowerEntryPatch=true;
+const get=id=>d.getElementById(id),safe=(fn,fallback)=>{try{return fn()}catch(_){return fallback}};
+const chapterKey='g03_chapters_v1',seenKey='g03_tower_cutscene_seen_v1';
+let saved=null,scene=null,seen=false,timer=0;
+function all(){const s=safe(()=>w.__g03Chapters.state())||safe(()=>JSON.parse(localStorage.getItem(chapterKey)));return !!(s&&Array.isArray(s.cleared)&&[1,2,3].every(n=>s.cleared.includes(n)))}
+function floor(){const s=safe(()=>w.__g03LT_tower.state());const n=Number(s?.nextFloor);return Number.isSafeInteger(n)&&n>0?n:Math.max(1,(Number(s?.highestCleared)||0)+1)}
+function visible(el){if(!el||!el.getClientRects().length)return false;const v=getComputedStyle(el).visibility;for(let p=el;p;p=p.parentElement)if(p.hidden||p.classList.contains('hidden'))return false;return v!=='hidden'&&v!=='collapse'}
+function win(){return visible(get('end-overlay'))&&!!get('end-panel')?.classList.contains('end-win')}
+function endReady(){return win()&&safe(()=>w.__g03LT.mode())!=='tower'}
+function launch(){const box=get('lt-home-tower');const buttons=box?Array.from(box.querySelectorAll('button')):[];const btn=buttons.find(b=>/挑战\s*第\s*\d+\s*层/.test(b.textContent))||buttons[0];if(btn)btn.click();else w.__g03LT.H.startTower(floor())}
+function goHome(){const b=get('restart-btn');if(b){b.click();return}const e=get('end-overlay'),s=get('start-overlay');if(e)e.classList.add('hidden');if(s){s.classList.remove('hidden');s.hidden=false;if(s.style.display==='none')s.style.removeProperty('display')}sync()}
+function button(text,action){const b=d.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',()=>safe(action));return b}
+function title(text){const e=d.createElement('strong');e.textContent=text;return e}
+function entry(id,parent,prev,atEnd,n){
+ let el=get(id);
+ if(!parent){el?.remove();return}
+ if(!el){
+  el=d.createElement(atEnd?'section':'div');el.id=id;
+  el.append(title(atEnd?'三章全通！无限潮汐已开启':'无限潮汐 · 爬塔已开启'));
+  const b=button('',launch);b.dataset.g03Challenge='';
+  if(atEnd){const row=d.createElement('div');row.append(b,button('回首页',goHome));el.append(row)}else el.append(b);
+ }
+ const b=el.querySelector('[data-g03-challenge]'),text=(atEnd?'进入爬塔 · ':'')+'挑战第'+n+'层';
+ if(b&&b.textContent!==text)b.textContent=text;
+ if(atEnd){if(parent.firstChild!==el)parent.prepend(el)}
+ else if(el.parentNode!==parent||el.nextSibling!==prev)parent.insertBefore(el,prev)
+}
+const newLabel='进入无限潮汐';
+function owned(s){return s&&s.b.childNodes.length===1&&s.b.firstChild===s.node&&s.node.data===newLabel}
+function restore(){const s=saved;saved=null;if(owned(s))s.b.replaceChildren(...s.original)}
+function label(b){if(saved&&saved.b!==b)restore();if(!b||owned(saved)||b.textContent.trim()===newLabel)return;const node=d.createTextNode(newLabel);saved={b,node,original:Array.from(b.childNodes)};b.replaceChildren(node)}
+function cutscene(){
+ if(scene||seen||safe(()=>localStorage.getItem(seenKey),null)!==null)return;
+ const e=d.createElement('div');e.id='g03-tower-cutscene';e.setAttribute('role','dialog');e.setAttribute('aria-modal','true');e.setAttribute('aria-label','潮眼开启 · 潮汐塔苏醒');
+ e.innerHTML='<i class="g03-eye" aria-hidden="true"></i><i class="g03-eye" aria-hidden="true"></i><i class="g03-spire" aria-hidden="true"></i><i class="g03-wave" aria-hidden="true"></i><i class="g03-wave" aria-hidden="true"></i><div class="g03-titles"><strong>潮眼开启</strong><span>潮汐塔苏醒 · 无限潮汐</span></div>';
+ const last=d.activeElement;
+ function finish(){if(scene!==e)return;seen=true;clearTimeout(timer);safe(()=>localStorage.setItem(seenKey,'1'));e.remove();scene=null;safe(sync);if(last&&last!==d.body&&visible(last))last.focus({preventScroll:true})}
+ const skip=button('跳过',finish);e.append(skip);d.body.append(e);scene=e;timer=setTimeout(()=>safe(finish),3400);safe(()=>skip.focus({preventScroll:true}));
+}
+function sync(){
+ const ready=all(),start=get('start-btn'),end=ready&&endReady(),n=ready?floor():1;
+ entry('g03-tower-home-entry',ready&&start?start.parentNode:null,start,false,n);
+ entry('g03-tower-end-entry',end?get('end-summary-content'):null,null,true,n);
+ if(end)label(get('restart-same-char-btn'));else restore();
+ if(ready&&(end||visible(get('start-overlay'))))cutscene();
+}
+w.addEventListener('click',ev=>safe(()=>{
+ const b=get('restart-same-char-btn');
+ if(!b||!ev.composedPath().includes(b)||!all()||!endReady())return;
+ ev.preventDefault();ev.stopImmediatePropagation();launch();
+}),true);
+w.addEventListener('storage',ev=>safe(()=>{if(!ev.key||ev.key===chapterKey)safe(sync)}));
+setInterval(()=>safe(sync),400);safe(sync);
+}catch(_){}
+})();
+</script>
 </body>
 </html>

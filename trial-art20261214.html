@@ -46061,6 +46061,85 @@ var STATUS_DEFS = {
   breakdef: { name: '破防', color: '#e8a0ff', icon: '破' }
 };
 
+var STATUS_PRESENT = {
+  poison: { label: '-2/秒', floatP: '中毒 5秒 -2/秒' },
+  paralysis: { label: '硬控', floatP: '麻痹 硬控0.8秒' },
+  sleep: { label: '硬控', floatP: '睡眠 硬控0.8秒' },
+  blast: { label: '3秒-6', floatP: '爆破 3秒后-6' },
+  stun: { label: '硬控', floatP: '眩晕 硬控0.8秒' },
+  freeze: { label: '硬控', floatP: '冻结 硬控0.8秒' },
+  fire: { label: '-2/秒', floatP: '灼潮 6秒 -2/秒' },
+  water: { label: '盾-25%', floatP: '浸潮 6秒 盾-25%' },
+  thunder: { label: '控蓄x2', floatP: '电潮 6秒 晕麻x2' },
+  ice: { label: '减速+冻', floatP: '寒潮 6秒 减速攒冻' },
+  dragon: { label: '印记-50%', floatP: '潮蚀 6秒 印记减半' },
+  weak: { label: '伤-25%', floatP: '虚弱 4秒 伤害-25%' },
+  vuln: { label: '受+25%', floatP: '易伤 4秒 受伤+25%' },
+  frail: { label: '盾-25%', floatP: '脆弱 6秒 盾-25%' },
+  breakdef: { label: '盾-50%', floatP: '破防 4秒 新盾减半' }
+};
+
+function statusPresent(kind) {
+  try {
+    var k = kind ? String(kind) : '';
+    var def = (typeof STATUS_DEFS === 'object' && STATUS_DEFS && STATUS_DEFS[k]) ? STATUS_DEFS[k] : null;
+    var pres = (STATUS_PRESENT && STATUS_PRESENT[k]) ? STATUS_PRESENT[k] : null;
+    var name = (def && def.name) ? def.name : (k || '异常');
+    var icon = (def && def.icon) ? def.icon : (name ? name.charAt(0) : '异');
+    var color = (def && def.color) ? def.color : '#ffffff';
+    var label = (pres && pres.label) ? pres.label : '';
+    var floatP = (pres && pres.floatP) ? pres.floatP : name;
+    return {
+      name: name,
+      icon: icon,
+      color: color,
+      label: label,
+      floatP: floatP
+    };
+  } catch (e) {
+    return {
+      name: '异常',
+      icon: '异',
+      color: '#ffffff',
+      label: '',
+      floatP: '异常'
+    };
+  }
+}
+
+function enemyStatusFloat(kind, dur, stacks) {
+  try {
+    var k = kind ? String(kind) : '';
+    var sp = statusPresent(k);
+    var dNum = Number(dur);
+    var ds = (isFinite(dNum) && dNum > 0) ? String(Math.round(dNum * 10) / 10) : '';
+    var durPart = ds ? (' ' + ds + '秒') : '';
+    if (k === 'poison') return '毒' + durPart;
+    if (k === 'paralysis') return '麻痹' + durPart;
+    if (k === 'sleep') return '睡眠' + durPart + ' 醒+50%';
+    if (k === 'blast') return '爆破 -39范围';
+    if (k === 'stun') return '眩晕' + durPart;
+    if (k === 'freeze') return '冻结' + durPart;
+    if (k === 'fire') return '灼潮' + durPart;
+    if (k === 'water') return '浸潮' + durPart + ' 盾减半';
+    if (k === 'thunder') return '电潮' + durPart + ' 易控';
+    if (k === 'ice') return '寒潮' + durPart + ' 移-20%';
+    if (k === 'dragon') return '潮蚀' + durPart + ' 攻-15%';
+    if (k === 'weak') return '虚弱' + durPart + ' 减攻';
+    if (k === 'vuln') return '易伤' + durPart + ' 增伤';
+    if (k === 'frail') return '脆弱' + durPart + ' 盾减半';
+    if (k === 'breakdef') {
+      var st = Math.floor(Number(stacks) || 1);
+      if (st < 1) st = 1;
+      return '破防x' + st + ' 攻-' + (8 * st) + '%';
+    }
+    return sp.name + durPart;
+  } catch (e) {
+    return '';
+  }
+}
+
+
 function addPlayerBuild(kind, amount, srcName) {
   try {
     if (!kind || !isFinite(amount) || amount <= 0) return false;
@@ -46091,10 +46170,12 @@ function addPlayerBuild(kind, amount, srcName) {
 
 function triggerPlayerStatus(kind) {
   try {
+    if (!S || !kind) return false;
     if (!S.pActive) S.pActive = {};
     var n = now();
     var p = player();
     if (!p) return false;
+    var sp = statusPresent(kind);
     var hard = kind === 'paralysis' || kind === 'stun' || kind === 'sleep' || kind === 'freeze';
     if (hard && n < (Number(S.hardImmuneUntil) || 0)) {
       addFloat(p.x, p.y, '免疫', '#bdefff');
@@ -46103,20 +46184,25 @@ function triggerPlayerStatus(kind) {
     if (kind === 'sleep' && !S.pActive.drowsy) {
       S.pActive.drowsy = { until: n + 2, x: p.x, y: p.y };
       toastOnce('status_sleep_drowsy', '睡意袭来，移速降低');
+      addFloat(p.x, p.y - 34, '睡意 2秒 减速', sp.color);
       bump('status_' + kind);
       return true;
     }
     if (hard) {
       S.hardUntil = n + 0.8;
+      S.hardKind = kind;
       S.hardPos = { x: p.x, y: p.y };
       S.hardImmuneUntil = n + 5.8;
       toastOnce('status_' + kind, kind === 'freeze' ? '被冻结！' : '陷入硬直！');
+      addFloat(p.x, p.y - 34, sp.floatP, sp.color);
     } else if (kind === 'poison') {
       S.pActive.poison = { until: n + 5, next: n + 1 };
       toastOnce('status_poison', '中毒了');
+      addFloat(p.x, p.y - 34, sp.floatP, sp.color);
     } else if (kind === 'blast') {
       S.blastMark = { at: n + 3, moveAcc: 0, lastPos: { x: p.x, y: p.y }, last: n };
       toastOnce('status_blast', '爆破印记附着');
+      addFloat(p.x, p.y - 34, sp.floatP, sp.color);
     }
     bump('status_' + kind);
     return true;
@@ -46127,10 +46213,16 @@ function triggerPlayerStatus(kind) {
 
 function applyBlight(kind) {
   try {
-    if (!STATUS_DEFS[kind] || !/^(fire|water|thunder|ice|dragon)$/.test(kind)) return false;
+    if (!S || !STATUS_DEFS || !STATUS_DEFS[kind] || !/^(fire|water|thunder|ice|dragon)$/.test(kind)) return false;
     if (S.blight && S.blight.kind === kind) return false;
-    S.blight = { kind: kind, until: now() + 6, next: now() + 1 };
+    var n = now();
+    S.blight = { kind: kind, until: n + 6, next: n + 1 };
     toastOnce('blight_' + kind, STATUS_DEFS[kind].name + '附着');
+    var p = player();
+    if (p) {
+      var sp = statusPresent(kind);
+      addFloat(p.x, p.y - 34, sp.floatP, sp.color);
+    }
     return true;
   } catch (e) {
     return false;
@@ -46139,9 +46231,14 @@ function applyBlight(kind) {
 
 function applyStsNeg(kind) {
   try {
-    if (!STATUS_DEFS[kind] || !/^(weak|vuln|frail|breakdef)$/.test(kind)) return false;
+    if (!S || !STATUS_DEFS || !STATUS_DEFS[kind] || !/^(weak|vuln|frail|breakdef)$/.test(kind)) return false;
     S.stsNeg = { kind: kind, until: now() + (kind === 'frail' ? 6 : 4) };
     toastOnce('stsneg_' + kind, STATUS_DEFS[kind].name + '生效');
+    var p = player();
+    if (p) {
+      var sp = statusPresent(kind);
+      addFloat(p.x, p.y - 34, sp.floatP, sp.color);
+    }
     return true;
   } catch (e) {
     return false;
@@ -46158,6 +46255,7 @@ function dragonActive() {
 
 function tickPlayerStatus(dt) {
   try {
+    if (typeof S === 'undefined' || !S) return;
     var n = now();
     var p = player();
     if (!p) return;
@@ -46166,6 +46264,10 @@ function tickPlayerStatus(dt) {
     var delta = Number(dt);
     if (!isFinite(delta) || delta < 0) delta = S.lastT ? Math.max(0, n - S.lastT) : 0;
     delta = clamp(delta, 0, 0.25);
+
+    var canFloat = typeof addFloat === 'function';
+    var px = Number(p.x) || 0;
+    var py = Number(p.y) || 0;
 
     var k;
     for (k in S.pBuild) {
@@ -46182,12 +46284,17 @@ function tickPlayerStatus(dt) {
 
     if (S.blight && S.blight.kind === 'fire') {
       if (!S.blight.next || n >= S.blight.next) {
-        if ((Number(p.shield) || 0) > 0) p.shield = Math.max(0, p.shield - 2);
-        else p.hp = Math.max(0, (Number(p.hp) || 0) - 2);
+        if ((Number(p.shield) || 0) > 0) {
+          p.shield = Math.max(0, p.shield - 2);
+          if (canFloat) addFloat(px, py - 30, '-2盾', '#ff795e');
+        } else {
+          p.hp = Math.max(0, (Number(p.hp) || 0) - 2);
+          if (canFloat) addFloat(px, py - 30, '-2', '#ff795e');
+        }
         S.blight.next = n + 1;
         if (p.hp <= 0) {
           p.invuln = 0;
-          B.hurtPlayer(999);
+          if (B && typeof B.hurtPlayer === 'function') B.hurtPlayer(999);
         }
       }
     }
@@ -46199,9 +46306,10 @@ function tickPlayerStatus(dt) {
       } else if (n >= poison.next) {
         poison.next = n + 1;
         p.hp = Math.max(0, (Number(p.hp) || 0) - 2);
+        if (canFloat) addFloat(px, py - 30, '-2', '#8ee36f');
         if (p.hp <= 0) {
           p.invuln = 0;
-          B.hurtPlayer(999);
+          if (B && typeof B.hurtPlayer === 'function') B.hurtPlayer(999);
         }
       }
     }
@@ -46234,12 +46342,14 @@ function tickPlayerStatus(dt) {
     } else if (S.hardUntil && n >= S.hardUntil) {
       S.hardUntil = 0;
       S.hardPos = null;
+      S.hardKind = null;
     }
 
     if (S.blastMark) {
       var mark = S.blastMark;
-      var dx = p.x - mark.lastPos.x;
-      var dy = p.y - mark.lastPos.y;
+      var lastPos = mark.lastPos || { x: p.x, y: p.y };
+      var dx = p.x - lastPos.x;
+      var dy = p.y - lastPos.y;
       var moved = Math.sqrt(dx * dx + dy * dy);
       if (moved > 0.5) mark.moveAcc = (Number(mark.moveAcc) || 0) + delta;
       else mark.moveAcc = Math.max(0, (Number(mark.moveAcc) || 0) - delta * 0.5);
@@ -46247,12 +46357,15 @@ function tickPlayerStatus(dt) {
       mark.last = n;
       if (mark.moveAcc >= 2) {
         S.blastMark = null;
-        addFloat(p.x, p.y, '抖掉了', '#ffd080');
+        if (canFloat) addFloat(p.x, p.y - 30, '抖掉了', '#ffd080');
       } else if (n >= mark.at) {
         S.blastMark = null;
         if ((Number(p.shield) || 0) > 0) p.shield = Math.max(0, p.shield - 6);
         else p.hp = Math.max(0, (Number(p.hp) || 0) - 6);
-        B.hurtPlayer(6);
+        var blastPr = typeof statusPresent === 'function' ? statusPresent('blast') : null;
+        var blastColor = (blastPr && blastPr.color) ? blastPr.color : '#ff9a3c';
+        if (canFloat) addFloat(p.x, p.y - 30, '爆破 -6', blastColor);
+        if (B && typeof B.hurtPlayer === 'function') B.hurtPlayer(6);
       }
     }
 
@@ -46273,9 +46386,14 @@ function tickPlayerStatus(dt) {
       var hpNow = Number(p.hp) || 0;
       if (typeof S.stsNeg.hpLast === 'number' && hpNow < S.stsNeg.hpLast && !S.stsNeg.adjusting) {
         var loss = S.stsNeg.hpLast - hpNow;
+        var extra = loss * 0.25;
         S.stsNeg.adjusting = true;
-        p.hp = Math.max(0, hpNow - loss * 0.25);
+        p.hp = Math.max(0, hpNow - extra);
         S.stsNeg.adjusting = false;
+        var extraInt = Math.round(extra);
+        if (extraInt >= 1 && canFloat) {
+          addFloat(p.x, p.y - 30, '-' + extraInt, '#ff7373');
+        }
       }
       S.stsNeg.hpLast = Number(p.hp) || 0;
     }
@@ -46302,6 +46420,8 @@ function processDeferredDamage() {
 function addEnemyBuild(e, kind, amount) {
     try {
         if (!e || !kind || !isFinite(amount) || amount <= 0) return false;
+        if (!S) return false;
+        if (!S.eStatus) S.eStatus = {};
         var id = eid(e);
         if (!S.eStatus[id] || S.eStatus[id].ref !== e) {
             S.eStatus[id] = {
@@ -46327,13 +46447,18 @@ function addEnemyBuild(e, kind, amount) {
         var boss = !!(e.isBoss || e.boss || e.type === 'boss' || e.baseType === 'boss');
         var a = st.active;
         var t = now();
+        var dur = 0;
+        var stacks = 0;
         if (kind === 'poison') {
+            dur = 5;
             a.poisonUntil = Math.max(a.poisonUntil || 0, t + 5);
             a.poisonNext = Math.min(a.poisonNext || t, t);
         } else if (kind === 'paralysis') {
-            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, boss ? 0.5 : (elite ? 1 : 2));
-            a.paralysisUntil = Math.max(a.paralysisUntil || 0, t + (boss ? 0.5 : (elite ? 1 : 2)));
+            dur = boss ? 0.5 : (elite ? 1 : 2);
+            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, dur);
+            a.paralysisUntil = Math.max(a.paralysisUntil || 0, t + dur);
         } else if (kind === 'sleep') {
+            dur = boss ? 0.5 : (elite ? 1.5 : 3);
             if (boss) {
                 e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, 0.5);
             } else {
@@ -46342,7 +46467,8 @@ function addEnemyBuild(e, kind, amount) {
                 a.sleepWakeBonus = true;
             }
         } else if (kind === 'blast') {
-            var es = B.enemies();
+            dur = 0;
+            var es = (B && typeof B.enemies === 'function') ? B.enemies() : [];
             var centerX = e.x;
             var centerY = e.y;
             var sourceIndex = -1;
@@ -46368,44 +46494,164 @@ function addEnemyBuild(e, kind, amount) {
             }
             a.blastUntil = Math.max(a.blastUntil || 0, t + 0.5);
         } else if (kind === 'stun') {
-            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, boss ? 0.6 : (elite ? 1.2 : 2.5));
-            a.stunUntil = Math.max(a.stunUntil || 0, t + (boss ? 0.6 : (elite ? 1.2 : 2.5)));
+            dur = boss ? 0.6 : (elite ? 1.2 : 2.5);
+            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, dur);
+            a.stunUntil = Math.max(a.stunUntil || 0, t + dur);
         } else if (kind === 'weak') {
+            dur = 4;
             a.weakUntil = Math.max(a.weakUntil || 0, t + 4);
             a.weakFactor = boss ? 0.85 : (elite ? 0.85 : 0.75);
             e.dmg = st.origDmg * a.weakFactor;
         } else if (kind === 'vuln') {
+            dur = 4;
             a.vulnUntil = Math.max(a.vulnUntil || 0, t + 4);
             a.vulnFactor = boss ? 0.15 : 0.30;
         } else if (kind === 'frail') {
+            dur = 4;
             a.frailUntil = Math.max(a.frailUntil || 0, t + 4);
         } else if (kind === 'freeze') {
-            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, boss ? 0.4 : (elite ? 0.75 : 1.5));
-            a.freezeUntil = Math.max(a.freezeUntil || 0, t + (boss ? 0.4 : (elite ? 0.75 : 1.5)));
+            dur = boss ? 0.4 : (elite ? 0.75 : 1.5);
+            e.unbalanceTimer = Math.max(e.unbalanceTimer || 0, dur);
+            a.freezeUntil = Math.max(a.freezeUntil || 0, t + dur);
         } else if (kind === 'fire') {
+            dur = 5;
             a.fireUntil = Math.max(a.fireUntil || 0, t + 5);
             a.fireNext = Math.min(a.fireNext || t, t);
         } else if (kind === 'water') {
+            dur = 6;
             a.waterUntil = Math.max(a.waterUntil || 0, t + 6);
         } else if (kind === 'thunder') {
+            dur = 6;
             a.thunderUntil = Math.max(a.thunderUntil || 0, t + 6);
         } else if (kind === 'ice') {
+            dur = 6;
             a.iceUntil = Math.max(a.iceUntil || 0, t + 6);
             if (!isFinite(a.iceBaseSpeedMul)) a.iceBaseSpeedMul = isFinite(e.speedMul) ? e.speedMul : 1;
             e.speedMul = a.iceBaseSpeedMul * 0.8;
         } else if (kind === 'dragon') {
+            dur = 6;
             a.dragonUntil = Math.max(a.dragonUntil || 0, t + 6);
             e.dmg = st.origDmg * 0.85;
         } else if (kind === 'breakdef') {
+            dur = 10;
             a.breakdefStacks = Math.min(3, (a.breakdefStacks || 0) + 1);
+            stacks = a.breakdefStacks;
             a.breakdefUntil = t + 10;
             if (!isFinite(a.breakdefOrigDmg)) a.breakdefOrigDmg = st.origDmg;
             e.dmg = a.breakdefOrigDmg * (1 - 0.08 * a.breakdefStacks);
         }
-        st.tol[kind] = tol + 1; bump('estatus_' + kind);
+        st.tol[kind] = tol + 1;
+        bump('estatus_' + kind);
+        var pres = (typeof statusPresent === 'function') ? statusPresent(kind) : null;
+        var def = (STATUS_DEFS && STATUS_DEFS[kind]) ? STATUS_DEFS[kind] : null;
+        var color = (pres && pres.color) ? pres.color : ((def && def.color) ? def.color : '#ffffff');
+        var floatTxt = (typeof enemyStatusFloat === 'function') ? enemyStatusFloat(kind, dur, stacks) : '';
+        if (floatTxt && typeof addFloat === 'function' && isFinite(e.x) && isFinite(e.y)) {
+            addFloat(e.x, e.y - 40, floatTxt, color);
+        }
         return true;
     } catch (err) {
         return false;
+    }
+}
+
+function enemyStatusView(e) {
+    try {
+        var empty = { actives: [], build: null };
+        if (!e || !S || !S.eStatus) return empty;
+        var id = eid(e);
+        var st = S.eStatus[id];
+        if (!st || st.ref !== e) return empty;
+        var t = now();
+        var a = st.active || {};
+        var actives = [];
+        var activeKinds = [
+            'poison', 'paralysis', 'sleep', 'blast', 'stun', 'freeze',
+            'fire', 'water', 'thunder', 'ice', 'dragon',
+            'weak', 'vuln', 'frail', 'breakdef'
+        ];
+        var i, k, until, left, pres, def, icon, color, stacks;
+        for (i = 0; i < activeKinds.length; i++) {
+            /* cap after sort below */
+            k = activeKinds[i];
+            until = a[k + 'Until'];
+            if (!isFinite(until) || until <= t) continue;
+            left = until - t;
+            pres = (typeof statusPresent === 'function') ? statusPresent(k) : null;
+            def = (STATUS_DEFS && STATUS_DEFS[k]) ? STATUS_DEFS[k] : null;
+            icon = (pres && pres.icon) ? pres.icon : ((def && def.icon) ? def.icon : k.charAt(0));
+            color = (pres && pres.color) ? pres.color : ((def && def.color) ? def.color : '#ffffff');
+            stacks = (k === 'breakdef' && isFinite(a.breakdefStacks) && a.breakdefStacks > 0) ? a.breakdefStacks : 0;
+            actives.push({
+                kind: k,
+                icon: icon,
+                color: color,
+                left: left,
+                stacks: stacks
+            });
+        }
+        var buildKinds = [
+            'poison', 'paralysis', 'sleep', 'blast', 'stun', 'freeze',
+            'fire', 'water', 'thunder', 'ice', 'dragon'
+        ];
+        var b = st.build || {};
+        var tols = st.tol || {};
+        var bestBuild = null;
+        var bestFrac = 0.5;
+        var bk, val, tol, threshold, frac;
+        for (i = 0; i < buildKinds.length; i++) {
+            bk = buildKinds[i];
+            val = b[bk];
+            if (!isFinite(val) || val <= 0) continue;
+            tol = isFinite(tols[bk]) ? tols[bk] : 0;
+            threshold = Math.min(300, 100 * Math.pow(1.5, tol));
+            if (!isFinite(threshold) || threshold <= 0) continue;
+            frac = clamp(val / threshold, 0, 1);
+            if (frac > bestFrac) {
+                bestFrac = frac;
+                pres = (typeof statusPresent === 'function') ? statusPresent(bk) : null;
+                def = (STATUS_DEFS && STATUS_DEFS[bk]) ? STATUS_DEFS[bk] : null;
+                icon = (pres && pres.icon) ? pres.icon : ((def && def.icon) ? def.icon : bk.charAt(0));
+                color = (pres && pres.color) ? pres.color : ((def && def.color) ? def.color : '#ffffff');
+                bestBuild = {
+                    kind: bk,
+                    icon: icon,
+                    color: color,
+                    frac: frac
+                };
+            }
+        }
+        actives.sort(function (x, y) { return y.left - x.left; });
+        if (actives.length > 4) actives.length = 4;
+        return {
+            actives: actives,
+            build: bestBuild
+        };
+    } catch (err) {
+        return { actives: [], build: null };
+    }
+}
+
+function debugEnemyStatus(kind, amount) {
+    try {
+        if (!kind) return null;
+        var list = (typeof enemies === 'function') ? enemies() : [];
+        if (!list || !list.length) return null;
+        var target = null;
+        var i;
+        for (i = 0; i < list.length; i++) {
+            if (list[i] && isFinite(list[i].hp) && list[i].hp > 0) {
+                target = list[i];
+                break;
+            }
+        }
+        if (!target) return null;
+        var isInstant = (kind === 'weak' || kind === 'vuln' || kind === 'frail' || kind === 'breakdef');
+        var amt = (isFinite(amount) && amount > 0) ? amount : (isInstant ? 1 : 200);
+        addEnemyBuild(target, kind, amt);
+        return enemyStatusView(target);
+    } catch (err) {
+        return null;
     }
 }
 
@@ -46567,6 +46813,7 @@ function tickStatus(dt, t) {
                     var maxHp = isFinite(e.maxHp) ? e.maxHp : (isFinite(e.hp) ? e.hp : 0);
                     var dmg = maxHp * cap;
                     if (dmg > 0) B.damageIdx(i, dmg);
+                    if (dmg > 0) addFloat(e.x, e.y - 34, '-' + Math.max(1, Math.round(dmg)), '#8ee36f');
                     a.poisonNext = t + 1;
                 }
                 if (a.weakUntil && t >= a.weakUntil) {
@@ -46593,6 +46840,7 @@ function tickStatus(dt, t) {
                     var fcap = (e.isElite || e.type === 'boss' || e.baseType === 'boss') ? 0.005 : 0.01;
                     var fmh = isFinite(e.maxHp) ? e.maxHp : (isFinite(e.hp) ? e.hp : 0);
                     if (fmh * fcap > 0) B.damageIdx(i, fmh * fcap);
+                    if (fmh * fcap > 0) addFloat(e.x, e.y - 34, '-' + Math.max(1, Math.round(fmh * fcap)), '#ff795e');
                     a.fireNext = t + 1;
                 }
                 if (a.iceUntil && t >= a.iceUntil) {
@@ -46639,40 +46887,178 @@ function tickStatus(dt, t) {
 }
 
 function playerStatusView() {
-    try {
-        var builds = [];
-        var defs = typeof STATUS_DEFS !== 'undefined' && STATUS_DEFS ? STATUS_DEFS : {};
-        var kind;
-        for (kind in S.pBuild) {
-            if (!Object.prototype.hasOwnProperty.call(S.pBuild, kind)) continue;
-            var rec = S.pBuild[kind];
-            var value = rec && isFinite(rec.v) ? rec.v : 0;
-            var def = defs[kind] || {};
-            var threshold = Math.min(300, 100 * Math.pow(1.5, Number(S.pTol && S.pTol[kind]) || 0));
-            var frac = threshold > 0 ? value / threshold : 0;
-            if (frac <= 0.5) continue;
-            builds.push({
-                kind: kind,
-                name: def.name || kind,
-                color: def.color || '#ffffff',
-                frac: clamp(frac, 0, 1)
-            });
-        }
-        builds.sort(function (a, b) {
-            return b.frac - a.frac;
-        });
-        if (builds.length > 2) builds.length = 2;
-        var t = now();
-        return {
-            builds: builds,
-            blight: S.blight || null,
-            stsNeg: S.stsNeg || null,
-            hardLeft: Math.max(0, (S.hardUntil || 0) - t),
-            blastLeft: Math.max(0, ((S.blastMark && S.blastMark.at) || 0) - t)
-        };
-    } catch (err) {
-        return { builds: [], blight: null, stsNeg: null, hardLeft: 0, blastLeft: 0 };
+  try {
+    if (typeof S === 'undefined' || !S) {
+      return {
+        builds: [],
+        actives: [],
+        blight: null,
+        stsNeg: null,
+        hardLeft: 0,
+        hardKind: null,
+        blastLeft: 0,
+        blastMoveFrac: 0
+      };
     }
+
+    var defs = typeof STATUS_DEFS !== 'undefined' && STATUS_DEFS ? STATUS_DEFS : {};
+    function getPresent(k) {
+      var pInfo = typeof statusPresent === 'function' ? statusPresent(k) : null;
+      var def = defs[k] || {};
+      var nm = (pInfo && pInfo.name) || def.name || String(k || '');
+      var ic = (pInfo && pInfo.icon) || def.icon || (nm ? nm.charAt(0) : '?');
+      var cl = (pInfo && pInfo.color) || def.color || '#ffffff';
+      var lb = (pInfo && typeof pInfo.label === 'string') ? pInfo.label : '';
+      return { name: nm, icon: ic, color: cl, label: lb };
+    }
+
+    var builds = [];
+    if (S.pBuild) {
+      var kind;
+      for (kind in S.pBuild) {
+        if (!Object.prototype.hasOwnProperty.call(S.pBuild, kind)) continue;
+        var rec = S.pBuild[kind];
+        var value = rec && isFinite(rec.v) ? Number(rec.v) : 0;
+        var tol = (S.pTol && Number(S.pTol[kind])) || 0;
+        var threshold = Math.min(300, 100 * Math.pow(1.5, tol));
+        var frac = threshold > 0 ? value / threshold : 0;
+        if (frac <= 0.5) continue;
+        var prBuild = getPresent(kind);
+        builds.push({
+          kind: kind,
+          name: prBuild.name,
+          icon: prBuild.icon,
+          color: prBuild.color,
+          frac: clamp(frac, 0, 1),
+          value: value,
+          threshold: threshold
+        });
+      }
+      builds.sort(function (a, b) {
+        return b.frac - a.frac;
+      });
+      if (builds.length > 2) builds.length = 2;
+    }
+
+    var t = now();
+    var hardLeft = Math.max(0, (Number(S.hardUntil) || 0) - t);
+    var hardKind = hardLeft > 0 ? (S.hardKind || 'stun') : null;
+    var blastLeft = S.blastMark ? Math.max(0, (Number(S.blastMark.at) || 0) - t) : 0;
+    var blastMoveFrac = (S.blastMark && blastLeft > 0)
+      ? clamp((Number(S.blastMark.moveAcc) || 0) / 2, 0, 1)
+      : 0;
+
+    var actives = [];
+    var pActive = S.pActive || {};
+
+    if (pActive.poison) {
+      var poisonLeft = Math.max(0, (Number(pActive.poison.until) || 0) - t);
+      if (poisonLeft > 0) {
+        var prPoison = getPresent('poison');
+        actives.push({
+          kind: 'poison',
+          name: prPoison.name,
+          icon: prPoison.icon,
+          color: prPoison.color,
+          left: poisonLeft,
+          label: prPoison.label
+        });
+      }
+    }
+
+    if (pActive.drowsy && !(hardLeft > 0 && hardKind === 'sleep')) {
+      var drowsyLeft = Math.max(0, (Number(pActive.drowsy.until) || 0) - t);
+      if (drowsyLeft > 0) {
+        var prSleep = getPresent('sleep');
+        actives.push({
+          kind: 'sleep',
+          name: prSleep.name,
+          icon: prSleep.icon,
+          color: prSleep.color,
+          left: drowsyLeft,
+          label: '减速'
+        });
+      }
+    }
+
+    if (hardLeft > 0) {
+      var hk = hardKind || 'stun';
+      var prHard = getPresent(hk);
+      actives.push({
+        kind: hk,
+        name: prHard.name,
+        icon: prHard.icon,
+        color: prHard.color,
+        left: hardLeft,
+        label: prHard.label
+      });
+    }
+
+    if (S.blastMark && blastLeft > 0) {
+      var prBlast = getPresent('blast');
+      var movePct = Math.round(blastMoveFrac * 100);
+      actives.push({
+        kind: 'blast',
+        name: prBlast.name,
+        icon: prBlast.icon,
+        color: prBlast.color,
+        left: blastLeft,
+        label: '移动抖掉' + movePct + '%'
+      });
+    }
+
+    if (S.blight && S.blight.kind) {
+      var blightLeft = Math.max(0, (Number(S.blight.until) || 0) - t);
+      if (blightLeft > 0) {
+        var prBlight = getPresent(S.blight.kind);
+        actives.push({
+          kind: S.blight.kind,
+          name: prBlight.name,
+          icon: prBlight.icon,
+          color: prBlight.color,
+          left: blightLeft,
+          label: prBlight.label
+        });
+      }
+    }
+
+    if (S.stsNeg && S.stsNeg.kind) {
+      var stsLeft = Math.max(0, (Number(S.stsNeg.until) || 0) - t);
+      if (stsLeft > 0) {
+        var prSts = getPresent(S.stsNeg.kind);
+        actives.push({
+          kind: S.stsNeg.kind,
+          name: prSts.name,
+          icon: prSts.icon,
+          color: prSts.color,
+          left: stsLeft,
+          label: prSts.label
+        });
+      }
+    }
+
+    return {
+      builds: builds,
+      actives: actives,
+      blight: S.blight || null,
+      stsNeg: S.stsNeg || null,
+      hardLeft: hardLeft,
+      hardKind: hardKind,
+      blastLeft: blastLeft,
+      blastMoveFrac: blastMoveFrac
+    };
+  } catch (err) {
+    return {
+      builds: [],
+      actives: [],
+      blight: null,
+      stsNeg: null,
+      hardLeft: 0,
+      hardKind: null,
+      blastLeft: 0,
+      blastMoveFrac: 0
+    };
+  }
 }
 
 function g03RoleToast(role) {
@@ -51046,27 +51432,78 @@ function tickMechanics(dt, t) {
   }
 
   function mhDrawPlayer(c, t) {
+  try {
     var p;
     var v;
+    var actives;
     var builds;
     var i;
+    var count;
+    var startX;
+    var cx;
+    var chipY;
+    var iconX;
+    var a;
+    var left;
+    var txt;
+    var iconText;
     var b;
+    var by;
     var x;
     var y;
     var frac;
+    var pctText;
     var shield;
     var at;
     var remain;
     if (!c) {
       return;
     }
-    p = player();
-    v = playerStatusView() || {};
-    if (!p || !mhPos(p)) {
+    p = typeof player === "function" ? player() : null;
+    if (!p || (typeof mhPos === "function" && !mhPos(p))) {
       return;
     }
+    v = (typeof playerStatusView === "function" ? playerStatusView() : null) || {};
     x = p.x;
     y = p.y;
+    actives = v.actives;
+    if (actives && !Array.isArray(actives)) {
+      actives = [actives];
+    }
+    if (actives && actives.length) {
+      count = Math.min(actives.length, 6);
+      chipY = Math.max(78, y - 64);
+      startX = x - ((count - 1) * 38) / 2;
+      for (i = 0; i < count; i++) {
+        a = actives[i] || {};
+        cx = startX + i * 38;
+        iconX = cx - 7;
+        iconText = a.icon || (a.kind && typeof mhStatusText === "function" ? mhStatusText(a.kind) : "") || "?";
+        if (typeof mhIcon === "function") {
+          mhIcon(c, iconX, chipY, iconText, a.color || "#9a3c59", 9);
+        }
+        left = isFinite(a.left) ? Math.max(0, a.left) : 0;
+        txt = left >= 1 ? String(Math.ceil(left)) : left.toFixed(1);
+        c.save();
+        c.font = "10px sans-serif";
+        c.textAlign = "left";
+        c.textBaseline = "middle";
+        c.strokeStyle = "rgba(0,0,0,.65)";
+        c.lineWidth = 3;
+        c.lineJoin = "round";
+        c.strokeText(txt, iconX + 11, chipY);
+        c.fillStyle = "#fff";
+        c.fillText(txt, iconX + 11, chipY);
+        if (a.label) {
+          c.font = "8px sans-serif";
+          c.textAlign = "center";
+          c.textBaseline = "alphabetic";
+          c.strokeText(String(a.label), cx, chipY + 16);
+          c.fillText(String(a.label), cx, chipY + 16);
+        }
+        c.restore();
+      }
+    }
     builds = v.builds;
     if (builds && !Array.isArray(builds)) {
       builds = [builds];
@@ -51075,32 +51512,31 @@ function tickMechanics(dt, t) {
       for (i = 0; i < builds.length; i++) {
         b = builds[i] || {};
         frac = clamp(isFinite(b.frac) ? b.frac :
-          (isFinite(b.value) && isFinite(b.max) && b.max ? b.value / b.max : 0), 0, 1);
+          (isFinite(b.value) && isFinite(b.threshold) && b.threshold ? b.value / b.threshold :
+            (isFinite(b.value) && isFinite(b.max) && b.max ? b.value / b.max : 0)), 0, 1);
+        by = Math.max(92, y - 46 - i * 12);
         c.save();
         c.fillStyle = "rgba(20,25,35,.8)";
-        c.fillRect(x - 22, y - 43 - i * 12, 44, 6);
+        c.fillRect(x - 22, by, 44, 6);
         c.fillStyle = b.color || "#f4c95d";
-        c.fillRect(x - 22, y - 43 - i * 12, 44 * frac, 6);
+        c.fillRect(x - 22, by, 44 * frac, 6);
+        pctText = Math.round(frac * 100) + "%";
+        c.font = "9px sans-serif";
+        c.textAlign = "left";
+        c.textBaseline = "middle";
+        c.strokeStyle = "rgba(0,0,0,.65)";
+        c.lineWidth = 3;
+        c.lineJoin = "round";
+        c.strokeText(pctText, x + 25, by + 3);
+        c.fillStyle = "#fff";
+        c.fillText(pctText, x + 25, by + 3);
         c.restore();
-        mhIcon(c, x - 30, y - 40 - i * 12, b.name || b.icon || "蓄",
-          b.color || "#a87928", 7);
+        if (typeof mhIcon === "function") {
+          mhIcon(c, x - 30, by + 3,
+            b.icon || (b.kind && typeof mhStatusText === "function" ? mhStatusText(b.kind) : "") || "蓄",
+            b.color || "#a87928", 7);
+        }
       }
-    }
-    if (v.blight && v.blight.kind) {
-      mhIcon(c, x + 23, y - 30, mhStatusText(v.blight.kind), "#9a3c59", 9);
-      c.save();
-      c.fillStyle = "#fff";
-      c.font = "10px sans-serif";
-      c.fillText(Math.ceil(Math.max(0, v.blight.until - t)), x + 34, y - 27);
-      c.restore();
-    }
-    if (v.stsNeg && v.stsNeg.kind) {
-      mhIcon(c, x + 23, y - 10, mhStatusText(v.stsNeg.kind), "#4c79a8", 9);
-      c.save();
-      c.fillStyle = "#fff";
-      c.font = "10px sans-serif";
-      c.fillText(Math.ceil(Math.max(0, v.stsNeg.until - t)), x + 34, y - 7);
-      c.restore();
     }
     if (v.blastLeft > 0) {
       c.save();
@@ -51108,7 +51544,7 @@ function tickMechanics(dt, t) {
       c.lineWidth = 3;
       c.beginPath();
       c.arc(x, y, 25, -Math.PI / 2,
-        -Math.PI / 2 + Math.PI * 2 * clamp(v.blastLeft / 5, 0, 1));
+        -Math.PI / 2 + Math.PI * 2 * clamp(v.blastLeft / 3, 0, 1));
       c.stroke();
       c.restore();
     }
@@ -51122,12 +51558,115 @@ function tickMechanics(dt, t) {
       c.restore();
     }
     shield = p.shield;
-    at = S.shield && S.shield.at;
-    if (shield > 0 && isFinite(at)) {
+    at = S && S.shield && S.shield.at;
+    if (shield > 0 && isFinite(at) && B && typeof B.time === "function") {
       remain = at - B.time();
       if (remain < 1 && remain > 0 && Math.floor(B.time() * 8) % 2 === 0) {
-        mhIcon(c, x, y - 55, "盾", "#4f9bd1", 9);
+        if (typeof mhIcon === "function") {
+          mhIcon(c, x, y - 55, "盾", "#4f9bd1", 9);
+        }
       }
+    }
+  } catch (err) {
+  }
+}
+
+  function mhDrawEnemyStatus(c, e, t) {
+    try {
+      var ev;
+      var actives;
+      var b;
+      var count;
+      var i;
+      var x;
+      var y;
+      var chipY;
+      var startX;
+      var cx;
+      var iconX;
+      var a;
+      var left;
+      var txt;
+      var iconText;
+      var by;
+      var frac;
+      var pctText;
+      if (!c || !e) {
+        return;
+      }
+      if (isFinite(e.hp) && e.hp <= 0) {
+        return;
+      }
+      if (typeof mhPos === "function" && !mhPos(e)) {
+        return;
+      }
+      ev = typeof enemyStatusView === "function" ? enemyStatusView(e) : null;
+      if (!ev) {
+        return;
+      }
+      x = e.x;
+      y = e.y;
+      actives = ev.actives;
+      if (actives && !Array.isArray(actives)) {
+        actives = [actives];
+      }
+      if (actives && actives.length) {
+        count = Math.min(actives.length, 4);
+        chipY = Math.max(78, y - 46);
+        startX = x - ((count - 1) * 30) / 2;
+        for (i = 0; i < count; i++) {
+          a = actives[i] || {};
+          cx = startX + i * 30;
+          iconX = cx - 6;
+          iconText = a.icon || (a.kind && typeof mhStatusText === "function" ? mhStatusText(a.kind) : "") || "?";
+          if (typeof mhIcon === "function") {
+            mhIcon(c, iconX, chipY, iconText, a.color || "#9a3c59", 8);
+          }
+          left = isFinite(a.left) ? Math.max(0, a.left) : 0;
+          txt = left >= 1 ? String(Math.ceil(left)) : left.toFixed(1);
+          if (a.kind === "breakdef" && isFinite(a.stacks) && a.stacks > 0) {
+            txt = txt + "x" + Math.floor(a.stacks);
+          }
+          c.save();
+          c.font = "9px sans-serif";
+          c.textAlign = "left";
+          c.textBaseline = "middle";
+          c.strokeStyle = "rgba(0,0,0,.65)";
+          c.lineWidth = 3;
+          c.lineJoin = "round";
+          c.strokeText(txt, iconX + 10, chipY);
+          c.fillStyle = "#fff";
+          c.fillText(txt, iconX + 10, chipY);
+          c.restore();
+        }
+      }
+      b = ev.build;
+      if (b) {
+        frac = clamp(isFinite(b.frac) ? b.frac : 0, 0, 1);
+        by = Math.max(92, y - 60);
+        c.save();
+        c.fillStyle = "rgba(20,25,35,.8)";
+        c.fillRect(x - 18, by, 36, 5);
+        c.fillStyle = b.color || "#f4c95d";
+        c.fillRect(x - 18, by, 36 * frac, 5);
+        pctText = Math.round(frac * 100) + "%";
+        c.font = "8px sans-serif";
+        c.textAlign = "left";
+        c.textBaseline = "middle";
+        c.strokeStyle = "rgba(0,0,0,.65)";
+        c.lineWidth = 3;
+        c.lineJoin = "round";
+        c.strokeText(pctText, x + 21, by + 2.5);
+        c.fillStyle = "#fff";
+        c.fillText(pctText, x + 21, by + 2.5);
+        c.restore();
+        if (typeof mhIcon === "function") {
+          mhIcon(c, x - 25, by + 2.5,
+            b.icon || (b.kind && typeof mhStatusText === "function" ? mhStatusText(b.kind) : "") || "蓄",
+            b.color || "#a87928", 6);
+        }
+      }
+    } catch (err) {
     }
   }
 
@@ -51181,6 +51720,7 @@ function tickMechanics(dt, t) {
         e = es[i];
         r = S.roles && S.roles[eid(e)];
         mhDrawRole(c, e, r, t);
+        mhDrawEnemyStatus(c, e, t);
       }
       for (i = 0; S.projectiles && i < S.projectiles.length; i++) {
         pr = S.projectiles[i];
@@ -51385,6 +51925,8 @@ function tickMechanics(dt, t) {
                 chains: g03CountList(S && S.chains),
                 telegraphs: g03CountList(S && S.telegraphs),
                 playerStatus: typeof playerStatusView === 'function' ? playerStatusView() : {},
+                floats: (S && S.floats ? S.floats.map(function (f) { return f.text; }) : []),
+                enemyStatuses: (function () { try { return enemies().filter(function (e) { return e && e.hp > 0; }).slice(0, 4).map(function (e) { return enemyStatusView(e); }); } catch (err) { return []; } })(),
                 maxHpCut: {
                     floor: S && S.maxHp ? S.maxHp.floorCut || 0 : 0,
                     run: S && S.maxHp ? S.maxHp.runCut || 0 : 0,
@@ -51713,6 +52255,7 @@ function tickMechanics(dt, t) {
             debugSet: g03DebugSet,
             debugSpawnRole: g03DebugSpawnRole,
             debugStatus: g03ApplyDebugStatus,
+            debugEnemyStatus: function (kind, amount) { try { return debugEnemyStatus(kind, amount); } catch (e) { return null; } },
             debugTriggerCombo: g03DebugTriggerCombo,
             simTowerSurvival: g03SimTowerSurvival,
             debugTick: function (dt) {

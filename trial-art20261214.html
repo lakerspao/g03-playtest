@@ -32741,40 +32741,29 @@ window.__g03TowerBridge = {
         }
         c.restore();
       }
-      // Charger / Boss charge lane telegraph (TELEGRAPH-PLUS: filled lane
-      // as wide as the body + marching chevrons, not just a dashed line)
+      // Charger / Boss charge telegraph: NO long yellow/red lane bar
+      // (user 2026-12-20: yellow+red bars must disappear). Readability
+      // comes from the crouch/lean, the "!" mark, a pulsing foot ring
+      // and two short cream dust chevrons right in front of the body.
       if ((e.type === 'charger' || e.baseType === 'charger' || e.type === 'boss') && e.aiState === 1) {
         c.save();
-        // True dash travel only (charger 460x0.42, boss 390x0.48); the old
-        // fixed 230/280 lane overshot the arena edge as a stuck orange band.
-        var __laneLen = e.type === 'boss' ? 187 : 193;
-        // Stop at the wall the dash actually hits (enemy centre bounds),
-        // so the lane never paints past the arena as a stuck edge band.
-        if (e.dashDirX > 0.01) __laneLen = Math.min(__laneLen, (W - e.radius - e.x) / e.dashDirX);
-        else if (e.dashDirX < -0.01) __laneLen = Math.min(__laneLen, (e.radius - e.x) / e.dashDirX);
-        if (e.dashDirY > 0.01) __laneLen = Math.min(__laneLen, (H - e.radius - e.y) / e.dashDirY);
-        else if (e.dashDirY < -0.01) __laneLen = Math.min(__laneLen, (e.radius - e.y) / e.dashDirY);
-        __laneLen = Math.max(24, __laneLen);
-        var __laneW = Math.max(24, e.radius * 1.8);
-        var __ang = Math.atan2(e.dashDirY, e.dashDirX);
         c.beginPath(); c.rect(4, 4, W - 8, H - 8); c.clip();
+        var __ang = Math.atan2(e.dashDirY, e.dashDirX);
+        var __pulse = 0.55 + Math.sin(state.time * 18) * 0.25;
         c.translate(e.x, e.y);
+        c.strokeStyle = 'rgba(255,246,232,' + __pulse.toFixed(2) + ')';
+        c.lineWidth = 2.5;
+        c.beginPath(); c.ellipse(0, e.radius * 0.55, e.radius * 1.15, e.radius * 0.42, 0, 0, Math.PI * 2); c.stroke();
         c.rotate(__ang);
-        var __pulse = 0.10 + Math.sin(state.time * 18) * 0.04; /* audit-fix P2-6 */
-        c.fillStyle = e.type === 'boss' ? 'rgba(255, 46, 245, ' + __pulse.toFixed(2) + ')' : 'rgba(255, 90, 40, ' + __pulse.toFixed(2) + ')';
-        c.fillRect(0, -__laneW / 2, __laneLen, __laneW);
-        c.strokeStyle = e.type === 'boss' ? 'rgba(255,46,245,.55)' : 'rgba(255,140,36,.55)';
-        c.lineWidth = 2;
-        c.beginPath(); c.moveTo(0, -__laneW / 2); c.lineTo(__laneLen, -__laneW / 2);
-        c.moveTo(0, __laneW / 2); c.lineTo(__laneLen, __laneW / 2); c.stroke(); /* audit-fix P2-6 arrow lane, no solid box */
-        c.fillStyle = 'rgba(255, 240, 210, 0.75)';
-        for (var __ci = 0; __ci < 4; __ci++) {
-          var __cx = ((__ci * 52 + state.time * 190) % (__laneLen - 16));
+        c.fillStyle = 'rgba(255,246,232,0.85)';
+        for (var __ci = 0; __ci < 2; __ci++) {
+          var __cx = e.radius + 6 + __ci * 16 + Math.sin(state.time * 18 + __ci) * 2;
+          var __cw = e.radius * 0.42;
           c.beginPath();
-          c.moveTo(__cx, -__laneW * 0.32);
-          c.lineTo(__cx + 14, 0);
-          c.lineTo(__cx, __laneW * 0.32);
-          c.lineTo(__cx + 5, 0);
+          c.moveTo(__cx, -__cw);
+          c.lineTo(__cx + 9, 0);
+          c.lineTo(__cx, __cw);
+          c.lineTo(__cx + 3.5, 0);
           c.closePath();
           c.fill();
         }
@@ -34043,22 +34032,17 @@ window.__g03TowerBridge = {
 
       var drawX = e.x + animOffX;
       var drawY = e.y + bobY + animOffY;
-      // TELEGRAPH-PLUS: dash motion streaks so the charge itself reads
+      // Dash dust: small cream puffs only, NO yellow/red streak bar (2026-12-20).
       if (e.aiState === 2 && (beh === 'charger' || beh === 'orbiter' || e.type === 'boss')) {
         c.save();
-        c.strokeStyle = e.type === 'boss' ? 'rgba(255, 46, 245, 0.55)' : 'rgba(255, 180, 90, 0.55)';
-        c.lineWidth = Math.max(4, r * 0.55);
-        c.lineCap = 'round';
-        c.beginPath();
-        c.moveTo(drawX - e.dashDirX * r * 3.2, drawY - e.dashDirY * r * 3.2);
-        c.lineTo(drawX, drawY);
-        c.stroke();
-        c.strokeStyle = 'rgba(255, 245, 220, 0.8)';
-        c.lineWidth = Math.max(2, r * 0.22);
-        c.beginPath();
-        c.moveTo(drawX - e.dashDirX * r * 2.2, drawY - e.dashDirY * r * 2.2);
-        c.lineTo(drawX, drawY);
-        c.stroke();
+        c.fillStyle = 'rgba(255,246,232,0.55)';
+        for (var __di = 1; __di <= 3; __di++) {
+          var __dd = r * (1.1 + __di * 0.75);
+          var __dr = Math.max(2.5, r * 0.20) * (1 - __di * 0.18);
+          c.beginPath();
+          c.arc(drawX - e.dashDirX * __dd, drawY - e.dashDirY * __dd + r * 0.35, __dr, 0, Math.PI * 2);
+          c.fill();
+        }
         c.restore();
       }
 
@@ -52987,17 +52971,18 @@ function tickMechanics(dt, t) {
     c.save();
     c.beginPath(); c.rect(4, 4, 532, 952); c.clip();
     c.lineCap = "butt";
-    c.lineWidth = qkind === "lane" ? Math.min(44, Math.max(28, (q.r || 18) * 2)) : 3;
-    c.strokeStyle = mhColor(q.color, qkind === "lane" ? .22 : .7);
-    c.fillStyle = mhColor(q.color, qkind === "lane" ? .12 : .16);
-    if (q.dashed && c.setLineDash) {
+    // No thick yellow/red lane bar (2026-12-20): thin dashed aim line only.
+    c.lineWidth = 3;
+    c.strokeStyle = mhColor(q.color, .55);
+    c.fillStyle = mhColor(q.color, .16);
+    if ((q.dashed || qkind === "lane") && c.setLineDash) {
       c.setLineDash([10, 8]);
     }
     if (qkind === "lane") {
-      c.beginPath();
-      c.moveTo(q.x, q.y);
-      c.lineTo(isFinite(q.x2) ? q.x2 : q.tx, isFinite(q.y2) ? q.y2 : q.ty);
-      c.stroke();
+      var __tx = isFinite(q.x2) ? q.x2 : q.tx, __ty = isFinite(q.y2) ? q.y2 : q.ty;
+      c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(__tx, __ty); c.stroke();
+      if (c.setLineDash) c.setLineDash([]);
+      c.beginPath(); c.arc(__tx, __ty, Math.max(10, (q.r || 18) * 0.7), 0, Math.PI * 2); c.stroke();
     } else if (qkind === "line") {
       c.beginPath();
       c.moveTo(q.x, q.y);

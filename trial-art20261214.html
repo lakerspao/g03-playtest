@@ -52,16 +52,8 @@
       window.localStorage.setItem('g03_tide_pressure_v1', JSON.stringify(pr));
     }
   } catch (e) { /* 迁移失败也不许挡首屏 */ }
-  // 运行时自愈：脚本抛错且疑似存档问题 -> 清地图/章节存档重载一次（sessionStorage 防循环）
-  window.addEventListener('error', function () {
-    try {
-      if (window.sessionStorage.getItem('g03_healed_20261214')) return;
-      window.sessionStorage.setItem('g03_healed_20261214', '1');
-      ['g03_chapters_v1', 'g03_trifork_map_v1', 'g03_trifork_map_ch1',
-       'g03_trifork_map_ch2', 'g03_trifork_map_ch3'].forEach(drop);
-      setTimeout(function () { window.location.reload(); }, 60);
-    } catch (e) {}
-  });
+  // P0 fix 20261221: never delete chapter/map saves on arbitrary runtime errors.
+  // Corrupt-save repair is limited to the parse/migration checks above.
 })();
 </script>
 <script id="lt-pending-apply-20261218">
@@ -3297,7 +3289,8 @@
     .bp-unlock-btn{margin-top:5px;padding:5px 9px;border-radius:8px;border:2px solid #ffd23c;background:#4a3420;color:#ffe9bb;font-size:12px;font-weight:800;cursor:pointer}
     .bp-unlock-btn:disabled{border-color:#5a4632;color:#9a8563;cursor:default}
     .bp-card .g03-menu-icon{display:none!important}
-    #codex-body:not([data-tab="mech"]) #g03-reaction-codex,#codex-body:not([data-tab="mech"]) #g03-mh-codex,#codex-body:not([data-tab="mech"]) #lt-codex{display:none!important}
+    #codex-body:not([data-tab="mech"]) #g03-reaction-codex,#codex-body:not([data-tab="mech"]) #g03-mh-codex,#codex-body:not([data-tab="mech"]) #lt-codex,#codex-body:not([data-tab="mech"]) #tw-story-codex{display:none!important}
+    #codex-body[data-tab="mech"] #g03-reaction-codex{display:none!important}
     /* ROUND 5.7 — daily challenge / share card / Codex B */
     .daily-btn {
       width: 100%;
@@ -11962,6 +11955,24 @@
       color: '#B56458', stroke: '#F6CA65', phase2Color: '#FFF1CB', hpByTier: BOSS_HP_BY_TIER,
       ashDamageByTier: [7, 7, 10], ashRadius: 140, initialOpen: 2.0, latchDuration: 0.70,
       closedDuration: 2.0, ashWindup: 0.70, openByPhase: [3.7, 2.3], leakBonus: 0.70, closedDamageMul: 0.80
+    },
+    step_owl: {
+      id: 'step_owl', name: '听步鸮', codexId: 'step_owl',
+      iconKey: 'enemy_boss', spriteKey: 'enemy_boss', spriteKeyP2: 'enemy_boss_p2',
+      counterTip: '锁定圈出现就离开脚下位置', codexDesc: '听步 → 锁定 → 扑击',
+      color: '#3E9BD6', stroke: '#BFE7FF', phase2Color: '#3E9BD6', hpByTier: BOSS_HP_BY_TIER
+    },
+    shade_lizard: {
+      id: 'shade_lizard', name: '照壁蜥', codexId: 'shade_lizard',
+      iconKey: 'enemy_boss', spriteKey: 'enemy_boss', spriteKeyP2: 'enemy_boss_p2',
+      counterTip: '纵向预警时站到左右侧面', codexDesc: '照壁 → 前后夹击',
+      color: '#7B5EA7', stroke: '#D8C8FF', phase2Color: '#7B5EA7', hpByTier: BOSS_HP_BY_TIER
+    },
+    wind_antelope: {
+      id: 'wind_antelope', name: '折风羚', codexId: 'wind_antelope',
+      iconKey: 'enemy_boss', spriteKey: 'enemy_boss', spriteKeyP2: 'enemy_boss_p2',
+      counterTip: '直线预警时横向离开冲锋线', codexDesc: '折风 → 直线前冲',
+      color: '#D64570', stroke: '#FFD0DE', phase2Color: '#D64570', hpByTier: BOSS_HP_BY_TIER
     }
   };
 
@@ -17775,7 +17786,7 @@
     if (elOnboardingOkBtn) {
       elOnboardingOkBtn.textContent = mode === 'first' ? '知道了，开战！' : '知道了';
     }
-    if (elActionCluster) elActionCluster.classList.add('onboarding-spotlight');
+    if (elActionCluster && mode === 'first') elActionCluster.classList.add('onboarding-spotlight');
     syncActionClusterVisibility();
     positionOnboardingBadges();
   }
@@ -17797,7 +17808,7 @@
 
   function isActionClusterVisible() {
     if (adRuntime.open) return false; // ad suppression outranks every other rule (ROUND54 fix1)
-    if (state.onboarding && state.onboarding.open) return true; // ROUND54: cluster anchors the guide layer
+    if (state.onboarding && state.onboarding.open && state.onboarding.mode === 'first') return true; // first-run guide anchors cluster; manual home guide must not show battle buttons
     if (state.phase !== 'playing') return false;
     if (elCodexOverlay && !elCodexOverlay.classList.contains('hidden')) return false;
     if (elCharDetailOverlay && !elCharDetailOverlay.classList.contains('hidden')) return false;
@@ -20372,7 +20383,7 @@ window.__g03TowerBridge = {
     return state.phase;
   },
   setBossId(id) {
-    state.bossId = id;
+    state.bossId = isBossId(id) ? id : 'colossus';
   },
   arena: { w: W, h: H },
   pools() {
@@ -27146,16 +27157,24 @@ window.__g03TowerBridge = {
     }
 
     finalAmt *= furnaceDamageMul(e);
-    /* audit-fix P0-1: building (dc_*) damage runtime cap <=35% of run total.
-       Cumulative accounting: build <= 0.35*(nonBuild+build). */
+    /* P0 fix 20261221: building damage cap <=35% of effective run total.
+       Counts dc_* deployables AND legacy build-family weapons; accounting
+       uses effective damage (shield+hp actually removed), not overkill. */
     var __dc = state.__dmgCap || (state.__dmgCap = { non: 0, build: 0, capped: 0, cut: 0 });
     window.__g03DmgCap = __dc;
-    if (weaponId && weaponId.indexOf('dc_') === 0) {
+    var __isBuild = !!(weaponId && (weaponId.indexOf('dc_') === 0 ||
+      weaponId === 'w_nailturret' || weaponId === 'w_moneytree' || weaponId === 'w_tesla' ||
+      weaponId === 'w_mines' || weaponId === 'w_mortar' || weaponId === 'w_spring' ||
+      weaponId === 'w_vacuum' || weaponId === 'w_bombtower' || weaponId === 'w_barracks' ||
+      weaponId === 'w_wall'));
+    var __effCap = Math.max(0, (e.shieldHp || 0) + Math.max(0, e.hp || 0));
+    var __eff = Math.min(Math.max(0, finalAmt), __effCap);
+    if (__isBuild) {
       var __allow = Math.max(0, (0.35 / 0.65) * __dc.non - __dc.build);
-      if (finalAmt > __allow) { __dc.cut += finalAmt - __allow; __dc.capped++; finalAmt = __allow; }
-      __dc.build += finalAmt;
+      if (__eff > __allow) { __dc.cut += __eff - __allow; __dc.capped++; finalAmt = __allow; __eff = __allow; }
+      __dc.build += __eff;
     } else {
-      __dc.non += finalAmt;
+      __dc.non += __eff;
     }
     var rem = finalAmt;
     if (e.shieldHp > 0) {
@@ -29444,7 +29463,14 @@ window.__g03TowerBridge = {
     // Survival victory at 180s (§2)
     if (state.time >= MATCH_DURATION) {
       state.time = MATCH_DURATION;
-      enterEndPhase('won');
+      var __towerBossFloor = false;
+      try {
+        var __lt = window.__g03LT;
+        var __ts = __lt && __lt.towerState ? __lt.towerState() : null;
+        var __floor = __ts ? Number(__ts.floor || __ts.current || 0) : 0;
+        __towerBossFloor = !!(__lt && __lt.mode && __lt.mode() === 'tower' && __floor >= 10 && __floor % 10 === 0);
+      } catch (__e) {}
+      enterEndPhase(__towerBossFloor && !state.bossKilled ? 'dead' : 'won');
       return;
     }
 
@@ -33150,7 +33176,7 @@ window.__g03TowerBridge = {
     }
 
     // 10d) Player projectile pool — distinct shapes per weapon kind
-    for (var pb = 0; pb < (window.__g03WeaponVfxActive ? 0 : pBulletPool.count); pb++) {
+    for (var pb = 0; pb < ((window.__g03WeaponVfxActive && vfxLvRender !== 'off') ? 0 : pBulletPool.count); pb++) {
       var b = pBulletPool.items[pb];
       // firerate 暴走 glowing tracer behind projectiles while in Frenzy
       if (b.isFrenzy && vfxLvRender !== 'off' && (b.vx || b.vy)) {
@@ -35403,7 +35429,7 @@ window.__g03TowerBridge = {
       var floor=tower?(tower.floor||tower.current||0):0;
       if(outcome==='won'&&state.weekly&&state.weekly.active&&!bpState().owned.building12){bpDropBuilding('building12');return;}
       if(outcome==='won'&&state.daily&&state.daily.active&&!bpState().owned.building9){bpDropBuilding('building9');return;}
-      if(mode==='tower'&&floor>=10&&!bpState().owned.building11){bpDropBuilding('building11');return;}
+      if(outcome==='won'&&mode==='tower'&&floor>=10&&!bpState().owned.building11){bpDropBuilding('building11');return;}
       var locked=bpLockedBuildings(bpState());
       if(locked.length&&bpState().pity>=6)
         bpDropBuilding(locked[Math.floor(Math.random()*locked.length)]);
@@ -37314,6 +37340,8 @@ window.__g03TowerBridge = {
     state.xp = 0;
     state.xpNext = xpForLevel(1);
     state.kills = 0;
+    state.__dmgCap = { non: 0, build: 0, capped: 0, cut: 0 };
+    window.__g03DmgCap = state.__dmgCap;
     state.runGemsCollected = 0;
     state.endGemsBase = 0;
     state.endGemsFinal = 0;
@@ -37620,10 +37648,12 @@ window.__g03TowerBridge = {
     checkFamilyAwakenings();
     // In case legacy + character start already satisfy any dual-family resonance (>=2 stacks in both families)
     checkFamilyResonances();
-    if (window.__g03Hp) window.__g03Hp.onBattleStart();
     if (window.__g03LT) {
       window.__g03LT.startRun(state.weekly.active ? 'weekly' : (state.daily.active ? 'daily' : 'normal'), state.weekly.weekKey);
     }
+    state.__runMode = window.__g03LT ? window.__g03LT.mode() : (state.weekly.active ? 'weekly' : 'normal');
+    state.__hpInheritRun = state.__runMode !== 'tower' && state.__runMode !== 'weekly';
+    if (window.__g03Hp && state.__hpInheritRun) window.__g03Hp.onBattleStart();
 
     AudioEngine.resetRunCounters();
     AudioEngine.startBgm();
@@ -37814,6 +37844,7 @@ window.__g03TowerBridge = {
     }
 
     var isWeeklyRun = !!(cut22Flags.p7Weekly && state.weekly && state.weekly.active);
+    var isTowerRun = state.__runMode === 'tower' || !!(window.__g03LT && window.__g03LT.mode() === 'tower');
     if (isWeeklyRun) {
       // CUT22 P7: pure local same-seed scoring isolation — zero main-line currency/mastery/codex pollution
       restoreMainRngIfIsolated();
@@ -37867,6 +37898,19 @@ window.__g03TowerBridge = {
       saveProfile(profile);
       renderCurseSettlement();
       renderWeeklySettlement(outcome);
+      snapshotShareSettlement(outcome);
+      g03ShareCard.imageUrl = '';
+      if (elEndDailySlot) { elEndDailySlot.innerHTML = ''; elEndDailySlot.classList.add('hidden'); }
+      if (elEndMutatorSlot) { elEndMutatorSlot.innerHTML = ''; elEndMutatorSlot.classList.add('hidden'); }
+      if (elEndDiscoveriesSlot) { elEndDiscoveriesSlot.innerHTML = ''; elEndDiscoveriesSlot.classList.add('hidden'); }
+    } else if (isTowerRun) {
+      // Tower settlement isolation: tower rewards are paid by tower modules;
+      // do not pay mainline gems/mastery/codex or touch chapter inheritance.
+      state.endGemsBase = 0;
+      state.endGemsFinal = 0;
+      state.doubleAdUsed = false;
+      finalizeMultiplierSettlement(outcome);
+      saveProfile(profile);
       snapshotShareSettlement(outcome);
       g03ShareCard.imageUrl = '';
       if (elEndDailySlot) { elEndDailySlot.innerHTML = ''; elEndDailySlot.classList.add('hidden'); }
@@ -38056,7 +38100,7 @@ window.__g03TowerBridge = {
     renderLegacyTeachHint(); // ROUND 5.10d: settlement-only teaching hint
     } // end non-weekly settlement branch
 
-    if (window.__g03Hp) window.__g03Hp.onBattleEnd(outcome);
+    if (window.__g03Hp && state.__hpInheritRun !== false) window.__g03Hp.onBattleEnd(outcome);
 
     elEndPanel.classList.toggle('end-win', outcome === 'won');
     elEndPanel.classList.toggle('end-dead', outcome === 'dead');
@@ -40875,9 +40919,15 @@ window.__g03TowerBridge = {
     cand.slice(0,cap).forEach(function(c){var sp=(c.e.isElite?45:95)*dt;
       c.e.x+=(u.x-c.e.x)/c.d*sp;c.e.y+=(u.y-c.e.y)/c.d*sp;});}
   var shieldPool=0,shieldAt=-99;
-  var last=performance.now();
+  var last=performance.now(), __deployLastPhase='', __deployLastTime=-1;
   setInterval(function(){
     var now=performance.now(), dt=Math.min(0.1,(now-last)/1000); last=now;
+    if(state.phase==='playing' && (__deployLastPhase!=='playing' || state.time<__deployLastTime-0.01)){
+      units=[]; shieldPool=0; shieldAt=-99;
+      DEFS.forEach(function(d,i){timers[d.id]=1+i*0.7;});
+      stats={deployed:0,hits:0,damage:0,healed:0,destroyed:0,expired:0};
+    }
+    __deployLastPhase=state.phase; __deployLastTime=state.time;
     if(state.phase!=='playing') return;
     DEFS.forEach(function(def,i){ if(sample||EQUIP.indexOf(def.id)<0) return;
       if(units.some(function(u){return u.def.id===def.id;})) return; /* alive: no cooldown ticking, no redeploy */
@@ -41983,10 +42033,20 @@ window.__g03TowerBridge = {
             if (Math.random() < 0.5) grantRelic(ctx, '异象');
             else { ctx.s.frac = Math.max(0.05, ctx.s.frac - 0.20); toast('潮虫！血量降至 ' + Math.round(ctx.s.frac * 100) + '%'); }
             persist(ctx); advanceNode(node); renderChip(); } },
-        { label: '💎 卖给守夜人', sub: '+80 晶片，搬运擦伤 -10% 血', fn: function () {
-            if (b) b.addGems(80);
-            ctx.s.frac = Math.max(0.05, ctx.s.frac - 0.10); persist(ctx); advanceNode(node);
-            toast('+80 晶片'); renderChip(); } }
+        { label: '💎 卖给守夜人', sub: '+80 晶石（每章每日一次），搬运擦伤 -10% 血', fn: function () {
+            var __claimKey = 'g03_sell_claim_ch' + chapter();
+            var __today = new Date().toISOString().slice(0, 10);
+            var __claimed = false;
+            try { __claimed = window.localStorage.getItem(__claimKey) === __today; } catch (e) {}
+            if (!__claimed) {
+              if (b) b.addGems(80);
+              try { window.localStorage.setItem(__claimKey, __today); } catch (e) {}
+              ctx.s.frac = Math.max(0.05, ctx.s.frac - 0.10);
+              toast('+80 晶石');
+            } else {
+              toast('守夜人今天已经收过货了，明天再来');
+            }
+            persist(ctx); advanceNode(node); renderChip(); } }
       ]);
     } else if (node.type === 'shop') {
       var gems = b ? b.snap().gems : 0;
@@ -44097,6 +44157,12 @@ function ltCollection(S, H) {
   function renderCodex(force = false) {
     const node = slot("codex-body", "tw-story-codex");
     if (!node) return;
+    // P1 fix: story belongs to mech tab only; do not mount on other codex tabs.
+    try {
+      const body = document.getElementById('codex-body');
+      if (body && body.dataset.tab !== 'mech') { node.hidden = true; return; }
+      node.hidden = false;
+    } catch (e) {}
     if (force) signatures.delete(node);
     const extraFloors = Object.keys(seen).map(Number)
       .filter(floor => floor > 50).sort((a, b) => a - b);
@@ -44425,7 +44491,15 @@ function ltCollection(S, H) {
     w_boss_snail: { id: '燃', color: '#E85D26', shape: 'flame' },
     w_boss_owl: { id: '风', color: '#3E9BD6', shape: 'spiral' },
     w_boss_lizard: { id: '影', color: '#7B5EA7', shape: 'moon' },
-    w_boss_antelope: { id: '冲', color: '#D64570', shape: 'arrow' }
+    w_boss_antelope: { id: '冲', color: '#D64570', shape: 'arrow' },
+    // P1 fix: deployable buildings carry base marks so reactions are reachable
+    // before owning two Boss weapons (cooldown/damage tables unchanged).
+    dc_trap: { id: '重', color: '#C9A227', shape: 'square' },
+    dc_frost: { id: '缚', color: '#2FA37C', shape: 'wave' },
+    dc_flame: { id: '燃', color: '#E85D26', shape: 'flame' },
+    dc_arc: { id: '风', color: '#3E9BD6', shape: 'spiral' },
+    dc_shadow: { id: '影', color: '#7B5EA7', shape: 'moon' },
+    dc_bounce: { id: '冲', color: '#D64570', shape: 'arrow' }
   };
   var REACTIONS = ['镇压', '燎原', '夹杀', '绞索', '聚怪', '处决',
     '熔碑', '镇潮', '撞碑', '火线', '兜网', '影缚', '磷火', '影随风', '顺风'];
@@ -45362,7 +45436,7 @@ function ltCollection(S, H) {
   function trigger(name, e, i, t, force) {
     if (phase() !== 'playing' || (!force && t < cooldownUntil)) return false;
     var pair = hasPair(e, i, t);
-    if (pair < 0) return false;
+    if (pair < 0 || REACTIONS[pair] !== name) return false;
     consume(e, i);
     applyReaction(name, e, i, t);
     cooldownUntil = t + 3;
@@ -45608,10 +45682,8 @@ function ltCollection(S, H) {
               if (!a[i]) continue;
               r = classify(p, a[i], playerPrev, dt);
               var pairIdx = hasPair(a[i], i, t);
-              if (pairIdx >= 6 && r >= 0 && (best < 0 || pairIdx < best)) {
+              if (pairIdx >= 0 && r >= 0 && (best < 0 || pairIdx < best)) {
                 best = pairIdx; bestIdx = i;
-              } else if (pairIdx >= 0 && pairIdx < 6 && r >= 0 && r < 6 && (best < 0 || r < best)) {
-                best = r; bestIdx = i;
               }
             }
             if (best >= 0 && t >= cooldownUntil) trigger(REACTIONS[best], a[bestIdx], bestIdx, t, false);
@@ -45675,7 +45747,7 @@ function ltCollection(S, H) {
       var a = enemies(), p = player(), t = now(), best = null, bi = -1, bd = Infinity, i, d;
       if (REACTIONS.indexOf(name) < 0 || !p) return false;
       for (i = 0; i < a.length; i++) {
-        if (hasPair(a[i], i, t) < 0) continue;
+        if (REACTIONS[hasPair(a[i], i, t)] !== name) continue;
         d = dist(p, a[i]);
         if (d < bd) { bd = d; best = a[i]; bi = i; }
       }
@@ -45812,9 +45884,9 @@ function ltCollection(S, H) {
   var shop = [
     { id: 'night_charm', name: '守夜护符', slots: 1, price: 10, desc: '开局获得10护盾。' },
     { id: 'tide_pack', name: '回潮药包', slots: 1, price: 10, desc: '开局治疗25%。' },
-    { id: 'gem_magnet', name: '晶石磁石', slots: 1, price: 10, desc: '开局获得20晶石。' },
+    { id: 'gem_magnet', name: '晶石磁石', slots: 1, price: 10, desc: '每日首次开局获得20晶石。' },
     { id: 'tide_armor', name: '潮汐重甲', slots: 2, price: 16, desc: '开局获得20护盾并治疗25%。' },
-    { id: 'hunter_contract', name: '猎手契约', slots: 2, price: 16, desc: '随机已拥有专属武器+1层；没有则获得40晶石。' }
+    { id: 'hunter_contract', name: '猎手契约', slots: 2, price: 16, desc: '随机已拥有专属武器+1层；没有则每日首次获得40晶石。' }
   ];
   var reactions = [
     { pair: ['重', '缚'], name: '镇压', action: '朝挂着重+缚的怪冲近贴身。', effect: '周围一圈砸250%伤害，普通怪眩晕1秒。' },
@@ -45991,7 +46063,11 @@ function ltCollection(S, H) {
           if (!item) continue;
           if (s.id === 'night_charm' && hp.addShield) hp.addShield(10);
           if (s.id === 'tide_pack' && hp.healFrac) hp.healFrac(0.25);
-          if (s.id === 'gem_magnet' && hp.addGems) hp.addGems(20);
+          if (s.id === 'gem_magnet' && hp.addGems) {
+            var __gk = 'g03_loadout_gem_magnet_day', __gd = new Date().toISOString().slice(0, 10), __gc = false;
+            try { __gc = window.localStorage.getItem(__gk) === __gd; if (!__gc) window.localStorage.setItem(__gk, __gd); } catch (e) {}
+            if (!__gc) hp.addGems(20);
+          }
           if (s.id === 'tide_armor') {
             if (hp.addShield) hp.addShield(20);
             if (hp.healFrac) hp.healFrac(0.25);
@@ -45999,7 +46075,11 @@ function ltCollection(S, H) {
           if (s.id === 'hunter_contract') {
             var have = ownedBoss(), chosen = have.length ? have[Math.floor(Math.random() * have.length)] : null;
             if (chosen && hp.grantWeapon) hp.grantWeapon(chosen, 1);
-            else if (hp.addGems) hp.addGems(40);
+            else if (hp.addGems) {
+              var __hk = 'g03_loadout_hunter_day', __hd = new Date().toISOString().slice(0, 10), __hc = false;
+              try { __hc = window.localStorage.getItem(__hk) === __hd; if (!__hc) window.localStorage.setItem(__hk, __hd); } catch (e) {}
+              if (!__hc) hp.addGems(40);
+            }
           }
           msgs.push(item.name);
         }
@@ -46367,6 +46447,7 @@ function ltCollection(S, H) {
   }
 
   function getLayer() {
+    if (!LT) LT = window.__g03LT;
     var n = 0;
     if (layerOverride !== null) return layerOverride;
     try {
@@ -46391,6 +46472,7 @@ function ltCollection(S, H) {
   }
 
   function isEnabled() {
+    if (!LT) LT = window.__g03LT;
     return safe(function () {
       return LT && typeof LT.mode === 'function' &&
         LT.mode() === 'tower' && getLayer() >= 10;
@@ -46653,17 +46735,13 @@ function ltCollection(S, H) {
     } catch (e1) {}
     try {
       if (!active || !enemy || enemy !== active.charger) return;
-      if (meta && (meta.isStatusTick || meta.isEcho || meta.isChainExec ||
-        meta.isChainBlast || meta.isTerrainDamage)) return;
       var n = Math.max(0, Number(finalAmt) || 0);
       var left = Math.max(0, active.granted - active.consumed);
       if (n > 0 && left > 0) {
         var absorbed = Math.min(n, left);
         active.consumed += absorbed;
         stats.shieldAbsorbedEstimate += absorbed;
-        try {
-          enemy.shieldHp = Math.max(0, Number(enemy.shieldHp) - absorbed);
-        } catch (e2) {}
+        // Core damageEnemy already deducted shieldHp; only bookkeep here.
       }
     } catch (e3) {}
   }
@@ -54787,8 +54865,11 @@ function tickMechanics(dt, t) {
       if (typeof e.maxHp === 'number' && Number.isFinite(e.maxHp) && e.maxHp > 0) {
         e.maxHp = Math.max(e.maxHp, Math.round(e.maxHp * sc.hpMul));
       }
-      if (typeof e.hp === 'number' && Number.isFinite(e.hp) && e.hp > 0) {
-        e.hp = Math.max(e.hp, Math.round(e.hp * sc.hpMul));
+      if (typeof e.hp === 'number' && Number.isFinite(e.hp) && e.hp > 0 && typeof e.maxHp === 'number' && e.maxHp > 0) {
+        // Scale by remaining fraction of the (already scaled) maxHp so a
+        // damaged enemy is not healed by the late poll.
+        var __frac = Math.max(0, Math.min(1, e.hp / (e.maxHp / sc.hpMul || e.maxHp)));
+        e.hp = Math.max(1, Math.round(e.maxHp * __frac));
       }
       if (typeof e.dmg === 'number' && Number.isFinite(e.dmg) && e.dmg > 0) {
         e.dmg = Math.max(e.dmg, Math.round(e.dmg * sc.dmgMul));

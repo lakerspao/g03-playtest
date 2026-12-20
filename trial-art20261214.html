@@ -110,9 +110,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>三分钟兽潮 V1.0</title>
   <link rel="icon" href="data:," />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=ZCOOL+KuaiLe&display=swap" /><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=ZCOOL+KuaiLe&display=swap" /></noscript>
+  <!-- audit-fix P1-10: no external fonts; system stack only (TapTap startup/offline) -->
   <style>
     :root {
       --bg-outer: #0c0906;
@@ -126,8 +124,8 @@
       --accent-gold: #ffd23c;
       --accent-coral: #ff5a3c;
       --accent-mint: #3cf0b0;
-      --font-display: 'ZCOOL KuaiLe', 'Baloo 2', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-      --font-num: 'Baloo 2', 'ZCOOL KuaiLe', 'PingFang SC', sans-serif;
+      --font-display: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+      --font-num: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
       --font-body: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
     }
 
@@ -614,7 +612,7 @@
       padding: 5px 12px;
       font-family: var(--font-display);
       font-size: 13px;
-      color: #d8fff8;
+      color: #ffe9b0;
       white-space: nowrap;
       box-shadow: 0 3px 0 rgba(9, 6, 4, 0.85);
       transition: opacity 0.35s ease;
@@ -673,12 +671,12 @@
       inset: 0;
       z-index: 44;
       display: grid;
-      align-items: safe center;
+      align-items: safe start;
       justify-items: center;
       padding: max(12px, var(--safe-top)) max(16px, var(--safe-right))
         max(12px, var(--safe-bottom)) max(16px, var(--safe-left));
       overflow: auto;
-      background: rgba(5, 9, 9, 0.62);
+      background: rgba(12, 8, 5, 0.66);
     }
 
     #onboarding-overlay.hidden {
@@ -688,19 +686,19 @@
     .onboarding-panel {
       position: relative;
       width: min(100%, 364px);
-      background: rgba(16, 24, 22, 0.97);
-      border: 2px solid rgba(46, 230, 200, 0.75);
+      background: rgba(38, 28, 18, 0.97);
+      border: 2px solid rgba(201, 151, 63, 0.85);
       border-radius: 14px;
       box-shadow: 0 4px 0 rgba(9, 6, 4, 0.9), 0 10px 28px rgba(0, 0, 0, 0.55);
       padding: 14px 14px 12px;
-      color: #eafffa;
+      color: #fff3d0;
       font-family: var(--font-body, sans-serif);
     }
 
     .onboarding-title {
       font-family: var(--font-display);
       font-size: 17px;
-      color: #d8fff8;
+      color: #ffe9b0;
       letter-spacing: 1px;
       margin-bottom: 10px;
       text-shadow: 0 2px 0 #090604;
@@ -718,8 +716,8 @@
       width: 20px;
       height: 20px;
       border-radius: 50%;
-      background: #2ee6c8;
-      color: #06231d;
+      background: #e8a33d;
+      color: #2a1c02;
       font-family: var(--font-display);
       font-size: 13px;
       line-height: 20px;
@@ -736,11 +734,11 @@
     .onboarding-text {
       font-size: 13.5px;
       line-height: 1.55;
-      color: #eafffa;
+      color: #fff3d0;
     }
 
     .onboarding-text b {
-      color: #8fffe9;
+      color: #ffd23c;
     }
 
     .onboarding-row .onboarding-text b.gold {
@@ -755,8 +753,8 @@
       font-family: var(--font-display);
       font-size: 16px;
       letter-spacing: 1px;
-      color: #06231d;
-      background: #2ee6c8;
+      color: #2a1c02;
+      background: #e8a33d;
       border: none;
       border-radius: 10px;
       box-shadow: 0 3px 0 rgba(9, 6, 4, 0.9);
@@ -771,7 +769,7 @@
     .onboarding-tip {
       margin-top: 8px;
       font-size: 11px;
-      color: rgba(216, 255, 248, 0.55);
+      color: rgba(255, 233, 176, 0.65);
       text-align: center;
     }
 
@@ -780,8 +778,8 @@
       width: 20px;
       height: 20px;
       border-radius: 50%;
-      background: #2ee6c8;
-      color: #06231d;
+      background: #e8a33d;
+      color: #2a1c02;
       font-family: var(--font-display);
       font-size: 13px;
       line-height: 20px;
@@ -808,8 +806,8 @@
     }
 
     @keyframes onboardingRingPulse {
-      0%, 100% { box-shadow: 0 0 0 2px rgba(46, 230, 200, 0.95), 0 0 4px rgba(46, 230, 200, 0.35); }
-      50% { box-shadow: 0 0 0 3px rgba(46, 230, 200, 1), 0 0 14px rgba(46, 230, 200, 0.75); }
+      0%, 100% { box-shadow: 0 0 0 2px rgba(232, 163, 61, 0.95), 0 0 4px rgba(232, 163, 61, 0.35); }
+      50% { box-shadow: 0 0 0 3px rgba(232, 163, 61, 1), 0 0 14px rgba(232, 163, 61, 0.75); }
     }
 
     #action-cluster.onboarding-spotlight #dash-btn {
@@ -831,7 +829,7 @@
       border: none;
       font-family: var(--font-body, sans-serif);
       font-size: 12px;
-      color: rgba(216, 255, 248, 0.62);
+      color: rgba(255, 233, 176, 0.72);
       text-decoration: underline;
       text-underline-offset: 3px;
       cursor: pointer;
@@ -857,7 +855,7 @@
       cursor: pointer;
       font-family: var(--font-display);
       font-size: 10px;
-      color: #d8fff8;
+      color: #ffe9b0;
       background: rgba(20, 54, 50, 0.78);
       border: 1.5px solid rgba(46, 230, 200, 0.72);
       box-shadow: 0 2px 0 rgba(9, 6, 4, 0.85);
@@ -920,7 +918,7 @@
       border: 2.5px solid #2ee6c8;
       border-radius: 12px;
       background: #15342f;
-      color: #d8fff8;
+      color: #ffe9b0;
       font-family: var(--font-display);
       font-size: 14px;
       cursor: pointer;
@@ -1835,10 +1833,10 @@
       max-width: 92%;
       padding: 6px 13px;
       border-radius: 999px;
-      background: rgba(16, 24, 18, 0.92);
-      border: 2px solid #3cf0b0;
-      box-shadow: 0 4px 0 #090604, 0 0 14px rgba(60, 240, 176, 0.45);
-      color: #eafff5;
+      background: rgba(38, 28, 18, 0.94);
+      border: 2px solid #c9973f;
+      box-shadow: 0 4px 0 #090604, 0 0 14px rgba(201, 151, 63, 0.45);
+      color: #fff3d0;
       font-size: 13.5px;
       font-weight: 700;
       letter-spacing: 0.02em;
@@ -2671,7 +2669,7 @@
       padding: 2px 6px;
       border-radius: 7px;
       background: #172a20;
-      border: 2px solid #3cf0b0;
+      border: 2px solid #c9973f;
       color: #3cf0b0;
       white-space: nowrap;
     }
@@ -2995,7 +2993,7 @@
 
     .codex-tabs {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       gap: 5px;
     }
 
@@ -3299,7 +3297,7 @@
     .bp-unlock-btn{margin-top:5px;padding:5px 9px;border-radius:8px;border:2px solid #ffd23c;background:#4a3420;color:#ffe9bb;font-size:12px;font-weight:800;cursor:pointer}
     .bp-unlock-btn:disabled{border-color:#5a4632;color:#9a8563;cursor:default}
     .bp-card .g03-menu-icon{display:none!important}
-    #codex-body[data-tab="blueprints"] #g03-reaction-codex,#codex-body[data-tab="blueprints"] #g03-mh-codex,#codex-body[data-tab="blueprints"] #lt-codex{display:none!important}
+    #codex-body:not([data-tab="mech"]) #g03-reaction-codex,#codex-body:not([data-tab="mech"]) #g03-mh-codex,#codex-body:not([data-tab="mech"]) #lt-codex{display:none!important}
     /* ROUND 5.7 — daily challenge / share card / Codex B */
     .daily-btn {
       width: 100%;
@@ -3991,7 +3989,7 @@
       padding: calc(6px + var(--safe-top)) max(8px, var(--safe-right))
         calc(8px + var(--safe-bottom)) max(8px, var(--safe-left));
       overflow: hidden;
-      background: linear-gradient(180deg, #101d29 0%, #10283a 42%, #211a13 100%);
+      background: linear-gradient(180deg, #221a13 0%, #2a1d12 42%, #211a13 100%);
     }
     #art-map-overlay.art-map-closed { visibility: hidden; pointer-events: none; }
     .art-map-head {
@@ -4149,7 +4147,7 @@
     #hud .hud-pill { background: rgba(24,16,8,.82); border: 2px solid #6b5322; color: #ffe9b0; }
     #cut22-tide-bar { background: rgba(24,16,8,.78) !important; border: 1.5px solid rgba(107,83,34,.8); border-radius: 10px; font-size: 11px; }
     /* ---- draft slim ---- */
-    #draft-sub, .draft-teach-line, .draft-card [data-family-prog], .draft-card .card-desc, .draft-card .card-first-intro, .draft-card .card-collected-note { display: none !important; }
+    #draft-sub, .draft-teach-line, .draft-card [data-family-prog], .draft-card .card-collected-note { display: none !important; } /* audit-fix P2-4: card-desc/first-intro stay visible */
     .draft-header { flex: 0 0 auto; }
     #draft-overlay { touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #8b6738 rgba(10, 8, 5, .8); }
     .draft-card .card-top, .draft-card .card-head { flex-wrap: wrap; row-gap: 4px; }
@@ -4431,7 +4429,7 @@
             <button type="button" class="cut22-start-route-btn" data-route="bastion"><b>铸垒稳道</b><small>怪更凶 · 掉补给</small></button>
           </div>
           <div class="cut22-start-desc" id="cut22-route-desc"></div>
-          <div class="cut22-start-title">预选进化分支<small>第 2 次选牌、3 级或 45 秒达成其一后，进化会进选牌。共可停顿 3 次，用完就按预选自动进化。</small></div>
+          <div class="cut22-start-title">预选进化分支<small>第 2 次选牌、3 级或 45 秒达成其一后，进化会进选牌。进化时按你预选的分支自动选，不用停下来挑。</small></div>
           <div class="cut22-start-row">
             <button type="button" class="cut22-start-evo-btn is-active" data-evo-key="A">分支A（默认）</button>
             <button type="button" class="cut22-start-evo-btn" data-evo-key="B">分支B</button>
@@ -4470,7 +4468,7 @@
           <div class="cut22-row" id="curse-rule-btns" role="radiogroup" aria-label="单条可选诅咒规则（含遗产规则并入）">
             <button type="button" class="cut22-pill-btn selected" data-curse-rule="blood_tide"><b>血潮涌浪</b><small>每分钟亮两次血潮提示</small></button>
             <button type="button" class="cut22-pill-btn" data-curse-rule="cursed_elite"><b>咒印精英</b><small>精英和 Boss 额外多 15% 血</small></button>
-            <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_fuse"><b>危潮引信</b><small>本版只生效选中的层数</small></button>
+            <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_fuse"><b>危潮引信</b><small>只按你选的层数变强</small></button>
             <button type="button" class="cut22-pill-btn" data-curse-rule="legacy_glass_pact"><b>脆甲重压</b><small>怪更快更痛，但更脆</small></button>
           </div>
           <div class="cut22-step-label">第 2 步 · 选加难层数 <small>（层数越高怪越强、分数倍率越高）</small></div>
@@ -4570,6 +4568,7 @@
           <button type="button" class="codex-tab" data-codex-tab="buffs" role="tab" aria-selected="false">强化</button>
           <button type="button" class="codex-tab" data-codex-tab="affixes" role="tab" aria-selected="false">武器词缀</button>
           <button type="button" class="codex-tab" data-codex-tab="blueprints" role="tab" aria-selected="false">图纸</button>
+          <button type="button" class="codex-tab" data-codex-tab="mech" role="tab" aria-selected="false">机制</button>
         </div>
         <div id="codex-body"></div>
       </div>
@@ -11223,7 +11222,7 @@
         tag: '火带控场',
         glyph: '♨',
         color: '#FF9E3C',
-        desc: '每移动一小段（56 像素）留一片 3.6 秒的火，烧伤并减速踏进去的怪。击中火里的怪，再烧 2 秒'
+        desc: '每走一小段路留一片 3.6 秒的火，烧伤并减速踏进去的怪。击中火里的怪，再烧 2 秒'
       }
     },
     gale: {
@@ -12335,7 +12334,7 @@
       baseInterval: 0.22, dmgCoef: 0.85, affixCoef: 0.65,
       appliesFlags: { projectile: false, ranged: false, deploy: false, melee: true, summon: false },
       implemented: true, legacyBuffId: 'orbit_blade', glyph: '✴', color: '#B98CFF',
-      shortMech: '轨道外扩：移速越快轨道外扩（40→85px）',
+      shortMech: '小刀绕着你转，跑得越快转的圈越大，碰到的怪都掉血',
       desc: '绕身旋刃随移速外扩，动静皆可割伤'
     },
     {
@@ -12384,7 +12383,7 @@
       baseInterval: 1.80, dmgCoef: 1.30, affixCoef: 1.15,
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '◎', color: '#E8A33D',
-      shortMech: '只轰 180–420px 密群（近身盲区不攻击）',
+      shortMech: '只轰远处密群，贴身的怪不打',
       desc: '远程大范围炮击，有近身盲区需走位'
     },
     {
@@ -12400,7 +12399,7 @@
       baseInterval: 5.00, dmgCoef: 0.40, affixCoef: 1.15,
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '◌', color: '#6BE0FF',
-      shortMech: '每 5s 飓风脉冲吸附 170px 内怪成团',
+      shortMech: '每 5s 飓风脉冲把身边一圈怪吸成一团',
       desc: '周期飓风把怪吸成一团，绝配范围清场'
     },
     {
@@ -12433,7 +12432,7 @@
       baseInterval: 0.70, dmgCoef: 0.65, affixCoef: 0.85,
       appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: true },
       implemented: true, legacyBuffId: null, glyph: '✦', color: '#B98CFF',
-      shortMech: '无人机伴飞，专打 520px 内最远怪补刀',
+      shortMech: '无人机伴飞，专打最远的怪补刀',
       desc: '伴飞无人机专点最远目标，与主机分工'
     }
 ,
@@ -12449,19 +12448,19 @@
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '✳', color: '#77CDE5',
       shortMech: '拉开一步，横切亮起的蛛丝，拽怪撞怪。',
-      desc: '脚印连到附近敌人，3.8秒内离丝11px再横切亮丝。普通怪被拽向脚印，最多撞伤3只旁敌；首领与精英在原地受伤。断丝后冷却1.8秒。' },
+      desc: '脚印连到附近敌人，3.8秒内贴近亮丝再横切。普通怪被拽向脚印，最多撞伤3只旁敌；首领与精英在原地受伤。断丝后冷却1.8秒。' },
     { id: 'w_boss_snail', name: '锁炉螺', family: 'build', signee: '绕行砸盖', bossWeapon: true, bossId: 'furnace_snail', bossName: '锁炉螺',
       baseInterval: 1.25, dmgCoef: 0.88, affixCoef: 1.05,
       appliesFlags: { projectile: false, ranged: true, deploy: true, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '♨', color: '#FF8C42',
       shortMech: '沿怪身边绕，填满橙色刻度就砸下炉盖。',
-      desc: '锁定42–144px内最近的敌人，净绕75°触发单体砸击。反绕抵消进度，短暂离开锁定距离保留进度，冷却1.25秒。' },
+      desc: '锁定身边最近的敌人，净绕75°触发单体砸击。反绕抵消进度，短暂离开锁定距离保留进度，冷却1.25秒。' },
     { id: 'w_boss_owl', name: '听步鸮·抄弯猎手', family: 'melee', signee: 'turn-shortcut', bossWeapon: true, bossId: 'step_owl', bossName: '听步鸮',
       baseInterval: 1.8, dmgCoef: 0.95, affixCoef: 1.00,
       appliesFlags: { projectile: true, ranged: true, deploy: false, melee: true, summon: false },
       implemented: true, legacyBuffId: null, glyph: '↺', color: '#CF9CF5',
       shortMech: '急转再跑，鸮抄近路切追兵。',
-      desc: '连续急转55°–142°后再跑40px。鸮从拐前的脚印挑一条能切到沿途敌人的近路，掠向脚边。首只伤害全额，后续最多3只伤害减半，冷却1.8秒。' },
+      desc: '连续急转55°–142°后再跑一小段。鸮从拐前的脚印挑一条能切到沿途敌人的近路，掠向脚边。首只伤害全额，后续最多3只伤害减半，冷却1.8秒。' },
     { id: 'w_boss_lizard', name: '照壁蜥｜两面夹击', family: 'summon', signee: 'shadow-pincer', bossWeapon: true, bossId: 'shade_lizard', bossName: '照壁蜥',
       baseInterval: 2.9, dmgCoef: 2.1, affixCoef: 1.00,
       appliesFlags: { projectile: false, ranged: true, deploy: false, melee: false, summon: true },
@@ -12473,7 +12472,7 @@
       appliesFlags: { projectile: true, ranged: true, deploy: false, melee: false, summon: false },
       implemented: true, legacyBuffId: null, glyph: '≋', color: '#7CFFC8',
       shortMech: '脚边亮角后掉头，把近处追兵顶回怪堆。',
-      desc: '同向跑满42px后急转至少125°，向身后近处的追兵顶撞。追兵落地必受伤，撞上另一只怪再追加伤害；首领与精英在原地受伤。冷却1.3秒。' }
+      desc: '同向跑一小段后急转至少125°，向身后近处的追兵顶撞。追兵落地必受伤，撞上另一只怪再追加伤害；首领与精英在原地受伤。冷却1.3秒。' }
   ];
 
   var WEAPON_BY_ID = {};
@@ -12558,7 +12557,7 @@
     },
     control: {
       id: 'control', name: '回响',
-      shortEffect: '击退命中 25% 触发 70px 回响波（30%伤+击退）',
+      shortEffect: '击退命中 25% 触发一圈回响波（30%伤+击退）',
       effect: '击退命中 25% 概率触发回响冲击波（半径 70、30% 伤 + 击退）'
     },
     build: {
@@ -12853,7 +12852,7 @@
     {
       id: 'orbit_blade', name: '卫星小刀', family: 'control', tier: 'intuitive', max: 3, glyph: '✴',
       weaponId: 'w_satellite',
-      desc: '绕身旋刃随移速外扩（40→85px），动静皆可割伤',
+      desc: '小刀绕身转圈割怪，跑起来圈更大；每把伤害是你攻击的85%，叠层再+30%',
       deltaText: function (s, st) {
         return '小刀数 ' + st.orbit + ' → ' + (st.orbit + 1) + ' 把 · 伤害 +30%/层';
       }
@@ -14249,7 +14248,7 @@
   var CURSE_RULES = [
     { id: 'blood_tide', kind: 'behavior', source: 'curse', name: '血潮涌浪', desc: '每分钟的第 18、44 秒亮血潮提示，各持续 7 秒。敌人属性和结算倍率按层数算' },
     { id: 'cursed_elite', kind: 'behavior', source: 'curse', name: '咒印精英', desc: '精英和 Boss 的生命在层数加成后再乘 1.15' },
-    { id: 'legacy_fuse', kind: 'behavior', source: 'legacy_merged', name: '危潮引信', desc: '本版只生效层数带来的怪物强化和分数倍率' },
+    { id: 'legacy_fuse', kind: 'behavior', source: 'legacy_merged', name: '危潮引信', desc: '只按层数让怪变强、分数变高' },
     { id: 'legacy_glass_pact', kind: 'behavior', source: 'legacy_merged', name: '脆甲重压', desc: '怪跑得更快（+8%）、打人更痛（+10%），但血更薄（-10%），杀得也更快' }
   ];
   var CURSE_RULE_BY_ID = {};
@@ -17610,6 +17609,7 @@
     var lv = profile.vfxLevel;
     return (lv === 'reduced' || lv === 'off') ? lv : 'full';
   }
+  window.__g03VfxLevel = getVfxLevel; /* audit-fix P1-8 overlay bridge */
 
   function updateVfxToggleUi() {
     var lv = getVfxLevel();
@@ -17729,6 +17729,11 @@
     if (!elOnboardingOverlay || elOnboardingOverlay.classList.contains('hidden')) return;
     if (!stageWrap || !elDashBtn || !elDodgeBtn) return;
     if (elActionCluster && elActionCluster.classList.contains('hidden')) return; // no badges for hidden controls
+    if (state.onboarding.mode !== 'first') { /* audit-fix P1-5: manual home guide has no battle buttons to annotate */
+      if (elOnboardingBadgeDash) elOnboardingBadgeDash.style.display = 'none';
+      if (elOnboardingBadgeDodge) elOnboardingBadgeDodge.style.display = 'none';
+      return;
+    }
     var wrapRect = stageWrap.getBoundingClientRect();
     var pairs = [
       [elOnboardingBadgeDash, elDashBtn],
@@ -21381,10 +21386,10 @@ window.__g03TowerBridge = {
       var nnt = CUT22_TRIFORK_NODE_TYPES[tf.runForecastPick.type] || CUT22_TRIFORK_NODE_TYPES.combat;
       var nrt = CUT22_FORK_ROUTES[tf.runForecastPick.routeId] || CUT22_FORK_ROUTES.bounty;
       var ntp = CUT22_TIDE_PHASES[tf.runForecastPick.tideId] || CUT22_TIDE_PHASES.surge;
-      nextHtml = '<div>' + (advanced ? '下层预告锁定' : '下层预告待通关') + '（来源 ' + tf.runForecastPick.source + '）：<b>L' + tf.runForecastPick.layer + ' · ' + nnt.name + ' · ' + nrt.name + ' · ' + ntp.name + '（' + tf.runForecastPick.featureName + '）</b></div>';
+      nextHtml = '<div>' + (advanced ? '下层预告已定' : '下层预告待通关') + '：<b>第' + tf.runForecastPick.layer + '层 · ' + nnt.name + ' · ' + nrt.name + ' · ' + ntp.name + '（' + tf.runForecastPick.featureName + '）</b></div>';
     }
     elEndTriforkSlot.innerHTML =
-      '<div><b>潮汐图进度</b>：L' + tf.activeLayer + ' ' + nt.name + '（' + tf.activeFeatureName + '）— ' +
+      '<div><b>潮汐图进度</b>：第' + tf.activeLayer + '层 ' + nt.name + '（' + tf.activeFeatureName + '）— ' +
       (advanced ? '<span style="color:#3CF0B0;font-weight:900;">已打通亮起 · 永久推进！</span>' : '<span style="color:#FFB070;">未打通，保留当前节点可再战/换路</span>') +
       '（累计打通 ' + (m ? m.totalClears : 0) + ' 层）</div>' +
       fcHtml + nextHtml;
@@ -27141,6 +27146,17 @@ window.__g03TowerBridge = {
     }
 
     finalAmt *= furnaceDamageMul(e);
+    /* audit-fix P0-1: building (dc_*) damage runtime cap <=35% of run total.
+       Cumulative accounting: build <= 0.35*(nonBuild+build). */
+    var __dc = state.__dmgCap || (state.__dmgCap = { non: 0, build: 0, capped: 0, cut: 0 });
+    window.__g03DmgCap = __dc;
+    if (weaponId && weaponId.indexOf('dc_') === 0) {
+      var __allow = Math.max(0, (0.35 / 0.65) * __dc.non - __dc.build);
+      if (finalAmt > __allow) { __dc.cut += finalAmt - __allow; __dc.capped++; finalAmt = __allow; }
+      __dc.build += finalAmt;
+    } else {
+      __dc.non += finalAmt;
+    }
     var rem = finalAmt;
     if (e.shieldHp > 0) {
       var absorbed = Math.min(e.shieldHp, rem);
@@ -28518,7 +28534,7 @@ window.__g03TowerBridge = {
           clearAllInputAndStop(false);
           initDraftGuardForCards(2);
           var heroName = CHARACTERS[state.character] ? CHARACTERS[state.character].name : state.character;
-          elDraftTitle.textContent = '分支进化 · ' + heroName + '（停顿 ' + state.cut22.involuntaryPauses + '/' + CUT22_PAUSE_CAP + '）';
+          elDraftTitle.textContent = '分支进化 · ' + heroName;
           var evoStreamNow = dominantEvoStream();
           elDraftSub.textContent = '你这局主打' + EVO_STREAMS[evoStreamNow].name + '，进化随流派变体 · 两条二选一';
           if (elDraftTeachLine) elDraftTeachLine.classList.add('hidden');
@@ -32744,12 +32760,13 @@ window.__g03TowerBridge = {
         c.beginPath(); c.rect(4, 4, W - 8, H - 8); c.clip();
         c.translate(e.x, e.y);
         c.rotate(__ang);
-        var __pulse = 0.20 + Math.sin(state.time * 18) * 0.07;
+        var __pulse = 0.10 + Math.sin(state.time * 18) * 0.04; /* audit-fix P2-6 */
         c.fillStyle = e.type === 'boss' ? 'rgba(255, 46, 245, ' + __pulse.toFixed(2) + ')' : 'rgba(255, 90, 40, ' + __pulse.toFixed(2) + ')';
         c.fillRect(0, -__laneW / 2, __laneLen, __laneW);
-        c.strokeStyle = e.type === 'boss' ? '#FF2EF5' : '#FF8C24';
-        c.lineWidth = 3;
-        c.strokeRect(0, -__laneW / 2, __laneLen, __laneW);
+        c.strokeStyle = e.type === 'boss' ? 'rgba(255,46,245,.55)' : 'rgba(255,140,36,.55)';
+        c.lineWidth = 2;
+        c.beginPath(); c.moveTo(0, -__laneW / 2); c.lineTo(__laneLen, -__laneW / 2);
+        c.moveTo(0, __laneW / 2); c.lineTo(__laneLen, __laneW / 2); c.stroke(); /* audit-fix P2-6 arrow lane, no solid box */
         c.fillStyle = 'rgba(255, 240, 210, 0.75)';
         for (var __ci = 0; __ci < 4; __ci++) {
           var __cx = ((__ci * 52 + state.time * 190) % (__laneLen - 16));
@@ -34531,7 +34548,7 @@ window.__g03TowerBridge = {
   // 15. HUD & UI MANAGEMENT
   // =========================================================================
   function formatClock(sec) {
-    var s = Math.max(0, Math.ceil(sec));
+    var s = Math.max(0, Math.floor(sec)); /* audit-fix P1-6 */
     var m = Math.floor(s / 60);
     var r = s % 60;
     return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
@@ -35289,7 +35306,7 @@ window.__g03TowerBridge = {
   // 15B. CODEX PANEL UI (ROUND4-ORDER §4.2: Monsters / Weapons / Buffs+Awakenings / Affixes)
   // =========================================================================
   var codexActiveTab = 'monsters';
-  var CODEX_TABS = ['monsters', 'weapons', 'buffs', 'affixes', 'blueprints'];
+  var CODEX_TABS = ['monsters', 'weapons', 'buffs', 'affixes', 'blueprints', 'mech'];
   var AFFIX_APPLIES_LABELS = {
     all: '全部武器',
     projectile: '弹道武器',
@@ -35428,7 +35445,7 @@ window.__g03TowerBridge = {
         ' · 共鸣 ' + summary.resonancesSeen + '/' + summary.resonancesTotal +
         ' · 稀有 ' + summary.rareBuffsGot + '/' + summary.rareBuffsTotal +
         ' · 图纸 ' + bpCounts(bpState()).unlocked + '/52' +
-        ' · 草案池第 ' + getUnlockedSegment() + '/3 段';
+        ' · 选牌池第 ' + getUnlockedSegment() + '/3 段';
     }
 
     if (elCodexTabs) {
@@ -35511,7 +35528,7 @@ window.__g03TowerBridge = {
           w_boss_lizard: 3, w_boss_antelope: 3
         })[wDef.id];
         var wDesc = wEntry.got ? getWeaponCodexIntro(wDef) :
-          (wSegLocked ? ('剪影 · 草案池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 草案中获得后点亮');
+          (wSegLocked ? ('剪影 · 选牌池第 ' + wSeg + ' 段（' + segmentGateText(wSeg) + '）') : '未获得 · 选牌时拿到后点亮');
         if (wDef.bossWeapon) {
           var directDrop = isBossId(wDef.bossId) && BOSS_WEAPON_BY_BOSS[wDef.bossId] === wDef.id;
           var source = directDrop ? '击败' + BOSS_BY_ID[wDef.bossId].name + '直接得整把，已有则得 30 晶石。' : '';
@@ -35591,7 +35608,7 @@ window.__g03TowerBridge = {
           var bSeg = poolSegmentOf('buff', bDef.id);
           var bSegLocked = !bEntry.got && bSeg > getUnlockedSegment();
           var bDesc = bEntry.got ? bDef.desc :
-            (bSegLocked ? ('剪影 · 草案池第 ' + bSeg + ' 段（' + segmentGateText(bSeg) + '）') : '剪影 · 草案中选取后点亮');
+            (bSegLocked ? ('剪影 · 选牌池第 ' + bSeg + ' 段（' + segmentGateText(bSeg) + '）') : '剪影 · 选牌时选到后点亮');
           var bStat = '已选 ' + bEntry.picks + ' 次';
           html +=
             '<div class="codex-card' + (bEntry.got ? '' : ' is-silhouette') + '" data-codex-buff="' + bDef.id + '" data-got="' + (bEntry.got ? 'true' : 'false') + '" data-seg="' + bSeg + '" style="--fam-color:' + fam.color + ';">' +
@@ -35668,7 +35685,7 @@ window.__g03TowerBridge = {
         var rbSeg = poolSegmentOf('buff', rbDef2.id);
         var rbSegLocked = !rbGot && rbSeg > getUnlockedSegment();
         var rbDesc = rbGot ? rbDef2.desc :
-          (rbSegLocked ? ('剪影 · 草案池第 ' + rbSeg + ' 段（' + segmentGateText(rbSeg) + '）') : '剪影 · 第 3 次草案起局内获得后点亮');
+          (rbSegLocked ? ('剪影 · 选牌池第 ' + rbSeg + ' 段（' + segmentGateText(rbSeg) + '）') : '剪影 · 第 3 次选牌起，局内拿到后点亮');
         var rbMiss = (profile.pity && profile.pity.rareMiss && profile.pity.rareMiss[rbDef2.id]) || 0;
         var rbStat = rbGot ? ('已获得 · 累计选取 ' + rbEntry.picks + ' 次') :
           (rbSegLocked ? '未获得 · 稀有规则（不可叠）' :
@@ -35704,7 +35721,7 @@ window.__g03TowerBridge = {
         var afSeg = poolSegmentOf('affix', afDef.id);
         var afSegLocked = !afEntry.seen && afSeg > getUnlockedSegment();
         var afDesc = afEntry.seen ? afDef.shortDesc :
-          (afSegLocked ? ('剪影 · 草案池第 ' + afSeg + ' 段（' + segmentGateText(afSeg) + '）') : '剪影 · 获得带该词缀武器后点亮');
+          (afSegLocked ? ('剪影 · 选牌池第 ' + afSeg + ' 段（' + segmentGateText(afSeg) + '）') : '剪影 · 获得带该词缀武器后点亮');
         var afStat = afEntry.seen ? ('适用：' + (AFFIX_APPLIES_LABELS[afDef.appliesTo] || '全部武器')) : '适用：???';
         html +=
           '<div class="codex-card' + (afEntry.seen ? '' : ' is-silhouette') + '" data-codex-affix="' + afDef.id + '" data-seen="' + (afEntry.seen ? 'true' : 'false') + '" data-seg="' + afSeg + '" style="--fam-color:' + afColor + ';">' +
@@ -35720,6 +35737,8 @@ window.__g03TowerBridge = {
           '</div>';
       }
       html += '</div>';
+    } else if (codexActiveTab === 'mech') {
+      html += '<div class="codex-section-bar"><span class="codex-section-title">机制 · 反应 · 联动</span><span>走位触发，大白话数值在每张卡里</span></div>';
     } else if (codexActiveTab === 'blueprints') {
       var bpSt = bpState(); bpSave(bpSt);
       var bpC = bpCounts(bpSt);
@@ -35734,14 +35753,15 @@ window.__g03TowerBridge = {
           var id = bpId(kind,i), rar = arr[i][1];
           var unl = !!bpSt.unlocked[id], own = !!bpSt.owned[id];
           var pos = (rar*100/3) + '% ' + (BP_ROW[kind]*50) + '%';
-          var stat = unl ? '已解锁 · 已进池' : (own ? '已有图纸' : arr[i][3] + '掉落');
+          var stat = unl ? '已解锁 · 选牌/配装时能用到' : (own ? '已有图纸' : arr[i][3] + '掉落');
+          var bpDesc = (window.__g03BpDesc && window.__g03BpDesc[arr[i][0]]) || ''; /* audit-fix P2-4 */
           var btn = '';
           if (!unl && own) btn = '<button type="button" class="bp-unlock-btn" data-bp-unlock="' + id + '"' + ((profile.totalGems||0) < BP_COST[rar] ? ' disabled' : '') + '>花 ' + BP_COST[rar] + ' 晶片解锁</button>';
           else if (!unl) btn = '<button type="button" class="bp-unlock-btn" disabled>未获得</button>';
           html += '<div class="codex-card bp-card' + (unl ? '' : ' is-locked is-silhouette') + '" data-bp-card="' + id + '" data-unlocked="' + unl + '">' +
             '<div class="bp-icon" style="background-position:' + pos + '"></div>' +
             '<div class="codex-card-info"><div class="codex-card-head"><span class="codex-card-name">' + arr[i][0] + '</span><span class="codex-tag">' + BP_RAR[rar] + '</span></div>' +
-            '<div class="codex-card-stat">' + stat + '</div>' + btn + '</div></div>';
+            '<div class="codex-card-desc">' + bpDesc + '</div><div class="codex-card-stat">' + stat + '</div>' + btn + '</div></div>';
         }
         html += '</div>';
       });
@@ -35898,8 +35918,8 @@ window.__g03TowerBridge = {
     // slot stays daily-only (W19e invariant).
     var cdPacingHtml = '';
     if (state.segOpened >= 2) {
-      cdPacingHtml += '<div class="codex-seg-open" data-seg-opened="' + state.segOpened + '">草案池第 ' + state.segOpened +
-        ' 段开放！新武器 / Buff 已加入草案池，去图鉴看看新面孔</div>';
+      cdPacingHtml += '<div class="codex-seg-open" data-seg-opened="' + state.segOpened + '">选牌池第 ' + state.segOpened +
+        ' 段开放！新武器 / Buff 已加入选牌池，去图鉴看看新面孔</div>';
     }
     if (state.forcedRunIndex === null && profile.dailyTasks && profile.dailyTasks.date === dailyTodayStr()) {
       var dtNow2 = profile.dailyTasks;
@@ -36496,6 +36516,7 @@ window.__g03TowerBridge = {
     var clutchScore = m.clutchSaves * 150;
     var finalScore = Math.max(m.liveScore, Math.floor(baseScore * effMult * ruleFactor + clutchScore));
     var grade = finalScore >= 12000 ? 'SSS' : (finalScore >= 8500 ? 'SS' : (finalScore >= 5500 ? 'S' : (finalScore >= 3200 ? 'A' : (finalScore >= 1600 ? 'B' : (finalScore >= 700 ? 'C' : 'D')))));
+    if (outcome !== 'won' && (grade === 'SSS' || grade === 'SS' || grade === 'S')) grade = 'A'; /* audit-fix P2-9: death caps at A */
     if (!profile.styleRecord || typeof profile.styleRecord !== 'object') {
       profile.styleRecord = { bestScore: 0, bestPeakMult: 1.0, totalClutchSaves: 0 };
     }
@@ -37701,8 +37722,8 @@ window.__g03TowerBridge = {
       if (state.terrainP0 && state.lastSettlement.terrainP0) {
         var tpSum = state.lastSettlement.terrainP0;
         elEndTerrainP0Slot.innerHTML =
-          '<div><b>地形P0抽取（种子 #' + tpSum.runSeed + '）</b> · 共 ' + tpSum.distinctTypesCount + ' 种不重复 · 稀有 ' + tpSum.rareCount + ' · 同屏峰 ' + tpSum.peakConcurrentVisible + '/3</div>' +
-          '<div style="opacity:0.9;margin-top:2px;">' + tpSum.actsText + '</div>';
+          '<div><b>本局地形</b> · 共 ' + tpSum.distinctTypesCount + ' 种 · 稀有 ' + tpSum.rareCount + ' 种</div>' +
+          '<div style="opacity:0.9;margin-top:2px;">' + String(tpSum.actsText||'').replace(/T\d{2}[_a-z]*/g,'地形').replace(/地形P0/g,'地形') + '</div>';
         elEndTerrainP0Slot.classList.remove('hidden');
       } else {
         elEndTerrainP0Slot.innerHTML = '';
@@ -40962,7 +40983,7 @@ window.__g03TowerBridge = {
   cv.style.cssText='position:absolute;pointer-events:none;z-index:5;';
   document.getElementById('arena-view').appendChild(cv);
   var hud=document.createElement('div'); hud.id='dc-deploy-hud';
-  hud.style.cssText='position:absolute;left:8px;bottom:96px;z-index:6;display:flex;gap:6px;pointer-events:none;font:700 11px sans-serif;';
+  hud.style.cssText='position:absolute;left:8px;bottom:136px;z-index:6;display:flex;gap:6px;pointer-events:none;font:700 11px sans-serif;';
   hud.innerHTML=EQUIP.map(function(id){var d=DEFS.filter(function(x){return x.id===id;})[0];return '<span style="background:rgba(10,16,24,.82);border:2px solid '+d.color+';color:#fff;border-radius:8px;padding:3px 6px">'+d.name+' 冷却'+Math.ceil(Math.max(0,timers[id]))+'s</span>';}).join('');
   document.getElementById('arena-view').appendChild(hud);
   function px(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h);}
@@ -41644,7 +41665,7 @@ window.__g03TowerBridge = {
 #sts-modal { position:absolute; inset:0; z-index:9; display:none; align-items:center; justify-content:center;
   background:rgba(4,10,20,.62); }
 #sts-modal.show { display:flex; }
-#sts-card { width:min(86%,340px); background:linear-gradient(180deg,#16283f,#0d1a2c); border:2px solid #c9973f;
+#sts-card { width:min(86%,340px); background:linear-gradient(180deg,#2a1d12,#1d1409); border:2px solid #c9973f;
   border-radius:16px; padding:18px 16px 14px; color:#f2e4c0; box-shadow:0 18px 50px rgba(0,0,0,.6);
   animation:stsIn .32s cubic-bezier(.22,1.4,.36,1); }
 @keyframes stsIn { from { transform:translateY(16px) scale(.96); opacity:0; } to { transform:none; opacity:1; } }
@@ -42286,7 +42307,7 @@ window.__g03TowerBridge = {
 .sts-price { color:#ffd23c; font-size:15px; font-weight:900; }
 .sts-choice small { font-size:12px; }
 #relic-pop { position:absolute; left:50%; top:22%; transform:translate(-50%,-8px) scale(.94); z-index:12;
-  display:flex; align-items:center; gap:12px; background:linear-gradient(180deg,#1d3350,#0d1a2c);
+  display:flex; align-items:center; gap:12px; background:linear-gradient(180deg,#1d3350,#1d1409);
   border:2px solid #ffd23c; border-radius:16px; padding:12px 16px 12px 12px; color:#ffe9b0;
   box-shadow:0 16px 44px rgba(0,0,0,.65); opacity:0; pointer-events:none;
   transition:opacity .28s cubic-bezier(.22,1,.36,1), transform .28s cubic-bezier(.22,1.4,.36,1); max-width:88%; }
@@ -42683,7 +42704,12 @@ window.__g03TowerBridge = {
       var total=document.getElementById('res-total-gems');
       if(total)total.textContent='档案总晶片：'+window.__g03HpBridge.snap().gems;
     },400);
-    window.__g03LT={state:function(){return JSON.parse(JSON.stringify(S));},H:H,startRun:startRun,mode:function(){return activeMode;}};
+    window.__g03LT={state:function(){return JSON.parse(JSON.stringify(S));},H:H,startRun:startRun,mode:function(){return activeMode;},
+      towerState:function(){ /* audit-fix P1-9 bridge */
+        var tw=(window.__g03LT_tower&&window.__g03LT_tower.state)?window.__g03LT_tower.state():(S.tower||{});
+        var cur=tw.current||tw.floor||tw.nextFloor||1;
+        return Object.assign({},tw,{floor:cur,current:cur,layer:cur,lastLayer:cur});
+      }};
   }
 function ltTower(S,H){
   S.tower=S.tower||{};
@@ -42700,7 +42726,7 @@ function ltTower(S,H){
   if(t.lastFloor===null||(t.lastResult!=='won'&&t.lastResult!=='lost'))t.lastResult=null;
   if(!Number.isFinite(t.prevHighest)||t.prevHighest<0)t.prevHighest=t.highestCleared;
 
-  const boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
+  const boxStyle='background:#2a1d12;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
   function unlocked(){
     const c=H.chapters();
     return !!(c&&Array.isArray(c.cleared)&&[1,2,3].every(x=>c.cleared.includes(x)));
@@ -42749,7 +42775,7 @@ function ltTower(S,H){
            t.lastDelta<0?'比上次少走'+(-t.lastDelta)+'层':
            '和上次走到相同层数')+'</div>'+
         '<div style="margin-top:6px">'+milestoneText()+'</div>'+
-        '<button type="button" style="margin-top:9px;padding:7px 12px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#16283f;font-weight:bold;cursor:pointer">挑战第'+n+'层</button>';
+        '<button type="button" style="margin-top:9px;padding:7px 12px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#2a1d12;font-weight:bold;cursor:pointer">挑战第'+n+'层</button>';
       card.querySelector('button').addEventListener('click',function(){
         if(!unlocked())return;
         const floor=t.nextFloor;
@@ -42826,7 +42852,7 @@ function ltTower_OLD_UNUSED(S,H){
   if(!S.claims||typeof S.claims!=='object')S.claims={};
   if(!Number.isFinite(t.activeFloor))t.activeFloor=0;
 
-  const boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
+  const boxStyle='background:#2a1d12;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
   function unlocked(){
     const c=H.chapters();
     return !!(c&&Array.isArray(c.cleared)&&[1,2,3].every(x=>c.cleared.includes(x)));
@@ -42843,7 +42869,7 @@ function ltTower_OLD_UNUSED(S,H){
       const n=t.nextFloor;
       card.innerHTML='<strong>无限潮汐</strong><div style="margin-top:6px">一层三分钟，输了不掉层。每过5层，首次领10晶石。</div>'+
         '<div style="margin-top:8px">当前层：第'+n+'层｜最高通关：第'+t.highestCleared+'层｜单局最高分：'+t.bestScore+'</div>'+
-        '<button type="button" style="margin-top:9px;padding:7px 12px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#16283f;font-weight:bold;cursor:pointer">挑战第'+n+'层</button>';
+        '<button type="button" style="margin-top:9px;padding:7px 12px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#2a1d12;font-weight:bold;cursor:pointer">挑战第'+n+'层</button>';
       card.querySelector('button').addEventListener('click',function(){
         if(!unlocked())return;
         const floor=t.nextFloor;
@@ -42899,7 +42925,7 @@ function ltWeeklyDaily(S,H){
   S.claims=S.claims||{};
   S.weekly=S.weekly||{};
   S.daily=S.daily||{};
-  var boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
+  var boxStyle='background:#2a1d12;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
   var esc=H.esc||function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var RULES=[
     {id:'gun_week',name:'枪械支援周',family:'gun',fallback:'magnet_field',text:'开局送 1 层枪械；缺少枪械时给磁吸场，拾取半径 ×1.5。',tips:['拿赠送枪械，配合自己熟悉的输出硬打。','不必围绕赠送武器配装，沿用熟悉流派，边走边清怪守满180秒。']},
@@ -43059,7 +43085,7 @@ function ltWeeklyDaily_OLD_UNUSED(S,H){
   S.claims=S.claims||{};
   S.weekly=S.weekly||{};
   S.daily=S.daily||{};
-  var boxStyle='background:#16283f;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
+  var boxStyle='background:#2a1d12;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:12px;margin:8px 0;font-size:14px;';
   var esc=H.esc||function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   function render(){
     var wk=H.weekKey(),dk=H.dateKey(),w=S.weekly[wk]||(S.weekly[wk]={completed:false,bestScore:0,rewardChoice:null,claimedAt:null}),d=S.daily[dk]||(S.daily[dk]={challengeWon:false,bossWon:false,challengeClaimed:false,bossClaimed:false});
@@ -43069,7 +43095,7 @@ function ltWeeklyDaily_OLD_UNUSED(S,H){
       weekly+='<div style="margin-top:8px">选择本周奖励：<button data-lt-week="shard" style="margin:3px;padding:6px">自选1枚Boss武器碎片</button><button data-lt-week="title" style="margin:3px;padding:6px">限定称号＋边框</button></div>';
     }
     weekly+='</div>';
-    var daily='<div style="'+boxStyle+'"><b>每日挑战首胜15晶石；每日Boss首胜再拿1片武器碎片。</b><br>今日挑战：'+(d.challengeClaimed?'已领取':'未领取')+'；每日Boss：'+(d.bossClaimed?'已领取':'未领取')+'。每天0点重置。</div>';
+    var daily='<div style="'+boxStyle+'"><b>在「每日挑战」模式里打：首胜15晶石；打死Boss再拿1片武器碎片。</b><br>今日挑战：'+(d.challengeClaimed?'已领取':'未领取')+'；每日Boss：'+(d.bossClaimed?'已领取':'未领取')+'。每天0点重置。</div>';
     var target=H.homeBox&&H.homeBox('weekly');
     if(target){target.innerHTML=weekly+daily;Array.prototype.forEach.call(target.querySelectorAll('[data-lt-week]'),function(btn){btn.onclick=function(){claimWeekly(btn.getAttribute('data-lt-week'));};});}
   }
@@ -43364,7 +43390,7 @@ function ltCollection(S, H) {
       ["gems5", "按本局吃到的晶石额外给 5%（有吃到则至少 1）"]
     ];
 
-    box.style.cssText = "background:#16283f;border:2px solid " +
+    box.style.cssText = "background:#2a1d12;border:2px solid " +
       (unlocked && C.celebrated ? "#c9973f" : "#40536b") +
       ";color:#f2e4c0;border-radius:12px;padding:14px;margin:10px 0;font-size:14px;line-height:1.55;";
     box.innerHTML =
@@ -43387,7 +43413,7 @@ function ltCollection(S, H) {
         var selected = C.buffChoice === o[0];
         return '<button data-buff="' + o[0] + '" ' + (unlocked ? "" : "disabled") +
           ' style="margin:3px;padding:6px 9px;border-radius:8px;' +
-          (selected ? "background:#c9973f;color:#16283f;" : "") + '">' +
+          (selected ? "background:#c9973f;color:#2a1d12;" : "") + '">' +
           (selected ? "已选：" : "选择：") + o[1] + '</button>';
       }).join("") + '</div>' +
       (!unlocked ? '<div style="margin-top:6px;">集齐六把才能启用称号、外观和增益；还差 ' + (6 - n) + ' 把。</div>' :
@@ -45807,21 +45833,21 @@ function ltCollection(S, H) {
     { id: 'hunter_contract', name: '猎手契约', slots: 2, price: 16, desc: '随机已拥有专属武器+1层；没有则获得40晶石。' }
   ];
   var reactions = [
-    { pair: ['重', '缚'], name: '镇压', action: '朝挂着重+缚的怪冲近贴身。', effect: '半径100砸250%伤害，普通怪眩晕1秒。' },
-    { pair: ['燃', '风'], name: '燎原', action: '绕着挂燃+风的怪弧线变线离开。', effect: '半径120立即150%伤害+3秒余烧。' },
+    { pair: ['重', '缚'], name: '镇压', action: '朝挂着重+缚的怪冲近贴身。', effect: '周围一圈砸250%伤害，普通怪眩晕1秒。' },
+    { pair: ['燃', '风'], name: '燎原', action: '绕着挂燃+风的怪弧线变线离开。', effect: '周围一圈立即150%伤害+3秒余烧。' },
     { pair: ['影', '冲'], name: '夹杀', action: '从挂影+冲的怪侧后方穿过去。', effect: '单体350%伤害。' },
     { pair: ['缚', '冲'], name: '绞索', action: '贴着挂缚+冲的怪后撤脱离。', effect: '200%伤害+2秒流血，不把怪拉到身前。' },
-    { pair: ['重', '风'], name: '聚怪（原名坠风）', action: '横向切入挂重+风的怪身边转向。', effect: '半径140造成200%伤害并把普通怪聚到一起。' },
-    { pair: ['燃', '冲'], name: '处决（原名火径）', action: '直线穿过挂燃+冲的残血怪。', effect: '普通怪18%血以下直接处决，否则300%伤害。' },
-    { pair: ['重', '燃'], name: '熔碑', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '半径110范围220%伤害+3秒余烧。' },
-    { pair: ['重', '影'], name: '镇潮', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体260%伤害，普通怪定身1.5秒、精英0.8秒。' },
-    { pair: ['重', '冲'], name: '撞碑', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体180%伤害，普通怪被撞退70px。' },
-    { pair: ['缚', '燃'], name: '火线', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体290%伤害+2秒流血，60px内其他怪吃半伤。' },
-    { pair: ['缚', '风'], name: '兜网', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '半径130造成310%伤害并把怪兜到一起、减速1.5秒。' },
-    { pair: ['缚', '影'], name: '影缚', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体240%伤害，普通怪定身2秒、精英1秒。' },
-    { pair: ['燃', '影'], name: '磷火', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体280%伤害+4秒余烧，最近的另一只怪吃半伤。' },
-    { pair: ['风', '影'], name: '影随风', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体320%伤害，80px内最多3只怪各吃60%伤害。' },
-    { pair: ['风', '冲'], name: '顺风', action: '任意走位变线即可触发（新反应不挑手势）。', effect: '单体210%伤害，并给自己3秒顺风加速标记。' }
+    { pair: ['重', '风'], name: '聚怪', action: '横向切入挂重+风的怪身边转向。', effect: '周围一圈造成200%伤害并把普通怪聚到一起。' },
+    { pair: ['燃', '冲'], name: '处决', action: '直线穿过挂燃+冲的残血怪。', effect: '普通怪18%血以下直接处决，否则300%伤害。' },
+    { pair: ['重', '燃'], name: '熔碑', action: '任意走位变线就能触发。', effect: '半径110范围220%伤害+3秒余烧。' },
+    { pair: ['重', '影'], name: '镇潮', action: '任意走位变线就能触发。', effect: '单体260%伤害，普通怪定身1.5秒、精英0.8秒。' },
+    { pair: ['重', '冲'], name: '撞碑', action: '任意走位变线就能触发。', effect: '单体180%伤害，普通怪被撞退一大步。' },
+    { pair: ['缚', '燃'], name: '火线', action: '任意走位变线就能触发。', effect: '单体290%伤害+2秒流血，旁边一小圈其他怪吃半伤。' },
+    { pair: ['缚', '风'], name: '兜网', action: '任意走位变线就能触发。', effect: '半径130造成310%伤害并把怪兜到一起、减速1.5秒。' },
+    { pair: ['缚', '影'], name: '影缚', action: '任意走位变线就能触发。', effect: '单体240%伤害，普通怪定身2秒、精英1秒。' },
+    { pair: ['燃', '影'], name: '磷火', action: '任意走位变线就能触发。', effect: '单体280%伤害+4秒余烧，最近的另一只怪吃半伤。' },
+    { pair: ['风', '影'], name: '影随风', action: '任意走位变线就能触发。', effect: '单体320%伤害，80px内最多3只怪各吃60%伤害。' },
+    { pair: ['风', '冲'], name: '顺风', action: '任意走位变线就能触发。', effect: '单体210%伤害，并给自己3秒顺风加速标记。' }
   ];
   var lockedPairs = [];
   var data = { ownedShop: [], selected: [], preset: null };
@@ -46050,7 +46076,7 @@ function ltCollection(S, H) {
         +'<div style="height:44px;margin-bottom:4px;background-image:url(&quot;'+esc(atlas)+'&quot;);background-repeat:no-repeat;background-size:1300% 100%;background-position:'+(i*100/12)+'% 0;pointer-events:none"></div>'
         +'<div style="font-size:13px;font-weight:bold;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">'+esc(d.name)+'</div>'
         +'<div style="height:56px;margin-top:2px;color:#e4cdb0;font-size:11px;line-height:14px;overflow:hidden;pointer-events:none">'+esc(locked?('图纸解锁：'+(d.src||'')):(use[d.id]||d.desc||''))+'</div>'
-        +'<div style="border-top:1px solid rgba(246,229,202,.18);padding-top:3px;color:#cdb495;font-size:11px;line-height:14px;white-space:nowrap;pointer-events:none">血'+d.hp+'·活'+d.life+'秒·冷'+d.cd+'秒</div></button>';
+        +'<div style="border-top:1px solid rgba(246,229,202,.18);padding-top:3px;color:#cdb495;font-size:10px;line-height:14px;white-space:nowrap;pointer-events:none">'+d.hp+'血·'+d.life+'s·冷'+d.cd+'s</div></button>'; /* audit-fix P2-5 */
     });
     return html+'</div></section>';
   }
@@ -46366,8 +46392,8 @@ function ltCollection(S, H) {
     }
     try {
       if (LT && LT.towerState) {
-        n = Number(LT.towerState.current || LT.towerState.layer ||
-          LT.towerState.lastLayer || 0);
+        var _ts = (typeof LT.towerState === 'function') ? LT.towerState() : LT.towerState; /* audit-fix P1-9 */
+        n = Number((_ts && (_ts.current || _ts.layer || _ts.lastLayer)) || 0);
       }
     } catch (e2) {}
     if (!n) {
@@ -46834,7 +46860,7 @@ function ltCollection(S, H) {
 #g03-tower-cutscene .g03-wave+.g03-wave{bottom:-17%;background:#1d120d;animation-delay:-.9s;animation-direction:alternate-reverse}
 #g03-tower-cutscene .g03-titles{position:absolute;inset:auto 10px 11%;display:grid;gap:3px;text-align:center;text-shadow:0 2px 6px #140b06}
 #g03-tower-cutscene .g03-titles strong{color:#ffd23c;font-size:clamp(24px,6vmin,46px);letter-spacing:.13em;animation:g03-title-in .45s ease-out .39s both}
-#g03-tower-cutscene .g03-titles span{font-size:clamp(15px,3vmin,24px);animation:g03-title-in .52s ease-out 1.64s both}
+#g03-tower-cutscene .g03-titles span{color:#e8d5b5;font-size:clamp(15px,3vmin,24px);text-shadow:0 2px 8px #000,0 0 14px rgba(0,0,0,.8);animation:g03-title-in .52s ease-out 1.64s both} /* audit-fix P2-8 */
 @keyframes g03-eye-pulse{0%{transform:translate(-50%,-50%) scale(.36);opacity:0}18%{opacity:1}100%{transform:translate(-50%,-50%) scale(3.2);opacity:0}}
 @keyframes g03-spire-rise{from{transform:translate(-50%,62%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @keyframes g03-wave-roll{from{transform:translateX(-4%) rotate(-3deg)}to{transform:translateX(6%) rotate(3deg)}}
@@ -47408,21 +47434,21 @@ var CATALOG = {
         item('combo-final-confluence','终潮合流','爬塔25层起','盾链、治疗与召唤三种源头轮流点亮生效，每次仅一处亮起，盯紧当前亮源集火击破即可瓦解合流。')
     ],
     reactions:[
-        item('rx-suppress-bind','镇压重+缚','双印记','怪挂重+缚时朝它冲近贴身，半径100砸250%伤害并眩晕普通怪1秒。'),
-        item('rx-wildfire-wind','燎原燃+风','双印记','怪挂燃+风时绕它弧线变线离开，半径120立即150%伤害加3秒余烧。'),
+        item('rx-suppress-bind','镇压重+缚','双印记','怪挂重+缚时朝它冲近贴身，周围一圈砸250%伤害并眩晕普通怪1秒。'),
+        item('rx-wildfire-wind','燎原燃+风','双印记','怪挂燃+风时绕它弧线变线离开，周围一圈立即150%伤害加3秒余烧。'),
         item('rx-pincer-shadow-charge','夹杀影+冲','双印记','怪挂影+冲时从它侧后方穿过去，单体350%伤害。'),
         item('rx-noose-bind-charge','绞索缚+冲','双印记','怪挂缚+冲时贴着它后撤脱离，200%伤害加2秒流血。'),
-        item('rx-gather-heavy-wind','聚怪重+风','双印记','怪挂重+风时横向切入它身边转向，半径140造成200%伤害并聚怪。'),
+        item('rx-gather-heavy-wind','聚怪重+风','双印记','怪挂重+风时横向切入它身边转向，周围一圈造成200%伤害并聚怪。'),
         item('rx-execute-fire-charge','处决燃+冲','双印记','怪挂燃+冲时直线穿过残血怪，18%血以下直接处决，否则300%伤害。'),
-        item('rx-熔碑','熔碑 重+燃','双印记','怪挂重+燃时任意走位变线，半径90砸220%伤害并留下3秒火区持续烧。'),
+        item('rx-熔碑','熔碑 重+燃','双印记','怪挂重+燃时任意走位变线，周围一圈砸220%伤害并留下3秒火区持续烧。'),
         item('rx-镇潮','镇潮 重+影','双印记','怪挂重+影时任意走位变线，单体260%伤害并让普通怪睡眠2秒。'),
-        item('rx-撞碑','撞碑 重+冲','双印记','怪挂重+冲时任意走位变线，半径110造成180%伤害并击退普通怪。'),
-        item('rx-火线','火线 缚+燃','双印记','怪挂缚+燃时任意走位变线，半径130造成290%伤害并点燃。'),
-        item('rx-兜网','兜网 缚+风','双印记','怪挂缚+风时任意走位变线，半径150造成310%伤害并把普通怪聚到一起。'),
-        item('rx-影缚','影缚 影缚缚+影','双印记','怪挂缚+影时任意走位变线，单体240%伤害并麻痹普通怪1.5秒。'),
-        item('rx-磷火','磷火 燃+影','双印记','怪挂燃+影时任意走位变线，半径120造成280%伤害并留下磷火持续烧。'),
+        item('rx-撞碑','撞碑 重+冲','双印记','怪挂重+冲时任意走位变线，周围一圈造成180%伤害并击退普通怪。'),
+        item('rx-火线','火线 缚+燃','双印记','怪挂缚+燃时任意走位变线，周围一圈造成290%伤害并点燃。'),
+        item('rx-兜网','兜网 缚+风','双印记','怪挂缚+风时任意走位变线，周围一大圈造成310%伤害并把普通怪聚到一起。'),
+        item('rx-影缚','影缚 · 缚+影','双印记','怪挂缚+影时任意走位变线，单体240%伤害并麻痹普通怪1.5秒。'),
+        item('rx-磷火','磷火 燃+影','双印记','怪挂燃+影时任意走位变线，周围一圈造成280%伤害并留下磷火持续烧。'),
         item('rx-影随风','影随风 风+影','双印记','怪挂风+影时任意走位变线，单体320%伤害。'),
-        item('rx-顺风','顺风 风+冲','双印记','怪挂风+冲时任意走位变线，半径100造成210%伤害并击退普通怪。')
+        item('rx-顺风','顺风 风+冲','双印记','怪挂风+冲时任意走位变线，周围一圈造成210%伤害并击退普通怪。')
     ]
 };
 
@@ -52891,24 +52917,29 @@ function tickMechanics(dt, t) {
     c.save();
     c.beginPath(); c.rect(4, 4, 532, 952); c.clip();
     c.translate(q.x, q.y); c.rotate(Math.atan2(dy, dx));
-    var yy, xx, edge, endFade;
-    for (yy = -half + 1; yy < half; yy += 4) {
-      edge = 1 - Math.abs(yy) / half;
-      c.fillStyle = '#1d3a14';
-      for (xx = 0; xx < len; xx += 8) {
-        endFade = Math.min(1, Math.min(xx, len - xx) / 26 + 0.25);
-        if (((xx / 8) + (yy / 4)) % 2 === 0 || edge > 0.45) {
-          c.globalAlpha = (warn ? 0.55 : 1) * (0.10 + 0.34 * edge) * endFade;
-          c.fillRect(xx, yy, 8, 4);
+    /* audit-fix P1-7: pre-rendered tile (was ~1080 fillRect/frame); warn = soft edge glow, no green dashed box */
+    if (!mhDrawPoisonBand._tile) {
+      var _tc = document.createElement('canvas'); _tc.width = 64; _tc.height = 64;
+      var _tx = _tc.getContext('2d'); _tx.fillStyle = '#1d3a14';
+      for (var _ty = 0; _ty < 64; _ty += 4) {
+        var _edge = 1 - Math.abs(_ty + 2 - 32) / 32;
+        for (var _txx = 0; _txx < 64; _txx += 8) {
+          if (((_txx / 8) + (_ty / 4)) % 2 === 0 || _edge > 0.45) {
+            _tx.globalAlpha = 0.10 + 0.34 * _edge; _tx.fillRect(_txx, _ty, 8, 4);
+          }
         }
       }
+      mhDrawPoisonBand._tile = _tc;
     }
+    c.globalAlpha = warn ? 0.55 : 1;
+    var _pat = c.createPattern(mhDrawPoisonBand._tile, 'repeat');
+    if (_pat) { c.fillStyle = _pat; c.fillRect(0, -half, len, half * 2); }
     c.globalAlpha = 1;
     if (warn) {
-      c.strokeStyle = 'rgba(140,230,110,.9)'; c.lineWidth = 3;
-      if (c.setLineDash) c.setLineDash([10, 8]);
-      c.strokeRect(0, -half + 1, len, half * 2 - 2);
-      if (c.setLineDash) c.setLineDash([]);
+      var _pulse = 0.35 + 0.25 * Math.sin(t * 6);
+      c.strokeStyle = 'rgba(168,224,99,' + _pulse.toFixed(2) + ')'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(0, -half + 1); c.lineTo(len, -half + 1);
+      c.moveTo(0, half - 1); c.lineTo(len, half - 1); c.stroke();
     }
     var segW = 74, n = Math.ceil(len / segW) + 1, i, cx, frame, swell, a;
     for (i = 0; i < n; i++) {
@@ -53214,7 +53245,7 @@ function tickMechanics(dt, t) {
       }
       if (actives && actives.length) {
         count = Math.min(actives.length, 4);
-        chipY = Math.max(78, y - 46);
+        chipY = Math.max(78, y - (e.radius || 18) - (e.isElite ? 44 : 28)); /* audit-fix P2-7 */
         startX = x - ((count - 1) * 40) / 2;
         for (i = 0; i < count; i++) {
           a = actives[i] || {};
@@ -53245,7 +53276,7 @@ function tickMechanics(dt, t) {
       b = ev.build;
       if (b) {
         frac = clamp(isFinite(b.frac) ? b.frac : 0, 0, 1);
-        by = Math.max(92, y - 60);
+        by = Math.max(92, y - (e.radius || 18) - (e.isElite ? 58 : 42)); /* audit-fix P2-7 */
         c.save();
         c.fillStyle = "rgba(20,25,35,.8)";
         c.fillRect(x - 18, by, 36, 5);
@@ -54076,12 +54107,12 @@ function tickMechanics(dt, t) {
     var st = document.createElement('style');
     st.id = STYLE_ID;
     st.textContent =
-      '#' + END_INFO_ID + '{background:#13243a;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:10px 12px;margin:8px 0;font-size:13px;line-height:1.5;text-align:left;box-sizing:border-box;width:100%;max-width:100%;}' +
+      '#' + END_INFO_ID + '{background:#241a10;border:1px solid #c9973f;border-radius:12px;color:#f2e4c0;padding:10px 12px;margin:8px 0;font-size:13px;line-height:1.5;text-align:left;box-sizing:border-box;width:100%;max-width:100%;}' +
       '#' + END_INFO_ID + ' .te-title{font-weight:800;color:#ffd23c;font-size:14px;margin-bottom:4px;}' +
       '#' + END_INFO_ID + ' .te-line{margin-top:4px;word-break:break-word;}' +
       '#' + END_INFO_ID + ' .te-elite{color:#ffcf6e;font-weight:700;}' +
       '#' + END_INFO_ID + ' .te-best{color:#7ef2b8;font-weight:700;}' +
-      '#' + SHOP_ID + '{background:#112035;border:1px solid #d4a44c;border-radius:12px;color:#f2e4c0;padding:10px;margin:8px 0;font-size:13px;text-align:left;box-sizing:border-box;width:100%;max-width:100%;overflow:hidden;}' +
+      '#' + SHOP_ID + '{background:#20160d;border:1px solid #d4a44c;border-radius:12px;color:#f2e4c0;padding:10px;margin:8px 0;font-size:13px;text-align:left;box-sizing:border-box;width:100%;max-width:100%;overflow:hidden;}' +
       '#' + SHOP_ID + ' .te-shop-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;}' +
       '#' + SHOP_ID + ' .te-shop-title{font-weight:800;font-size:14px;color:#ffd23c;}' +
       '#' + SHOP_ID + ' .te-shop-gems{font-weight:700;color:#3cf0b0;font-size:13px;}' +
@@ -54091,10 +54122,10 @@ function tickMechanics(dt, t) {
       '#' + SHOP_ID + ' .te-card.is-bought{opacity:0.55;border-color:rgba(160,180,200,0.35);}' +
       '#' + SHOP_ID + ' .te-card.is-poor{opacity:0.68;}' +
       '#' + SHOP_ID + ' .te-card-top{display:flex;align-items:center;gap:6px;min-width:0;}' +
-      '#' + SHOP_ID + ' .te-icon{flex:0 0 26px;width:26px;height:26px;border-radius:6px;background:#c9973f;color:#112035;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;}' +
+      '#' + SHOP_ID + ' .te-icon{flex:0 0 26px;width:26px;height:26px;border-radius:6px;background:#c9973f;color:#20160d;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;}' +
       '#' + SHOP_ID + ' .te-name{font-weight:700;font-size:13px;color:#fff4d4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}' +
       '#' + SHOP_ID + ' .te-desc{font-size:11.5px;color:#cfe0f0;line-height:1.35;word-break:break-word;min-height:30px;}' +
-      '#' + SHOP_ID + ' .te-buy-btn{width:100%;min-height:44px;padding:6px 8px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#13243a;font-weight:800;font-size:13px;cursor:pointer;box-sizing:border-box;touch-action:manipulation;}' +
+      '#' + SHOP_ID + ' .te-buy-btn{width:100%;min-height:44px;padding:6px 8px;border-radius:8px;border:1px solid #c9973f;background:#c9973f;color:#241a10;font-weight:800;font-size:13px;cursor:pointer;box-sizing:border-box;touch-action:manipulation;}' +
       '#' + SHOP_ID + ' .te-buy-btn:disabled{background:#34485f;border-color:#536a84;color:#a8b8c8;cursor:not-allowed;}' +
       '#' + SHOP_ID + ' .te-card.is-poor .te-buy-btn:not(:disabled){background:#445468;border-color:#70839a;color:#d6e0ea;}' +
       '#' + SHOP_ID + ' .te-shop-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap;}' +
@@ -56555,7 +56586,8 @@ function tickMechanics(dt, t) {
 
         var enemies = [];
         try { enemies = bridge && typeof bridge.enemies === "function" ? bridge.enemies() || [] : []; } catch (e2) {}
-        var budget = enemies.length < 60 ? 18 : (enemies.length <= 110 ? 12 : 8);
+        var _vl = window.__g03VfxLevel ? window.__g03VfxLevel() : 'full';
+        var budget = _vl === 'off' ? 0 : (_vl === 'reduced' ? 6 : (enemies.length < 60 ? 18 : (enemies.length <= 110 ? 12 : 8))); /* audit-fix P1-8 */
         var used = 0;
         var i, e, data, actives, j, active, kind, key, hash, yy, width, alpha, x, y, pulse;
 
@@ -56632,6 +56664,7 @@ function tickMechanics(dt, t) {
     window.__g03Pvfx = {
       drawReaction: function (ctxArg, v, age) {
         try {
+          if (window.__g03VfxLevel && window.__g03VfxLevel() === 'off') return false; /* audit-fix P1-8 */
           if (!ready || !ctxArg || !v) return false;
           var key = reactionKeys[v.name];
           var fx = key && ATLAS && ATLAS.fx ? ATLAS.fx[key] : null;
@@ -56771,16 +56804,16 @@ function tickMechanics(dt, t) {
 
 <style id="g03-ui-beautify">
 /* P0/P1: stone+gold pixel UI, lower home + all overlays */
-#start-overlay .char-card{background:linear-gradient(180deg,rgba(38,42,52,.96),rgba(20,22,30,.97)),repeating-linear-gradient(45deg,rgba(255,255,255,.025) 0 6px,transparent 6px 12px)!important;border:2px solid #8a6a2f!important;border-radius:10px!important;box-shadow:inset 0 0 0 2px rgba(0,0,0,.55),0 5px 0 rgba(0,0,0,.5)!important}
+#start-overlay .char-card{background:linear-gradient(180deg,rgba(52,38,24,.96),rgba(32,22,14,.97)),repeating-linear-gradient(45deg,rgba(255,255,255,.025) 0 6px,transparent 6px 12px)!important;border:2px solid #8a6a2f!important;border-radius:10px!important;box-shadow:inset 0 0 0 2px rgba(0,0,0,.55),0 5px 0 rgba(0,0,0,.5)!important}
 #start-overlay .char-card.selected{border-color:#ffc93c!important;box-shadow:0 0 0 2px rgba(255,201,60,.5),inset 0 0 18px rgba(255,160,40,.18),0 6px 0 rgba(0,0,0,.55)!important}
 #start-overlay .char-swatch{width:84px!important;height:84px!important;background:radial-gradient(circle at 50% 65%,rgba(255,190,80,.20),rgba(0,0,0,.35) 70%)!important;border:2px solid color-mix(in srgb,var(--char-color) 75%,#000)!important;border-radius:8px!important;overflow:hidden}
 #start-overlay .char-thumb-canvas{display:none!important}
 .g03-hero-img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 3px 2px rgba(0,0,0,.6))}
 #start-overlay .char-name{font-size:20px!important}
 #start-overlay .char-traits{font-size:10.5px!important;color:#e6d3a3!important}
-#g03-loadout-card,.art-small-row>button,#start-btn,.primary-btn,.daily-btn{background:linear-gradient(180deg,#333947,#1c202b)!important;border:2px solid #9a742f!important;border-radius:10px!important;box-shadow:inset 0 1px 0 rgba(255,225,160,.25),0 4px 0 rgba(0,0,0,.5)!important;color:#f3e2b3!important}
+#g03-loadout-card,.art-small-row>button,#start-btn,.primary-btn,.daily-btn{background:linear-gradient(180deg,#4a3420,#2e2013)!important;border:2px solid #9a742f!important;border-radius:10px!important;box-shadow:inset 0 1px 0 rgba(255,225,160,.25),0 4px 0 rgba(0,0,0,.5)!important;color:#f3e2b3!important}
 #start-btn{background:linear-gradient(180deg,#8a5a16,#5d3a0c)!important;border-color:#ffc93c!important;color:#fff3d0!important}
-.overlay .panel,.overlay .codex-panel,.overlay [class$='-panel']{background:linear-gradient(180deg,rgba(34,39,50,.98),rgba(16,19,27,.98))!important;border:2px solid #8a6a2f!important;border-radius:14px!important;box-shadow:inset 0 0 0 2px rgba(0,0,0,.5),0 10px 30px rgba(0,0,0,.6)!important}
+.overlay .panel,.overlay .codex-panel,.overlay [class$='-panel']{background:linear-gradient(180deg,rgba(46,34,22,.98),rgba(28,20,13,.98))!important;border:2px solid #8a6a2f!important;border-radius:14px!important;box-shadow:inset 0 0 0 2px rgba(0,0,0,.5),0 10px 30px rgba(0,0,0,.6)!important}
 .overlay button{border-radius:9px}
 .g03-ui-ico{width:22px;height:22px;object-fit:contain;image-rendering:pixelated;vertical-align:-5px;margin-right:5px}
 </style>
@@ -56800,13 +56833,12 @@ function tickMechanics(dt, t) {
   document.querySelectorAll('button,div,span').forEach(function(el){
    if(el.children.length===0&&(el.textContent||'').includes('🔒'))el.textContent=el.textContent.replace('🔒','');
   });
-  var tower=[...document.querySelectorAll('*')].find(e=>e.children.length===0&&(e.textContent||'').includes('通关三章解锁'));
-  if(tower&&!tower.dataset.locked){tower.dataset.locked='1';var l=cut('ui_lock');l.className='g03-ui-ico';tower.prepend(l);}
+   /* audit-fix P2-2: tower entry already has LOCK_SVG; do not prepend a second lock */
   var help=[...document.querySelectorAll('button')].find(e=>(e.textContent||'').includes('操作说明'));
   if(help&&!help.dataset.helped){help.dataset.helped='1';var h=cut('ui_help');h.className='g03-ui-ico';help.prepend(h);}
  }
  new MutationObserver(apply).observe(document.body,{childList:true,subtree:true});
- apply();setInterval(apply,1500);
+ apply(); /* audit-fix P2-10: MutationObserver already covers; no 1.5s poll */
 })();
 </script>
 <script id="weapon-pvfx-20261219">
@@ -56932,7 +56964,8 @@ function tickMechanics(dt, t) {
     }
 
     function spawn(key, x, y, ang, w, dur, alpha) {
-      if (spawnBudget <= 0 || bursts.length >= 44) return;
+      var _svl = window.__g03VfxLevel ? window.__g03VfxLevel() : 'full';
+      if (_svl === 'off' || spawnBudget <= 0 || bursts.length >= (_svl === 'reduced' ? 18 : 44)) return; /* audit-fix P1-8 */
       spawnBudget--;
       var fx = ATLAS.fx[key];
       bursts.push({ key: key, x: x, y: y, ang: ang || 0,
@@ -57266,7 +57299,9 @@ function tickMechanics(dt, t) {
           syncCanvas();
           ctx.clearRect(0, 0, 540, 960);
           drawnLastFrame = 0;
-          spawnBudget = 12;
+          var _wvl = window.__g03VfxLevel ? window.__g03VfxLevel() : 'full';
+          spawnBudget = _wvl === 'off' ? 0 : (_wvl === 'reduced' ? 5 : 12); /* audit-fix P1-8 */
+          if (_wvl === 'off') bursts.length = 0;
           var b = bridge();
           var phase = null, player = null, enemies = [];
           try { phase = b && b.phase ? b.phase() : null; } catch (e) {}
@@ -57625,7 +57660,8 @@ function tickMechanics(dt, t) {
      if(!phase||phase==='playing'){
        var P=B&&B.pools?B.pools():null;
        if(P){
-         var bs=items(P.bullets),cap=bs.length>110?110:bs.length;
+         var _bvl=window.__g03VfxLevel?window.__g03VfxLevel():'full'; /* audit-fix P1-8 */
+         var bs=_bvl==='off'?[]:items(P.bullets),cap=Math.min(bs.length,_bvl==='reduced'?40:110);
          for(var i=0;i<cap;i++){var b=bs[i],k=keyFor(b),y=b.y,dw=36;
            if(b.kind==='popcorn')dw=b.isMiniPopcorn?24:32;
            else if(b.kind==='cloudline')dw=44;
@@ -57686,7 +57722,7 @@ function tickMechanics(dt, t) {
   group('常用设置','特效 · 冲刺 · 音乐',true,['start-vfx-btn','start-dash-side-btn','mute-btn'],true);
   group('本局加成','传承 · 避障',false,['start-legacy-pill','start-ad-dodge-btn']);
   group('开局打法','路线 · 进化',false,['cut22-start-panel']);
-  group('每日 / 周常','挑战 · 诅咒',false,['daily-btn','daily-info','daily-hard-btn','daily-tasks','start-curse-box','start-weekly-box']);
+  group('每日 / 周常','周常 · 每日首胜',true,['start-weekly-box','daily-btn','daily-info','daily-hard-btn','daily-tasks','start-curse-box']); /* audit-fix P1-11 weekly first, open */
   group('存档','重置',false,['start-reset-btn']);
   // shorten long in-panel titles to plain short lines
   var titles=drawer.querySelectorAll('#cut22-start-panel .cut22-start-title');
@@ -57694,8 +57730,111 @@ function tickMechanics(dt, t) {
   if(titles[1]){titles[1].childNodes[0].textContent='进化分支';
     var sm=titles[1].querySelector('small');if(sm)sm.textContent='升级时优先出这个';}
  }
- var tries=0,timer=setInterval(function(){run();var d=document.getElementById('art-drawer');
-   if((d&&d.dataset.slim)||++tries>50)clearInterval(timer);},100);run();
+ run();setTimeout(run,400); /* audit-fix P2-10: single run + one fallback, no interval poll */
+})();
+</script>
+
+<style id="audit-fix-20261220">
+/* P1-4 route map: warm brown, no deep-sea lighthouse image */
+#art-map-slot .trifork-map-canvas-wrap{background-image:linear-gradient(180deg,#2a1d12 0%,#241a10 55%,#1d1409 100%)!important;background-color:#241a10!important}
+#art-map-overlay{background:linear-gradient(180deg,#221a13,#17100a)!important}
+#start-overlay{background:#17100a!important}
+#start-overlay .panel.art-panel{background:linear-gradient(180deg,#221a13,#17100a)!important}
+.art-hero{background:#17100a!important}
+.art-start-body{background:#17100a!important}
+/* P2-1 hero title not cropped: contain + top safe padding */
+.art-hero img{object-fit:cover!important;object-position:50% 18%!important}
+@media (max-width:380px){.art-hero img{object-position:50% 8%!important}}
+@media (min-width:900px){.art-hero img{object-fit:contain!important;object-position:50% 0!important;background:#17100a}}
+/* P2-3 narrow buttons: no orphan wrap */
+@media (max-width:380px){
+  .art-small-row>button{font-size:12.5px!important;padding:5px 2px!important;white-space:nowrap!important}
+  .codex-tab{font-size:12px!important;padding:7px 2px!important;white-space:nowrap!important}
+  #art-drawer .slim-row>button{font-size:12.5px!important;white-space:nowrap!important}
+}
+/* P2-3 no orphan wrap at any width; P1-4 hide sea-chart decor */
+.art-small-row>button{white-space:nowrap!important;font-size:13px!important}
+.art-small-row>button .g03-menu-icon{width:22px!important;height:22px!important;background-size:132px 66px!important;margin-right:3px!important}
+.codex-tab{white-space:nowrap!important;font-size:12.5px!important;padding:7px 2px!important}
+#art-drawer .slim-row>button{white-space:nowrap!important;font-size:13px!important}
+#map-organic-decor{display:none!important}
+/* P1-5 onboarding panel safe */
+.onboarding-panel{max-height:calc(100dvh - 150px);overflow-y:auto}
+#teach-toast{bottom:auto}
+</style>
+<script id="audit-fix-20261220-js">
+(function(){
+  /* P2-4 blueprint plain-language descriptions (name -> use+numbers) */
+  window.__g03BpDesc={
+    '蜂刺轮炮':'连射小子弹，射速越打越快','鸳鸯铳':'双管齐射，近身伤害高','半月斩':'横扫一圈，回程伤害更高',
+    '卫星小刀':'小刀绕身转圈割怪，每把是你攻击的85%','钉头炮台':'放炮台自动射怪，站越久伤害越高',
+    '踩踩乐':'踩出冲击波震退身边怪','蹦蹦床':'把靠近的怪弹飞','跟屁虫':'小跟班跟着你一起打怪',
+    '爆米花喷子':'喷散射弹，贴脸爆发','跳跳电':'闪电在怪之间跳着打','烧烤架':'在地上留火区烧怪',
+    '天女散花':'向四周散射一圈弹幕','穿云线':'一束光线穿透一排怪','割草机':'近身大范围收割残血怪',
+    '摇钱树':'打怪额外掉晶石','避雷针':'引雷劈最密的怪堆','大喇叭':'声波震退并伤害一圈怪',
+    '挡道墙':'立墙挡怪，怪绕路时挨打','小弟工坊':'造小弟帮你打怪','点名册':'点名精英，集火打它',
+    '一根线':'光线连住怪持续掉血',
+    '捕兽夹阵':'投进怪堆，1.6秒夹一次，伤害=你攻击的90%','锯齿塔':'锯刃一直转，贴身怪每秒掉你攻击55%的血',
+    '冰霜图腾':'2.2秒一圈寒潮，伤害=你攻击的35%并击退','毒雾喷口':'毒雾罩一片，圈里怪每秒掉你攻击40%的血',
+    '弹跳台':'守在你侧边，2.2秒把靠近的怪弹飞','回潮图腾':'站圈里周期回血','潮汐炮台':'自动射最近的怪，站圈里你伤害+6%',
+    '火焰喷口':'朝怪堆喷火锥并点燃','电弧塔':'闪电连锁3只，叠满麻痹','护盾发生器':'站圈里每5秒得5点护盾',
+    '磁吸信标':'把圈里晶石经验吸向你','爆炸诱饵':'嘲讽聚怪，5秒后爆炸','影分身哨':'自动打怪并周期嘲讽拉怪'
+  };
+  /* affix blueprint names fall back to generic plain line via codex desc already; fill common ones */
+  ['增伤','暴击','射速','移速','生命','护盾','拾取','击退'].forEach(function(k){
+    if(!window.__g03BpDesc[k])window.__g03BpDesc[k]='装上后对应属性直接变强，数值看卡面词缀说明';
+  });
+
+  function fixPortrait(){
+    try{
+      var cv=document.getElementById('char-detail-portrait'); if(!cv) return;
+      var nameEl=document.getElementById('detail-char-name');
+      var nm=nameEl?nameEl.textContent.trim():'';
+      var map={'烈焰':'flame','疾风':'gale','重锤':'maul'};
+      var id=map[nm]; if(!id) return;
+      var card=document.querySelector('.char-card[data-char="'+id+'"] .g03-hero-img');
+      if(!card) return;
+      var ctx=cv.getContext('2d'); if(!ctx) return;
+      ctx.imageSmoothingEnabled=false;
+      ctx.fillStyle='#17100a'; ctx.fillRect(0,0,cv.width,cv.height);
+      var s=Math.min(cv.width,cv.height)*0.96;
+      ctx.drawImage(card,(cv.width-s)/2,(cv.height-s)/2,s,s);
+      cv.dataset.auditPortrait=id;
+    }catch(e){}
+  }
+  function fixBonusPlaceholder(){
+    try{
+      var groups=document.querySelectorAll('#art-drawer details.slim-group');
+      groups.forEach(function(g){
+        var sum=g.querySelector('summary'); if(!sum||sum.textContent.indexOf('本局加成')<0) return;
+        var body=g.querySelector('.slim-body'); if(!body) return;
+        var visible=[].slice.call(body.children).some(function(el){
+          return el.id!=='audit-bonus-empty' && !el.classList.contains('hidden') && getComputedStyle(el).display!=='none';
+        });
+        var ph=document.getElementById('audit-bonus-empty');
+        if(!visible && !ph){
+          ph=document.createElement('div'); ph.id='audit-bonus-empty';
+          ph.style.cssText='padding:8px 4px;color:#e8c99f;font-size:13px;line-height:1.6';
+          ph.textContent='现在还没有可用的本局加成。打完一局拿到传承、或攒到避障秒数后，这里就能选。';
+          body.appendChild(ph);
+        } else if(visible && ph){ ph.remove(); }
+      });
+    }catch(e){}
+  }
+  function fixTower10F(){
+    try{
+      document.querySelectorAll('*').forEach(function(el){
+        if(el.children.length===0 && /Boss奖励 \+40晶石/.test(el.textContent||'')){
+          el.style.paddingLeft='18px'; el.style.boxSizing='border-box';
+        }
+      });
+    }catch(e){}
+  }
+  var queued=false;
+  function queue(){ if(queued)return; queued=true; setTimeout(function(){queued=false;fixPortrait();fixBonusPlaceholder();fixTower10F();},60); }
+  try{ new MutationObserver(queue).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class']}); }catch(e){}
+  queue();
+  window.__g03AuditFix={fixPortrait:fixPortrait,fixBonusPlaceholder:fixBonusPlaceholder};
 })();
 </script>
 </body>

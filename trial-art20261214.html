@@ -46209,7 +46209,7 @@ function ltCollection(S, H) {
       if (lockedPairs.length) html += '<div style="font-weight:bold;margin-top:12px">未开放的反应</div>';
       for (i = 0; i < lockedPairs.length; i++) html += '<div style="padding:8px;border-bottom:1px solid #52616e">' + esc(lockedPairs[i][0] + '（' + lockedPairs[i][1] + '）+' + lockedPairs[i][1] + '：未开放，' + lockedPairs[i][2] + '效果尚未开放。') + '</div>';
       html += '<div style="margin-top:10px">集齐六把专属武器解锁配装预设：' + ownedBoss().length + '/6。纪念外观徽记仅表现，无额外伤害。</div>';
-      codexNode.innerHTML = html;
+      if (codexNode._mgHtml === html) return; codexNode._mgHtml = html; codexNode.innerHTML = html;
     } catch (e) {}
   }
   function inject() {
@@ -56647,6 +56647,7 @@ function tickMechanics(dt, t) {
     }
 
     window.__g03Pvfx = {
+      atlas: ATLAS, reactionKeys: reactionKeys, statusKeys: statusKeys,
       drawReaction: function (ctxArg, v, age) {
         try {
           if (window.__g03VfxLevel && window.__g03VfxLevel() === 'off') return false; /* audit-fix P1-8 */
@@ -56783,7 +56784,7 @@ function tickMechanics(dt, t) {
   function queue(){ if(timer) return; timer=setTimeout(function(){timer=null;scan();},120); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',queue); else queue();
   try{ new MutationObserver(queue).observe(document.documentElement,{childList:true,subtree:true}); }catch(e){}
-  window.__g03MenuIcons={scan:scan,keys:Object.keys(META)};
+  window.__g03MenuIcons={scan:scan,keys:Object.keys(META),atlas:MENU_ICON_ATLAS,meta:META,icon:icon};
 })();
 </script>
 
@@ -57820,6 +57821,205 @@ function tickMechanics(dt, t) {
   try{ new MutationObserver(queue).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class']}); }catch(e){}
   queue();
   window.__g03AuditFix={fixPortrait:fixPortrait,fixBonusPlaceholder:fixBonusPlaceholder};
+})();
+</script>
+
+<style id="codex-mech-graphic-20261220-css">
+/* mech codex graphical cards: warm-brown base, functional colours kept */
+#g03-reaction-codex .mg-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+#g03-reaction-codex .mg-head h3{margin:4px 0 2px!important;font-size:18px;color:#ffd98a}
+.mg-sub{font-size:12px;color:#c9ab7c}
+.mg-legend{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 10px;padding:8px;border:1px solid #6b4d26;border-radius:10px;background:linear-gradient(180deg,rgba(74,52,32,.55),rgba(42,29,18,.55))}
+.mg-legend .mg-legend-t{font-size:12px;color:#e8c99f;width:100%}
+.mg-mark{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 5px;border-radius:8px;border:2px solid;font-weight:900;font-size:14px;background:rgba(0,0,0,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.mg-plus{color:#c9ab7c;font-weight:900}
+.mg-card{display:flex;gap:10px;align-items:stretch;padding:9px!important;margin:7px 0!important;border:1px solid #6b4d26!important;border-radius:12px!important;background:linear-gradient(180deg,rgba(58,40,22,.92),rgba(36,24,13,.95))!important;box-shadow:inset 0 1px 0 rgba(255,225,160,.14),0 3px 0 rgba(0,0,0,.35)}
+.mg-vis{flex:0 0 76px;width:76px;min-height:76px;border-radius:10px;border:1px solid rgba(255,217,138,.35);background:radial-gradient(circle at 50% 62%,rgba(255,190,80,.22),rgba(0,0,0,.5) 72%);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.mg-vis canvas{width:72px;height:72px;image-rendering:pixelated}
+.mg-vis.small{flex-basis:58px;width:58px;min-height:58px}
+.mg-vis.small canvas{width:54px;height:54px}
+.mg-vis svg{width:34px;height:34px}
+.mg-body{flex:1;min-width:0}
+.mg-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:16px;color:#ffe9bb}
+.mg-title b{font-size:17px}
+.mg-line{margin-top:4px;font-size:13.5px;line-height:1.5;color:#f0dcba;overflow-wrap:anywhere}
+.mg-tag{display:inline-block;padding:0 6px;margin-right:5px;border-radius:6px;font-size:11px;font-weight:800;vertical-align:1px}
+.mg-tag.walk{background:#3d2c16;color:#ffd98a;border:1px solid #8a6a2f}
+.mg-tag.fx{background:#4a2413;color:#ffb27a;border:1px solid #9a5a2f}
+.mg-num{color:#ffd23c;font-weight:900}
+.mg-where{display:inline-block;padding:0 6px;border-radius:999px;border:1px solid #6b4d26;background:rgba(0,0,0,.3);color:#c9ab7c;font-size:11px;font-weight:700;white-space:nowrap}
+#g03-mh-codex ul{list-style:none!important;padding:0!important;margin:0!important}
+#g03-mh-codex li.mg-card{font-size:13.5px}
+#g03-mh-codex h4.mg-group{display:flex;align-items:center;gap:7px;margin:16px 0 4px!important;font-size:16px;color:#ffd98a!important}
+.mg-group .mg-gico{display:inline-flex;width:28px;height:28px;border-radius:8px;border:1.5px solid;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
+.mg-group .mg-gico svg{width:17px;height:17px}
+.mg-group .mg-count{margin-left:auto;font-size:11px;color:#c9ab7c;border:1px solid #6b4d26;border-radius:999px;padding:1px 8px}
+.mg-beasts{display:flex;gap:6px;justify-content:space-between;margin:8px 0 4px}
+.mg-beast{flex:1;text-align:center;min-width:0}
+.mg-beast .mg-beast-ico{display:flex;align-items:center;justify-content:center;height:46px;border-radius:10px;border:1px solid rgba(255,217,138,.4);background:radial-gradient(circle at 50% 65%,rgba(255,190,80,.2),rgba(0,0,0,.45) 75%)}
+.mg-beast .g03-menu-icon{width:40px!important;height:40px!important;background-size:240px 120px!important;margin:0!important}
+.mg-beast span{display:block;margin-top:3px;font-size:10.5px;color:#e8c99f;white-space:nowrap}
+.mg-beast.missing .mg-beast-ico{filter:grayscale(.85);opacity:.55}
+.mg-beast.missing span{color:#9a8563}
+#tw-story-codex .tw-story-list{position:relative;margin-left:8px;padding-left:18px;border-left:2px solid #6b4d26}
+#tw-story-codex .tw-story-list p{position:relative;margin:9px 0!important}
+#tw-story-codex .tw-story-list p::before{content:"";position:absolute;left:-24px;top:5px;width:10px;height:10px;border-radius:50%;background:#2a1d12;border:2px solid #c9973f}
+#tw-story-codex .tw-story-locked::before{background:#17100a!important;border-color:#6b4d26!important}
+@media (max-width:380px){.mg-vis{flex-basis:64px;width:64px;min-height:64px}.mg-vis canvas{width:60px;height:60px}.mg-vis.small{flex-basis:50px;width:50px;min-height:50px}.mg-vis.small canvas{width:46px;height:46px}.mg-title b{font-size:16px}}
+</style>
+<script id="codex-mech-graphic-20261220-js">
+(function(){
+  var MARK={'重':'#e0a83c','缚':'#5fc4d8','燃':'#ff7a3c','风':'#7ed957','影':'#b48ce8','冲':'#ff5252'};
+  var STATUS={'毒':'st_poison','麻痹':'st_paralysis','睡眠':'st_sleep','爆破':'st_blast','眩晕':'st_stun','灼潮':'st_fire','浸潮':'st_water','电潮':'st_thunder','寒潮':'st_ice','潮蚀':'st_dragon','虚弱':'st_weak','易伤':'st_vuln','脆弱':'st_frail','破防':'st_breakdef','冻结':'st_freeze'};
+  var ICONS={
+    link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 1 0-6-6l-1.5 1.5M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 1 0 6 6L12.5 17.5',
+    flame:'M12 3c.8 3-2.2 4.2-2.2 7a4.2 4.2 0 0 0 8.4 0c0-1.2-.5-2.2-1.2-3.2C19 8.2 20 10 20 12a8 8 0 1 1-16 0c0-4 3-6.2 5-9 .8 1.4 1.8 2.2 3 3z',
+    moon:'M20 14A8.5 8.5 0 1 1 10 3.5a7 7 0 0 0 10 10.5z',
+    shield:'M12 3l7 2.8V12c0 4.2-3 7.2-7 9-4-1.8-7-4.8-7-9V5.8z',
+    plus:'M12 5v14M5 12h14',
+    heal:'M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z',
+    target:'M12 12h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z',
+    eye:'M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+    back:'M9 6L4 12l5 6M4 12h9a7 7 0 0 1 0 14',
+    heart:'M12 20.5S4.7 15.8 3 10.8A5 5 0 0 1 12 7a5 5 0 0 1 9 3.8C19.3 15.8 12 20.5 12 20.5z',
+    alert:'M12 4L22 20H2zM12 10v5M12 18h.01',
+    bolt:'M13 2.5L4.5 13.5H11L9.8 21.5 18.5 10H12z',
+    snow:'M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9',
+    wave:'M2.5 10c3-3.5 6.5-3.5 9.5 0s6.5 3.5 9.5 0M2.5 16c3-3.5 6.5-3.5 9.5 0s6.5 3.5 9.5 0',
+    surround:'M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+    anchor:'M12 4v13M6 13a6 6 0 0 0 12 0M5 13H3m18 0h-2M9 7h6M12 4a1.8 1.8 0 1 0 0-.01',
+    spiral:'M12 12a2 2 0 1 1 2 2 4.5 4.5 0 1 1-4.5-4.5A8 8 0 1 1 20 12',
+    gear:'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1'
+  };
+  var GROUP={'机制':['gear','#e0a83c'],'状态':['flame','#ff7a3c'],'组合':['link','#5fc4d8'],'反应':['bolt','#ffd23c']};
+  function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function nums(t){return esc(t).replace(/(\d+(?:\.\d+)?%|\d+(?:\.\d+)?秒|\d+点|\d+层|\d+px)/g,'<b class="mg-num">$1</b>');}
+  function svg(name,color){return '<svg viewBox="0 0 24 24" fill="none" stroke="'+color+'" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(ICONS[name]||ICONS.gear)+'"/></svg>';}
+  function pickIcon(name){
+    var rules=[[/联动|共振|接力/,'link','#5fc4d8'],[/愤怒|狂暴|献祭/,'flame','#ff7a3c'],[/疲劳|睡眠/,'moon','#b48ce8'],
+      [/部位|破防|爆/,'bolt','#ffd23c'],[/叠甲|盾|壁垒|守卫|墙/,'shield','#e0a83c'],[/召唤|母巢/,'plus','#7ed957'],
+      [/治疗|回血|回潮/,'heal','#7ed957'],[/包围|合围|夹击/,'surround','#ff5252'],[/佯攻|雾/,'eye','#b48ce8'],
+      [/集火|远程|意图/,'target','#ff5252'],[/撤退|退潮|换位|双冲/,'back','#5fc4d8'],[/减上限|潮眼/,'heart','#ff7a9e'],
+      [/冰|寒|冻/,'snow','#8fd8f2'],[/锚|拖拽/,'anchor','#e0a83c'],[/漩涡/,'spiral','#5fc4d8'],
+      [/潮|浪|合唱|合流|盐/,'wave','#5fc4d8'],[/雷|闪|电/,'bolt','#ffd23c'],[/毒/,'flame','#9ee86a']];
+    for(var i=0;i<rules.length;i++)if(rules[i][0].test(name))return[rules[i][1],rules[i][2]];
+    return['gear','#e8c99f'];
+  }
+  var pvfxImg=null,pvfxReady=false;
+  function spriteCanvas(key,small){
+    var cv=document.createElement('canvas');cv.width=cv.height=144;cv.setAttribute('aria-hidden','true');
+    var pv=window.__g03Pvfx,fx=pv&&pv.atlas&&pv.atlas.fx?pv.atlas.fx[key]:null;
+    if(!fx)return cv;
+    if(!pvfxImg){pvfxImg=new Image();pvfxImg.onload=function(){pvfxReady=true;queue();};pvfxImg.src=pv.atlas.img;}
+    if(pvfxReady||(pvfxImg.complete&&pvfxImg.naturalWidth>0)){
+      var BEST={rx_zhengchao:0,rx_chujue:1,rx_yingsuifeng:7,rx_zhuangbei:1,st_thunder:0,st_frail:0,st_breakdef:0,st_sleep:6,st_blast:4,st_ice:5};
+      var frame=(key in BEST)?BEST[key]:Math.floor(fx.frames*0.25),col=frame%fx.cols,row=Math.floor(frame/fx.cols);
+      var ctx=cv.getContext('2d');ctx.imageSmoothingEnabled=false;try{ctx.filter='brightness(1.45) saturate(1.25)';}catch(e){}
+      var sc=Math.min(150/fx.fw,150/fx.fh)*1.12,w=fx.fw*sc,h=fx.fh*sc;
+      ctx.drawImage(pvfxImg,fx.x+col*fx.fw,fx.y+row*fx.fh,fx.fw,fx.fh,(144-w)/2,(144-h)/2,w,h);
+      cv.dataset.mgSprite=key;
+    }else cv.dataset.mgSpritePending=key;
+    return cv;
+  }
+  function visSprite(key,small){
+    var d=document.createElement('div');d.className='mg-vis'+(small?' small':'');
+    if(key)d.appendChild(spriteCanvas(key,small));return d;
+  }
+  function visIcon(name,small){
+    var p=pickIcon(name),d=document.createElement('div');d.className='mg-vis'+(small?' small':'');
+    d.innerHTML=svg(p[0],p[1]);d.style.borderColor=p[1]+'66';return d;
+  }
+  function markChip(m){return '<span class="mg-mark" style="color:'+(MARK[m]||'#ffe9bb')+';border-color:'+(MARK[m]||'#8a6a2f')+'">'+esc(m)+'</span>';}
+
+  function doReaction(){
+    var sec=document.getElementById('g03-reaction-codex');
+    if(!sec||sec.querySelector('.mg-card'))return;
+    var cards=[].slice.call(sec.children).filter(function(el){return el.tagName==='DIV'&&el.querySelector('b');});
+    if(cards.length<10)return;
+    var h3=sec.querySelector('h3');
+    if(h3){var head=document.createElement('div');head.className='mg-head';
+      sec.insertBefore(head,h3);head.appendChild(h3);
+      var sub=document.createElement('span');sub.className='mg-sub';sub.textContent=cards.length+' 种 · 双印记 + 走位触发';head.appendChild(sub);
+      var legend=document.createElement('div');legend.className='mg-legend';
+      legend.innerHTML='<span class="mg-legend-t">六种印记，两两组合：怪身上挂齐两种印记，再按卡面走位，就打出反应。</span>'+
+        Object.keys(MARK).map(markChip).join('');
+      head.after(legend);
+    }
+    var rk=(window.__g03Pvfx&&window.__g03Pvfx.reactionKeys)||{};
+    cards.forEach(function(card){
+      var title=(card.querySelector('b')||{}).textContent||'';
+      var m=title.match(/^(.+?)\s*\+\s*(.+?)\s*·\s*(.+)$/);
+      var lines=[].slice.call(card.querySelectorAll(':scope > div')).map(function(d){return d.textContent;});
+      var walk=(lines[0]||'').replace(/^走位：/,''),fx=(lines[1]||'').replace(/^效果：/,'');
+      card.className='mg-card';card.removeAttribute('style');
+      var body=document.createElement('div');body.className='mg-body';
+      body.innerHTML='<div class="mg-title">'+(m?markChip(m[1].trim())+'<span class="mg-plus">+</span>'+markChip(m[2].trim()):'')+
+        '<b>'+esc(m?m[3].trim():title)+'</b></div>'+
+        '<div class="mg-line"><span class="mg-tag walk">走位</span>'+nums(walk)+'</div>'+
+        '<div class="mg-line"><span class="mg-tag fx">效果</span>'+nums(fx)+'</div>';
+      card.innerHTML='';card.appendChild(visSprite(m?rk[m[3].trim()]:null,false));card.appendChild(body);
+    });
+    sec.dataset.mg='1';
+  }
+
+  function doMh(){
+    var sec=document.getElementById('g03-mh-codex');
+    if(!sec||sec.querySelector('li.mg-card'))return;
+    var lis=sec.querySelectorAll('li');if(lis.length<50)return;
+    var rk=(window.__g03Pvfx&&window.__g03Pvfx.reactionKeys)||{};
+    sec.querySelectorAll('h4').forEach(function(h){
+      var g=h.textContent.trim(),ul=h.nextElementSibling;
+      var n=ul?ul.querySelectorAll('li').length:0,meta=GROUP[g]||['gear','#e8c99f'];
+      h.className='mg-group';
+      h.innerHTML='<span class="mg-gico" style="color:'+meta[1]+';border-color:'+meta[1]+'">'+svg(meta[0],meta[1])+'</span>'+esc(g)+
+        '<span class="mg-count">'+n+' 项</span>';
+      if(!ul)return;
+      ul.querySelectorAll('li').forEach(function(li){
+        var b=li.querySelector('b'),name=b?b.textContent.trim():'';
+        var rest=li.textContent.slice(li.textContent.indexOf(name)+name.length).replace(/^·/,'');
+        var ci=rest.indexOf('：'),where=ci>=0?rest.slice(0,ci):'',desc=ci>=0?rest.slice(ci+1):rest;
+        li.className='mg-card';li.removeAttribute('style');
+        var vis=null;
+        if(g==='状态'&&STATUS[name])vis=visSprite(STATUS[name],true);
+        else if(g==='反应'){var rn=name.slice(0,2);vis=visSprite(rk[rn],true);}
+        else vis=visIcon(name,true);
+        var body=document.createElement('div');body.className='mg-body';
+        body.innerHTML='<div class="mg-title"><b>'+esc(name)+'</b>'+(where?'<span class="mg-where">'+esc(where)+'</span>':'')+'</div>'+
+          '<div class="mg-line">'+nums(desc)+'</div>';
+        li.innerHTML='';li.appendChild(vis);li.appendChild(body);
+      });
+    });
+    sec.dataset.mg='1';
+  }
+
+  function doBeasts(){
+    var lt=document.getElementById('lt-codex');
+    if(!lt||lt.querySelector('.mg-beasts')||!window.__g03MenuIcons||!window.__g03MenuIcons.icon)return;
+    if((lt.textContent||'').indexOf('六兽收藏')<0)return;
+    lt.dataset.mgBeasts='1';
+    var beasts=[['w_boss_colossus','虚空巨像','巨像'],['w_boss_spider','织隙蛛','织隙蛛'],['w_boss_snail','锁炉螺','锁炉螺'],
+      ['w_boss_owl','听步鸮','听步鸮'],['w_boss_lizard','照壁蜥','照壁蜥'],['w_boss_antelope','折风羚','折风羚']];
+    var txt=lt.textContent||'',missAt=txt.indexOf('还缺');
+    var row=document.createElement('div');row.className='mg-beasts';
+    beasts.forEach(function(b){
+      var missing=missAt>=0&&txt.indexOf(b[1],missAt)>=0;
+      var cell=document.createElement('div');cell.className='mg-beast'+(missing?' missing':'');
+      var ico=document.createElement('div');ico.className='mg-beast-ico';
+      var sp=window.__g03MenuIcons.icon(b[0],true);
+      if(sp){sp.style.backgroundPosition=(-window.__g03MenuIcons.meta[b[0]].x*40/96)+'px '+(-window.__g03MenuIcons.meta[b[0]].y*40/96)+'px';ico.appendChild(sp);}
+      cell.appendChild(ico);
+      var lab=document.createElement('span');lab.textContent=b[2];cell.title=b[1]+(missing?' 未集齐':' 已集齐');cell.appendChild(lab);
+      row.appendChild(cell);
+    });
+    lt.insertBefore(row,lt.firstChild);
+  }
+
+  function run(){try{doReaction();}catch(e){console.error('[mech-graphic] reaction',e);}try{doMh();}catch(e){console.error('[mech-graphic] mh',e);}try{doBeasts();}catch(e){console.error('[mech-graphic] beasts',e);}}
+  var queued=false;
+  function queue(){if(queued)return;queued=true;setTimeout(function(){queued=false;run();},80);}
+  try{new MutationObserver(queue).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
+  queue();setTimeout(queue,600);
+  window.__g03MechGraphic={run:run};
 })();
 </script>
 </body>

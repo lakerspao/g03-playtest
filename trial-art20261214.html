@@ -56,6 +56,23 @@
   // Corrupt-save repair is limited to the parse/migration checks above.
 })();
 </script>
+<script id="gems-stock-reset-20261221">
+// 存量晶石清零（2026-12-21 拍板）：刷取漏洞已堵，异常大额存量一次性清零。
+// totalGems>=100000（正常游玩不可达，含存量 215867）-> 0；正常余额不动。
+// 独立标记防重复：清零后正常赚取不再被清。失败不挡首屏、不删档。
+(function () {
+  try {
+    if (window.localStorage.getItem('g03_gems_stock_reset_20261221')) return;
+    var p = JSON.parse(window.localStorage.getItem('g03_profile_v1') || 'null');
+    if (p && typeof p === 'object' && !Array.isArray(p) &&
+        typeof p.totalGems === 'number' && p.totalGems >= 100000) {
+      p.totalGems = 0;
+      window.localStorage.setItem('g03_profile_v1', JSON.stringify(p));
+    }
+    window.localStorage.setItem('g03_gems_stock_reset_20261221', '1');
+  } catch (e) { /* 清零失败也不许挡首屏，下次加载重试 */ }
+})();
+</script>
 <script id="lt-pending-apply-20261218">
 // Apply the same one-time reward to a loaded save or to the live profile.
 (function () {
